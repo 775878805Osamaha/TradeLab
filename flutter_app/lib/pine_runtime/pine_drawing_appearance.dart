@@ -83,8 +83,8 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
               option('fill-${value.name}', l(ar, en), _draft.fill == value,
                   () => _draft = _draft.copyWith(fill: value)),
           ]),
-        if (_draft.kind == PineWitnessDrawingKind.path)
-          group(l('أطراف المسار', 'Path endpoints'), [
+        if (_draft.kind.hasEndpointArrows)
+          group(l('أطراف الرسم', 'Drawing endpoints'), [
             for (final (id, bit, ar, en) in [
               ('start', PinePolylineGeometry.startArrow, 'سهم البداية', 'Start arrow'),
               ('end', PinePolylineGeometry.endArrow, 'سهم النهاية', 'End arrow'),

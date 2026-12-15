@@ -7,8 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_kagi_panel.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_close_kagi.dart';
@@ -122,15 +124,17 @@ void main() {
 
   final public5 = Platform.environment['TRADELAB_COMPARE_PUBLIC_RECEIPT'];
   final public15 = Platform.environment['TRADELAB_COMPARE_PUBLIC_15M_RECEIPT'];
-  testWidgets('checksummed public Binance 15m Kagi readout keeps original close and UTC',
+  testWidgets(
+      'checksummed public Binance 15m Kagi readout keeps original close and UTC',
       (tester) async {
     final evidence = Platform.environment['TRADELAB_KAGI_PUBLIC_EVIDENCE'];
     if (evidence != null) {
-      final font = FontLoader('KagiArchiveEvidence')..addFont(Future.value(
-        ByteData.sublistView(File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
-            .readAsBytesSync()),
-      ));
-      await font.load();
+      final raw = ByteData.sublistView(
+          File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+              .readAsBytesSync());
+      for (final family in ['KagiArchiveEvidence', 'sans-serif']) {
+        await (FontLoader(family)..addFont(Future.value(raw))).load();
+      }
     }
     List<PineChartCandle> readArchive(String file, String frame) {
       final receipt = jsonDecode(File(file).readAsStringSync()) as Map;
@@ -141,13 +145,18 @@ void main() {
       return [
         for (final row in rows.cast<List>())
           PineChartCandle(
-            TradeCandle(double.parse(row[2] as String), double.parse(row[3] as String),
-              double.parse(row[4] as String), double.parse(row[5] as String),
-              sourceVolume: double.parse(row[6] as String)),
-            row[0] as int, row[1] as int,
+            TradeCandle(
+                double.parse(row[2] as String),
+                double.parse(row[3] as String),
+                double.parse(row[4] as String),
+                double.parse(row[5] as String),
+                sourceVolume: double.parse(row[6] as String)),
+            row[0] as int,
+            row[1] as int,
           ),
       ];
     }
+
     final five = readArchive(public5!, '5m');
     final fifteen = readArchive(public15!, '15m');
     final seenFrames = <String>[];
@@ -162,20 +171,34 @@ void main() {
       key: frameKey,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: evidence == null ? null : ThemeData(fontFamily: 'KagiArchiveEvidence'),
-        home: Scaffold(body: Preview34ChartScreen(
-          active: true, symbols: symbols, onImmersive: (_) {}, onAccount: () {},
+        theme: evidence == null
+            ? null
+            : ThemeData(fontFamily: 'KagiArchiveEvidence'),
+        home: Scaffold(
+            body: Preview34ChartScreen(
+          active: true,
+          symbols: symbols,
+          onImmersive: (_) {},
+          onAccount: () {},
           loadMarket: (symbol, interval) async {
             expect(symbol.code, 'BTCUSDT');
             expect(interval, isIn(['5m', '15m']));
             seenFrames.add(interval);
-            return PreviewFixture('Binance Spot archive', 'BINANCE:BTCUSDT',
+            return PreviewFixture(
+                'Binance Spot archive',
+                'BINANCE:BTCUSDT',
                 interval == '5m' ? '5' : '15',
-                interval == '5m' ? five : fifteen, const [], null);
+                interval == '5m' ? five : fifteen,
+                const [],
+                null);
           },
-          loadOlderMarket: (symbol, interval, _) async =>
-              PreviewFixture('Archive boundary', 'BINANCE:${symbol.code}',
-                  interval == '5m' ? '5' : '15', const [], const [], null),
+          loadOlderMarket: (symbol, interval, _) async => PreviewFixture(
+              'Archive boundary',
+              'BINANCE:${symbol.code}',
+              interval == '5m' ? '5' : '15',
+              const [],
+              const [],
+              null),
         )),
       ),
     ));
@@ -186,9 +209,10 @@ void main() {
       await tester.tap(byKey(k));
       await tester.pumpAndSettle();
     }
+
     await tap('preview34-interval');
     await tap('preview34-interval-option-15m');
-    expect(seenFrames, ['5m','15m']);
+    expect(seenFrames, ['5m', '15m']);
     await tap('preview34-chart-more');
     await tap('preview34-chart-type-row');
     await tap('preview34-type-kagi');
@@ -208,11 +232,13 @@ void main() {
     expect(read('preview34-kagi-market'), 'Original market close: 84791.92');
     expect(read('preview34-kagi-source-time'), '2025-12-01T18:45:00.000Z');
     if (evidence != null) {
-      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frameKey));
+      final boundary =
+          tester.renderObject<RenderRepaintBoundary>(find.byKey(frameKey));
       await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 1);
         try {
-          final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          final bytes =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
           File(evidence).writeAsBytesSync(bytes.buffer.asUint8List());
         } finally {
           image.dispose();
@@ -383,6 +409,56 @@ void main() {
     await t.pumpAndSettle();
     expect(t.element(regular), same(element));
     expect(plot, findsNothing);
+    expect(t.takeException(), isNull);
+  });
+  testWidgets('Arabic 320dp Kagi fits only the visible price band on pan',
+      (t) async {
+    t.view.physicalSize = const Size(320, 680);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    // Two genuinely distinct witnessed price bands. A missing source
+    // interval separates them, so no connector may bridge the price jump.
+    final source = <PineChartCandle>[
+      for (var i = 0; i < 520; i++)
+        i < 300
+            ? bar(i, i.isEven ? 100 : 104)
+            : bar(i + 3, i.isEven ? 900 : 912),
+    ];
+    await t.pumpWidget(MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: Scaffold(
+          body: SingleChildScrollView(
+        child: Preview34KagiPanel(
+            symbol: 'BINANCE:BTCUSDT', source: source, height: 275),
+      )),
+    ));
+    await t.pumpAndSettle();
+    Finder key(String suffix) => find.byKey(Key('preview34-kagi-$suffix'));
+    double price(String label) =>
+        double.parse(t.widget<Text>(key('axis-$label')).data!);
+    expect(t.widget<Text>(key('leg-count')).data, contains('480'));
+    expect(price('high'), 912);
+    expect(price('low'), 900);
+    expect(t.getTopLeft(key('axis')).dx,
+        greaterThan(t.getTopLeft(key('event-scroll')).dx));
+    expect(Directionality.of(t.element(key('axis-high'))), TextDirection.ltr);
+    // Inspect a real event in the new band; panning must not replace it.
+    await t.tapAt(t.getTopLeft(key('event-scroll')) + const Offset(80, 80));
+    await t.pumpAndSettle();
+    final exactUtc = t.widget<Text>(key('source-time')).data;
+    final ScrollController position =
+        t.widget<SingleChildScrollView>(key('event-scroll')).controller!;
+    await t.drag(key('event-scroll'), const Offset(120, 0));
+    await t.pumpAndSettle();
+    expect(position.offset, greaterThan(0));
+    position.jumpTo(position.position.maxScrollExtent);
+    await t.pumpAndSettle();
+    expect(price('high'), 104);
+    expect(price('low'), 100);
+    expect(t.widget<Text>(key('source-time')).data, exactUtc);
     expect(t.takeException(), isNull);
   });
 }

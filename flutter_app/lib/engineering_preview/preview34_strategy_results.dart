@@ -5,10 +5,12 @@ import 'dart:ui' show FontFeature;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_chart_session.dart';
 import '../pine_runtime/pine_strategy_report.dart';
+import '../pine_runtime/pine_strategy_ledger_csv.dart';
 import '../pine_runtime/pine_workspace.dart';
 import 'preview34_broker_prefix.dart';
 import 'preview34_ui.dart';
@@ -1159,6 +1161,32 @@ class _LedgerPaneState extends State<_LedgerPane> {
     });
   }
 
+  Future<void> _copyPage(
+    bool closed,
+    List<({int rowNumber, Map<String, Object?> receipt})> page,
+  ) async {
+    String label(String ar, String en) => _label(context, ar, en);
+    final accepted = label('نُسخت هذه الصفحة إلى الحافظة.',
+        'This page was copied to the clipboard.');
+    final failed = label('تعذّر نسخ صفحة السجل.', 'Could not copy this ledger page.');
+    String outcome;
+    try {
+      final csv = PineStrategyLedgerCsv.page(
+        closedTrades: closed, rows: page,
+        candleOpenUtcMs: [for (final candle in widget.candles) candle.openUtcMs],
+      );
+      await Clipboard.setData(ClipboardData(text: csv));
+      outcome = accepted;
+    } on Object {
+      outcome = failed;
+    }
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(outcome)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     String tr(String ar, String en) => _label(context, ar, en);
@@ -1280,6 +1308,19 @@ class _LedgerPaneState extends State<_LedgerPane> {
                   ),
           ),
         ] else ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PreviewAction(
+              key: const ValueKey('strategy-ledger-copy-page'),
+              label: tr('نسخ هذه الصفحة (CSV)', 'Copy this page (CSV)'),
+              icon: Icons.content_copy,
+              showLabel: true,
+              onPressed: () => _copyPage(_closed, [
+                for (var i = start; i < end; i++)
+                  (rowNumber: indices[i] + 1, receipt: rows[indices[i]]),
+              ]),
+            ),
+          ),
           if (count <= pageSize)
             Align(
               alignment: AlignmentDirectional.centerEnd,

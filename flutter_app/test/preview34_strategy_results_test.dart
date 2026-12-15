@@ -16,6 +16,7 @@ import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_strategy_report.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_strategy_ledger_csv.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
@@ -281,6 +282,35 @@ void main() {
     'TRADELAB_PY_HOME',
     'TRADELAB_PINE_MODULES',
   ].every((key) => env[key] != null);
+  test('local CSV protects identifiers and retains exact numeric receipt fields', () {
+    final csv = PineStrategyLedgerCsv.page(
+      closedTrades: true,
+      candleOpenUtcMs: [0, 60000],
+      rows: [
+        (rowNumber: 12, receipt: {
+          'direction': 'short',
+          'entry_id': '\u200b=fixture,"literal"',
+          'exit_id': 'exit\nnot an extra row',
+          'entry_bar': 0, 'exit_bar': 1, 'quantity': '0.500',
+          'entry_price': '100.123450000000000001', 'exit_price': '100.20',
+          'entry_fee': '0.10', 'exit_fee': '0.10', 'net_profit': '-0.27655',
+        }),
+      ],
+    );
+    final lines = csv.trimRight().split('\r\n');
+    expect(lines, hasLength(2));
+    expect(lines.first, contains('entry_candle_open_utc,exit_candle_open_utc'));
+    expect(lines.last, equals(
+      '12,"short","\' =fixture,""literal""","exit not an extra row",'
+      '1970-01-01T00:00:00.000Z,1970-01-01T00:01:00.000Z,'
+      '0.500,100.123450000000000001,100.20,0.10,0.10,-0.27655',
+    ));
+    expect(() => PineStrategyLedgerCsv.page(
+      closedTrades: false, candleOpenUtcMs: [0],
+      rows: [(rowNumber: 1, receipt: {'filled_bar': 1})],
+    ), throwsFormatException);
+  });
+
   test('closed direction breakdown sums decimal receipts exactly and refuses missing direction', () {
     PineTradeDirectionBreakdown? stats(List<(String?, String)> rows) =>
         PineStrategyReport.fromResult(PineResult.fromWire({
@@ -675,14 +705,15 @@ if bar_index==0
       );
     }
 
+    if ((env['TRADELAB_STAGE50_TESTER_RENDER'] != null ||
+        env['TRADELAB_LEDGER_COPY_EVIDENCE'] != null) &&
+        env['TRADELAB_STAGE50_TESTER_FONT'] != null) {
+      final font = FontLoader('Stage50Evidence')..addFont(Future.value(
+        ByteData.sublistView(File(env['TRADELAB_STAGE50_TESTER_FONT']!).readAsBytesSync()),
+      ));
+      await font.load();
+    }
     if (env['TRADELAB_STAGE50_TESTER_RENDER'] case final out?) {
-      if (env['TRADELAB_STAGE50_TESTER_FONT'] case final path?) {
-        final font = FontLoader('Stage50Evidence')
-          ..addFont(
-            Future.value(ByteData.sublistView(File(path).readAsBytesSync())),
-          );
-        await font.load();
-      }
       tester.view.physicalSize = const Size(248, 650);
       for (final language in ['ar', 'en']) {
         await tester.pumpWidget(_subject(lanes, locale: language));
@@ -877,6 +908,42 @@ if bar_index==0
       findsOneWidget,
     );
     expect(fillDetail, findsNothing);
+    String? clipboard;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final copy = find.byKey(const ValueKey('strategy-ledger-copy-page'));
+    expect(clipboard, isNull);
+    await tester.ensureVisible(copy);
+    await tester.pumpAndSettle();
+    if (env['TRADELAB_LEDGER_COPY_EVIDENCE'] case final path?) {
+      final render = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(_renderKey),
+      );
+      await tester.runAsync(() async {
+        final image = await render.toImage(pixelRatio: 1);
+        try {
+          final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File(path).writeAsBytesSync(bytes.buffer.asUint8List());
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(clipboard, startsWith('fill_no,order_id,side,action,fill_candle_open_utc,'));
+    final copied = clipboard!.trimRight().split('\r\n');
+    expect(copied, hasLength(2));
+    expect(copied.last, startsWith('1,"L","buy","entry",'));
+    expect(copied.last, contains('2023-11-14T22:13:20.000Z'));
+    expect(copied.last, isNot(contains('"sell"')));
+    expect(find.text('This page was copied to the clipboard.'), findsOneWidget);
 
     final rewound = await run(prefix: 2);
     expect(rewound.single.error, isNull);

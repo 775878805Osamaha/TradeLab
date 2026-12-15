@@ -21,12 +21,12 @@ void main() {
                     : b,
             kind: kind,
             note: kind == PineWitnessDrawingKind.callout ? 'Local note' : '',
-            fourthAnchor: kind.isHarmonic ? (openUtcMs: 240000, price: 28.0) : null,
+            fourthAnchor: kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve ? (openUtcMs: 240000, price: 28.0) : null,
             fifthAnchor: kind.patternLabels.length == 5 ? (openUtcMs: 300000, price: 16.0) : null,
             channelAnchor: kind.isHarmonic ? (openUtcMs: 180000, price: 13.0) :
                 kind == PineWitnessDrawingKind.shortPosition
                 ? (openUtcMs: c.openUtcMs, price: 8.0)
-                : kind.threeAnchors
+                : kind.threeAnchors || kind == PineWitnessDrawingKind.doubleCurve
                     ? c
                     : null,
             strokeWidth: 3,

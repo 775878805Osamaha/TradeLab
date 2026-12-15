@@ -44,7 +44,7 @@ abstract final class PineDrawingShelfCodec {
             if (drawing.fifthAnchor != null) 'fifth': point(drawing.fifthAnchor),
             if (drawing.extraPathAnchors.isNotEmpty) 'vertices': drawing.extraPathAnchors.map(point).toList(),
             if (drawing.polyClosed) 'polyClosed': true,
-            if (drawing.kind == PineWitnessDrawingKind.path) 'pathArrows': drawing.pathArrows,
+            if (drawing.kind.hasEndpointArrows) 'pathArrows': drawing.pathArrows,
             if (!drawing.patternLabelsVisible) 'patternLabels': false,
             if (!drawing.patternRatiosVisible) 'patternRatios': false,
             'stroke': drawing.strokeWidth,
@@ -223,7 +223,8 @@ abstract final class PineDrawingShelfCodec {
           (kind == PineWitnessDrawingKind.path ? PinePolylineGeometry.endArrow : 0);
       if (vertices is! List || vertices.length > PinePolylineGeometry.maxVertices - 2 ||
           polyClosed is! bool || pathArrows is! int ||
-          (!kind.isChain && (vertices.isNotEmpty || polyClosed || pathArrows != 0))) {
+          (!kind.isChain && (vertices.isNotEmpty || polyClosed)) ||
+          (kind.hasEndpointArrows ? pathArrows < 0 || pathArrows > 3 : pathArrows != 0)) {
         throw const FormatException('Invalid drawing chain properties');
       }
       final extra = vertices.map(point).toList(growable: false);
@@ -231,8 +232,8 @@ abstract final class PineDrawingShelfCodec {
           closed: polyClosed, arrows: pathArrows)) {
         throw const FormatException('Invalid drawing chain vertices');
       }
-      if ((kind.threeAnchors || kind.isHarmonic) != (third != null) ||
-          kind.isHarmonic != (fourth != null) ||
+      if ((kind.threeAnchors || kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve) != (third != null) ||
+          (kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve) != (fourth != null) ||
           (kind.isHarmonic && kind.patternLabels.length == 5) != (fifth != null) ||
           showLabels is! bool || showRatios is! bool ||
           (!kind.isHarmonic && (!showLabels || !showRatios)) ||

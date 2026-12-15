@@ -1315,6 +1315,13 @@ class PineRuntime:
             if name == "math.sum":
                 return ta_call(t, "sum", v)
             fn = name[3:]
+            if fn == "tr":
+                if len(v) != 1 or type(v[0]) is not bool:
+                    raise t.error("ta.tr requires a boolean handle_na")
+                # This overload depends on the preceding confirmed chart
+                # candle, not the last candle on which this lexical site ran.
+                previous_range = chart_true_range()
+                return bar.high - bar.low if previous_range is None and v[0] else previous_range
             if fn in {"atr", "wpr"} and len(v) == 1:
                 v = (bar.high,bar.low,bar.close,*v)
             elif fn in {"highest","highestbars","lowest","lowestbars"} and len(v) == 1:
@@ -1342,7 +1349,7 @@ class PineRuntime:
                 return result
             if fn=="barssince" and len(v)==1:
                 v=(condition(v[0],t),self.count)
-            if fn in {"tr","supertrend","dmi"}:
+            if fn in {"supertrend","dmi"}:
                 v=(bar.high,bar.low,bar.close,*v)
             dynamic=(fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number" or
                      fn in DYNAMIC_PIVOTS and (t.line,t.column) in self.program.dynamic_pivot_sites)

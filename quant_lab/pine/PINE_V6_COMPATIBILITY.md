@@ -122,3 +122,14 @@ Formula: [TradingView Chande Momentum Oscillator](https://www.tradingview.com/su
 `quant_lab/test_pine_cmo.py` checks independent exact gain/loss calculations,
 prior-confirmed higher-frame projection, open-candle revisions, and Replay
 rewind. TradingView's native behavior on incomplete windows is not certified.
+
+### True Range function uses the adjacent confirmed candle
+
+The positional and named `ta.tr(handle_na)` function now uses the same prior
+confirmed chart close as the `ta.tr` variable, including within conditionally
+invoked functions. A skipped call site cannot substitute an older close.
+When the prior close is unavailable, `handle_na=true` returns high minus
+low, while `false` returns `na`. This does not change the underlying
+Supertrend or DMI algorithms. The confirmed context is isolated during
+realtime revisions, Replay restores, and prior-confirmed requested feeds.
+See the [Pine built-ins reference](https://www.tradingview.com/pine-script-docs/language/built-ins/).

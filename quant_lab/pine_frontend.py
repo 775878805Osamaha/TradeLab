@@ -86,6 +86,7 @@ TA_NAMED_SIGNATURES = {
     "ta.barssince": (("condition",), 1),
     "ta.valuewhen": (("condition", "source", "occurrence"), 3),
     "ta.atr": (("length",),1),
+    "ta.tr": (("handle_na",),1),
     "ta.wpr": (("length",),1),
     "ta.alma": (("source","length","offset","sigma","floor"),4),
     "ta.swma": (("source",),1),

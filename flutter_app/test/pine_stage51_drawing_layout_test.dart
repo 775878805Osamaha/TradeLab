@@ -78,9 +78,9 @@ void main() {
                         : 80.0
                   ),
             kind: kind,
-            fourthAnchor: kind.isHarmonic ? (openUtcMs: 997 * 60000, price: 140.0) : null,
+            fourthAnchor: kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve ? (openUtcMs: 997 * 60000, price: 140.0) : null,
             fifthAnchor: kind.patternLabels.length == 5 ? (openUtcMs: 999 * 60000, price: 63.0) : null,
-            channelAnchor: kind.isHarmonic ? (openUtcMs: 995 * 60000, price: 50.0) : kind.threeAnchors
+            channelAnchor: kind.isHarmonic ? (openUtcMs: 995 * 60000, price: 50.0) : kind.threeAnchors || kind == PineWitnessDrawingKind.doubleCurve
                 ? (
                     openUtcMs: 995 * 60000,
                     price: kind == PineWitnessDrawingKind.shortPosition

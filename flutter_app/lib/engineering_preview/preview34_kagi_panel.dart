@@ -28,6 +28,15 @@ class _KagiState extends State<Preview34KagiPanel> {
   final _input = TextEditingController(text: '1');
   double _reversal = 1;
   var _zoom = 1;
+  double _scrollPixels = 0;
+
+  void _moved() {
+    if (!mounted ||
+        !_scroll.hasClients ||
+        (_scrollPixels - _scroll.offset).abs() < .5) return;
+    setState(() => _scrollPixels = _scroll.offset);
+  }
+
   PineCloseKagi? _projection;
   MarketEventAddress? _selected, _inspected;
   List<_Leg> _legs = const [];
@@ -37,6 +46,7 @@ class _KagiState extends State<Preview34KagiPanel> {
   void initState() {
     super.initState();
     _apply(1);
+    _scroll.addListener(_moved);
   }
 
   @override
@@ -53,6 +63,7 @@ class _KagiState extends State<Preview34KagiPanel> {
 
   @override
   void dispose() {
+    _scroll.removeListener(_moved);
     _scroll.dispose();
     _input.dispose();
     super.dispose();
@@ -160,13 +171,7 @@ class _KagiState extends State<Preview34KagiPanel> {
         : data.tape
             .resolve(address, revealedSourceCount: data.tape.source.length);
     final selected = selection == null ? -1 : _legFor(selection.eventIndex);
-    final high = _legs.fold(-double.infinity,
-        (a, leg) => math.max(a, math.max(leg.tip.origin, leg.tip.tip)));
-    final low = _legs.fold(double.infinity,
-        (a, leg) => math.min(a, math.min(leg.tip.origin, leg.tip.tip)));
     final height = math.max(210.0, widget.height - 24);
-    double y(double value) =>
-        18 + (height - 54) * (high - value) / (high - low);
 
     return Padding(
       padding: const EdgeInsets.all(14),
@@ -255,57 +260,96 @@ class _KagiState extends State<Preview34KagiPanel> {
                     style: TextStyle(color: p.muted, fontSize: 12))),
           ]),
           SizedBox(
-              height: height,
-              child: Row(children: [
-                Expanded(child: LayoutBuilder(builder: (context, box) {
-                  final step =
-                      math.max(_steps[_zoom], box.maxWidth / _legs.length);
-                  return Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: SingleChildScrollView(
-                      reverse: true,
-                      scrollDirection: Axis.horizontal,
-                      controller: _scroll,
-                      child: GestureDetector(
-                        onTapUp: (tap) {
-                          final i = (tap.localPosition.dx / step).floor();
-                          if (i < 0 || i >= _legs.length) return;
-                          _inspect(_legs[i].last);
-                        },
-                        child: CustomPaint(
-                          key: const Key('preview34-kagi-plot'),
-                          size: Size(step * _legs.length, height),
-                          painter: _KagiPainter(
-                              _legs,
-                              selected,
-                              selection?.display.tip,
-                              step,
-                              y,
-                              p.accent,
-                              p.line,
-                              p.muted),
-                        ),
+            height: height,
+            child: LayoutBuilder(builder: (context, bounds) {
+              const axisWidth = 64.0;
+              final viewport = math.max(1.0, bounds.maxWidth - axisWidth);
+              final step = math.max(_steps[_zoom], viewport / _legs.length);
+              final total = step * _legs.length;
+              final left = (total - viewport - _scrollPixels)
+                  .clamp(0.0, math.max(0.0, total - viewport));
+              final first = (left / step).floor().clamp(0, _legs.length - 1);
+              final end = ((left + viewport) / step)
+                  .ceil()
+                  .clamp(first + 1, _legs.length);
+              // Keep one further leg's incoming connector when it reaches
+              // this viewport. Do not include its offscreen vertical extent.
+              final connectorAhead = end < _legs.length &&
+                  _legs[end - 1].tip.segment == _legs[end].tip.segment &&
+                  (end - .5) * step < left + viewport;
+              var low = double.infinity, high = double.negativeInfinity;
+              for (var i = first; i < end; i++) {
+                final point = _legs[i].tip;
+                low = math.min(low, math.min(point.origin, point.tip));
+                high = math.max(high, math.max(point.origin, point.tip));
+              }
+              if (connectorAhead) {
+                low = math.min(low, _legs[end].tip.origin);
+                high = math.max(high, _legs[end].tip.origin);
+              }
+              final middle = low + (high - low) / 2;
+              double y(double value) =>
+                  18 + (height - 54) * (high - value) / (high - low);
+              return Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(children: [
+                  Expanded(
+                      child: SingleChildScrollView(
+                    key: const Key('preview34-kagi-event-scroll'),
+                    reverse: true,
+                    scrollDirection: Axis.horizontal,
+                    controller: _scroll,
+                    child: GestureDetector(
+                      onTapUp: (tap) {
+                        final i = (tap.localPosition.dx / step).floor();
+                        if (i < 0 || i >= _legs.length) return;
+                        _inspect(_legs[i].last);
+                      },
+                      child: CustomPaint(
+                        key: const Key('preview34-kagi-plot'),
+                        size: Size(total, height),
+                        painter: _KagiPainter(
+                            _legs,
+                            selected,
+                            selection?.display.tip,
+                            step,
+                            y,
+                            p.accent,
+                            p.line,
+                            p.muted,
+                            first,
+                            end,
+                            connectorAhead),
                       ),
                     ),
-                  );
-                })),
-                SizedBox(
+                  )),
+                  SizedBox(
+                    key: const Key('preview34-kagi-axis'),
                     height: height,
-                    width: 58,
+                    width: axisWidth,
                     child: Stack(children: [
-                      for (final value in [high, (high + low) / 2, low])
+                      for (final (name, value) in [
+                        ('high', high),
+                        ('mid', middle),
+                        ('low', low),
+                      ])
                         Positioned(
                             top: y(value) - 7,
                             left: 4,
                             right: 0,
-                            child: Text(value.toStringAsPrecision(6),
+                            child: Text(value.toStringAsPrecision(7),
+                                key: Key('preview34-kagi-axis-$name'),
                                 maxLines: 1,
                                 textDirection: TextDirection.ltr,
                                 overflow: TextOverflow.ellipsis,
                                 style:
                                     TextStyle(color: p.muted, fontSize: 10))),
-                    ])),
-              ])),
+                    ]),
+                  ),
+                ]),
+              );
+            }),
+          ),
           const SizedBox(height: 6),
           if (selection == null || selected < 0)
             Text(
@@ -366,10 +410,21 @@ class _KagiState extends State<Preview34KagiPanel> {
 }
 
 class _KagiPainter extends CustomPainter {
-  const _KagiPainter(this.legs, this.selected, this.inspectedPrice, this.step,
-      this.y, this.accent, this.grid, this.labels);
+  const _KagiPainter(
+      this.legs,
+      this.selected,
+      this.inspectedPrice,
+      this.step,
+      this.y,
+      this.accent,
+      this.grid,
+      this.labels,
+      this.first,
+      this.end,
+      this.connectorAhead);
   final List<_Leg> legs;
-  final int selected;
+  final int selected, first, end;
+  final bool connectorAhead;
   final double? inspectedPrice;
   final double step;
   final double Function(double) y;
@@ -382,14 +437,15 @@ class _KagiPainter extends CustomPainter {
       canvas.drawLine(Offset(0, mark), Offset(size.width, mark), paint);
     }
     final price = inspectedPrice;
-    if (selected >= 0 && price != null) {
+    if (selected >= first && selected < end && price != null) {
       final xx = (selected + .5) * step;
       final yy = y(price);
       paint.color = accent.withValues(alpha: .55);
       canvas.drawLine(Offset(xx, 0), Offset(xx, size.height - 23), paint);
       canvas.drawLine(Offset(0, yy), Offset(size.width, yy), paint);
     }
-    for (final (i, leg) in legs.indexed) {
+    for (var i = first; i < end + (connectorAhead ? 1 : 0); i++) {
+      final leg = legs[i];
       final x = (i + .5) * step;
       final tip = leg.tip;
       final color = tip.tip > tip.origin
@@ -413,6 +469,7 @@ class _KagiPainter extends CustomPainter {
           ..strokeWidth = 2.5
           ..color = color;
       }
+      if (i == end) break; // just the intersecting connector
       canvas.drawLine(Offset(x, y(tip.origin)), Offset(x, y(tip.tip)), paint);
       if ((legs.length - i - 1) % (58 / step).ceil() == 0) {
         final time =
@@ -438,6 +495,9 @@ class _KagiPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _KagiPainter old) =>
+      first != old.first ||
+      end != old.end ||
+      connectorAhead != old.connectorAhead ||
       legs != old.legs ||
       selected != old.selected ||
       inspectedPrice != old.inspectedPrice ||

@@ -44,3 +44,18 @@ chart route. Capture uses `TRADELAB_KAGI_PUBLIC_EVIDENCE`; the archive
 fixtures use `TRADELAB_COMPARE_PUBLIC_RECEIPT` and
 `TRADELAB_COMPARE_PUBLIC_15M_RECEIPT`. Evidence is historical Binance
 data rendered on Linux, not live quotes or a TradingView parity result.
+
+## Visible viewport and RTL
+
+The standalone Kagi canvas now fits its price ruler to intersecting leg
+slots. It paints the visible range plus at most one forward leg's incoming
+connector, without including that offscreen leg's vertical range. Gaps
+still terminate a path. The right-hand price axis and chronological LTR
+plot are retained in Arabic, while the rest of the route follows user
+locale. Panning changes display scale, not the exact inspected UTC.
+
+The 320dp synthetic test retains 480 legs in two separated price bands:
+right reads 900–912, then the historical left viewport reads 100–104.
+The optional independent Linux route capture uses BTCUSDT 15m from the
+checksummed Binance Spot 2025-12-01 public archive (80 admitted closed
+bars, no live data or new request). Neither check measures Android speed.
