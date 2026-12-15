@@ -22,6 +22,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.polyline => l('خط متعدد النقاط', 'Polyline'),
     PineWitnessDrawingKind.priceLabel => l('ملصق السعر', 'Price label'),
     PineWitnessDrawingKind.pin => l('دبوس ملاحظة', 'Pin'),
+    PineWitnessDrawingKind.fibSpeedFan => l('مروحة مقاومة فيبوناتشي', 'Fib speed resistance fan'),
+    PineWitnessDrawingKind.fibSpeedArcs => l('أقواس مقاومة فيبوناتشي', 'Fib speed resistance arcs'),
     PineWitnessDrawingKind.positionScenario => l('سيناريو سعري يدوي', 'Position scenario'),
     PineWitnessDrawingKind.elliottImpulse => l('موجة إليوت الدافعة', 'Elliott impulse wave'),
     PineWitnessDrawingKind.elliottCorrection => l('موجة إليوت التصحيحية', 'Elliott correction wave'),

@@ -32,6 +32,15 @@ typedef PineOutlineEntry = ({
 class PineSourceController extends TextEditingController {
   PineSourceController({super.text});
 
+  int _sourceRevision = 0;
+  int get sourceRevision => _sourceRevision;
+
+  @override
+  set value(TextEditingValue next) {
+    if (next.text != super.value.text) _sourceRevision++;
+    super.value = next;
+  }
+
   static const maxSourceLength = 65536;
   static const maxSuggestions = 6;
   static const maxOutlineEntries = 256;
@@ -439,6 +448,116 @@ class PineSourceController extends TextEditingController {
       ));
     }
     return (entries: List.unmodifiable(entries), truncated: false);
+  }
+
+  /// A deliberately narrow local navigation aid, not compiler resolution.
+  /// Only uniquely named unqualified global functions are indexed here.
+  PineOutlineEntry? localFunctionAtSelection() {
+    if (!selection.isValid || selection.end > text.length ||
+        !value.composing.isCollapsed || text.length > maxSourceLength) return null;
+    final line = lineForOffset(selection.start);
+    if (line.start >= line.end || !_identifier(text.codeUnitAt(line.start)) ||
+        selection.end > line.end) return null;
+    final index = declarationOutline();
+    if (index.truncated || !_provedGlobalStart(line.start)) return null;
+    final partners = _bracketPartners ??= _indexBrackets();
+    final raw = text.substring(line.start, line.end);
+    if (RegExp(r'^(?:import|export|type|method|enum|if|for|while|switch|else)\b')
+        .hasMatch(raw)) return null;
+
+    // The inline body of a function declaration is local even though its
+    // header begins in column one.
+    final header = _callHeader.firstMatch(raw);
+    if (header != null) {
+      final endOfHeader = partners[line.start + header.end - 1];
+      if (endOfHeader != null && endOfHeader < line.end &&
+          _functionArrow.hasMatch(text.substring(endOfHeader + 1, line.end))) {
+        return null;
+      }
+    }
+
+    _Token? reference;
+    for (final token in _tokens) {
+      if (token.start >= line.end) break;
+      if (token.kind == _TokenKind.identifier &&
+          (selection.isCollapsed
+              ? token.start <= selection.start && selection.start <= token.end
+              : token.start == selection.start && token.end == selection.end)) {
+        reference = token;
+        break;
+      }
+    }
+    if (reference == null) return null;
+    int previous = reference.start - 1, call = reference.end;
+    while (previous >= line.start &&
+        (text.codeUnitAt(previous) == 32 || text.codeUnitAt(previous) == 9)) {
+      previous--;
+    }
+    if (previous >= line.start && text.codeUnitAt(previous) == 46) return null;
+    while (call < line.end &&
+        (text.codeUnitAt(call) == 32 || text.codeUnitAt(call) == 9)) {
+      call++;
+    }
+    if (call >= line.end || text.codeUnitAt(call) != 40) return null;
+    final close = partners[call];
+    if (close == null || close >= line.end ||
+        _functionArrow.hasMatch(text.substring(close + 1, line.end))) return null;
+
+    final name = text.substring(reference.start, reference.end);
+    final matches = index.entries.where((entry) => entry.name == name).take(2);
+    final result = matches.length == 1 ? matches.single : null;
+    if (result == null || result.kind != PineOutlineKind.function ||
+        result.range.start >= reference.start) return null;
+    return result;
+  }
+
+  bool _provedGlobalStart(int start) {
+    final delimiters = <int>[];
+    var tokenIndex = 0;
+    var previousLine = '';
+    var lineCode = StringBuffer();
+    for (var i = 0; i < start;) {
+      while (tokenIndex < _tokens.length && _tokens[tokenIndex].end <= i) {
+        tokenIndex++;
+      }
+      if (tokenIndex < _tokens.length && _tokens[tokenIndex].start == i) {
+        final token = _tokens[tokenIndex];
+        if (token.kind == _TokenKind.string) {
+          var escapes = 0;
+          for (var j = token.end - 2;
+              j > token.start && text.codeUnitAt(j) == 92; j--) {
+            escapes++;
+          }
+          if (token.end - token.start < 2 || escapes.isOdd ||
+              text.codeUnitAt(token.end - 1) != text.codeUnitAt(token.start)) {
+            return false;
+          }
+          lineCode.write('0'); // Lexically closed, contents irrelevant.
+        } else if (token.kind != _TokenKind.comment &&
+            token.kind != _TokenKind.directive) {
+          lineCode.write(text.substring(token.start, token.end));
+        }
+        i = token.end;
+        continue;
+      }
+      final next = text.codeUnitAt(i++);
+      if (next == 10 || next == 13) {
+        final complete = lineCode.toString().trim();
+        if (complete.isNotEmpty) previousLine = complete;
+        lineCode = StringBuffer();
+        continue;
+      }
+      switch (next) {
+        case 40: delimiters.add(41);
+        case 91: delimiters.add(93);
+        case 41:
+        case 93:
+          if (delimiters.isEmpty || delimiters.removeLast() != next) return false;
+      }
+      lineCode.writeCharCode(next);
+    }
+    return delimiters.isEmpty && !_continues.hasMatch(previousLine) &&
+        !RegExp(r'^(?:if|else|for|while|switch)\b').hasMatch(previousLine);
   }
 
   int get lineCount {
@@ -983,7 +1102,18 @@ class PineTypingFormatter extends TextInputFormatter {
   }
 }
 
-enum _PineLineCommand { comment, duplicate, indent, outdent, bracket, outline, undo, redo }
+enum _PineLineCommand {
+  comment, duplicate, indent, outdent, bracket, outline, definition, returnCall, undo, redo,
+}
+
+typedef _PineCallSite = ({
+  PineSourceController controller,
+  int revision,
+  TextSelection selection,
+  double vertical,
+  double horizontal,
+});
+
 
 /// Local Pine v5/v6 editor surface. No execution or persistence side effects.
 class PineCodeEditor extends StatefulWidget {
@@ -1025,6 +1155,64 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
   bool _searchWholeWord = false;
   bool _lineOpen = false;
   bool _invalidLine = false;
+
+  _PineCallSite? _callSite;
+  int _returnScrollEpoch = 0;
+
+  _PineCallSite _rememberCall() => (
+    controller: widget.controller,
+    revision: widget.controller.sourceRevision,
+    selection: widget.controller.selection,
+    vertical: _vertical.hasClients ? _vertical.offset : 0,
+    horizontal: _horizontal.hasClients ? _horizontal.offset : 0,
+  );
+
+  bool _currentCall(_PineCallSite site) =>
+      identical(site.controller, widget.controller) &&
+      site.revision == widget.controller.sourceRevision &&
+      widget.controller.value.composing.isCollapsed;
+
+  void _visitFunction(_PineCallSite site, double lineHeight, TextStyle style,
+      TextScaler scaler) {
+    if (!widget.enabled || !_currentCall(site) ||
+        site.selection != widget.controller.selection) return;
+    final target = widget.controller.localFunctionAtSelection();
+    if (target == null) return;
+    _returnScrollEpoch++;
+    _callSite = site;
+    _reveal(target.range, lineHeight, style, scaler);
+  }
+
+  void _returnToCall() {
+    final site = _callSite;
+    _callSite = null;
+    if (!widget.enabled || site == null || !_currentCall(site)) return;
+    final epoch = ++_returnScrollEpoch;
+    bool current() => mounted && epoch == _returnScrollEpoch &&
+        _currentCall(site) && widget.controller.selection == site.selection;
+    _focus.requestFocus();
+    widget.controller.selection = site.selection;
+    void restore(ScrollController controller, double pixels) {
+      if (!controller.hasClients || !controller.position.hasContentDimensions) return;
+      controller.jumpTo(pixels.clamp(0.0, controller.position.maxScrollExtent).toDouble());
+    }
+    void restoreViewport() {
+      restore(_vertical, site.vertical);
+      restore(_horizontal, site.horizontal);
+    }
+    restoreViewport();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!current()) return;
+      // EditableText queues its focus-driven caret reveal in a post-frame
+      // callback. It can start an ancestor scroll animation after ours.
+      // Cancel that one programmatic reveal in the next frame, restoring
+      // the owned viewport without disabling normal caret auto-scroll.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (current()) restoreViewport();
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
+  }
 
   void _setLineOpen(bool open) {
     if (open && !widget.enabled) return;
@@ -1089,10 +1277,14 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     required bool includeHistory,
     VoidCallback? revealBracket,
     VoidCallback? revealOutline,
+    void Function(_PineCallSite)? revealDefinition,
   }) async {
     if (!widget.enabled) return;
     final controller = widget.controller;
     final original = controller.value;
+    final site = _rememberCall();
+    final candidate = revealDefinition == null ? null : controller.localFunctionAtSelection();
+    final back = _callSite;
     String localize(BuildContext panel, String ar, String en) =>
         widget.localizePreviewTools ? previewLabel(panel, ar, en) : ar;
     final selected = await showPreviewPanel<_PineLineCommand>(
@@ -1132,6 +1324,24 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
               title: localize(panel, 'فهرس التعريفات', 'Declaration outline'),
               onTap: () => Navigator.pop(panel, _PineLineCommand.outline),
             ),
+          if (revealDefinition != null)
+            PreviewRow(
+              key: const ValueKey('pine-go-to-definition'),
+              title: localize(panel, 'انتقل إلى تعريف الدالة', 'Go to function declaration'),
+              subtitle: candidate == null
+                  ? localize(panel, 'يتطلب استدعاءً فريدًا في النطاق العام',
+                      'Requires a unique top-level local call')
+                  : localize(panel, '${candidate.name} · السطر ${candidate.line}',
+                      '${candidate.name} · Line ${candidate.line}'),
+              onTap: candidate == null ? null :
+                  () => Navigator.pop(panel, _PineLineCommand.definition),
+            ),
+          if (back != null && _currentCall(back))
+            PreviewRow(
+              key: const ValueKey('pine-return-to-call'),
+              title: localize(panel, 'العودة إلى موضع الاستدعاء', 'Return to call site'),
+              onTap: () => Navigator.pop(panel, _PineLineCommand.returnCall),
+            ),
           if (includeHistory) ...[
             PreviewRow(key:const ValueKey('pine-edit-undo-menu'),
               title:localize(panel,'تراجع','Undo'),
@@ -1144,7 +1354,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
       )),
       fitContent:true,
     );
-    if (!mounted || !widget.enabled || selected == null || !identical(controller,widget.controller) ||
+    if (!mounted || !widget.enabled || selected == null || !_currentCall(site) ||
         original.text != controller.text || original.selection != controller.selection) return;
     switch (selected) {
       case _PineLineCommand.comment: _editLines(false);
@@ -1153,6 +1363,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
       case _PineLineCommand.outdent: _indentLines(true);
       case _PineLineCommand.bracket: revealBracket?.call();
       case _PineLineCommand.outline: revealOutline?.call();
+      case _PineLineCommand.definition: revealDefinition?.call(site);
+      case _PineLineCommand.returnCall: _returnToCall();
       case _PineLineCommand.undo:
         if (_undo.value.canUndo) _undo.undo();
         _focus.requestFocus();
@@ -1590,6 +1802,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                           includeBracket: !quickBracket, includeHistory: !quickHistory,
                           revealBracket: revealBracket,
                           revealOutline: quickOutline ? null : revealOutline,
+                          revealDefinition: (_PineCallSite site) =>
+                              _visitFunction(site, measured.height, style, scaler),
                         ) : null,
                       ),
                       if (quickHistory) ...[
@@ -1878,6 +2092,14 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                               child: CallbackShortcuts(
                                                 bindings: {
                                                   if (widget.enabled) ...{
+                                                    const SingleActivator(LogicalKeyboardKey.f12): () {
+                                                      if (_focus.hasFocus) {
+                                                        _visitFunction(_rememberCall(), measured.height, style, scaler);
+                                                      }
+                                                    },
+                                                    const SingleActivator(LogicalKeyboardKey.f12, shift: true): () {
+                                                      if (_focus.hasFocus) _returnToCall();
+                                                    },
                                                     const SingleActivator(LogicalKeyboardKey.slash, control: true): () => _editLines(false, focusedOnly: true),
                                                     const SingleActivator(LogicalKeyboardKey.slash, meta: true): () => _editLines(false, focusedOnly: true),
                                                     const SingleActivator(LogicalKeyboardKey.keyD, control: true): () => _editLines(true, focusedOnly: true),
@@ -2094,7 +2316,10 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
         );
       },
     );
-    return CallbackShortcuts(
+    return Listener(
+      onPointerDown: (_) => _returnScrollEpoch++,
+      onPointerSignal: (_) => _returnScrollEpoch++,
+      child: CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
             _setSearchOpen(true),
@@ -2114,6 +2339,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
           },
       },
       child: editor,
+      ),
     );
   }
 

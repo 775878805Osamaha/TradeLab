@@ -95,6 +95,35 @@ void main() {
     expect(() => _admit([_fixture.first, _fixture[2]]), throwsFormatException);
   });
 
+  test('diagonal imbalance compares only adjacent witnessed positive sides',
+      () {
+    final snapshot = _admit([
+      _trade(0, 999, 10001, '200', false),
+      _trade(1, 1100, 10001, '3', true),
+      _trade(2, 1200, 10101, '9', false),
+      _trade(3, 1300, 10101, '9', true),
+      _trade(4, 1400, 10201, '1', false),
+      _trade(5, 1500, 10501, '1000', false),
+      _trade(6, 1600, 10601, '1000', false),
+      _trade(7, 2000, 10101, '200', true),
+    ]);
+    final event = BinanceTradeFootprint.fromSnapshot(snapshot,
+            intervalMs: 1000, ticksPerLevel: 100)
+        .tape
+        .events
+        .single;
+    Map<String, FootprintImbalance> get(int pct) => {
+          for (final entry in footprintDiagonalImbalances(event,
+                  tickUnits: snapshot.tickUnits, thresholdPercent: pct)
+              .entries)
+            snapshot.formatPrice(entry.key): entry.value,
+        };
+    expect(get(300), {'101': (buy: false, sell: true)});
+    expect(get(200), {'101': (buy: true, sell: true)});
+    expect(get(1000), isEmpty);
+    expect(() => get(0), throwsRangeError);
+  });
+
   test('point of control chooses the lower actual band on an exact tie', () {
     final snapshot = _admit([
       _trade(0, 999, 10001, '999', true),
@@ -358,8 +387,11 @@ void main() {
 
     if (evidence != null) {
       await applyBand('100');
-      final route = find.ancestor(of: input, matching: find.byType(SingleChildScrollView)).first;
-      final scroll = find.descendant(of: route, matching: find.byType(Scrollable)).first;
+      final route = find
+          .ancestor(of: input, matching: find.byType(SingleChildScrollView))
+          .first;
+      final scroll =
+          find.descendant(of: route, matching: find.byType(Scrollable)).first;
       t.state<ScrollableState>(scroll).position.jumpTo(0);
       await t.pumpAndSettle();
       expect(t.widget<Text>(total).data, contains(qty(latest.buy)));
@@ -376,6 +408,46 @@ void main() {
         }
       });
       File(evidence).writeAsBytesSync(bytes!);
+    }
+
+    if (public != null) {
+      await applyBand('100');
+      final toggle =
+          find.byKey(const Key('preview34-binance-footprint-toggle-imbalance'));
+      final ratio =
+          find.byKey(const Key('preview34-binance-footprint-ratio-500'));
+      await t.ensureVisible(toggle);
+      await t.pumpAndSettle();
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      final source = BinanceTradeFootprint.fromSnapshot(snapshot,
+              intervalMs: 1000, ticksPerLevel: 100)
+          .tape
+          .events
+          .last;
+      int level(String expected) => source.levels
+          .singleWhere(
+              (row) => snapshot.formatPrice(row.priceFloor) == expected)
+          .priceFloor;
+      // Independently calculated on the immutable 1000-print public receipt:
+      // sell .53826 vs upper buy .03339; buy .01643 vs lower sell .00003.
+      expect(find.byKey(Key('footprint-sell-imbalance-${level('45242')}')),
+          findsOneWidget);
+      expect(find.byKey(Key('footprint-buy-imbalance-${level('45241')}')),
+          findsOneWidget);
+      await t.ensureVisible(ratio);
+      await t.pumpAndSettle();
+      await t.tap(ratio);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(witness).data, unchangedWitness);
+      expect(find.byKey(Key('footprint-buy-imbalance-${level('45241')}')),
+          findsOneWidget);
+      await t.ensureVisible(toggle);
+      await t.pumpAndSettle();
+      await t.tap(toggle);
+      await t.pumpAndSettle();
+      expect(find.byKey(Key('footprint-buy-imbalance-${level('45241')}')),
+          findsNothing);
     }
 
     await applyBand('0');

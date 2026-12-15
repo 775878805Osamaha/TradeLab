@@ -49,6 +49,7 @@ abstract final class PineDrawingShelfCodec {
                 for (final sample in drawing.freehandSamples)
                   [sample.anchor.openUtcMs, sample.anchor.price, sample.fraction],
               ],
+            if (drawing.kind.isFibResistance) 'resistance': drawing.resistance.encode(),
             if (drawing.scenarioTarget case final target?)
               'scenarioTarget': [target.slots, target.price],
             'third': point(drawing.channelAnchor),
@@ -240,6 +241,12 @@ abstract final class PineDrawingShelfCodec {
       } else if (e.containsKey('plotPoint') || e.containsKey('availableFrom')) {
         throw const FormatException('Unexpected anchored text coordinates');
       }
+      final resistance = e.containsKey('resistance')
+          ? ChartResistanceSettings.decode(e['resistance']) : ChartResistanceSettings.standard;
+      if ((kind.isFibResistance && !PineFibResistanceGeometry.valid(kind, resistance)) ||
+          (!kind.isFibResistance && e.containsKey('resistance'))) {
+        throw const FormatException('Invalid Fibonacci resistance settings');
+      }
       PineScenarioTarget? scenarioTarget;
       if (kind == PineWitnessDrawingKind.positionScenario) {
         final rawTarget = e['scenarioTarget'];
@@ -336,6 +343,7 @@ abstract final class PineDrawingShelfCodec {
         kind: kind,
         plotTextAnchor: plotTextAnchor,
         scenarioTarget: scenarioTarget,
+        resistance: resistance,
         freehandSamples: List.unmodifiable(samples),
         channelAnchor: third,
         fourthAnchor: fourth, fifthAnchor: fifth,

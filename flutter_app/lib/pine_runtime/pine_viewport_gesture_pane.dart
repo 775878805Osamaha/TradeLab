@@ -10,6 +10,7 @@ import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_price_text_formatter.dart';
+import '../chart/chart_annotations.dart' show ChartResistanceSettings;
 import '../engineering_preview/preview34_glyph.dart';
 import '../engineering_preview/preview34_ui.dart';
 import '../chart/chart_viewport.dart';
@@ -36,6 +37,7 @@ part 'pine_curved_geometry.dart';
 part 'pine_freehand_geometry.dart';
 part 'pine_wave_geometry.dart';
 part 'pine_position_scenario.dart';
+part 'pine_fib_resistance_geometry.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -255,6 +257,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   static const _editAppearance = 62;
   static const _editPositionPrices = 63;
   static const _editScenarioTarget = 75;
+  static const _editResistance = 76;
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
@@ -305,6 +308,26 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     });
   }
 
+  Future<void> _editFibResistance(PineWitnessTrend observed) async {
+    final scope = _drawingObjectScopes;
+    final value = await showPreviewPanel<ChartResistanceSettings>(
+      context, previewLabel(context, 'مستويات مقاومة فيبوناتشي', 'Fib resistance levels'),
+      _FibResistanceEditor(observed),
+    );
+    if (!mounted || value == null || scope != _drawingObjectScopes ||
+        !_drawingRevealed(observed) || !widget.drawingWitness ||
+        widget.witnessStyle?.editDrawings != true || _drawingEditStart != null ||
+        PineFibResistanceGeometry.same(value, observed.resistance)) return;
+    final index = _selectedDrawing;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
+    setState(() {
+      _endGesture();
+      _recordDrawingChange();
+      _drawings = [..._drawings]..[index] = observed.copyWith(resistance: value);
+    });
+  }
+
   Future<void> _editPositionScenario(PineWitnessTrend observed) async {
     final original = observed.scenarioTarget;
     if (original == null || observed.positionLocked) return;
@@ -327,6 +350,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _drawings = [..._drawings]..[index] = observed.copyWith(scenarioTarget: target);
     });
   }
+
+  String _fibResistancePlacementInstruction() => _pending == null
+      ? previewLabel(context, 'حدّد بداية خط المرجع', 'Place trend guide start')
+      : previewLabel(context, 'حدّد نهاية خط المرجع', 'Place trend guide end');
 
   String _scenarioPlacementInstruction() => _pending == null
       ? previewLabel(context, 'حدّد مصدر السيناريو', 'Place scenario source')
@@ -1600,6 +1627,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         if (projected.anchoredVwap!.hit(point)) return i;
         continue;
       }
+      if (projected.resistance case final resistance?) {
+        if (resistance.hit(point, drawing.strokeWidth)) return i;
+        continue;
+      }
       if (projected.scenario case final scenario?) {
         if (scenario.hit(point, drawing.strokeWidth)) return i;
         continue;
@@ -1969,6 +2000,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       return projection.anchoredVwap!.visible(plot);
     }
+    if (projection.resistance case final resistance?) return resistance.strokes.isNotEmpty;
     if (projection.scenario case final scenario?) return scenario.visible;
     if (projection.wave case final wave?) return wave.visible;
     if (projection.freehand case final stroke?) {
@@ -2237,6 +2269,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.longPosition, 'رسم مركز شراء', 'Long position drawing'),
             (PineWitnessDrawingKind.shortPosition, 'رسم مركز بيع', 'Short position drawing'),
             (PineWitnessDrawingKind.positionScenario, 'سيناريو سعري يدوي', 'Position scenario'),
+            (PineWitnessDrawingKind.fibSpeedFan, 'مروحة مقاومة فيبوناتشي', 'Fib speed resistance fan'),
+            (PineWitnessDrawingKind.fibSpeedArcs, 'أقواس مقاومة فيبوناتشي', 'Fib speed resistance arcs'),
             (PineWitnessDrawingKind.priceRange, 'نطاق السعر', 'Price range'),
             (PineWitnessDrawingKind.timeRange, 'نطاق الوقت', 'Time range'),
             (
@@ -2446,6 +2480,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
             onTap: () => Navigator.pop(panel, _togglePositionLock),
           ),
+          if (observed.kind.isFibResistance)
+            PreviewRow(
+              key: const Key('drawing-fib-resistance-settings'),
+              title: previewLabel(panel, 'مستويات مقاومة فيبوناتشي', 'Fib resistance levels'),
+              onTap: () => Navigator.pop(panel, _editResistance),
+            ),
           if (observed.kind == PineWitnessDrawingKind.positionScenario)
             PreviewRow(
               key: const Key('drawing-scenario-target'),
@@ -2519,6 +2559,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       await _editDrawingAppearance(observed);
     } else if (option == _editAnnotation) {
       await _editAnnotationText(observed);
+    } else if (option == _editResistance) {
+      await _editFibResistance(observed);
     } else if (option == _editScenarioTarget) {
       await _editPositionScenario(observed);
     } else if (option == _editPositionPrices) {
@@ -2597,6 +2639,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.crossLine => Icons.add,
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
+                          PineWitnessDrawingKind.fibSpeedFan || PineWitnessDrawingKind.fibSpeedArcs => Icons.architecture,
                           PineWitnessDrawingKind.positionScenario => Icons.flag_outlined,
                           PineWitnessDrawingKind.elliottImpulse || PineWitnessDrawingKind.elliottCorrection ||
                           PineWitnessDrawingKind.elliottTriangle ||
@@ -3394,7 +3437,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       ),
                     ),
                   ),
-                  if (_drawing && (_drawingKind == PineWitnessDrawingKind.positionScenario || _drawingKind.isWave || _drawingKind.isFreehand || _drawingKind.isPosition || _drawingKind.isHarmonic || _drawingKind.isOrientedShape || _drawingKind.isPriceAnnotation || _drawingKind.isCurved))
+                  if (_drawing && (_drawingKind.isFibResistance || _drawingKind == PineWitnessDrawingKind.positionScenario || _drawingKind.isWave || _drawingKind.isFreehand || _drawingKind.isPosition || _drawingKind.isHarmonic || _drawingKind.isOrientedShape || _drawingKind.isPriceAnnotation || _drawingKind.isCurved))
                     Positioned(
                       bottom: timeHeight + 6,
                       left: 8,
@@ -3411,6 +3454,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               child: Text(_drawingKind.isPosition ? _positionPlacementInstruction() :
                                   _drawingKind.isOrientedShape ? _orientedPlacementInstruction() :
+                                  _drawingKind.isFibResistance ? _fibResistancePlacementInstruction() :
                                   _drawingKind == PineWitnessDrawingKind.positionScenario ? _scenarioPlacementInstruction() :
                                   _drawingKind.isWave ? _wavePlacementInstruction() :
                                   _drawingKind.isFreehand ? previewLabel(context, 'اسحب للرسم ثم ارفع إصبعك', 'Drag to draw, then release') :
@@ -4308,7 +4352,11 @@ enum PineWitnessDrawingKind {
   elliottTriangle,
   elliottDoubleCombo,
   elliottTripleCombo,
-  positionScenario;
+  positionScenario,
+  fibSpeedFan,
+  fibSpeedArcs;
+
+  bool get isFibResistance => this == fibSpeedFan || this == fibSpeedArcs;
 
   String get waveLabels => switch (this) {
     elliottImpulse => '012345',
@@ -4521,6 +4569,7 @@ final class PineWitnessTrend {
     this._last, {
     this.plotTextAnchor,
     this.scenarioTarget,
+    this.resistance = ChartResistanceSettings.standard,
     this.freehandSamples = const [],
     this.kind = PineWitnessDrawingKind.trend,
     this.strokeWidth = 2,
@@ -4568,6 +4617,7 @@ final class PineWitnessTrend {
   PineWitnessAnchor get last => _last!;
   final PinePlotTextAnchor? plotTextAnchor;
   final PineScenarioTarget? scenarioTarget;
+  final ChartResistanceSettings resistance;
   final List<PineFreehandSample> freehandSamples;
   final PineWitnessDrawingKind kind;
   final double strokeWidth;
@@ -4624,6 +4674,7 @@ final class PineWitnessTrend {
 
   bool sameAnchorsAndStyle(PineWitnessTrend other) =>
       scenarioTarget == other.scenarioTarget &&
+      PineFibResistanceGeometry.same(resistance, other.resistance) &&
       listEquals(freehandSamples, other.freehandSamples) &&
       _first == other._first &&
       _last == other._last &&
@@ -4658,6 +4709,7 @@ final class PineWitnessTrend {
     PineWitnessAnchor? last,
     PinePlotTextAnchor? plotTextAnchor,
     PineScenarioTarget? scenarioTarget,
+    ChartResistanceSettings? resistance,
     List<PineFreehandSample>? freehandSamples,
     double? strokeWidth,
     int? levelMask,
@@ -4699,6 +4751,7 @@ final class PineWitnessTrend {
         last ?? _last,
         plotTextAnchor: plotTextAnchor ?? this.plotTextAnchor,
         scenarioTarget: scenarioTarget ?? this.scenarioTarget,
+        resistance: resistance ?? this.resistance,
         freehandSamples: freehandSamples == null ? this.freehandSamples : List.unmodifiable(freehandSamples),
         kind: form,
         strokeWidth: strokeWidth ?? this.strokeWidth,
@@ -4770,6 +4823,8 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.signpost =>
           first.openUtcMs == last.openUtcMs && first.price != last.price,
         PineWitnessDrawingKind.rectangle ||
+        PineWitnessDrawingKind.fibSpeedFan ||
+        PineWitnessDrawingKind.fibSpeedArcs ||
         PineWitnessDrawingKind.ellipse ||
         PineWitnessDrawingKind.gannBox ||
         PineWitnessDrawingKind.gannFan ||
@@ -5182,6 +5237,7 @@ final class PineWitnessTrend {
         kind.isFreehand ||
         kind.isWave ||
         kind == PineWitnessDrawingKind.positionScenario ||
+        kind.isFibResistance ||
         kind.isChain ||
         kind.isPriceAnnotation ||
         kind.isOrientedShape ||
@@ -5219,7 +5275,7 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 final class PineWitnessDrawingProjection {
   const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
       {this.vertex, this.priceChannel, this.regression, this.fibExtension,
-       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann, this.harmonic, this.orientedShape, this.annotation, this.chain, this.curved, this.freehand, this.wave, this.scenario});
+       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann, this.harmonic, this.orientedShape, this.annotation, this.chain, this.curved, this.freehand, this.wave, this.scenario, this.resistance});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
@@ -5237,6 +5293,7 @@ final class PineWitnessDrawingProjection {
   final PineFreehandGeometry? freehand;
   final PineWaveGeometry? wave;
   final PinePositionScenario? scenario;
+  final PineFibResistanceGeometry? resistance;
   final PineAnchoredVwapFit? vwapFit;
   final PineAnchoredVwapGeometry? anchoredVwap;
   final PinePositionGeometry? position;
@@ -5362,6 +5419,7 @@ final class PineWitnessDrawingProjection {
         drawing.kind.isFreehand ||
         drawing.kind.isWave ||
         drawing.kind == PineWitnessDrawingKind.positionScenario ||
+        drawing.kind.isFibResistance ||
         drawing.kind.isChain ||
         drawing.kind.isPriceAnnotation ||
         drawing.kind.isOrientedShape ||
@@ -5390,6 +5448,13 @@ final class PineWitnessDrawingProjection {
     PineRegressionTrendFit? fit,
     PineAnchoredVwapFit? anchoredFit,
   }) {
+    if (drawing.kind.isFibResistance) {
+      final model = PineFibResistanceGeometry.project(drawing, times, viewport, scale, plot);
+      final a = PineWitnessTrend.project(drawing.first, times, viewport, scale, plot);
+      final b = PineWitnessTrend.project(drawing.last, times, viewport, scale, plot);
+      return model == null || a == null || b == null ? null :
+          PineWitnessDrawingProjection._(a, b, null, resistance: model);
+    }
     if (drawing.kind == PineWitnessDrawingKind.positionScenario) {
       final scenario = PinePositionScenario.project(drawing, times, viewport, scale, plot);
       return scenario == null ? null : PineWitnessDrawingProjection._(
@@ -5779,7 +5844,43 @@ final class _TrendPainter extends CustomPainter {
           ..strokeWidth = lines[i].strokeWidth
           ..color = drawingColor;
         final parallel = projected.parallel;
-        if (projected.scenario case final scenario?) {
+        if (projected.resistance case final resistance?) {
+          if (resistance.strokes.isEmpty) continue;
+          canvas.save();
+          canvas.clipRect(resistance.clip);
+          final travelled = <(PineResistanceBand, double), double>{};
+          final labelOrigins = <(String, Offset)>[];
+          final labelled = <(PineResistanceBand, double)>{};
+          final ar = noteDirection == TextDirection.rtl;
+          for (final stroke in resistance.strokes) {
+            final band = stroke.band;
+            final key = (band, stroke.ratio);
+            final phase = travelled[key] ?? 0;
+            _stroke(canvas, stroke.start, stroke.end, ink, line.pattern, phase: phase);
+            travelled[key] = phase + (stroke.end - stroke.start).distance;
+            if (band == PineResistanceBand.guide || labelled.contains(key)) continue;
+            // Search a visible point along each family; skip labels that
+            // would collide at dense zoom instead of covering candle data.
+            final at = Offset(
+              (stroke.end.dx - 48).clamp(resistance.clip.left, math.max(resistance.clip.left, resistance.clip.right - 54)),
+              (stroke.end.dy - 13).clamp(resistance.clip.top, math.max(resistance.clip.top, resistance.clip.bottom - 14)),
+            );
+            if (labelOrigins.any((p) => (p.$2.dx - at.dx).abs() < 48 && (p.$2.dy - at.dy).abs() < 14)) continue;
+            final ratio = (100 * stroke.ratio).toStringAsFixed(1);
+            final tag = switch (band) {
+              PineResistanceBand.price => ar ? 'سعر' : 'Price',
+              PineResistanceBand.time => ar ? 'زمن' : 'Time',
+              _ => '',
+            };
+            labelOrigins.add((tag.isEmpty ? '$ratio%' :
+                ar ? '$tag \u2066$ratio%\u2069' : '$tag $ratio%', at));
+            labelled.add(key);
+          }
+          for (final (label, at) in labelOrigins) {
+            _label(canvas, label, at, direction: noteDirection, baseStyle: noteStyle);
+          }
+          canvas.restore();
+        } else if (projected.scenario case final scenario?) {
           if (!scenario.visible) continue;
           _stroke(canvas, scenario.source, scenario.destination, ink, line.pattern);
           final ar = noteDirection == TextDirection.rtl;
@@ -6430,6 +6531,7 @@ final class _TrendPainter extends CustomPainter {
          !lines[index].kind.isHarmonic &&
          !lines[index].kind.isWave &&
          lines[index].kind != PineWitnessDrawingKind.positionScenario &&
+         !lines[index].kind.isFibResistance &&
          !lines[index].kind.isGann &&
          !lines[index].kind.isFibTime &&
          lines[index].kind != PineWitnessDrawingKind.fibExtension &&
@@ -6478,6 +6580,18 @@ final class _TrendPainter extends CustomPainter {
     }
     return [
       ...pins,
+      if (projected.resistance case final resistance?)
+        for (final (i, point) in [projected.first, projected.last].indexed)
+          if (resistance.clip.contains(point))
+            CustomPainterSemantics(
+              rect: Rect.fromCenter(center: point, width: 28, height: 28).intersect(resistance.clip),
+              properties: SemanticsProperties(
+                label: i == 0
+                    ? (arabic ? 'بداية مرجع فيبوناتشي' : 'Fibonacci guide start')
+                    : (arabic ? 'نهاية مرجع فيبوناتشي' : 'Fibonacci guide end'),
+                textDirection: noteDirection,
+              ),
+            ),
       if (projected.scenario case final scenario?)
         for (final (point, label) in [
           (scenario.source, arabic ? 'سعر المصدر ${line.first.price}' : 'Source price ${line.first.price}'),

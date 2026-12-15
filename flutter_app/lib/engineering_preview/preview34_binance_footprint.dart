@@ -23,6 +23,8 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   int _width = 20, _duration = 1000, _selected = 0;
   bool _invalid = false;
   _FootprintCells _cells = _FootprintCells.sides;
+  bool _showImbalances = false;
+  int _imbalanceThreshold = 300;
   late BinanceTradeFootprint _model;
 
   @override
@@ -94,6 +96,11 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     final selected = events.elementAtOrNull(_selected);
     final levels = selected?.levels ?? const <FootprintLevel>[];
     final control = selected?.pointOfControl;
+    final imbalances = _showImbalances && selected != null
+        ? footprintDiagonalImbalances(selected,
+            tickUnits: widget.snapshot.tickUnits,
+            thresholdPercent: _imbalanceThreshold)
+        : const <int, FootprintImbalance>{};
     final peak = levels.fold(BigInt.zero, (p, level) {
       final magnitude = switch (_cells) {
         _FootprintCells.sides =>
@@ -249,7 +256,8 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                 ])
                   Expanded(
                     child: PreviewAction(
-                      key: Key('preview34-binance-footprint-cells-${mode.name}'),
+                      key:
+                          Key('preview34-binance-footprint-cells-${mode.name}'),
                       label: l(ar, en),
                       showLabel: true,
                       horizontalPadding: 3,
@@ -291,6 +299,28 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                         'POC: ${bandLabel(control)} · ${_v(control.buy + control.sell)}'),
                     key: const Key('preview34-binance-footprint-poc'),
                     style: TextStyle(color: palette.accent, fontSize: 11)),
+              PreviewAction(
+                key: const Key('preview34-binance-footprint-toggle-imbalance'),
+                label: l('اختلال الحجم بين الصفوف', 'Diagonal imbalance'),
+                showLabel: true,
+                selected: _showImbalances,
+                onPressed: () =>
+                    setState(() => _showImbalances = !_showImbalances),
+              ),
+              if (_showImbalances)
+                Row(children: [
+                  for (final percent in [200, 300, 500])
+                    Expanded(
+                      child: PreviewAction(
+                        key: Key('preview34-binance-footprint-ratio-$percent'),
+                        label: '$percent%',
+                        showLabel: true,
+                        selected: _imbalanceThreshold == percent,
+                        onPressed: () =>
+                            setState(() => _imbalanceThreshold = percent),
+                      ),
+                    ),
+                ]),
               const SizedBox(height: 5),
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -324,6 +354,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                                 color: isPoc ? palette.accent : palette.ink,
                                 fontWeight: isPoc ? FontWeight.w700 : null),
                           );
+                          final imbalance = imbalances[level.priceFloor];
                           return DecoratedBox(
                             key: isPoc
                                 ? const Key(
@@ -340,32 +371,74 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                                         color: isPoc
                                             ? palette.accent
                                             : palette.line))),
-                            child: _cells == _FootprintCells.sides
-                                ? Row(children: [
-                                    Expanded(
-                                        child: _cell(level.sell, peak, sell,
-                                            true, palette.ink)),
-                                    Expanded(child: bandText),
-                                    Expanded(
-                                        child: _cell(level.buy, peak, buy,
-                                            false, palette.ink)),
-                                  ])
-                                : Row(children: [
-                                    Expanded(child: bandText),
-                                    Expanded(
-                                        child: _cell(
-                                            value,
-                                            peak,
-                                            _cells == _FootprintCells.total
-                                                ? palette.accent
-                                                : value.isNegative
-                                                    ? sell
-                                                    : buy,
-                                            true,
-                                            palette.ink,
-                                            key: Key(
-                                                'preview34-binance-footprint-value-${level.priceFloor}'))),
-                                  ]),
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: _showImbalances ? 4 : 0),
+                                    child: _cells == _FootprintCells.sides
+                                        ? Row(children: [
+                                            Expanded(
+                                                child: _cell(level.sell, peak,
+                                                    sell, true, palette.ink)),
+                                            Expanded(child: bandText),
+                                            Expanded(
+                                                child: _cell(level.buy, peak,
+                                                    buy, false, palette.ink)),
+                                          ])
+                                        : Row(children: [
+                                            Expanded(child: bandText),
+                                            Expanded(
+                                                child: _cell(
+                                                    value,
+                                                    peak,
+                                                    _cells ==
+                                                            _FootprintCells
+                                                                .total
+                                                        ? palette.accent
+                                                        : value.isNegative
+                                                            ? sell
+                                                            : buy,
+                                                    true,
+                                                    palette.ink,
+                                                    key: Key(
+                                                        'preview34-binance-footprint-value-${level.priceFloor}'))),
+                                          ]),
+                                  ),
+                                ),
+                                if (imbalance?.sell ?? false)
+                                  Positioned(
+                                    left: 0,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Semantics(
+                                      label: l('اختلال بيع', 'Sell imbalance'),
+                                      child: SizedBox(
+                                        key: Key(
+                                            'footprint-sell-imbalance-${level.priceFloor}'),
+                                        width: 3,
+                                        child: const ColoredBox(color: sell),
+                                      ),
+                                    ),
+                                  ),
+                                if (imbalance?.buy ?? false)
+                                  Positioned(
+                                    right: 0,
+                                    top: 0,
+                                    bottom: 0,
+                                    child: Semantics(
+                                      label: l('اختلال شراء', 'Buy imbalance'),
+                                      child: SizedBox(
+                                        key: Key(
+                                            'footprint-buy-imbalance-${level.priceFloor}'),
+                                        width: 3,
+                                        child: const ColoredBox(color: buy),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           );
                         },
                       ),

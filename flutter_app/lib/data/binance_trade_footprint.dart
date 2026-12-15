@@ -54,6 +54,40 @@ final class FootprintInterval {
   int get trades => lastTradeOrdinal - firstTradeOrdinal + 1;
 }
 
+typedef FootprintImbalance = ({bool buy, bool sell});
+
+/// Compare only immediately adjacent, observed price bands and positive
+/// volumes. Absent bands or zero sides do not create infinite ratios.
+Map<int, FootprintImbalance> footprintDiagonalImbalances(
+    FootprintInterval interval,
+    {required int tickUnits,
+    required int thresholdPercent}) {
+  if (tickUnits <= 0 || thresholdPercent < 100 || thresholdPercent > 1000) {
+    throw RangeError('Unsupported Footprint imbalance settings');
+  }
+  final threshold = BigInt.from(thresholdPercent);
+  final hundred = BigInt.from(100);
+  final result = <int, FootprintImbalance>{};
+
+  for (var i = 1; i < interval.levels.length; i++) {
+    final upper = interval.levels[i - 1];
+    final lower = interval.levels[i];
+    if (upper.priceFloor - lower.priceCeiling != tickUnits ||
+        upper.buy <= BigInt.zero ||
+        lower.sell <= BigInt.zero) {
+      continue;
+    }
+    if (upper.buy * hundred > lower.sell * threshold) {
+      final old = result[upper.priceFloor];
+      result[upper.priceFloor] = (buy: true, sell: old?.sell ?? false);
+    } else if (lower.sell * hundred > upper.buy * threshold) {
+      final old = result[lower.priceFloor];
+      result[lower.priceFloor] = (buy: old?.buy ?? false, sell: true);
+    }
+  }
+  return Map.unmodifiable(result);
+}
+
 class _Cell {
   var buy = BigInt.zero, sell = BigInt.zero;
   int buyTrades = 0, sellTrades = 0;

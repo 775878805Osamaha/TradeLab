@@ -64,12 +64,6 @@ class _RequestState extends State<Preview34TpoRequestPanel> {
     super.dispose();
   }
 
-  String _ascii(String input) => String.fromCharCodes(input.runes.map((rune) {
-        if (rune >= 0x0660 && rune <= 0x0669) return rune - 0x0660 + 48;
-        if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
-        return rune;
-      }));
-
   int get _now => (widget.clock ?? DateTime.now)().millisecondsSinceEpoch;
   int? get _draft => preview34ParseTpoStart(_ascii(_date.text));
   int get _latestClosedStart =>
@@ -307,6 +301,12 @@ class _RequestState extends State<Preview34TpoRequestPanel> {
   }
 }
 
+String _ascii(String input) => String.fromCharCodes(input.runes.map((rune) {
+        if (rune >= 0x0660 && rune <= 0x0669) return rune - 0x0660 + 48;
+        if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
+        return rune;
+      }));
+
 class Preview34TpoPilot extends StatefulWidget {
   const Preview34TpoPilot({super.key, required this.receipt});
   final BinanceTpoRestReceipt receipt;
@@ -317,28 +317,98 @@ class Preview34TpoPilot extends StatefulWidget {
 
 class _TpoState extends State<Preview34TpoPilot> {
   final _scroll = ScrollController();
-  late final List<List<BinanceTpoCell?>> _rows;
+  late final TextEditingController _rowInput;
+  late List<List<BinanceTpoCell?>> _rows;
   late BinanceTpoCell _selected;
-  BinanceTradeTpo get _profile => widget.receipt.profile;
+  late BinanceTpoPrint _inspected;
+  late BinanceTradeTpo _profile;
+  bool _invalidRow = false;
 
   @override
   void initState() {
     super.initState();
-    final profile = _profile;
-    _rows = List.generate(profile.lastRow - profile.firstRow + 1,
-        (_) => List<BinanceTpoCell?>.filled(profile.blockCount, null));
+    _rowInput = TextEditingController();
+    _takeReceipt();
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34TpoPilot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.receipt, oldWidget.receipt)) _takeReceipt();
+  }
+
+  void _takeReceipt() {
+    _profile = widget.receipt.profile;
+    _rowInput.text = '${_profile.rowTicks}';
+    _invalidRow = false;
+    _rows = _grid(_profile);
+    _selected = _profile.stamps.reduce(
+      (a, b) => a.witnessOrdinal >= b.witnessOrdinal ? a : b,
+    );
+    _inspected = _profile.witness(_selected);
+    _centerAfterLayout();
+  }
+
+  List<List<BinanceTpoCell?>> _grid(BinanceTradeTpo profile) {
+    final rows = List.generate(
+      profile.lastRow - profile.firstRow + 1,
+      (_) => List<BinanceTpoCell?>.filled(profile.blockCount, null),
+    );
     for (final cell in profile.stamps) {
-      _rows[profile.lastRow - cell.row][cell.block] = cell;
+      rows[profile.lastRow - cell.row][cell.block] = cell;
     }
-    _selected = profile.stamps
-        .reduce((a, b) => a.witnessOrdinal >= b.witnessOrdinal ? a : b);
+    return rows;
+  }
+
+  void _centerAfterLayout() {
+    final projected = _profile;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _jumpToSelection();
+      if (mounted && identical(_profile, projected)) _jumpToSelection();
     });
+  }
+
+  void _inspect(BinanceTpoCell cell) {
+    setState(() {
+      _selected = cell;
+      _inspected = _profile.witness(cell);
+    });
+  }
+
+  void _regroup() {
+    final ticks = int.tryParse(_ascii(_rowInput.text).trim());
+    if (ticks == null || ticks < 1 || ticks > 100000) {
+      setState(() => _invalidRow = true);
+      return;
+    }
+    try {
+      final projected = BinanceTradeTpo.fromQualifiedWindow(
+        widget.receipt.window,
+        blockMinutes: _profile.blockMinutes,
+        rowTicks: ticks,
+      );
+      final row =
+          _inspected.priceUnits ~/ (projected.rowTicks * projected.tickUnits);
+      final anchored = projected.stamps
+          .where((cell) => cell.block == _selected.block && cell.row == row)
+          .firstOrNull;
+      if (anchored == null) throw const FormatException('Missing TPO anchor');
+      final grid = _grid(projected);
+      setState(() {
+        _profile = projected;
+        _selected = anchored;
+        _rows = grid;
+        _invalidRow = false;
+      });
+      _centerAfterLayout();
+    } on FormatException {
+      // Retain the previously verified grid and trade on invalid settings.
+      setState(() => _invalidRow = true);
+    }
   }
 
   @override
   void dispose() {
+    _rowInput.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -346,9 +416,11 @@ class _TpoState extends State<Preview34TpoPilot> {
   void _jumpToSelection() {
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
-    _scroll.jumpTo(((_profile.lastRow - _selected.row + .5) * _rowHeight -
-            position.viewportDimension / 2)
-        .clamp(0.0, position.maxScrollExtent));
+    _scroll.jumpTo(
+      ((_profile.lastRow - _selected.row + .5) * _rowHeight -
+              position.viewportDimension / 2)
+          .clamp(0.0, position.maxScrollExtent),
+    );
   }
 
   String _price(int units) {
@@ -366,160 +438,299 @@ class _TpoState extends State<Preview34TpoPilot> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final profile = _profile;
-    final witness = profile.witness(_selected);
+    final witness = _inspected;
+    final first = profile.witness(_selected);
     final selectedLetter = profile.letter(_selected.block);
     final selectedStart = profile.startUtcMs + _selected.block * _blockMs;
     final selectedTime =
         '${_shortUtc(selectedStart)}–${_shortUtc(selectedStart + _blockMs)} UTC';
     return Scaffold(
-        body: SafeArea(child: LayoutBuilder(builder: (context, box) {
-      final tableHeight = math.max(162.0, box.maxHeight - 360);
-      return Column(children: [
-        Row(children: [
-          SizedBox(
-              width: 52,
-              child: PreviewAction(
-                  key: const Key('preview34-tpo-exit'),
-                  label: l('عودة للشارت', 'Back to chart'),
-                  icon: Icons.arrow_back,
-                  onPressed: () => Navigator.pop(context))),
-          Expanded(
-              child: Text(l('فرصة السعر الزمني', 'Time Price Opportunity'),
-                  key: const Key('preview34-tpo-mode'),
-                  style: TextStyle(
-                      color: p.ink,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 17))),
-        ]),
-        Expanded(
-            child: SingleChildScrollView(
-                child: Padding(
-          padding: const EdgeInsets.all(14),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('BINANCE:${widget.receipt.symbol}',
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
-            Text(
-                '${_utc(profile.startUtcMs).substring(0, 10)} · ${_shortUtc(profile.startUtcMs)}–${_shortUtc(profile.endUtcMs)} UTC',
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: p.muted, fontSize: 12)),
-            Text(
-                l('${profile.stamps.length} خلية مثبتة · فترتان من 5 دقائق',
-                    '${profile.stamps.length} witnessed cells · two 5-minute blocks'),
-                key: const Key('preview34-tpo-coverage'),
-                style: TextStyle(color: p.muted, fontSize: 12)),
-            Text(
-                l('الفراغ يعني عدم رصد صفقة في ذلك النطاق.',
-                    'Blank cells mean no trade was observed in that price band.'),
-                style: TextStyle(color: p.muted, fontSize: 12)),
-            const SizedBox(height: 10),
-            Directionality(
-                textDirection: TextDirection.ltr,
-                child: Row(children: [
-                  Expanded(
-                      child: Text(l('نطاق السعر', 'Price band'),
-                          style: TextStyle(color: p.muted, fontSize: 12))),
-                  for (var block = 0; block < profile.blockCount; block++)
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final tableHeight = math.min(
+              math.max(162.0, box.maxHeight - 430), _rows.length * _rowHeight);
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 52,
+                      child: PreviewAction(
+                        key: const Key('preview34-tpo-exit'),
+                        label: l('عودة للشارت', 'Back to chart'),
+                        icon: Icons.arrow_back,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ),
                     Expanded(
-                        child: Text(
-                            '${profile.letter(block)} · ${_shortUtc(profile.startUtcMs + block * _blockMs)}',
-                            key: Key('preview34-tpo-heading-$block'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: p.muted, fontSize: 12))),
-                ])),
-            const SizedBox(height: 5),
-            SizedBox(
-                height: tableHeight,
-                child: Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: ListView.builder(
-                    key: const Key('preview34-tpo-rows'),
-                    controller: _scroll,
-                    itemCount: _rows.length,
-                    itemExtent: _rowHeight,
-                    itemBuilder: (context, i) {
-                      final row = profile.lastRow - i;
-                      final price = profile.rowFloorUnits(row);
-                      final band =
-                          '${_price(price)}–${_price(price + (profile.rowTicks - 1) * profile.tickUnits)}';
-                      return DecoratedBox(
-                        decoration: BoxDecoration(
-                            color: i.isEven ? p.layer : null,
-                            border: Border(bottom: BorderSide(color: p.line))),
-                        child: Row(children: [
-                          Expanded(
-                              child: Text(band,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style:
-                                      TextStyle(color: p.ink, fontSize: 11))),
-                          for (final (block, cell) in _rows[i].indexed)
-                            Expanded(
-                                child: cell == null
-                                    ? const SizedBox()
-                                    : Semantics(
-                                        button: true,
-                                        selected: cell == _selected,
-                                        label: l(
-                                          'الفترة ${profile.letter(block)}، نطاق السعر $band',
-                                          'Block ${profile.letter(block)}, price band $band',
+                      child: Text(
+                        l('فرصة السعر الزمني', 'Time Price Opportunity'),
+                        key: const Key('preview34-tpo-mode'),
+                        style: TextStyle(
+                          color: p.ink,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'BINANCE:${widget.receipt.symbol}',
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(
+                              color: p.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            '${_utc(profile.startUtcMs).substring(0, 10)} · ${_shortUtc(profile.startUtcMs)}–${_shortUtc(profile.endUtcMs)} UTC',
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(color: p.muted, fontSize: 12),
+                          ),
+                          Text(
+                            l(
+                              '${profile.stamps.length} خلية مثبتة · فترتان من 5 دقائق',
+                              '${profile.stamps.length} witnessed cells · two 5-minute blocks',
+                            ),
+                            key: const Key('preview34-tpo-coverage'),
+                            style: TextStyle(color: p.muted, fontSize: 12),
+                          ),
+                          Text(
+                            l(
+                              'الفراغ يعني عدم رصد صفقة في ذلك النطاق.',
+                              'Blank cells mean no trade was observed in that price band.',
+                            ),
+                            style: TextStyle(color: p.muted, fontSize: 12),
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('preview34-tpo-regroup-ticks'),
+                                  controller: _rowInput,
+                                  textDirection: TextDirection.ltr,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    labelText: l(
+                                      'حركات السعر لكل صف',
+                                      'Exchange ticks per row',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              PreviewAction(
+                                key: const Key('preview34-tpo-regroup-apply'),
+                                label: l('إعادة التجميع', 'Regroup'),
+                                showLabel: true,
+                                onPressed: () {
+                                  _regroup();
+                                  FocusScope.of(context).unfocus();
+                                },
+                              ),
+                            ],
+                          ),
+                          if (_invalidRow)
+                            Text(
+                              l(
+                                'حجم غير صالح أو تجاوز النطاق 480 صفًا. لم يتغيّر الشارت.',
+                                'Invalid step or more than 480 rows. Chart unchanged.',
+                              ),
+                              key: const Key('preview34-tpo-regroup-invalid'),
+                            ),
+                          const SizedBox(height: 10),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    l('نطاق السعر', 'Price band'),
+                                    style: TextStyle(
+                                      color: p.muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                for (
+                                  var block = 0;
+                                  block < profile.blockCount;
+                                  block++
+                                )
+                                  Expanded(
+                                    child: Text(
+                                      '${profile.letter(block)} · ${_shortUtc(profile.startUtcMs + block * _blockMs)}',
+                                      key: Key('preview34-tpo-heading-$block'),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: p.muted,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          SizedBox(
+                            height: tableHeight,
+                            child: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: ListView.builder(
+                                key: const Key('preview34-tpo-rows'),
+                                controller: _scroll,
+                                itemCount: _rows.length,
+                                itemExtent: _rowHeight,
+                                itemBuilder: (context, i) {
+                                  final row = profile.lastRow - i;
+                                  final price = profile.rowFloorUnits(row);
+                                  final band =
+                                      '${_price(price)}–${_price(price + (profile.rowTicks - 1) * profile.tickUnits)}';
+                                  return DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: i.isEven ? p.layer : null,
+                                      border: Border(
+                                        bottom: BorderSide(color: p.line),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            band,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: p.ink,
+                                              fontSize: 11,
+                                            ),
+                                          ),
                                         ),
-                                        onTap: () =>
-                                            setState(() => _selected = cell),
-                                        child: ExcludeSemantics(
-                                            child: InkWell(
-                                          key: Key(
-                                              'preview34-tpo-cell-$row-$block'),
-                                          onTap: () =>
-                                              setState(() => _selected = cell),
-                                          child: Container(
-                                              alignment: Alignment.center,
-                                              decoration: BoxDecoration(
-                                                  color: p.accent.withValues(
-                                                      alpha: cell == _selected
-                                                          ? .22
-                                                          : .09),
-                                                  border: Border(
-                                                      left: BorderSide(
-                                                          color: p.line))),
-                                              child: Text(profile.letter(block),
-                                                  style: TextStyle(
-                                                      color: p.accent,
-                                                      fontWeight:
-                                                          FontWeight.w700))),
-                                        )))),
-                        ]),
-                      );
-                    },
+                                        for (final (block, cell)
+                                            in _rows[i].indexed)
+                                          Expanded(
+                                            child: cell == null
+                                                ? const SizedBox()
+                                                : Semantics(
+                                                    button: true,
+                                                    selected: cell == _selected,
+                                                    label: l(
+                                                      'الفترة ${profile.letter(block)}، نطاق السعر $band',
+                                                      'Block ${profile.letter(block)}, price band $band',
+                                                    ),
+                                                    onTap: () => _inspect(cell),
+                                                    child: ExcludeSemantics(
+                                                      child: InkWell(
+                                                        key: Key(
+                                                          'preview34-tpo-cell-$row-$block',
+                                                        ),
+                                                        onTap: () =>
+                                                            _inspect(cell),
+                                                        child: Container(
+                                                          alignment:
+                                                              Alignment.center,
+                                                          decoration: BoxDecoration(
+                                                            color: p.accent
+                                                                .withValues(
+                                                                  alpha:
+                                                                      cell ==
+                                                                          _selected
+                                                                      ? .22
+                                                                      : .09,
+                                                                ),
+                                                            border: Border(
+                                                              left: BorderSide(
+                                                                color: p.line,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          child: Text(
+                                                            profile.letter(
+                                                              block,
+                                                            ),
+                                                            style: TextStyle(
+                                                              color: p.accent,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                          ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            l(
+                              'الخلية \u2066$selectedLetter\u2069 · سعر الصفقة: \u2066${_price(witness.priceUnits)}\u2069',
+                              'Cell $selectedLetter · observed trade price: ${_price(witness.priceUnits)}',
+                            ),
+                            key: const Key('preview34-tpo-selection'),
+                          ),
+                          Text(
+                            selectedTime,
+                            key: const Key('preview34-tpo-selected-block-time'),
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(color: p.muted, fontSize: 11),
+                          ),
+                          Text(
+                            l(
+                              'الصفقات \u2066#${witness.firstTradeId}–${witness.lastTradeId}\u2069 · تجميع \u2066#${witness.aggregateId}\u2069',
+                              'Trades #${witness.firstTradeId}–${witness.lastTradeId} · aggregate #${witness.aggregateId}',
+                            ),
+                            key: const Key('preview34-tpo-witness'),
+                            style: TextStyle(color: p.muted, fontSize: 11),
+                          ),
+                          if (first.aggregateId != witness.aggregateId)
+                            Text(
+                              l(
+                                'أول صفقة مجمّعة في الخلية: \u2066#${first.aggregateId}\u2069',
+                                'First aggregate in the regrouped cell: #${first.aggregateId}',
+                              ),
+                              key: const Key('preview34-tpo-first-witness'),
+                              style: TextStyle(color: p.muted, fontSize: 11),
+                            ),
+                          Text(
+                            _utc(witness.utcMs),
+                            key: const Key('preview34-tpo-witness-time'),
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(color: p.muted, fontSize: 11),
+                          ),
+                          const SizedBox(height: 7),
+                          Text(
+                            l(
+                              'عرض تاريخي فقط. لا تداول أو Pine أو Replay.',
+                              'Read-only history. No orders, Pine or Replay.',
+                            ),
+                            style: TextStyle(color: p.muted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                )),
-            const SizedBox(height: 8),
-            Text(
-                l('الخلية \u2066$selectedLetter\u2069 · سعر الصفقة: \u2066${_price(witness.priceUnits)}\u2069',
-                    'Cell $selectedLetter · observed trade price: ${_price(witness.priceUnits)}'),
-                key: const Key('preview34-tpo-selection')),
-            Text(selectedTime,
-                key: const Key('preview34-tpo-selected-block-time'),
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: p.muted, fontSize: 11)),
-            Text(
-                l('الصفقات \u2066#${witness.firstTradeId}–${witness.lastTradeId}\u2069 · تجميع \u2066#${witness.aggregateId}\u2069',
-                    'Trades #${witness.firstTradeId}–${witness.lastTradeId} · aggregate #${witness.aggregateId}'),
-                key: const Key('preview34-tpo-witness'),
-                style: TextStyle(color: p.muted, fontSize: 11)),
-            Text(_utc(witness.utcMs),
-                key: const Key('preview34-tpo-witness-time'),
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: p.muted, fontSize: 11)),
-            const SizedBox(height: 7),
-            Text(
-                l('عرض تاريخي فقط. لا تداول أو Pine أو Replay.',
-                    'Read-only history. No orders, Pine or Replay.'),
-                style: TextStyle(color: p.muted, fontSize: 12)),
-          ]),
-        ))),
-      ]);
-    })));
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
   }
 }

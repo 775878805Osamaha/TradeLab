@@ -445,6 +445,7 @@ void main() {
       '320dp Arabic admitted profile keeps A before B and selects exact distinct market witnesses',
       (t) async {
     final evidence = Platform.environment['TRADELAB_TPO_ARABIC_CHART'];
+    final beforeImage = Platform.environment['TRADELAB_TPO_ARABIC_BEFORE'];
     final public = Platform.environment['TRADELAB_TPO_OFFICIAL_FIXTURE'];
     t.view.physicalSize = const Size(320, 700);
     t.view.devicePixelRatio = 1;
@@ -507,7 +508,57 @@ void main() {
           DateTime.fromMillisecondsSinceEpoch(witness.utcMs, isUtc: true)
               .toIso8601String());
     }
+    final witnessKey = find.byKey(const Key('preview34-tpo-witness'));
+    final witnessTime = find.byKey(const Key('preview34-tpo-witness-time'));
+    final sourceBefore = t.widget<Text>(witnessKey).data;
+    final timeBefore = t.widget<Text>(witnessTime).data;
+    final rowEntry = find.byKey(const Key('preview34-tpo-regroup-ticks'));
+    final regroup = find.byKey(const Key('preview34-tpo-regroup-apply'));
+    Future<void> apply(String value) async {
+      await t.ensureVisible(rowEntry);
+      await t.enterText(rowEntry, value);
+      await t.tap(regroup);
+      await t.pumpAndSettle();
+    }
+
+    final coverage = find.byKey(const Key('preview34-tpo-coverage'));
+    final coverageBefore = t.widget<Text>(coverage).data;
+    if (beforeImage != null) await _snapArabic(t, beforeImage);
+    await apply('0');
+    expect(
+        find.byKey(const Key('preview34-tpo-regroup-invalid')), findsOneWidget);
+    expect(t.widget<Text>(coverage).data, coverageBefore);
+    expect(t.widget<Text>(witnessKey).data, sourceBefore);
+    if (public != null) {
+      await apply('1');
+      expect(find.byKey(const Key('preview34-tpo-regroup-invalid')),
+          findsOneWidget);
+      expect(t.widget<Text>(coverage).data, coverageBefore);
+      expect(t.widget<Text>(witnessKey).data, sourceBefore);
+    }
+    await apply('١٠٠٠٠٠');
+    expect(
+        find.byKey(const Key('preview34-tpo-regroup-invalid')), findsNothing);
+    expect(t.widget<Text>(witnessKey).data, sourceBefore);
+    expect(t.widget<Text>(witnessTime).data, timeBefore);
+    expect(t.widget<Text>(coverage).data, startsWith('2 '));
+    final pinned = receipt.profile.witness(right);
+    final divisor = 100000 * receipt.profile.tickUnits;
+    final firstInBand = receipt.window.source.firstWhere((print) =>
+        print.utcMs >= _start + 300000 &&
+        print.utcMs < _start + 600000 &&
+        print.priceUnits ~/ divisor == pinned.priceUnits ~/ divisor);
+    final fineCause = find.byKey(const Key('preview34-tpo-first-witness'));
+    if (firstInBand.aggregateId != pinned.aggregateId) {
+      expect(t.widget<Text>(fineCause).data,
+          contains('#${firstInBand.aggregateId}'));
+    } else {
+      expect(fineCause, findsNothing);
+    }
     if (evidence != null) await _snapArabic(t, evidence);
+    await apply('10');
+    expect(t.widget<Text>(coverage).data, coverageBefore);
+    expect(t.widget<Text>(witnessKey).data, sourceBefore);
     expect(t.takeException(), isNull);
   });
 }
