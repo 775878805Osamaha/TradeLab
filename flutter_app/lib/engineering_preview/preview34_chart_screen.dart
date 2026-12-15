@@ -2013,7 +2013,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final peer = tradeSymbols.firstWhere((item) =>
       item.code == (_symbol.code == 'BTCUSDT' ? 'ETHUSDT' : 'BTCUSDT'));
     final retired = _compareRetirement = Completer<void>();
-    final transport = widget.loadMarket == null ? Preview34ClosedCandles() : null;
+    Preview34ClosedCandles? transport;
+    final loader = widget.loadMarket;
     try {
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => Preview34MarketCompare(
@@ -2027,11 +2028,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             if (!_current(scope) || retired.isCompleted) {
               throw StateError('Market comparison expired');
             }
-            final loader = widget.loadMarket;
             if (loader != null) return loader(peer, frame.interval);
             // Use the existing strictly pinned closed transport; no Replay
             // session, commands or market actions occur on this route.
-            final rows = await transport!.loadReplayPageAt(peer, frame.interval, cutoff);
+            final rows = await (transport ??= Preview34ClosedCandles())
+                .loadReplayPageAt(peer, frame.interval, cutoff);
             return PreviewFixture('Binance Spot', 'BINANCE:${peer.code}', frame.pine,
               List.unmodifiable([
                 for (final row in rows)
@@ -2084,7 +2085,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               PreviewRow(
                 key: const Key('preview34-compare-option'),
                 title: previewLabel(panel, 'مقارنة الأسواق', 'Market comparison'),
-                subtitle: 'BTCUSDT / ETHUSDT · 5m',
+                subtitle: 'BTCUSDT / ETHUSDT · $_interval',
                 onTap: () => Navigator.pop(panel, 'market_compare'),
               ),
             if (_lineBreakAvailable)

@@ -34,6 +34,7 @@ enum Preview34CompareFrame {
 const _minBars = 8;
 const _maxBars = 256;
 const _maxDateMs = 253402300799999;
+const _compareSymbols = {'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'};
 
 typedef PreviewComparePair = ({PineChartCandle main, PineChartCandle peer});
 
@@ -44,48 +45,12 @@ List<PreviewComparePair> preview34ComparePairs(
   PreviewFixture companion,
   int cutoff,
 ) {
-  const series = {'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'};
-  final frame = Preview34CompareFrame.fromPine(primary.timeframe);
-  if (!series.contains(primary.symbol) ||
-      !series.contains(companion.symbol) ||
-      primary.symbol == companion.symbol ||
-      frame == null ||
-      companion.timeframe != frame.pine ||
-      cutoff > _maxDateMs ||
-      cutoff % frame.stepMs != 0) {
+  if (primary.symbol == companion.symbol ||
+      primary.timeframe != companion.timeframe) {
     throw const FormatException('Unsupported comparison identity');
   }
-  List<PineChartCandle> checked(PreviewFixture fixture) {
-    if (fixture.script != null ||
-        fixture.feeds.isNotEmpty ||
-        fixture.candles.length < _minBars ||
-        fixture.candles.length > _maxBars) {
-      throw const FormatException('Unexpected comparison source');
-    }
-    final bars = fixture.candles;
-    var lastEnd = bars.first.openUtcMs;
-    for (final bar in bars) {
-      if (!bar.confirmed ||
-          bar.openUtcMs < 0 ||
-          bar.openUtcMs % frame.stepMs != 0 ||
-          bar.openUtcMs != lastEnd ||
-          bar.closeUtcMs != bar.openUtcMs + frame.stepMs ||
-          bar.closeUtcMs > cutoff) {
-        throw const FormatException('Invalid comparison candle identity');
-      }
-      bar.toPineBar();
-      final c = bar.candle;
-      if (c.low <= 0 || c.high > double.maxFinite / 4)
-        throw const FormatException('Nonpositive market price');
-      lastEnd = bar.closeUtcMs;
-    }
-    if (lastEnd != cutoff) {
-      throw const FormatException('Unwitnessed comparison end');
-    }
-    return bars;
-  }
-
-  final a = checked(primary), b = checked(companion);
+  final a = _validateWindow(primary, cutoff),
+      b = _validateWindow(companion, cutoff);
   final count = math.min(a.length, b.length);
   final result = <PreviewComparePair>[];
   for (var i = 0; i < count; i++) {
@@ -97,6 +62,47 @@ List<PreviewComparePair> preview34ComparePairs(
     result.add((main: main, peer: peer));
   }
   return List.unmodifiable(result);
+}
+
+List<PineChartCandle> _validateWindow(
+  PreviewFixture fixture,
+  int cutoff,
+) {
+  final frame = Preview34CompareFrame.fromPine(fixture.timeframe);
+  if (frame == null ||
+      !_compareSymbols.contains(fixture.symbol) ||
+      cutoff <= 0 ||
+      cutoff > _maxDateMs ||
+      cutoff % frame.stepMs != 0) {
+    throw const FormatException('Unsupported comparison identity');
+  }
+  if (fixture.script != null ||
+      fixture.feeds.isNotEmpty ||
+      fixture.candles.length < _minBars ||
+      fixture.candles.length > _maxBars) {
+    throw const FormatException('Unexpected comparison source');
+  }
+  final bars = fixture.candles;
+  var lastEnd = bars.first.openUtcMs;
+  for (final bar in bars) {
+    if (!bar.confirmed ||
+        bar.openUtcMs < 0 ||
+        bar.openUtcMs % frame.stepMs != 0 ||
+        bar.openUtcMs != lastEnd ||
+        bar.closeUtcMs != bar.openUtcMs + frame.stepMs ||
+        bar.closeUtcMs > cutoff) {
+      throw const FormatException('Invalid comparison candle identity');
+    }
+    bar.toPineBar();
+    final c = bar.candle;
+    if (c.low <= 0 || c.high > double.maxFinite / 4)
+      throw const FormatException('Nonpositive market price');
+    lastEnd = bar.closeUtcMs;
+  }
+  if (lastEnd != cutoff) {
+    throw const FormatException('Unwitnessed comparison end');
+  }
+  return bars;
 }
 
 typedef PreviewCompareResearch = ({
@@ -182,6 +188,7 @@ class Preview34MarketCompare extends StatefulWidget {
 class _CompareState extends State<Preview34MarketCompare> {
   List<PreviewComparePair>? _pairs;
   bool _failed = false;
+  bool _requested = false;
   bool _showResearch = false;
   PreviewCompareResearch? _research;
   bool _retired = false;
@@ -204,6 +211,20 @@ class _CompareState extends State<Preview34MarketCompare> {
         });
       }),
     );
+    try {
+      if (!_compareSymbols.contains(widget.companion) ||
+          widget.companion == widget.primary.symbol) {
+        throw const FormatException('Unsupported peer');
+      }
+      _validateWindow(widget.primary, widget.cutoff);
+    } on Object {
+      _failed = true;
+    }
+  }
+
+  void _confirm() {
+    if (_requested || _failed || _retired || !widget.current()) return;
+    setState(() => _requested = true);
     unawaited(_load());
   }
 
@@ -471,6 +492,64 @@ class _CompareState extends State<Preview34MarketCompare> {
     );
   }
 
+  Widget _setup(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final colors = PreviewPalette.of(context);
+    final frame = Preview34CompareFrame.fromPine(widget.primary.timeframe)!;
+    final main = widget.primary.symbol.split(':').last;
+    final peer = widget.companion.split(':').last;
+    Widget field(String caption, String text, String key) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(caption,
+                  style: TextStyle(fontSize: 12, color: colors.muted)),
+              const SizedBox(height: 4),
+              Text(text,
+                  key: Key(key),
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                      fontSize: 18,
+                      color: colors.ink,
+                      fontWeight: FontWeight.w600)),
+            ],
+          ),
+        );
+    return ListView(
+      key: const Key('preview-compare-setup'),
+      padding: const EdgeInsetsDirectional.fromSTEB(18, 22, 18, 18),
+      children: [
+        Text(l('اختر السوق المقارن', 'Choose the comparison market'),
+            style: TextStyle(
+                fontSize: 21, color: colors.ink, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(
+            l('نفس الإطار الزمني ولحظة الإغلاق في السوقين. شموع مغلقة فقط.',
+                'Both markets use the same timeframe and closing cutoff. Closed candles only.'),
+            style: TextStyle(color: colors.muted)),
+        const SizedBox(height: 12),
+        field(l('الشارت الحالي', 'Current chart'), main,
+            'preview-compare-setup-primary'),
+        field(l('المصدر والإطار الزمني', 'Source and timeframe'),
+            'Binance Spot · ${frame.interval}', 'preview-compare-setup-frame'),
+        field(l('آخر إغلاق مؤكد', 'Last confirmed close'), _date(widget.cutoff),
+            'preview-compare-setup-cutoff'),
+        const SizedBox(height: 16),
+        FilledButton(
+          key: const Key('preview-compare-confirm'),
+          onPressed: _confirm,
+          child: Text(l('قارن مع $peer', 'Compare with $peer')),
+        ),
+        TextButton(
+          key: const Key('preview-compare-cancel'),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l('إلغاء', 'Cancel')),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -523,13 +602,15 @@ class _CompareState extends State<Preview34MarketCompare> {
               ),
               if (_showResearch && _research != null)
                 Expanded(child: _researchPanel(context, _research!))
+              else if (!_requested && !_failed && !_retired && widget.current())
+                Expanded(child: _setup(context))
               else if (pairs == null)
                 Expanded(
                   child: Center(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Text(
-                        _retired
+                        (_retired || !widget.current())
                             ? l(
                                 'انتهى سياق المقارنة.',
                                 'The comparison context ended.',

@@ -52,9 +52,10 @@ Future<void> tap(WidgetTester t, Finder control) async {
   await t.pumpAndSettle();
 }
 
-Future<void> openRoute(WidgetTester t) async {
+Future<void> openRoute(WidgetTester t, {bool confirm = true}) async {
   await tap(t, key('preview34-chart-more'));
   await tap(t, key('preview34-compare-option'));
+  if (confirm) await tap(t, key('preview-compare-confirm'));
 }
 
 Future<void> capture(WidgetTester t, String suffix) async {
@@ -417,7 +418,13 @@ void main() {
         await tap(t, key('preview34-interval'));
         await tap(t, key('preview34-interval-option-15m'));
       }
-      await openRoute(t);
+      await openRoute(t, confirm: false);
+      if (useArchive15) {
+        expect(t.widget<Text>(key('preview-compare-setup-cutoff')).data,
+            '2025-12-01 20:00 UTC');
+        await capture(t, 'ar-real-public-15m-preflight');
+      }
+      await tap(t, key('preview-compare-confirm'));
       expect(t.widget<Text>(key('preview-compare-utc')).data,
           useArchive15 ? '2025-12-01 19:45 UTC' : '2025-12-01 16:35 UTC');
       expect(t.widget<Text>(key('preview-compare-main-ohlc')).data,
@@ -445,6 +452,76 @@ void main() {
       }
     }, skip: source == null);
   }
+
+  for (final locale in ['ar', 'en']) {
+    testWidgets(
+        '$locale preflight owns the explicit peer and the selected frame',
+        (t) async {
+      final calls = <String>[];
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      await mount(t, symbols, (s, period) async {
+        calls.add('${s.code}:$period');
+        return _fixture(s.code, period: period == '15m' ? quarter : frame);
+      }, locale: locale);
+      symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
+      t.binding.scheduleFrame();
+      await t.pumpAndSettle();
+      await tap(t, key('preview34-interval'));
+      await tap(t, key('preview34-interval-option-15m'));
+      await tap(t, key('preview34-chart-more'));
+      expect(find.text('BTCUSDT / ETHUSDT · 15m'), findsOneWidget);
+      await tap(t, key('preview34-compare-option'));
+      expect(calls, ['BTCUSDT:5m', 'ETHUSDT:5m', 'ETHUSDT:15m']);
+      expect(
+          t.widget<Text>(key('preview-compare-setup-primary')).data, 'ETHUSDT');
+      expect(t.widget<Text>(key('preview-compare-setup-frame')).data,
+          'Binance Spot · 15m');
+      expect(t.widget<Text>(key('preview-compare-setup-cutoff')).data,
+          '2025-12-02 06:00 UTC');
+      expect(
+          find.text(
+              locale == 'ar' ? 'قارن مع BTCUSDT' : 'Compare with BTCUSDT'),
+          findsOneWidget);
+      await capture(t, '$locale-15m-preflight');
+      await tap(t, key('preview-compare-cancel'));
+      expect(calls.length, 3);
+      await openRoute(t);
+      expect(calls.last, 'BTCUSDT:15m');
+      expect(calls.length, 4);
+      expect(key('preview-compare-main-plot'), findsOneWidget);
+    });
+  }
+
+  testWidgets('retirement in preflight never opens the now-stale peer',
+      (t) async {
+    final calls = <String>[];
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    await mount(t, symbols, (s, _) async {
+      calls.add(s.code);
+      return _fixture(s.code);
+    });
+    await openRoute(t, confirm: false);
+    expect(key('preview-compare-confirm'), findsOneWidget);
+    symbols.value = tradeSymbols.firstWhere((s) => s.code == 'XAUUSD');
+    t.binding.scheduleFrame();
+    await t.pumpAndSettle();
+    expect(key('preview-compare-confirm'), findsNothing);
+    expect(find.text('The comparison context ended.'), findsOneWidget);
+    expect(calls, ['BTCUSDT']);
+  });
+
+  testWidgets('invalid local closed window never requests the peer', (t) async {
+    final calls = <String>[];
+    await mount(t, ValueNotifier(null), (s, _) async {
+      calls.add(s.code);
+      return _fixture(s.code, gap: 50);
+    });
+    await openRoute(t, confirm: false);
+    expect(key('preview-compare-confirm'), findsNothing);
+    expect(find.text('A complete matching window could not be verified.'),
+        findsOneWidget);
+    expect(calls, ['BTCUSDT']);
+  });
 
   testWidgets('market switch retires a late peer and never displays it',
       (t) async {

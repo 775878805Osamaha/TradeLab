@@ -3,7 +3,10 @@
 The Preview chart's **Chart actions → Market comparison** opens a real,
 read-only stacked comparison of Binance Spot BTCUSDT and ETHUSDT at 5m or
 15m. Select that timeframe on the ordinary chart before opening comparison;
-no silent timeframe substitution or aggregation occurs. The market currently on the ordinary chart comes first. Both panes
+no silent timeframe substitution or aggregation occurs. The confirmation
+view states the active market, public Binance Spot timeframe and pinned UTC
+close before offering the only eligible counterpart. Canceling makes no peer
+request. A retired context or invalid current closed window cannot start one. The market currently on the ordinary chart comes first. Both panes
 display raw candlesticks with independent price scales and share one UTC
 ruler, touch cursor and horizontal viewport. Tap or hold to inspect both
 OHLC values for the same closed bar; drag and pinch either pane, or use the
