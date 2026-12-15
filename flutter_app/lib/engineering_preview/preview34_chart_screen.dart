@@ -1549,13 +1549,24 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               selected: false,
               onTap: () => Navigator.pop(panel, ChartKind.lineBreak),
             ),
+            const SizedBox(height: 6),
+            _PriceStyleTile(
+              key: const Key('preview34-type-kagi'),
+              kind: ChartKind.kagi,
+              label: previewLabel(panel, 'كاغي التقليدي · للعرض فقط',
+                  'Traditional Kagi · read-only'),
+              selected: false,
+              onTap: () => Navigator.pop(panel, ChartKind.kagi),
+            ),
           ],
         ]),
       )),
       fitContent: true,
     );
-    if (kind == ChartKind.lineBreak) {
-      if (mounted && widget.active && _current(scope)) await _showLineBreak();
+    if (kind == ChartKind.lineBreak || kind == ChartKind.kagi) {
+      if (mounted && widget.active && _current(scope)) {
+        await _showHistoricalEvents(kagi: kind == ChartKind.kagi);
+      }
       return;
     }
     if (mounted && widget.active && kind != null) {
@@ -1662,14 +1673,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       _deepReplay == null &&
       _privatePreview == null;
 
-  Future<void> _showLineBreak() async {
+  Future<void> _showHistoricalEvents({bool kagi = false}) async {
     if (!_lineBreakAvailable) return;
     final fixture = _fixture!;
     await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (route) => Preview34LineBreakRoute(
+      builder: (route) => Preview34HistoricalEventRoute(
         symbol: fixture.symbol,
         interval: fixture.timeframe,
         source: fixture.candles,
+        kagi: kagi,
       ),
     ));
   }
@@ -1808,7 +1820,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       );
     }
     if (action == 'chart_type') await _chartType();
-    if (action == 'line_break' && _current(stamp)) await _showLineBreak();
+    if (action == 'line_break' && _current(stamp)) await _showHistoricalEvents();
     if (action == 'baseline_settings') await _baselineSettings();
     if (action == 'price_input') await _priceInputSettings();
     if (action == 'refresh') await _selectSymbol(_symbol);

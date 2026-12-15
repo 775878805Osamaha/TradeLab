@@ -17,7 +17,8 @@ from pine_frontend import Expr
 from pine_graph import object_ids
 from pine_mtf import IncrementalFixedFeed, TimedValue
 from pine_replay_checkpoint_codec import CheckpointError, check_cancelled, decode_graph, encode_graph
-from pine_runtime import PineRuntime, StrategyStepReceipt, TickOutput, timeframe_seconds
+from pine_runtime import (PineRuntime, StrategyStepReceipt, TickOutput, requested_tuple_arity,
+                          timeframe_seconds, valid_requested_tuple)
 from pine_series_ops import lagged_expression
 from pine_session_feed import ObservedTimeframeFeed
 
@@ -105,7 +106,10 @@ def _locate_probe(program, coordinates):
     matches = []
     while scopes:
         stmt = scopes.pop()
-        scopes.extend(stmt.body)
+        # Function/method bodies here are parameter descriptors, not Stmts;
+        # actual block expressions are retained under the function Expr.
+        if stmt.mode not in ("function","method"):
+            scopes.extend(stmt.body)
         scopes.extend(stmt.alternative)
         pending = [stmt.expr]
         while pending:
@@ -226,6 +230,16 @@ def _restore_calculated(runtime, items, *, cancelled=None):
         count = len(values)
         if count > len(source.samples):
             raise CheckpointError("invalid requested checkpoint prefix length")
+        arity=requested_tuple_arity(expr,runtime.functions)
+        if arity:
+            if count and not valid_requested_tuple(dynamic.get("probe_value"),arity):
+                raise CheckpointError("invalid requested tuple checkpoint probe")
+            for index, entry in enumerate(values):
+                if not index % 1024:
+                    check_cancelled(cancelled)
+                value=entry.value if type(entry) is TimedValue else entry
+                if not valid_requested_tuple(value,arity):
+                    raise CheckpointError("invalid requested tuple checkpoint sample")
         if mode == "observed" and type(source) is ObservedTimeframeFeed:
             calculated = source.calculated([])
             calculated._value_prefix.extend(values)

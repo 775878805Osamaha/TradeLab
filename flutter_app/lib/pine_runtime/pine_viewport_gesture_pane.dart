@@ -949,6 +949,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (drawing.hidden) continue;
       final projected = _drawingProjection(drawing, plot, scale);
       if (projected == null) continue;
+      if (drawing.kind.isRange) {
+        if (projected.hitRange(drawing.kind, point, drawing.fillEnabled)) return i;
+        continue;
+      }
       if (drawing.kind == PineWitnessDrawingKind.ellipse ||
           drawing.kind == PineWitnessDrawingKind.triangle) {
         if (projected.hitFilledShape(drawing.kind, point, interior: drawing.fillEnabled)) return i;
@@ -1150,6 +1154,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final plot = _previewGestureGeometry;
     final projection = _drawingLayout?.forDrawing(drawing);
     if (plot == null || projection == null) return false;
+    if (drawing.kind.isRange) {
+      return projection.rangeBounds(drawing.kind).overlaps(Offset.zero & plot);
+    }
     if (drawing.kind.usesProjectedStroke) {
       return projection.strokes(drawing.kind, plot).isNotEmpty;
     }
@@ -1315,6 +1322,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'قياس السعر والوقت',
               'Measure price and time'
             ),
+            (PineWitnessDrawingKind.priceRange, 'نطاق السعر', 'Price range'),
+            (PineWitnessDrawingKind.timeRange, 'نطاق الوقت', 'Time range'),
             (
               PineWitnessDrawingKind.channel,
               'قناة متوازية',
@@ -1634,6 +1643,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             Icons.crop_landscape,
                           PineWitnessDrawingKind.fibonacci =>
                             Icons.stacked_line_chart,
+                          PineWitnessDrawingKind.priceRange => Icons.height,
+                          PineWitnessDrawingKind.timeRange => Icons.width_normal,
                           PineWitnessDrawingKind.measure => Icons.square_foot,
                           PineWitnessDrawingKind.channel => Icons.ssid_chart,
                           _ => Icons.draw_outlined,
@@ -3150,10 +3161,14 @@ enum PineWitnessDrawingKind {
   extendedLine,
   crossLine,
   ellipse,
-  triangle;
+  triangle,
+  priceRange,
+  timeRange;
+
+  bool get isRange => this == priceRange || this == timeRange;
 
   bool get canFill => this == rectangle || this == ellipse ||
-      this == triangle || this == channel || this == fibonacci;
+      this == triangle || this == channel || this == fibonacci || isRange;
 
   bool get threeAnchors => this == channel || this == triangle;
 
@@ -3392,7 +3407,9 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.horizontalRay ||
         PineWitnessDrawingKind.crossLine =>
           first == last,
-        PineWitnessDrawingKind.channel => first.openUtcMs != last.openUtcMs,
+        PineWitnessDrawingKind.channel ||
+        PineWitnessDrawingKind.timeRange => first.openUtcMs != last.openUtcMs,
+        PineWitnessDrawingKind.priceRange => first.price != last.price,
         PineWitnessDrawingKind.rectangle ||
         PineWitnessDrawingKind.ellipse ||
         PineWitnessDrawingKind.fibonacci =>
@@ -3587,7 +3604,8 @@ final class PineWitnessTrend {
   ({double delta, double? percent, int milliseconds, int bars})? measurement(
     List<int> revealedTimes,
   ) {
-    if (kind != PineWitnessDrawingKind.measure || first == last) return null;
+    if ((!kind.isRange && kind != PineWitnessDrawingKind.measure) ||
+        !hasArea(kind, first, last)) return null;
     final from = _indexOfTime(revealedTimes, first.openUtcMs);
     final to = _indexOfTime(revealedTimes, last.openUtcMs);
     if (from == null || to == null) return null;
@@ -3600,6 +3618,30 @@ final class PineWitnessTrend {
       milliseconds: last.openUtcMs - first.openUtcMs,
       bars: to - from,
     );
+  }
+
+  /// Range tool labels use only the original anchors and revealed UTC grid.
+  String? rangeLabel(List<int> revealedTimes, {required bool arabic}) {
+    if (!kind.isRange) return null;
+    final data = measurement(revealedTimes);
+    if (data == null) return null;
+    String signed(String text, bool positive) => positive ? '+$text' : text;
+    if (kind == PineWitnessDrawingKind.priceRange) {
+      final price = signed(data.delta.toStringAsPrecision(6), data.delta > 0);
+      final ratio = data.percent;
+      if (ratio == null) return 'Δ $price';
+      final pct = signed(ratio.toStringAsFixed(2), ratio > 0);
+      return 'Δ $price ($pct%)';
+    }
+    final bars = signed(data.bars.toString(), data.bars > 0);
+    final ms = data.milliseconds;
+    final minutes = (ms / 60000).toStringAsFixed(1);
+    final duration = ms % 60000 == 0
+        ? signed(minutes, ms > 0)
+        : signed((ms / 1000).toStringAsFixed(ms % 1000 == 0 ? 0 : 3), ms > 0);
+    final unit = ms % 60000 == 0 ? (arabic ? 'د' : 'min') : (arabic ? 'ث' : 's');
+    final candle = arabic ? 'شمعة' : (data.bars.abs() == 1 ? 'bar' : 'bars');
+    return '$bars $candle · $duration $unit';
   }
 
   /// Shift every anchor by the same revealed bar count and screen Y delta.
@@ -3752,6 +3794,35 @@ final class PineWitnessDrawingProjection {
   final Offset? vertex;
   Offset? get control => vertex ?? parallel?.control;
   Rect get ellipseBounds => Rect.fromPoints(first, last);
+
+  /// The secondary dimension is only a display gutter, not a new anchor.
+  Rect rangeBounds(PineWitnessDrawingKind kind) {
+    final box = Rect.fromPoints(first, last);
+    if (kind == PineWitnessDrawingKind.priceRange && box.width < 24) {
+      return Rect.fromCenter(center: box.center, width: 24, height: box.height);
+    }
+    if (kind == PineWitnessDrawingKind.timeRange && box.height < 24) {
+      return Rect.fromCenter(center: box.center, width: box.width, height: 24);
+    }
+    return box;
+  }
+
+  (Offset, Offset) rangeArrow(PineWitnessDrawingKind kind) {
+    final box = rangeBounds(kind);
+    if (kind == PineWitnessDrawingKind.priceRange) {
+      return (Offset(box.center.dx, first.dy), Offset(box.center.dx, last.dy));
+    }
+    return (Offset(first.dx, box.center.dy), Offset(last.dx, box.center.dy));
+  }
+
+  bool hitRange(PineWitnessDrawingKind kind, Offset point, bool interior) {
+    final box = rangeBounds(kind);
+    final (a, b) = rangeArrow(kind);
+    if (PineWitnessTrend.distanceToSegment(point, a, b) <= 4) return true;
+    return box.inflate(4).contains(point) &&
+        (interior || box.width <= 8 || box.height <= 8 ||
+            !box.deflate(4).contains(point));
+  }
 
   static double _side(Offset a, Offset b, Offset p) {
     final edge = b - a;
@@ -4155,6 +4226,43 @@ final class _TrendPainter extends CustomPainter {
               );
             }
           }
+        } else if (line.kind.isRange) {
+          final box = projected.rangeBounds(line.kind);
+          if (!(Offset.zero & plot).overlaps(box)) continue;
+          if (line.fillEnabled) {
+            canvas.drawRect(box, Paint()..color = drawingColor.withAlpha(line.fillAlpha(32)));
+          }
+          for (final (from, to) in [
+            (box.topLeft, box.topRight), (box.topRight, box.bottomRight),
+            (box.bottomRight, box.bottomLeft), (box.bottomLeft, box.topLeft),
+          ]) {
+            _stroke(canvas, from, to, ink, line.pattern);
+          }
+          final (from, to) = projected.rangeArrow(line.kind);
+          final d = to - from;
+          final length = d.distance;
+          if (length.isFinite && length >= 4) {
+            final unit = d / length;
+            final normal = Offset(-unit.dy, unit.dx);
+            final tip = math.min(7.0, length / 2);
+            canvas.drawLine(from, to, ink);
+            canvas.drawLine(to, to - unit * tip + normal * (tip / 2), ink);
+            canvas.drawLine(to, to - unit * tip - normal * (tip / 2), ink);
+          }
+          final arabic = noteDirection == TextDirection.rtl;
+          final label = line.rangeLabel(times, arabic: arabic);
+          if (label != null) {
+            // Isolate generated signed numbers in RTL, so a leftward
+            // duration shows "-12", not the visually reordered "12-".
+            final rtl = arabic && line.kind == PineWitnessDrawingKind.timeRange;
+            final visual = rtl
+                ? label.replaceAllMapped(RegExp(r'[+-]?[0-9]+(?:\.[0-9]+)?'),
+                    (match) => '\u2066${match[0]}\u2069')
+                : label;
+            _label(canvas, visual, box.topLeft.translate(4, -18),
+                direction: rtl ? TextDirection.rtl : TextDirection.ltr,
+                baseStyle: noteStyle);
+          }
         } else if (line.kind.usesProjectedStroke) {
           for (final (from, to) in projected.strokes(line.kind, plot)) {
             _stroke(canvas, from, to, ink, line.pattern);
@@ -4211,7 +4319,8 @@ final class _TrendPainter extends CustomPainter {
   @override
   SemanticsBuilderCallback get semanticsBuilder => (size) {
     final index = selected;
-    if (index == null || index >= lines.length || lines[index].hidden || lines[index].note.isEmpty) {
+    if (index == null || index >= lines.length || lines[index].hidden ||
+        (!lines[index].kind.isRange && lines[index].note.isEmpty)) {
       return const [];
     }
     final line = lines[index];
@@ -4219,15 +4328,21 @@ final class _TrendPainter extends CustomPainter {
         ? PineWitnessDrawingProjection._legacy(line, times, viewport, scale, plot)
         : layout!.forDrawing(line);
     final bounds = Offset.zero & plot;
-    if (projected == null || !bounds.contains(projected.first)) {
-      return const [];
-    }
+    if (projected == null) return const [];
+    final noteVisible = bounds.contains(projected.first) && line.note.isNotEmpty;
+    final range = line.kind.isRange
+        ? projected.rangeBounds(line.kind).intersect(bounds) : Rect.zero;
+    final result = range.isEmpty
+        ? null : line.rangeLabel(times, arabic: noteDirection == TextDirection.rtl);
+    if (!noteVisible && result == null) return const [];
     return [
       CustomPainterSemantics(
-        rect: Rect.fromCenter(center: projected.first, width: 20, height: 20)
-            .intersect(bounds),
+        rect: result != null ? range : Rect.fromCenter(
+          center: projected.first, width: 20, height: 20,
+        ).intersect(bounds),
         properties: SemanticsProperties(
-          label: line.note, textDirection: noteDirection,
+          label: [if (result != null) result, if (noteVisible) line.note].join(' · '),
+          textDirection: noteDirection,
         ),
       ),
     ];

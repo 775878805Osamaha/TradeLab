@@ -7,17 +7,20 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_line_break.dart';
 import 'preview34_ui.dart';
+import 'preview34_kagi_panel.dart';
 
 /// Isolated chart mode: no source-time gestures, Pine or trading actions.
-class Preview34LineBreakRoute extends StatelessWidget {
-  const Preview34LineBreakRoute({
+class Preview34HistoricalEventRoute extends StatelessWidget {
+  const Preview34HistoricalEventRoute({
     super.key,
     required this.symbol,
     required this.interval,
     required this.source,
+    this.kagi = false,
   });
 
   final String symbol, interval;
+  final bool kagi;
   final List<PineChartCandle> source;
 
   @override
@@ -35,7 +38,9 @@ class Preview34LineBreakRoute extends StatelessWidget {
                     SizedBox(
                       width: 52,
                       child: PreviewAction(
-                        key: const Key('preview34-line-break-exit'),
+                        key: Key(kagi
+                            ? 'preview34-kagi-exit'
+                            : 'preview34-line-break-exit'),
                         label: l('عودة للشارت', 'Back to chart'),
                         icon: Icons.arrow_back,
                         onPressed: () => Navigator.pop(context),
@@ -43,8 +48,13 @@ class Preview34LineBreakRoute extends StatelessWidget {
                     ),
                     Expanded(
                       child: Text(
-                        l('كسر الخط · $interval', 'Line Break · $interval'),
-                        key: const Key('preview34-line-break-mode'),
+                        kagi
+                            ? l('كاغي · $interval', 'Kagi · $interval')
+                            : l('كسر الخط · $interval',
+                                'Line Break · $interval'),
+                        key: Key(kagi
+                            ? 'preview34-kagi-mode'
+                            : 'preview34-line-break-mode'),
                         style: TextStyle(
                           color: p.ink,
                           fontSize: 17,
@@ -59,11 +69,18 @@ class Preview34LineBreakRoute extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Preview34LineBreakPanel(
-                          symbol: symbol,
-                          source: source,
-                          plotHeight: math.max(235, box.maxHeight - 368),
-                        ),
+                        if (kagi)
+                          Preview34KagiPanel(
+                            symbol: symbol,
+                            source: source,
+                            height: math.max(235, box.maxHeight - 360),
+                          )
+                        else
+                          Preview34LineBreakPanel(
+                            symbol: symbol,
+                            source: source,
+                            plotHeight: math.max(235, box.maxHeight - 368),
+                          ),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           child: Text(

@@ -64,6 +64,8 @@ class PreviewGlyph extends StatelessWidget {
     Icons.change_history,
     Icons.stacked_line_chart,
     Icons.square_foot,
+    Icons.height,
+    Icons.width_normal,
     Icons.ssid_chart,
     Icons.draw_outlined,
     Icons.straighten,
@@ -269,6 +271,14 @@ class _GlyphPainter extends CustomPainter {
         dot(3, 13, 1.3);
         dot(19, 5, 1.3);
         dot(21, 12, 1.3);
+      case Icons.height:
+        p([7, 4, 17, 4, 17, 20, 7, 20], close: true);
+        p([12, 8, 12, 16]);
+        p([10, 10, 12, 8, 14, 10]);
+      case Icons.width_normal:
+        p([4, 7, 20, 7, 20, 17, 4, 17], close: true);
+        p([8, 12, 16, 12]);
+        p([14, 10, 16, 12, 14, 14]);
       case Icons.square_foot:
         p([4, 5, 4, 20, 21, 20], close: true);
         p([4, 12, 7, 12]);

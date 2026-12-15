@@ -242,6 +242,30 @@ def valid_bar(bar):
     )
 
 
+def requested_tuple_arity(expr, functions):
+    """Only uniquely resolved UDFs with a direct literal tuple result."""
+    if expr.tag!="call":
+        return 0
+    matches=functions.get(("function",expr.value),())
+    if len(matches)!=1:
+        return 0
+    function=matches[0]
+    result=function.expr
+    if result.tag=="function_block":
+        statement=function.alternative[-1] if function.alternative else None
+        if statement is None or statement.name is not None or statement.mode:
+            return 0
+        result=statement.expr
+    return len(result.args) if result.tag=="tuple" else 0
+
+
+def valid_requested_tuple(value, arity):
+    # Reference values, nested tuples and boolean NA qualifiers are outside
+    # this first profile. In particular, do not pretend v6 bool can be na.
+    return type(value) is tuple and len(value)==arity and all(
+        item is None or type(item) in (int,float,str,PineColor) for item in value)
+
+
 class PineRuntime:
     """Coordinates historical bars and caller supplied realtime updates.
 
@@ -749,7 +773,7 @@ class PineRuntime:
             ) if self._compact_object_storage else values)
 
         def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security,*,
-                              live_fixed_interval=None,live_lower_asof=None):
+                              live_fixed_interval=None,live_lower_asof=None,tuple_arity=0):
             offset=0
             if item.tag=="expr_history" and isinstance(item.value,int):
                 offset=item.value
@@ -798,7 +822,10 @@ class PineRuntime:
                     break
                 child.step(item_bar)
                 result=child.probe_value
-                if result is not None and type(result) not in (int,float,str,bool,PineColor):
+                if tuple_arity:
+                    if not valid_requested_tuple(result,tuple_arity):
+                        raise ValueError("requested tuple must return its declared non-boolean scalar components")
+                elif result is not None and type(result) not in (int,float,str,bool,PineColor):
                     raise ValueError("requested expressions must return scalar components in this subset")
                 if observed:
                     series._value_prefix.append(result)
@@ -824,6 +851,9 @@ class PineRuntime:
                 key,expr=(arg.value,arg.args[0]) if arg.tag=="kw" else (names[i],arg)
                 args[key]=expr if key=="expression" else evaluate(expr)
             selection=args["expression"]
+            tuple_arity=requested_tuple_arity(selection,self.functions)
+            if tuple_arity and (not security or live or args.get("lookahead","off")!="off"):
+                raise t.error("requested tuple-returning functions require historical or Replay request.security with lookahead_off")
             nested=selection.tag=="call" and selection.value=="request.security"
             scoped=nested or self._probe is not None
             if scoped and (live or request_context is not None
@@ -891,6 +921,8 @@ class PineRuntime:
                                            (),reference_type=ref_type) for item in items]
                     if self.audit_requests and len(unavailable_requests)<256:
                         unavailable_requests.append((t.line,t.column,symbol,frame,state))
+                    if tuple_arity:
+                        return (None,)*tuple_arity
                     return tuple(missing) if selection.tag=="tuple" else missing[0]
                 if feed is None:
                     raise ValueError("requested feed unavailable; no fallback")
@@ -975,7 +1007,8 @@ class PineRuntime:
                     else:
                         name=None
                         series,offset=calculated_series(context,feed,symbol,frame,item,args.get("gaps","off"),
-                                                        args.get("lookahead","off"),security)
+                                                        args.get("lookahead","off"),security,
+                                                        tuple_arity=tuple_arity)
                     observed=isinstance(series,ObservedTimeframeFeed)
                     nominal=self.nominal_chart_ms or bar.time_close-bar.time
                     if security:
@@ -1001,6 +1034,8 @@ class PineRuntime:
                         else:
                             requests_truncated=True
                     values.append(v)
+                if tuple_arity and values[0] is None:
+                    return (None,)*tuple_arity
                 return tuple(values) if selection.tag=="tuple" else values[0]
             except (ValueError,OverflowError) as err:
                 raise t.error(str(err)) from err

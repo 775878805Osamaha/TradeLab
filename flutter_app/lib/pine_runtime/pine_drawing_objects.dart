@@ -19,6 +19,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
       l('تصحيح فيبوناتشي', 'Fibonacci retracement'),
     PineWitnessDrawingKind.measure =>
       l('قياس السعر والوقت', 'Measure price and time'),
+    PineWitnessDrawingKind.priceRange => l('نطاق السعر', 'Price range'),
+    PineWitnessDrawingKind.timeRange => l('نطاق الوقت', 'Time range'),
     PineWitnessDrawingKind.channel => l('قناة متوازية', 'Parallel channel'),
   };
 }

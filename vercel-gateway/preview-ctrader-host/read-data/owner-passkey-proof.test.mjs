@@ -11,6 +11,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {createRedisOwnerPasskeyStore} from './owner-passkey-redis.mjs';
 import {createOwnerPasskeyProof,ownerPasskeyOrigin,ownerPasskeyRpId} from './owner-passkey-proof.mjs';
 import {createOwnerDataCallback} from './owner-data-callback.mjs';
+import {createPrivateOwnerConnectFixture} from '../../scripts/owner-connect-fixture.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest();
 const appProof='V'.repeat(43);
@@ -199,3 +200,111 @@ test('two workers verify the same owner enrollment using real isolated Redis CAS
     assert.deepEqual(await command('KEYS','*'),[]);
   }finally{proc.kill();await exited;rmSync(dir,{recursive:true,force:true});}
  });
+
+const connect=ownerPasskeyOrigin+'/auth/ctrader/preview34/owner-connect';
+const readiness={enabled:true,protocol:'tradelab.ctrader.owner-connect.v1',scope:'accounts',
+  ownerVerification:'passkey_uv_required',demoOnly:true};
+const connectHeaders={'Origin':ownerPasskeyOrigin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'};
+const appChallenge=()=>randomBytes(32).toString('base64url');
+function post(endpoint,json,headers={}){
+  return new Request(connect+endpoint,{method:'POST',headers:{...connectHeaders,...headers},body:JSON.stringify(json)});
+}
+function fixtureController({clientId='46509_fixture'}={}){
+  const h=harness(),gate={admitted:true,qualified:true,attempts:0,redirects:0,options:0};
+  const flow=createOwnerDataCallback({clientId,key:randomBytes(32),now:()=>h.clock,
+    consumeOwnerInvitation:()=>assert.fail('manual invite never allowed'),passkeyAuthority:h.proof});
+  let pastFinish=null;
+  const handler=createPrivateOwnerConnectFixture({
+    proof:{
+      begin:(...args)=>{gate.options++;return h.proof.begin(...args);},
+      async finish(...args){
+        const checked=await h.proof.finish(...args);
+        await pastFinish?.();
+        return checked;
+      },
+    },
+    flow:{issueFromPasskey:(...args)=>{gate.redirects++;return flow.issueFromPasskey(...args);}},
+    qualifiedFixture:async()=>gate.qualified,
+    authorizeBrowser:async()=>{gate.attempts++;return gate.admitted;},
+  });
+  return {h,handler,flow,gate,onFinish:callback=>{pastFinish=callback;}};
+}
+async function start({handler},challenge){
+  const result=await handler(post('/options',{challenge}));
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('location'),null,'challenge alone never starts OAuth');
+  assert.equal(result.headers.get('cache-control'),'no-store');
+  const all=result.headers.getSetCookie();
+  assert.equal(all.length,1);
+  assert.match(all[0],/^__Host-tl-ct-owner-passkey=[A-Za-z0-9_-]{43}; Max-Age=120; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+  return {options:await result.json(),cookie:all[0].split(';')[0]};
+}
+
+test('unmounted owner-connect fixture allows exact readiness without touching proof and rejects unapproved browsers',
+  async()=>{
+  const f=fixtureController(),challenge=appChallenge();
+  const ready=await f.handler(new Request(connect+'/readiness'));
+  assert.deepEqual(await ready.json(),readiness);
+  assert.match(ready.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
+  assert.equal(ready.headers.getSetCookie().length,0);
+  const wrong=[
+    new Request(connect+'#challenge='+challenge),
+    new Request(connect+'/readiness?x=1'),
+    new Request(connect+'/readiness',{headers:{Authorization:'Bearer not-for-fixture'}}),
+    post('/options',{challenge},{Origin:'https://wrong.invalid'}),
+    post('/options',{challenge},{'Sec-Fetch-Site':'cross-site'}),
+    post('/options',{challenge},{Authorization:'Bearer not-for-fixture'}),
+    post('/options',{challenge},{'Content-Length':'300'}),
+    post('/options',{challenge,extra:'x'.repeat(260)}),
+    post('/verify',{challenge,response:{}}),
+    post('/verify',{challenge,response:{}},{Cookie:
+      '__Host-tl-ct-owner-passkey='+challenge+'; __Host-tl-ct-owner-passkey='+challenge}),
+  ];
+  for(const req of wrong)assert.equal((await f.handler(req)).status,404);
+  f.gate.qualified={not:'a Boolean'};
+  assert.equal((await f.handler(post('/options',{challenge}))).status,404);
+  assert.equal(f.gate.attempts,0);
+  f.gate.qualified=true;f.gate.admitted=false;
+  assert.equal((await f.handler(post('/options',{challenge}))).status,404);
+  assert.equal(f.gate.options,0);assert.equal(f.h.claims,0);assert.equal(f.gate.redirects,0);
+});
+
+test('unmounted owner-connect fixture requires one genuine signed assertion for a read-only callback binding',
+  async()=>{
+  const f=fixtureController(),challenge=appChallenge(),{options,cookie}=await start(f,challenge);
+  const submit=()=>f.handler(post('/verify',{challenge,response:signed(options.challenge,{counter:3})},{Cookie:cookie}));
+  const responses=await Promise.all([submit(),submit()]);
+  assert.deepEqual(responses.map(x=>x.status).sort(),[200,404]);
+  assert.equal(f.h.commits,1);assert.equal(f.gate.redirects,1);
+  const worked=responses.find(x=>x.ok),cookies=worked.headers.getSetCookie();
+  assert.match(cookies[0],/Max-Age=0; Path=\/; Secure; HttpOnly; SameSite=Strict$/);
+  const url=new URL((await worked.json()).location);
+  assert.equal(url.origin,'https://id.ctrader.com');
+  assert.equal(url.searchParams.get('scope'),'accounts');
+  assert.equal(url.searchParams.get('client_id'),'46509_fixture');
+  const redirect=url.searchParams.get('redirect_uri');
+  const exchange=new Request(redirect+'?'+new URLSearchParams({
+    state:url.searchParams.get('state'),code:'fixture-broker-code-never-exchanged'}),
+  {headers:{Cookie:cookies[1].split(';')[0]}});
+  const bound=await f.flow.authorizeCallback(null,exchange);
+  assert.equal(bound.appChallenge,challenge);
+  assert.equal(bound.account,42);
+  assert.equal(bound.scope,'accounts');
+});
+
+test('unmounted owner-connect fixture fences app mismatch, revoked authorization and nonfixture client IDs',
+  async()=>{
+  for(const effect of ['different-intent','admission-revoked','qualification-revoked','nonfixture-client']){
+    const f=fixtureController({clientId:effect==='nonfixture-client'?'46509_demo_only_test_never_used':'46509_fixture'});
+    const challenge=appChallenge(),{options,cookie}=await start(f,challenge);
+    if(effect==='admission-revoked')f.onFinish(()=>{f.gate.admitted=false;});
+    if(effect==='qualification-revoked')f.onFinish(()=>{f.gate.qualified=false;});
+    const response=await f.handler(post('/verify',{
+      challenge:effect==='different-intent'?appChallenge():challenge,
+      response:signed(options.challenge,{counter:3}),
+    },{Cookie:cookie}));
+    assert.equal(response.status,404);
+    assert.equal(response.headers.getSetCookie().length,0);
+    assert.equal(f.gate.redirects,effect==='nonfixture-client'?1:0);
+  }
+});

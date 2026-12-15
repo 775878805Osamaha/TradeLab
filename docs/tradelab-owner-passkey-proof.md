@@ -68,3 +68,13 @@ enrollment with a permanent disabled tombstone. That denies pending passkey
 registration, stale callbacks, and future use of this passkey. This is not
 revocation of an already linked broker or mobile session. No HTTP handler,
 deployment configuration, or live custodian credentials are provided.
+
+
+An unbundled Request-to-Response fixture now exercises the Android readiness
+contract and the subsequent same-origin browser challenge, across the existing
+WebAuthn proof and signed OAuth callback boundary. Even a successful signed
+assertion can only return a URL containing the unusable fixture client ID.
+The fixture rejects non-Boolean or revoked test admission, wrong origin,
+unbound app intent, stale/challenge reuse and nonfixture destinations. It does
+not start a network listener and is explicitly excluded from Vercel packaging.
+This does not qualify the owner browser admission or OAuth with real accounts.
