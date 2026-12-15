@@ -103,8 +103,9 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
                 () => _draft = _draft.copyWith(
                     channelExtendRight: !_draft.channelExtendRight)),
           ]),
-        if (_draft.kind == PineWitnessDrawingKind.fibExtension)
-          group(l('امتداد فيبوناتشي', 'Fib extension'), [
+        if (_draft.kind == PineWitnessDrawingKind.fibExtension || _draft.kind.isFibTime)
+          group(_draft.kind.isFibTime
+              ? l('مستويات الوقت', 'Time levels') : l('امتداد فيبوناتشي', 'Fib extension'), [
             option(
                 'fib-keep-guide',
                 l('خط الموجة', 'Wave guide'),
@@ -112,7 +113,7 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
                 () => _draft = _draft.copyWith(fibGuide: !_draft.fibGuide)),
             option(
                 'fib-price-labels',
-                l('عرض الأسعار', 'Show prices'),
+                _draft.kind.isFibTime ? l('عرض التسميات', 'Show labels') : l('عرض الأسعار', 'Show prices'),
                 _draft.fibPrices,
                 () => _draft = _draft.copyWith(fibPrices: !_draft.fibPrices)),
             option(

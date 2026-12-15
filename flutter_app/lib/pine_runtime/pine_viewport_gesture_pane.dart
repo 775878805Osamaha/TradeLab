@@ -22,6 +22,7 @@ part 'pine_drawing_objects.dart';
 part 'pine_price_channel.dart';
 part 'pine_regression_trend.dart';
 part 'pine_fib_extension.dart';
+part 'pine_fib_time.dart';
 part 'pine_anchored_vwap.dart';
 part 'pine_position_drawing.dart';
 part 'pine_direction_drawings.dart';
@@ -330,7 +331,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         observed.kind == PineWitnessDrawingKind.fibExtension
             ? previewLabel(context, 'مستويات امتداد فيبوناتشي', 'Fib extension levels')
             : previewLabel(context, 'مستويات Fibonacci', 'Fibonacci levels'),
-        _FibLevelEditor(initial: observed.levels));
+        _FibLevelEditor(initial: observed.levels, timeAxis: observed.kind.isFibTime));
     if (!mounted || value == null || widget.seriesIdentity != identity ||
         !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
         !_drawingRevealed(observed) || _drawingEditStart != null) return;
@@ -1059,6 +1060,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         if (projected.anchoredVwap!.hit(point)) return i;
         continue;
       }
+      if (drawing.kind.isFibTime) {
+        if (projected.fibTime!.hit(point, guide: drawing.fibGuide,
+            fill: drawing.fillEnabled)) return i;
+        continue;
+      }
       if (drawing.kind == PineWitnessDrawingKind.fibExtension) {
         if (projected.fibExtension!.hit(point,
             guide: drawing.fibGuide, fill: drawing.fillEnabled)) return i;
@@ -1293,6 +1299,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       return projection.anchoredVwap!.visible(plot);
     }
+    if (drawing.kind.isFibTime) {
+      return projection.fibTime!.visible(plot, guide: drawing.fibGuide);
+    }
     if (drawing.kind == PineWitnessDrawingKind.fibExtension) {
       return projection.fibExtension!.visible(plot, guide: drawing.fibGuide);
     }
@@ -1501,6 +1510,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'تصحيح فيبوناتشي',
               'Fibonacci retracement'
             ),
+            (PineWitnessDrawingKind.fibTimeZone, 'مناطق فيبوناتشي الزمنية', 'Fib time zone'),
+            (PineWitnessDrawingKind.trendFibTime, 'فيبوناتشي زمني للاتجاه', 'Trend-based Fib time'),
             (PineWitnessDrawingKind.fibExtension, 'امتداد فيبوناتشي',
               'Trend-based Fib extension'),
             (
@@ -1851,6 +1862,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.rectangle =>
                             Icons.crop_landscape,
                           PineWitnessDrawingKind.fibExtension ||
+                          PineWitnessDrawingKind.fibTimeZone ||
+                          PineWitnessDrawingKind.trendFibTime ||
                           PineWitnessDrawingKind.fibonacci =>
                             Icons.stacked_line_chart,
                           PineWitnessDrawingKind.priceRange => Icons.height,
@@ -3415,20 +3428,24 @@ enum PineWitnessDrawingKind {
   arrow,
   trendAngle,
   disjointChannel,
-  flatChannel;
+  flatChannel,
+  fibTimeZone,
+  trendFibTime;
+
+  bool get isFibTime => this == fibTimeZone || this == trendFibTime;
 
   bool get isRawChannel => this == priceChannel || this == disjointChannel || this == flatChannel;
 
   bool get isPosition => this == longPosition || this == shortPosition;
 
-  bool get isFib => this == fibonacci || this == fibExtension;
+  bool get isFib => this == fibonacci || this == fibExtension || isFibTime;
 
   bool get isRange => this == priceRange || this == timeRange;
 
   bool get canFill => this == rectangle || this == ellipse ||
       this == triangle || this == channel || isRawChannel || this == regression || isFib || isRange || isPosition;
 
-  bool get threeAnchors => this == channel || isRawChannel || this == triangle || this == fibExtension || isPosition;
+  bool get threeAnchors => this == channel || isRawChannel || this == triangle || this == fibExtension || this == trendFibTime || isPosition;
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
@@ -3447,10 +3464,15 @@ final class PineWitnessFibLevels {
       [0, .236, .382, .5, .618, .786, 1], ['', '', '', '', '', '', '']);
   static const extension = PineWitnessFibLevels._(
       [0, .618, 1, 1.618, 2, 2.618, 4.236], ['', '', '', '', '', '', '']);
+  static const timeZone = PineWitnessFibLevels._(
+      [0, 1, 2, 3, 5, 8, 13], ['', '', '', '', '', '', '']);
+  static const trendTime = PineWitnessFibLevels._(
+      [0, .382, .618, 1, 1.382, 1.618, 2], ['', '', '', '', '', '', '']);
   final List<double> ratios;
   final List<String> names;
 
-  factory PineWitnessFibLevels(List<double> ratios, List<String> names) {
+  factory PineWitnessFibLevels(List<double> ratios, List<String> names,
+      {bool timeAxis = false}) {
     if (ratios.length != standard.ratios.length ||
         names.length != ratios.length) {
       throw const FormatException('Invalid Fibonacci slot count');
@@ -3458,7 +3480,7 @@ final class PineWitnessFibLevels {
     for (var i = 0; i < ratios.length; i++) {
       final ratio = ratios[i];
       if (!ratio.isFinite ||
-          ratio.abs() > 10 ||
+          ratio.abs() > (timeAxis ? 100 : 10) ||
           i > 0 && ratio <= ratios[i - 1] ||
           names[i].length > 24 ||
           names[i].codeUnits.any((unit) =>
@@ -3475,7 +3497,8 @@ final class PineWitnessFibLevels {
 }
 
 class _FibLevelEditor extends StatefulWidget {
-  const _FibLevelEditor({required this.initial});
+  const _FibLevelEditor({required this.initial, required this.timeAxis});
+  final bool timeAxis;
   final PineWitnessFibLevels initial;
   @override
   State<_FibLevelEditor> createState() => _FibLevelEditorState();
@@ -3516,7 +3539,7 @@ class _FibLevelEditorState extends State<_FibLevelEditor> {
           double.parse(_normalizedPercent(controller.text)) / 100,
       ], [
         for (final controller in _names) controller.text.trim()
-      ]);
+      ], timeAxis: widget.timeAxis);
       Navigator.pop(context, value);
     } on FormatException {
       setState(() => _invalid = true);
@@ -3562,8 +3585,10 @@ class _FibLevelEditorState extends State<_FibLevelEditor> {
           if (_invalid)
             Text(previewLabel(
                 context,
-                'رتّب النسب تصاعديًا من −1000 إلى 1000 بلا تكرار.',
-                'Use distinct ascending percentages between −1000 and 1000.')),
+                widget.timeAxis ? 'رتّب النسب من −10000 إلى 10000 بلا تكرار.'
+                    : 'رتّب النسب تصاعديًا من −1000 إلى 1000 بلا تكرار.',
+                widget.timeAxis ? 'Use distinct ascending percentages between −10000 and 10000.'
+                    : 'Use distinct ascending percentages between −1000 and 1000.')),
           PreviewAction(
               key: const ValueKey('fib-level-apply'),
               label: previewLabel(context, 'تطبيق المستويات', 'Apply levels'),
@@ -3598,7 +3623,9 @@ final class PineWitnessTrend {
     this.fibGuide = true,
     this.fibPrices = true,
     this.anchoredVwapSource = PineAnchoredVwapSource.hlc3,
-  }) : levels = levels ?? (kind == PineWitnessDrawingKind.fibExtension
+  }) : levels = levels ?? (kind == PineWitnessDrawingKind.fibTimeZone
+        ? PineWitnessFibLevels.timeZone : kind == PineWitnessDrawingKind.trendFibTime
+        ? PineWitnessFibLevels.trendTime : kind == PineWitnessDrawingKind.fibExtension
         ? PineWitnessFibLevels.extension : PineWitnessFibLevels.standard);
   final PineWitnessAnchor first, last;
   final PineWitnessDrawingKind kind;
@@ -3736,6 +3763,8 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.disjointChannel ||
         PineWitnessDrawingKind.flatChannel ||
         PineWitnessDrawingKind.regression ||
+        PineWitnessDrawingKind.fibTimeZone ||
+        PineWitnessDrawingKind.trendFibTime ||
         PineWitnessDrawingKind.timeRange => first.openUtcMs != last.openUtcMs,
         PineWitnessDrawingKind.priceRange => first.price != last.price,
         PineWitnessDrawingKind.rectangle ||
@@ -4100,6 +4129,7 @@ final class PineWitnessTrend {
     List<TradeCandle>? rawCandles,
   }) {
     if (kind == PineWitnessDrawingKind.triangle ||
+        kind.isFibTime ||
         kind == PineWitnessDrawingKind.fibExtension ||
         kind == PineWitnessDrawingKind.anchoredVwap || kind.isPosition ||
         kind.isRawChannel ||
@@ -4131,7 +4161,7 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 final class PineWitnessDrawingProjection {
   const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
       {this.vertex, this.priceChannel, this.regression, this.fibExtension,
-       this.vwapFit, this.anchoredVwap, this.position});
+       this.vwapFit, this.anchoredVwap, this.position, this.fibTime});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
@@ -4139,6 +4169,7 @@ final class PineWitnessDrawingProjection {
   final PinePriceChannelGeometry? priceChannel;
   final PineRegressionTrendFit? regression;
   final PineFibExtensionGeometry? fibExtension;
+  final PineFibTimeGeometry? fibTime;
   final PineAnchoredVwapFit? vwapFit;
   final PineAnchoredVwapGeometry? anchoredVwap;
   final PinePositionGeometry? position;
@@ -4260,6 +4291,7 @@ final class PineWitnessDrawingProjection {
     List<TradeCandle>? rawCandles,
   }) {
     if (drawing.kind == PineWitnessDrawingKind.triangle ||
+        drawing.kind.isFibTime ||
         drawing.kind == PineWitnessDrawingKind.fibExtension ||
         drawing.kind == PineWitnessDrawingKind.anchoredVwap || drawing.kind.isPosition ||
         drawing.kind.isRawChannel ||
@@ -4333,6 +4365,14 @@ final class PineWitnessDrawingProjection {
       if (c == null) return null;
       return PineWitnessDrawingProjection._(a, b, null, vertex: c,
           position: PinePositionGeometry(distances, a, b, c));
+    }
+    if (drawing.kind.isFibTime) {
+      final anchor = drawing.channelAnchor;
+      final c = anchor == null ? null : point(anchor);
+      if (drawing.kind == PineWitnessDrawingKind.trendFibTime && c == null) return null;
+      final model = PineFibTimeGeometry.project(drawing, a, b, times, viewport, plot);
+      return model == null ? null : PineWitnessDrawingProjection._(
+          a, b, null, vertex: c, fibTime: model);
     }
     if (drawing.kind == PineWitnessDrawingKind.fibExtension) {
       final anchor = drawing.channelAnchor;
@@ -4755,6 +4795,43 @@ final class _TrendPainter extends CustomPainter {
             _label(canvas, 'AVWAP $value$suffix', tip.translate(6, -17),
                 direction: noteDirection, baseStyle: noteStyle);
           }
+        } else if (projected.fibTime case final time?) {
+          if (line.fibGuide) _stroke(canvas, a, b, ink, line.pattern);
+          final marks = time.marks;
+          for (var j = 1; line.fillEnabled && j < marks.length; j++) {
+            final left = marks[j - 1], right = marks[j];
+            if (!left.outsideTape && !right.outsideTape) {
+              canvas.drawRect(Rect.fromLTRB(left.x, 0, right.x, plot.height),
+                  Paint()..color = drawingColor.withAlpha(line.fillAlpha(j.isOdd ? 12 : 22)));
+            }
+          }
+          var previousTag = double.negativeInfinity;
+          var previousProjectionTag = double.negativeInfinity;
+          for (final mark in marks) {
+            final low = Offset(mark.x, 0);
+            final high = Offset(mark.x, plot.height);
+            _stroke(canvas, low, high,
+                mark.outsideTape ? (Paint()
+                    ..color = drawingColor.withAlpha(170)
+                    ..strokeWidth = ink.strokeWidth) : ink,
+                mark.outsideTape ? PineWitnessLinePattern.dashed : line.pattern);
+          }
+          for (final mark in marks) {
+            final previous = mark.outsideTape ? previousProjectionTag : previousTag;
+            if ((line.fibPrices || mark.outsideTape) &&
+                (mark.x - previous >= (mark.outsideTape ? 85 : 30))) {
+              _label(canvas, PineFibTimeGeometry.label(mark,
+                      arabic: noteDirection == TextDirection.rtl),
+                  Offset(math.min(mark.x + 3, math.max(2, plot.width - (mark.outsideTape ? 117 : 28))),
+                      math.max(0, plot.height - (mark.outsideTape ? 36 : 18))),
+                  direction: noteDirection, baseStyle: noteStyle);
+              if (mark.outsideTape) {
+                previousProjectionTag = mark.x;
+              } else {
+                previousTag = mark.x;
+              }
+            }
+          }
         } else if (projected.fibExtension case final extension?) {
           if (line.fibGuide) {
             final guide = Paint()
@@ -4922,6 +4999,7 @@ final class _TrendPainter extends CustomPainter {
         (!lines[index].kind.isRange &&
          !lines[index].kind.isRawChannel &&
          lines[index].kind != PineWitnessDrawingKind.regression &&
+         !lines[index].kind.isFibTime &&
          lines[index].kind != PineWitnessDrawingKind.fibExtension &&
          lines[index].kind != PineWitnessDrawingKind.anchoredVwap &&
          !lines[index].kind.isPosition &&
@@ -4957,6 +5035,16 @@ final class _TrendPainter extends CustomPainter {
             bounds.contains(projected.first)
         ? pineProjectedTrendAngle(projected.first, projected.last) : null;
     return [
+      if (projected.fibTime case final time?)
+        for (final mark in time.marks)
+          CustomPainterSemantics(
+            rect: Rect.fromLTWH(mark.x - 6, math.max(0, bounds.bottom - 26), 12, 26)
+                .intersect(bounds),
+            properties: SemanticsProperties(
+              label: PineFibTimeGeometry.label(mark, arabic: arabic),
+              textDirection: noteDirection,
+            ),
+          ),
       if (angle != null)
         CustomPainterSemantics(
           rect: Rect.fromLTWH(projected.first.dx, projected.first.dy, 120, 26)

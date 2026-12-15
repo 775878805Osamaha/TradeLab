@@ -42,6 +42,7 @@ import 'preview34_private_strategy_panel.dart';
 import 'preview34_ui.dart';
 import 'preview34_line_break_panel.dart';
 import 'preview34_symbol_picker.dart';
+import 'preview34_symbol_details.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
 import 'preview34_replay_transport.dart';
@@ -1920,6 +1921,65 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     ));
   }
 
+  Future<void> _showSymbolDetails() async {
+    final fixture = _fixture;
+    final symbol = _symbol;
+    final interval = _interval;
+    final replay = _replay;
+    final venue = symbol.source == TradeSource.binance ? 'BINANCE' : 'CTRADER';
+    final connection = venue == 'CTRADER' ? widget.cTrader : null;
+    final generation = connection?.generation;
+    final minutes = _intervalsFor(symbol)[interval];
+    final expectedFrame = interval == '1D' || interval == '1W'
+        ? interval : '$minutes';
+    PineChartCandle? closed;
+    if (!_fullSynthetic &&
+        _deepReplay == null &&
+        !_loading &&
+        _marketIssue == null &&
+        fixture != null &&
+        fixture.script == null &&
+        fixture.symbol == '$venue:${symbol.code}' &&
+        (fixture.timeframe == expectedFrame ||
+            (widget.loadMarket != null && fixture.timeframe == interval)) &&
+        (venue != 'CTRADER' || connection?.canRead == true)) {
+      if (replay == null) {
+        final visible = fixture.previewCandles;
+        if (visible.isNotEmpty && visible.last.confirmed) closed = visible.last;
+      } else {
+        final requested = replay.requestedCursor ?? 0;
+        final rendered = replay.frame?.cursor ?? requested;
+        final cursor = requested < rendered ? requested : rendered;
+        if (cursor > 0 && cursor <= fixture.candles.length) {
+          final candidate = fixture.candles[cursor - 1];
+          if (candidate.confirmed) closed = candidate;
+        }
+      }
+    }
+    if (_playing) setState(_stopPlaying);
+    final syntheticDisplay = _priceStyle == ChartKind.heikinAshi;
+    final stamp = _context;
+    Widget snapshot(bool valid) => Preview34SymbolDetails(
+      symbol: symbol,
+      interval: interval,
+      closed: valid ? closed : null,
+      replay: replay != null,
+      syntheticDisplay: syntheticDisplay,
+    );
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) {
+        if (connection == null) return snapshot(true);
+        return ListenableBuilder(
+          listenable: connection,
+          builder: (_, child) => snapshot(
+            _current(stamp) && connection.canRead &&
+                connection.generation == generation,
+          ),
+        );
+      }),
+    );
+  }
+
   Future<void> _chartActions() async {
     final stamp = _context;
     final action = await showPreviewPanel<String>(
@@ -1944,6 +2004,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               ),
               subtitle: _priceStyleLabel(panel, _priceStyle),
               onTap: () => Navigator.pop(panel, 'chart_type'),
+            ),
+            PreviewRow(
+              key: const Key('preview34-symbol-details-option'),
+              title: previewLabel(panel, 'تفاصيل الرمز', 'Symbol details'),
+              subtitle: previewLabel(panel, 'المصدر وآخر شمعة مغلقة',
+                'Source and last closed candle'),
+              onTap: () => Navigator.pop(panel, 'symbol_details'),
             ),
             if (_lineBreakAvailable)
               PreviewRow(
@@ -2054,6 +2121,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       );
     }
     if (action == 'chart_type') await _chartType();
+    if (action == 'symbol_details') await _showSymbolDetails();
     if (action == 'line_break' && _current(stamp)) await _showHistoricalEvents();
     if (action == 'baseline_settings') await _baselineSettings();
     if (action == 'price_input') await _priceInputSettings();

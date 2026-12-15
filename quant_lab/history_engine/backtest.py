@@ -14,6 +14,7 @@ import re
 
 from pine_runtime import Bar, PineRuntime, number, valid_bar
 from pine_strategy import ClosedTrade, Fill
+from .monthly_risk import MonthlyRisk, MonthlyRiskReceipt
 
 MAX_PARTITION_ROWS = 4096
 MAX_EQUITY_SAMPLES = 256
@@ -285,6 +286,7 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                  cancelled: Callable[[], bool] | None = None,
                  collect_equity: list[tuple[int, Decimal]] | None = None,
                  collect_drawdown: list[Decimal] | None = None,
+                 collect_monthly_risk: list[MonthlyRiskReceipt] | None = None,
                  compact_ledger: bool = False,
                  processed: Callable[[int], None] | None = None) -> BacktestReceipt:
     """Run legacy Pine semantics once across ascending partitions.
@@ -296,7 +298,9 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
     belong to the owner of this adapter, not to this pure evaluator. If an
     empty output list is supplied, it receives at most 256 uniformly spaced
     equity samples only after evaluation succeeds. Optional aligned drawdown
-    samples use the full-session running peak, not just the sampled equity. Transport admission and
+    samples use the full-session running peak, not just the sampled equity.
+    An optional separate monthly result uses full-stream UTC boundaries; it
+    also escapes only after exact coverage and cancellation checks pass. Transport admission and
     archive re-verification still precede publication by the caller. The
     history worker may use a chunked ledger for copy-on-write broker steps;
     the caller must not export the worker-local broker to a checkpoint.
@@ -312,6 +316,11 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
     if collect_drawdown is not None and (collect_equity is None or
             type(collect_drawdown) is not list or collect_drawdown or collect_drawdown is collect_equity):
         raise BacktestError("expected separate empty drawdown output with equity")
+    if collect_monthly_risk is not None and (type(collect_monthly_risk) is not list
+            or collect_monthly_risk or collect_monthly_risk is collect_equity
+            or collect_monthly_risk is collect_drawdown):
+        raise BacktestError("expected separate empty monthly risk output")
+    risk = MonthlyRisk() if collect_monthly_risk is not None else None
     samples = [] if collect_equity is not None else None
     drawdown_samples = [] if collect_drawdown is not None else None
     sample_count = min(expected, MAX_EQUITY_SAMPLES)
@@ -372,6 +381,8 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                     output = runtime.step(bar, dataset_last=last, last_confirmed_history=last)
                     statement = runtime.last_strategy_receipt
                     snapshot = statement.post_fill
+                    if risk is not None:
+                        risk.observe(bar.time, bar.time_close, snapshot.equity)
                     _digest_market_row(markets, row)
                     _digest(results, (output.bar_index, output.plots, statement))
                     peak = max(peak, snapshot.equity)
@@ -410,4 +421,6 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
         collect_equity.extend(samples)
     if drawdown_samples is not None:
         collect_drawdown.extend(drawdown_samples)
+    if risk is not None and risk.latest is not None:
+        collect_monthly_risk.append(risk.latest)
     return receipt

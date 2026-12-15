@@ -145,7 +145,10 @@ test('proof-authorized OAuth state is internal, one-use, and rechecks owner revo
   const permit=await flow.authorizeCallback(null,req);
   assert.deepEqual(permit,{owner:'fixture-owner',account:42,expires:220000,appChallenge:appProof,
     code:'fixture-callback-code',scope:'accounts',redirectUri:capture});
+  assert.equal(await flow.revalidateGrant(permit),true);
+  assert.equal(await flow.revalidateGrant({...permit}),false);
   h.record.enabled=false;
+  assert.equal(await flow.revalidateGrant(permit),false);
   assert.equal(await flow.authorizeCallback(null,req),null);
 });
 

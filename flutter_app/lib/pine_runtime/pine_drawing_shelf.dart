@@ -159,7 +159,7 @@ abstract final class PineDrawingShelfCodec {
           fibReverse is! bool ||
           fibGuide is! bool ||
           fibPrices is! bool ||
-          (kind != PineWitnessDrawingKind.fibExtension &&
+          (!kind.isFibTime && kind != PineWitnessDrawingKind.fibExtension &&
               (fibReverse || !fibGuide || !fibPrices)) ||
           vwapSource == null ||
           (kind != PineWitnessDrawingKind.anchoredVwap &&
@@ -239,6 +239,7 @@ abstract final class PineDrawingShelfCodec {
         levels: PineWitnessFibLevels(
           ratios.map((ratio) => (ratio as num).toDouble()).toList(),
           labels.cast<String>(),
+          timeAxis: kind.isFibTime,
         ),
       ));
     }

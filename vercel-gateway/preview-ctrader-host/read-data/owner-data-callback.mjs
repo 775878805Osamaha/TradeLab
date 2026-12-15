@@ -18,6 +18,7 @@ export function createOwnerDataCallback({clientId,key,consumeOwnerInvitation,pas
      (passkeyAuthority!==undefined&&(typeof passkeyAuthority?.consumeProof!=='function'||
        typeof passkeyAuthority?.revalidateBinding!=='function')))throw Error('owner_data_callback_config');
   const secret=Buffer.from(key);
+  const issuedGrants=new WeakMap();
   const mac=value=>createHmac('sha256',secret).update('tradelab-owner-data-browser-v1\0'+value).digest('base64url');
   const encode=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
   function validBinding(v){
@@ -84,9 +85,23 @@ export function createOwnerDataCallback({clientId,key,consumeOwnerInvitation,pas
           signal?.throwIfAborted();
           if(!validBinding(binding))return null;
         }
-        return {owner:binding.owner,account:binding.account,expires:binding.expires,
-          appChallenge:binding.challenge,code:codes[0],scope:'accounts',redirectUri};
+        const grant=Object.freeze({owner:binding.owner,account:binding.account,expires:binding.expires,
+          appChallenge:binding.challenge,code:codes[0],scope:'accounts',redirectUri});
+        issuedGrants.set(grant,Object.hasOwn(binding,'ownerEpoch')
+          ?Object.freeze({epoch:binding.ownerEpoch,owner:binding.owner,account:binding.account})
+          :null);
+        return grant;
       }catch{return null;}
+    },
+    async revalidateGrant(grant,signal){
+      signal?.throwIfAborted();
+      if(!issuedGrants.has(grant))return false;
+      const binding=issuedGrants.get(grant);
+      if(binding===null)return true; // Branded legacy, invite-only grant.
+      const live=grant.expires>now()&&
+        (await passkeyAuthority.revalidateBinding(binding,signal))===true;
+      signal?.throwIfAborted();
+      return live&&grant.expires>now();
     },
   };
 }

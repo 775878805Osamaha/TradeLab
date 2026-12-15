@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_workspace.dart';
+import '../pine_runtime/pine_strategy_report.dart' show PineMonthlyRisk;
 import 'preview34_closed_candles.dart';
 import 'preview34_deep_replay_driver.dart';
 import 'preview_deep_backtest.dart';
@@ -125,6 +126,42 @@ List<PreviewDeepEquityPoint> _equityCurve(
     throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
   }
   return List.unmodifiable(points);
+}
+
+PineMonthlyRisk _monthlyRisk(Object? raw, {
+  required int start,
+  required int end,
+  required int timeframe,
+}) {
+  if (raw is! Map<String, Object?> ||
+      !_exact(raw, {'months', 'start_ms', 'end_ms', 'sharpe', 'sortino'})) {
+    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+  }
+  final n = raw['months'], first = raw['start_ms'], last = raw['end_ms'];
+  if (n is! int || n < 2 || first is! int || last is! int ||
+      first <= start || last > end || last <= first ||
+      (first - start) % timeframe != 0 || (last - start) % timeframe != 0 ||
+      first % Duration.millisecondsPerDay != 0 ||
+      last % Duration.millisecondsPerDay != 0) {
+    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+  }
+  final a = DateTime.fromMillisecondsSinceEpoch(first, isUtc: true);
+  final b = DateTime.fromMillisecondsSinceEpoch(last, isUtc: true);
+  if (a.day != 1 || b.day != 1 || 12 * (b.year - a.year) + b.month - a.month != n) {
+    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+  }
+  double? score(String key) {
+    final value = raw[key];
+    if (value == null) return null;
+    final parsed = double.tryParse(_metric(value));
+    if (parsed == null || !parsed.isFinite) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+    }
+    return parsed;
+  }
+
+  return (count: n, firstUtcMs: first, endUtcMs: last,
+      sharpe: score('sharpe'), sortino: score('sortino'));
 }
 
 Map<String, Object?> _payload(Map<String, Object?> reply, String field) {
@@ -363,6 +400,7 @@ final class Preview34DeepBacktestDriver
             'final_open_profit',
             'max_drawdown',
             if (result.containsKey('equity_curve')) 'equity_curve',
+            if (result.containsKey('monthly_risk')) 'monthly_risk',
           }) ||
           result['timeframe_ms'] is! int ||
           result['start_ms'] is! int ||
@@ -404,6 +442,14 @@ final class Preview34DeepBacktestDriver
                   maxDrawdown: maxDrawdown,
                 )
               : const [],
+          monthlyRisk: result.containsKey('monthly_risk')
+              ? _monthlyRisk(
+                  result['monthly_risk'],
+                  start: window.start.millisecondsSinceEpoch,
+                  end: window.end.millisecondsSinceEpoch,
+                  timeframe: coverage.interval.inMilliseconds,
+                )
+              : null,
           netProfit: _metric(result['final_net_profit']),
           openProfit: _metric(result['final_open_profit']),
           maxDrawdown: maxDrawdown,

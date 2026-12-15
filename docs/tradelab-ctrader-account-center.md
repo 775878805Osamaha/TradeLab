@@ -31,3 +31,18 @@ registered callback and application; qualify hosted Redis and a registered
 owner passkey; and verify exact signed Android App Links. Packaging, local
 regressions and a certificate-only route are not production admission,
 consent or proof of broker data.
+
+
+### Owner retirement during an in-flight callback
+
+A successful private passkey callback returns a grant branded only inside
+the callback module. It rechecks current passkey authority before exchange,
+before publishing the mobile binding and immediately before returning a
+credential. It never exposes the owner epoch. If verification fails, the
+synthetic test confirms the just-created lease is retired, and only the
+exact original Redis bytes are eligible for cleanup. A replacement binding
+is not removed. The branded legacy invitation path remains unchanged.
+
+These local race tests do not enable any hosted route or constitute a
+distributed atomic guarantee after the final check. Existing sessions and
+their explicit retirement behavior are unchanged.

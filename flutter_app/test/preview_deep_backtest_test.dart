@@ -83,8 +83,10 @@ Future<void> pump(
   await tester.pumpAndSettle();
 }
 
-Future<void> captureEvidence(WidgetTester tester) async {
-  final path = Platform.environment['TRADELAB_DEEP_EVIDENCE'];
+Future<void> captureEvidence(WidgetTester tester, {
+  String variable = 'TRADELAB_DEEP_EVIDENCE',
+}) async {
+  final path = Platform.environment[variable];
   if (path == null) return;
   final boundary = tester.renderObject<RenderRepaintBoundary>(k('deep-result-evidence'));
   final data = await tester.runAsync(() async {
@@ -149,6 +151,13 @@ void main() {
       netProfit: '3',
       openProfit: '0',
       maxDrawdown: '1',
+      monthlyRisk: (
+        count: 2,
+        firstUtcMs: DateTime.utc(2025, 4).millisecondsSinceEpoch,
+        endUtcMs: DateTime.utc(2025, 6).millisecondsSinceEpoch,
+        sharpe: -0.0166666667,
+        sortino: -0.02318382889,
+      ),
       equityCurve: [
         (openMs: driver.request.start.millisecondsSinceEpoch, equity: 100, drawdown: 0),
         (
@@ -200,6 +209,14 @@ void main() {
     await tester.tap(k('deep-curve-select-equity'));
     await tester.pumpAndSettle();
     expect(find.text('2025-04-05T00:00:00.000Z · 101.25'), findsOneWidget);
+    final monthly = k('deep-monthly-risk');
+    await tester.scrollUntilVisible(monthly, 120);
+    await tester.tap(monthly);
+    await tester.pumpAndSettle();
+    expect(find.text('2025-04-01 — 2025-06-01 UTC'), findsOneWidget);
+    expect(find.text('-0.0167'), findsOneWidget);
+    expect(find.text('-0.0232'), findsOneWidget);
+    await captureEvidence(tester, variable: 'TRADELAB_DEEP_MONTHLY_EVIDENCE');
   });
 
   testWidgets('Strategy Tester opens honest no-archive route', (tester) async {

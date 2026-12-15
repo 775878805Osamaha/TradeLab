@@ -26,3 +26,18 @@ references because different source coverage, initial capital and settings
 can produce different samples. Tests cover an independent +10%/-10% oracle,
 flat equity, missing data, a large future-incomplete value, and actual
 Linux C/CPython strategy equity at a confirmed Replay cutoff.
+
+
+## Authenticated Deep Backtesting
+
+The worker's second path computes the same monthly convention in constant
+memory while its pinned archive lease is read. It sees all admitted closes,
+not the up-to-256 sampled points used by the chart. It emits the optional
+`monthly_risk` receipt only after the archive, continuity and cancellation
+checks. The Flutter deep-result route rejects malformed or out-of-window
+metrics and keeps older receipts usable without inventing these values.
+
+A fixture runs the real Pine broker over daily bars; its next two equity
+closures produce +10% and -10%. The strategy and market fingerprints match
+a run without the metrics collector. The Android job's resource ceilings
+are not changed and this does not qualify an installed device.

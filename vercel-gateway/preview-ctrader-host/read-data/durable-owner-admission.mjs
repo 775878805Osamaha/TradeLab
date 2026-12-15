@@ -33,13 +33,15 @@ const revokeScript=[
  'if redis.call("GET",KEYS[2])==ARGV[1] then redis.call("DEL",KEYS[2]) end;return 1'
 ].join(' ');
 
-export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,authorizeCallback,
+export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,authorizeCallback,revalidateGrant,
     now=Date.now,fetcher=fetch}){
   const endpoint=new URL(origin);
   if(endpoint.origin!==origin||endpoint.protocol!=='https:'||
      !/^[a-z0-9-]+\.upstash\.io$/.test(endpoint.hostname)||typeof redisToken!=='string'||
      redisToken.length<16||/\s/.test(redisToken)||!Buffer.isBuffer(mobileKey)||mobileKey.length!==32||
-     typeof authorizeCallback!=='function'||typeof market?.exchangeAdmittedCode!=='function'||
+     typeof authorizeCallback!=='function'||
+     (revalidateGrant!==undefined&&typeof revalidateGrant!=='function')||
+     typeof market?.exchangeAdmittedCode!=='function'||
      typeof market?.assertSessionActive!=='function'||typeof market?.revokeSession!=='function')
     throw Error('owner_data_config');
   const key=Buffer.from(mobileKey);
@@ -139,11 +141,18 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
         throw Error('owner_callback_rejected');
       if(await redis(['SET',claimKey(g.code),'1','NX','PX',String(ttl+60000)],signal)!=='OK')
         throw Error('owner_callback_claimed');
+      async function requireCurrentGrant(){
+        signal?.throwIfAborted();
+        if(revalidateGrant!==undefined&&(await revalidateGrant(g,signal))!==true)
+          throw Error('owner_callback_retired');
+        signal?.throwIfAborted();
+      }
+      await requireCurrentGrant();
       const granted=await market.exchangeAdmittedCode({code:g.code,redirectUri:callbackUrl,
           scope:'accounts',accountId:String(g.account)});
       let pendingPublish;
       try{
-        signal?.throwIfAborted();
+        await requireCurrentGrant();
         const expires=granted.expires,liveFor=expires-now();
         if(!Number.isSafeInteger(liveFor)||liveFor<1||liveFor>30*86400000||
            typeof granted.sessionId!=='string'||!opaque.test(granted.sessionId))throw Error('owner_lease_invalid');
@@ -159,7 +168,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
           if(published===0)pendingPublish=undefined;
           throw Error('owner_binding_exists');
         }
-        signal?.throwIfAborted();
+        await requireCurrentGrant();
         // Caller must deliver the app credential using a protected one-use
         // handoff, never log it or put it in a browser URL.
         return {credential,expiresUtcMs:expires,...(requireAppChallenge?{appChallenge:g.appChallenge}:{})};
@@ -214,7 +223,7 @@ export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,author
   const flow=createOwnerDataCallback({...browser,now:options.now,
     consumeOwnerInvitation:invitations?.consume??browser?.consumeOwnerInvitation});
   const runtime=composeDurableVercelOwnerData({...options,enabled:true,handoffKey,
-    authorizeCallback:flow.authorizeCallback});
+    authorizeCallback:flow.authorizeCallback,revalidateGrant:flow.revalidateGrant});
   const {retireOwnerBinding,...applicationRuntime}=runtime;
   return {...applicationRuntime, issueOwnerRedirect:flow.issue,
     ...(invitations?{issueOwnerInvitation:invitations.issue,revokeOwnerInvitation:invitations.revoke,

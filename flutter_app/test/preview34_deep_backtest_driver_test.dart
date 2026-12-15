@@ -31,14 +31,14 @@ final _window = (
   end: DateTime.fromMillisecondsSinceEpoch(_end, isUtc: true),
 );
 Map<String, Object?> _ack(String field, Object payload) => {
-  'version': 1,
-  'ok': true,
-  'generation': 0,
-  'cursor': null,
-  'length': null,
-  'running': false,
-  field: payload,
-};
+      'version': 1,
+      'ok': true,
+      'generation': 0,
+      'cursor': null,
+      'length': null,
+      'running': false,
+      field: payload,
+    };
 Map<String, Object?> _coverage({String symbol = 'BTCUSDT', int max = 100000}) =>
     _ack('coverage', {
       ..._scope,
@@ -53,23 +53,24 @@ Map<String, Object?> _receipt({
   String? archiveSha,
   String? sourceSha,
   int processed = 3,
-}) => _ack('receipt', {
-  ..._scope,
-  'start_ms': _first,
-  'end_ms': _end,
-  'processed': processed,
-  'sha256': _digest,
-  'source_sha256': sourceSha ?? _sourceSha,
-  'input_sha256': _digest,
-  'market_sha256': _digest,
-  'archive_sha256': archiveSha ?? _pin,
-  'fills': 2,
-  'closed_trades': 1,
-  'final_equity': '100.02',
-  'final_net_profit': '0.01',
-  'final_open_profit': '0.01',
-  'max_drawdown': '0.12',
-});
+}) =>
+    _ack('receipt', {
+      ..._scope,
+      'start_ms': _first,
+      'end_ms': _end,
+      'processed': processed,
+      'sha256': _digest,
+      'source_sha256': sourceSha ?? _sourceSha,
+      'input_sha256': _digest,
+      'market_sha256': _digest,
+      'archive_sha256': archiveSha ?? _pin,
+      'fills': 2,
+      'closed_trades': 1,
+      'final_equity': '100.02',
+      'final_net_profit': '0.01',
+      'final_open_profit': '0.01',
+      'max_drawdown': '0.12',
+    });
 
 Map<String, Object?> _replayFrame({bool future = false}) =>
     _ack('sealed_frame', {
@@ -254,6 +255,88 @@ void main() {
     expect(run.disposals, 1);
   });
 
+  test(
+      'monthly risk is bound to eligible exact UTC closes inside the admitted window',
+      () async {
+    const day = Duration.millisecondsPerDay;
+    final start = DateTime.utc(2025, 12, 31);
+    final end = DateTime.utc(2026, 3, 2);
+    final first = DateTime.utc(2026).millisecondsSinceEpoch;
+    final last = DateTime.utc(2026, 3).millisecondsSinceEpoch;
+    final count = end.difference(start).inDays;
+    final witnessed = <String, Object?>{
+      'months': 2,
+      'start_ms': first,
+      'end_ms': last,
+      'sharpe': '-0.0166666666666667',
+      'sortino': '-0.023183828891',
+    };
+
+    Future<PreviewDeepReceipt> read(Object? metrics,
+        {bool include = true}) async {
+      final caps = _coverage();
+      (caps['coverage'] as Map<String, Object?>).addAll({
+        'timeframe_ms': day,
+        'first_open_ms': start.millisecondsSinceEpoch,
+        'end_ms': end.millisecondsSinceEpoch,
+        'rows': count,
+      });
+      final terminal = _receipt(processed: count);
+      (terminal['receipt'] as Map<String, Object?>).addAll({
+        'timeframe_ms': day,
+        'start_ms': start.millisecondsSinceEpoch,
+        'end_ms': end.millisecondsSinceEpoch,
+        if (include) 'monthly_risk': metrics,
+      });
+      final mount = _Worker(coverage: caps);
+      final reply = _Worker(terminal: Future.value(terminal));
+      var acquired = 0;
+      final driver = (await Preview34DeepBacktestDriver.discover(
+        spotSymbol: 'BTCUSDT',
+        timeframeMs: day,
+        script: _script,
+        worker: () async => acquired++ == 0 ? mount : reply,
+        cancellation: PreviewDeepCancellation(),
+        current: () => true,
+      ))!;
+      return driver.run((start: start, end: end),
+          cancellation: PreviewDeepCancellation(), onProcessed: (_) {});
+    }
+
+    final receipt = await read(witnessed);
+    final risk = receipt.broker!.monthlyRisk!;
+    expect(risk.count, 2);
+    expect(risk.firstUtcMs, first);
+    expect(risk.endUtcMs, last);
+    expect(risk.sharpe, closeTo(-.0166666666666667, 1e-14));
+    expect(risk.sortino, closeTo(-.023183828891, 1e-14));
+    expect(
+        (await read({...witnessed, 'sharpe': null}))
+            .broker!
+            .monthlyRisk!
+            .sharpe,
+        isNull);
+    expect((await read(null, include: false)).broker!.monthlyRisk, isNull);
+    for (final bad in [
+      null,
+      {...witnessed, 'months': 3},
+      {...witnessed, 'end_ms': last + day},
+      {...witnessed, 'end_ms': DateTime.utc(2026, 4).millisecondsSinceEpoch},
+      {...witnessed, 'start_ms': first - day},
+      {...witnessed, 'sharpe': '1e3000'},
+      {...witnessed, 'sortino': 0.1},
+      {...witnessed, 'future': false},
+    ]) {
+      await expectLater(
+          read(bad),
+          throwsA(isA<PreviewDeepFailure>().having(
+            (failure) => failure.kind,
+            'kind',
+            PreviewDeepFailureKind.engine,
+          )));
+    }
+  });
+
   test('qualifies complete bounded equity samples only', () async {
     Future<PreviewDeepReceipt> evaluate(Object? curve) async {
       final raw = _receipt();
@@ -292,10 +375,22 @@ void main() {
     ]);
     expect(withDrawdown.broker!.equityCurve.last.drawdown, 0);
     for (final bad in [
-      [points.first, {...points.last, 'drawdown': '0'}],
-      [{...points.first, 'drawdown': '0'}, points.last],
-      [{...points.first, 'drawdown': '0'}, {...points.last, 'drawdown': '-1'}],
-      [{...points.first, 'drawdown': '0'}, {...points.last, 'drawdown': '99999'}],
+      [
+        points.first,
+        {...points.last, 'drawdown': '0'}
+      ],
+      [
+        {...points.first, 'drawdown': '0'},
+        points.last
+      ],
+      [
+        {...points.first, 'drawdown': '0'},
+        {...points.last, 'drawdown': '-1'}
+      ],
+      [
+        {...points.first, 'drawdown': '0'},
+        {...points.last, 'drawdown': '99999'}
+      ],
       null,
       [],
       [points.first],
@@ -335,7 +430,9 @@ void main() {
     }
   });
 
-  test('strategy replay uses the mounted scope, explicit persist and verified broker point', () async {
+  test(
+      'strategy replay uses the mounted scope, explicit persist and verified broker point',
+      () async {
     final mounted = _Worker();
     final current = _Worker();
     final future = _Worker(archiveReplay: _replayFrame(future: true));
@@ -367,7 +464,9 @@ void main() {
     driver.close();
   });
 
-  test('real driver boundary binds mounted identity, scope, source and archive edition', () async {
+  test(
+      'real driver boundary binds mounted identity, scope, source and archive edition',
+      () async {
     final mount = _Worker(), run = _Worker();
     var acquired = 0;
     final driver = await Preview34DeepBacktestDriver.discover(
@@ -441,7 +540,9 @@ void main() {
     },
   );
 
-  test('changed archive, changed private source, and partial result publish nothing', () async {
+  test(
+      'changed archive, changed private source, and partial result publish nothing',
+      () async {
     for (final result in [
       _receipt(archiveSha: _digest),
       _receipt(sourceSha: _digest),
@@ -477,7 +578,9 @@ void main() {
     }
   });
 
-  test('cancellation suppresses late success and holds worker lease through retirement', () async {
+  test(
+      'cancellation suppresses late success and holds worker lease through retirement',
+      () async {
     final terminal = Completer<Map<String, Object?>>();
     final retirement = Completer<void>();
     final run = _Worker(terminal: terminal.future, retirement: retirement);

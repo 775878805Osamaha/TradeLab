@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../pine_runtime/pine_strategy_report.dart' show PineMonthlyRisk;
+import 'preview_monthly_risk.dart';
 import 'preview34_ui.dart';
 import 'preview34_deep_replay.dart';
 
@@ -163,11 +165,13 @@ final class PreviewDeepBrokerSummary {
     required this.openProfit,
     required this.maxDrawdown,
     this.equityCurve = const [],
+    this.monthlyRisk,
   });
 
   final int fills, closedTrades;
   final String equity, netProfit, openProfit, maxDrawdown;
   final List<PreviewDeepEquityPoint> equityCurve;
+  final PineMonthlyRisk? monthlyRisk;
 }
 
 typedef PreviewDeepEquityPoint = ({int openMs, double equity, double? drawdown});
@@ -726,6 +730,20 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                       ),
                       if (broker.equityCurve.isNotEmpty)
                         _EquityCurve(points: broker.equityCurve),
+                      PreviewRow(
+                        key: const Key('deep-monthly-risk'),
+                        title: l('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
+                        subtitle: broker.monthlyRisk == null
+                            ? l('لا توجد عينة شهرية مؤهلة', 'No qualified monthly sample')
+                            : l('${broker.monthlyRisk!.count} أشهر UTC مكتملة',
+                                '${broker.monthlyRisk!.count} complete UTC months'),
+                        onTap: () => showPreviewPanel<void>(
+                          context,
+                          l('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
+                          PreviewMonthlyRiskDetails(broker.monthlyRisk),
+                          fitContent: true,
+                        ),
+                      ),
                       for (final (label, value) in [
                         (
                           l('الصفقات المغلقة', 'Closed trades'),

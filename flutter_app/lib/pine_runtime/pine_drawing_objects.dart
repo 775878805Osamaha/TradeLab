@@ -17,6 +17,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.rectangle => l('مستطيل', 'Rectangle'),
     PineWitnessDrawingKind.ellipse => l('شكل بيضاوي', 'Ellipse'),
     PineWitnessDrawingKind.triangle => l('مثلث', 'Triangle'),
+    PineWitnessDrawingKind.fibTimeZone => l('مناطق فيبوناتشي الزمنية', 'Fib time zone'),
+    PineWitnessDrawingKind.trendFibTime => l('فيبوناتشي زمني للاتجاه', 'Trend-based Fib time'),
     PineWitnessDrawingKind.fibExtension =>
       l('امتداد فيبوناتشي', 'Trend-based Fib extension'),
     PineWitnessDrawingKind.fibonacci =>

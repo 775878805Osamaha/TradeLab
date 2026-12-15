@@ -242,3 +242,55 @@ test('lost publish receipt rolls back only the exact undelivered owner grant',as
   await assert.rejects(admission.completeOwnerGrant(null,'third-code'),/owner_binding_exists/);
   assert.equal((await admission.verifyMobileBinding(second.credential,undefined,7)).lease,'B'.repeat(43));
 });
+
+for(const boundary of ['exchange','publish-receipt','replacement'])
+test('retired owner cannot retain a synthetic grant after '+boundary,async()=>{
+  let active=true,publishes=0,revocations=0,entered,release;
+  const cells=new Map(),blocked=new Promise(r=>{release=r;}),started=new Promise(r=>{entered=r;});
+  const admission=createDurableOwnerAdmission({
+    origin:'https://offline-test.upstash.io',redisToken:'fixture-redis-token',mobileKey:randomBytes(32),
+    now:()=>100000,
+    authorizeCallback:async()=>({owner:'fixture-owner',account:7,code:'never-provider',
+      redirectUri:'https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback',
+      scope:'accounts',expires:110000}),
+    revalidateGrant:async()=>active,
+    market:{
+      async exchangeAdmittedCode(){
+        if(boundary==='exchange'){entered();await blocked;}
+        return {sessionId:'L'.repeat(43),expires:120000};
+      },
+      async assertSessionActive(){},
+      async revokeSession(id){assert.equal(id,'L'.repeat(43));revocations++;},
+    },
+    fetcher:async(_url,req)=>{
+      const [op,k,n,a,b,v]=JSON.parse(req.body);
+      let result;
+      if(op==='SET')result='OK';
+      else if(op==='EVAL'&&k.includes('PSETEX')){
+        assert.equal(n,2);
+        publishes++;
+        cells.set(a,v);cells.set(b,v);
+        if(boundary!=='exchange'){entered();await blocked;}
+        result=1;
+      }else if(op==='EVAL'){
+        assert.equal(n,2);
+        result=0;
+        if(cells.get(a)===v){cells.delete(a);if(cells.get(b)===v)cells.delete(b);result=1;}
+      }else assert.fail(op);
+      return Response.json({result});
+    },
+  });
+  const work=admission.completeOwnerGrant(null,{});
+  await Promise.race([started,work.then(()=>assert.fail('gate not reached'))]);
+  active=false;
+  if(boundary==='replacement'){
+    for(const key of cells.keys())cells.set(key,'concurrent replacement bytes');
+  }
+  release();
+  await assert.rejects(work,/owner_callback_retired/);
+  assert.equal(publishes,boundary==='exchange'?0:1);
+  assert.equal(revocations,1);
+  if(boundary==='replacement'){
+    assert.deepEqual([...cells.values()],['concurrent replacement bytes','concurrent replacement bytes']);
+  }else assert.equal(cells.size,0);
+});
