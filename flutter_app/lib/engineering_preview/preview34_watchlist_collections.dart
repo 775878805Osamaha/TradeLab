@@ -93,6 +93,14 @@ Future<void> _manage(
     group.name,
     Builder(builder: (panel) {
       return Column(children: [
+        if (watch.draftNamedOrder(group.id) != null)
+          PreviewRow(
+            key: const Key('preview34-watchlist-order'),
+            title: l('ترتيب الرموز', 'Reorder symbols'),
+            subtitle: l('يظهر الترتيب عند اختيار ترتيب القائمة',
+                'Applies when using listed order'),
+            onTap: () => Navigator.pop(panel, 'order'),
+          ),
         PreviewRow(
           key: const Key('preview34-watchlist-rename'),
           title: l('تغيير الاسم', 'Rename'),
@@ -108,6 +116,17 @@ Future<void> _manage(
     fitContent: true,
   );
   if (!context.mounted) return;
+  if (selected == 'order') {
+    final draft = watch.draftNamedOrder(group.id);
+    if (draft == null) return;
+    await showPreviewPanel<void>(
+      context,
+      l('ترتيب الرموز', 'Reorder symbols'),
+      _WatchlistOrderEditor(watch: watch, draft: draft),
+      fitContent: true,
+    );
+    return;
+  }
   if (selected == 'rename') {
     final name = await _name(context, watch, group: group);
     if (context.mounted && name != null) watch.renameCollection(group.id, name);
@@ -150,6 +169,103 @@ Future<void> _manage(
     fitContent: true,
   );
   if (context.mounted && confirmed == true) watch.removeCollection(group.id);
+}
+
+class _WatchlistOrderEditor extends StatefulWidget {
+  const _WatchlistOrderEditor({required this.watch, required this.draft});
+  final WatchlistController watch;
+  final WatchlistOrderDraft draft;
+
+  @override
+  State<_WatchlistOrderEditor> createState() => _WatchlistOrderEditorState();
+}
+
+class _WatchlistOrderEditorState extends State<_WatchlistOrderEditor> {
+  late final _symbols = widget.draft.symbols.toList();
+  bool _stale = false;
+
+  void _move(int index, int next) {
+    if (_stale || next < 0 || next >= _symbols.length) return;
+    setState(() {
+      final moved = _symbols.removeAt(index);
+      _symbols.insert(next, moved);
+    });
+  }
+
+  void _save() {
+    if (_stale) return;
+    if (widget.watch.saveNamedOrder(widget.draft, _symbols)) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _stale = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+          child: Text(widget.draft.name),
+        ),
+        for (final (index, code) in _symbols.indexed)
+          PreviewRow(
+            key: ValueKey('preview34-watchlist-order-row-$code'),
+            title: code,
+            titleDirection: TextDirection.ltr,
+            subtitle: l('الموضع ${index + 1}', 'Position ${index + 1}'),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PreviewAction(
+                  key: ValueKey('preview34-watchlist-order-up-$code'),
+                  label: l('انقل $code إلى أعلى', 'Move $code up'),
+                  icon: Icons.arrow_upward,
+                  onPressed: _stale || index == 0 ? null : () => _move(index, index - 1),
+                ),
+                PreviewAction(
+                  key: ValueKey('preview34-watchlist-order-down-$code'),
+                  label: l('انقل $code إلى أسفل', 'Move $code down'),
+                  icon: Icons.arrow_downward,
+                  onPressed: _stale || index + 1 == _symbols.length
+                      ? null : () => _move(index, index + 1),
+                ),
+              ],
+            ),
+          ),
+        if (_stale)
+          Padding(
+            padding: const EdgeInsets.all(10),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(l('تغيّرت القائمة. أغلق وأعد فتح الترتيب.',
+                'The watchlist changed. Close and reopen ordering.'),
+                key: const Key('preview34-watchlist-order-stale')),
+            ),
+          ),
+        Wrap(
+          alignment: WrapAlignment.end,
+          children: [
+            PreviewAction(
+              key: const Key('preview34-watchlist-order-cancel'),
+              label: l('إلغاء', 'Cancel'),
+              showLabel: true,
+              onPressed: () => Navigator.pop(context),
+            ),
+            PreviewAction(
+              key: const Key('preview34-watchlist-order-save'),
+              label: l('حفظ الترتيب', 'Save order'),
+              showLabel: true,
+              onPressed: _stale ? null : _save,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 Future<String?> _name(

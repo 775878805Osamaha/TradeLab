@@ -39,6 +39,48 @@ void main() {
     expect(restored.publicTargets(eth).singleWhere((row) => row.id == null).saved, isTrue);
   });
 
+  test('named order is a checked permutation isolated to the active collection', () async {
+    final watch = WatchlistController();
+    addTearDown(watch.dispose);
+    final active = watch.createCollection('Priority')!;
+    watch.toggleFavorite('ETHUSDT');
+    watch.toggleFavorite('BTCUSDT');
+    final other = watch.createCollection('Other')!;
+    watch.toggleFavorite('XAUUSD');
+    expect(watch.selectCollection(active), isTrue);
+    List<String> shown(WatchlistController subject) =>
+        subject.visible(favoritesOnly: true).map((s) => s.code).toList();
+    final draft = watch.draftNamedOrder(active)!;
+    expect(draft.symbols, ['BTCUSDT', 'ETHUSDT']);
+    expect(watch.draftNamedOrder(other), isNull);
+    expect(watch.saveNamedOrder(draft, ['ETHUSDT', 'ETHUSDT']), isFalse);
+    expect(watch.saveNamedOrder(draft, ['ETHUSDT', 'XAUUSD']), isFalse);
+    expect(watch.saveNamedOrder(draft, ['ETHUSDT', 'BTCUSDT']), isTrue);
+    expect(shown(watch), ['ETHUSDT', 'BTCUSDT']);
+    expect(watch.saveNamedOrder(draft, ['BTCUSDT', 'ETHUSDT']), isFalse);
+    expect(watch.visible().where((s) => s.source == TradeSource.binance)
+        .map((s) => s.code), ['BTCUSDT', 'ETHUSDT']);
+    watch.setSort(WatchlistSort.alphabetical);
+    expect(shown(watch), ['BTCUSDT', 'ETHUSDT']);
+    watch.setSort(WatchlistSort.sourceOrder);
+    expect(watch.selectCollection(other), isTrue);
+    expect(shown(watch), ['XAUUSD']);
+    expect(watch.selectCollection(active), isTrue);
+
+    final raced = watch.draftNamedOrder(active)!;
+    watch.toggleFavorite('USDJPY');
+    watch.toggleFavorite('USDJPY');
+    expect(watch.saveNamedOrder(raced, ['BTCUSDT', 'ETHUSDT']), isFalse);
+    await watch.pendingWrites;
+    final restored = WatchlistController();
+    addTearDown(restored.dispose);
+    await restored.load();
+    expect(restored.activeCollectionId, active);
+    expect(shown(restored), ['ETHUSDT', 'BTCUSDT']);
+    expect(restored.saveNamedOrder(watch.draftNamedOrder(active)!,
+      ['BTCUSDT', 'ETHUSDT']), isFalse);
+  });
+
   test('shared favorites and ordering persist across new controllers',
       () async {
     final first = WatchlistController();

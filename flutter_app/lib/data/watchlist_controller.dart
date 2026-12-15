@@ -13,6 +13,17 @@ enum PreviewMarketSort { listed, symbol, price, change }
 typedef WatchlistCollection = ({int id, String name, Set<String> symbols});
 typedef PublicWatchlistTarget = ({int? id, String? name, bool saved});
 
+/// A read-only edit lease for one active named collection, not symbol data.
+final class WatchlistOrderDraft {
+  WatchlistOrderDraft._(this._owner, this._revision, this.id, this.name,
+      Iterable<String> symbols) : symbols = List.unmodifiable(symbols);
+
+  final WatchlistController _owner;
+  final int _revision, id;
+  final String name;
+  final List<String> symbols;
+}
+
 /// One device-local watchlist shared by Markets and the chart symbol search.
 /// It persists preferences, never market data or broker credentials.
 class WatchlistController extends ChangeNotifier {
@@ -29,6 +40,7 @@ class WatchlistController extends ChangeNotifier {
   static final _invalidName =
       RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]');
   final _collections = <WatchlistCollection>[];
+  final _manualCollectionIds = <int>{};
   int? _activeCollection;
   int _nextCollectionId = 1;
   final FlutterSecureStorage _storage;
@@ -173,6 +185,7 @@ class WatchlistController extends ChangeNotifier {
     if (raw is! List || raw.length > maxCollections) return;
     final allowed = tradeSymbols.map((s) => s.code).toSet();
     final nextGroups = <WatchlistCollection>[];
+    final manualIds = <int>{};
     var highest = 0;
     for (final item in raw) {
       if (item is! Map) return;
@@ -187,6 +200,7 @@ class WatchlistController extends ChangeNotifier {
           nextGroups.any((entry) =>
               entry.id == id || entry.name.toLowerCase() == name.toLowerCase()))
         return;
+      if (item['manualOrder'] == true) manualIds.add(id);
       if (highest < id) highest = id;
       nextGroups.add((
         id: id,
@@ -197,6 +211,9 @@ class WatchlistController extends ChangeNotifier {
     _collections
       ..clear()
       ..addAll(nextGroups);
+    _manualCollectionIds
+      ..clear()
+      ..addAll(manualIds);
     if (selected is int && nextGroups.any((group) => group.id == selected)) {
       _activeCollection = selected;
     } else {
@@ -255,7 +272,39 @@ class WatchlistController extends ChangeNotifier {
     final index = _collections.indexWhere((group) => group.id == id);
     if (index == -1) return false;
     _collections.removeAt(index);
+    _manualCollectionIds.remove(id);
     if (_activeCollection == id) _activeCollection = null;
+    _changed();
+    return true;
+  }
+
+  WatchlistOrderDraft? draftNamedOrder(int id) {
+    if (_disposed || _activeCollection != id) return null;
+    final index = _collections.indexWhere((group) => group.id == id);
+    if (index < 0) return null;
+    final group = _collections[index];
+    if (group.symbols.length < 2) return null;
+    final order = _manualCollectionIds.contains(id)
+        ? group.symbols
+        : tradeSymbols.map((symbol) => symbol.code).where(group.symbols.contains);
+    return WatchlistOrderDraft._(this, _revision, id, group.name, order);
+  }
+
+  /// Commit a permutation only to the unchanged active collection. Nothing
+  /// is written for duplicate/extra symbols, a no-op or a stale edit lease.
+  bool saveNamedOrder(WatchlistOrderDraft draft, List<String> order) {
+    if (_disposed || !identical(draft._owner, this) ||
+        draft._revision != _revision || _activeCollection != draft.id ||
+        order.length != draft.symbols.length) return false;
+    final index = _collections.indexWhere((group) => group.id == draft.id);
+    if (index < 0) return false;
+    final group = _collections[index];
+    final members = order.toSet();
+    if (members.length != order.length || members.length != group.symbols.length ||
+        !members.containsAll(group.symbols)) return false;
+    if (listEquals(order, draft.symbols)) return true;
+    _collections[index] = (id: group.id, name: group.name, symbols: members);
+    _manualCollectionIds.add(group.id);
     _changed();
     return true;
   }
@@ -292,7 +341,8 @@ class WatchlistController extends ChangeNotifier {
           {
             'id': group.id,
             'name': group.name,
-            'symbols': group.symbols.toList()
+            'symbols': group.symbols.toList(),
+            if (_manualCollectionIds.contains(group.id)) 'manualOrder': true,
           },
       ],
       'activeCollection': _activeCollection,
@@ -327,7 +377,13 @@ class WatchlistController extends ChangeNotifier {
                   s.title.toLowerCase().contains(needle)),
         )
         .toList();
-    if (_sort == WatchlistSort.alphabetical) {
+    if (favoritesOnly && _sort != WatchlistSort.alphabetical &&
+        _manualCollectionIds.contains(_activeCollection)) {
+      final rank = {
+        for (final (index, code) in _activeFavorites.indexed) code: index,
+      };
+      result.sort((a, b) => rank[a.code]!.compareTo(rank[b.code]!));
+    } else if (_sort == WatchlistSort.alphabetical) {
       result.sort((a, b) => a.code.compareTo(b.code));
     } else if (_sort == WatchlistSort.favoritesFirst) {
       // Stable original instrument ordering within each group.

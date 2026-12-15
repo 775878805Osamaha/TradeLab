@@ -148,4 +148,122 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final ar in [false, true]) {
+    testWidgets('named Watchlist manual order uses compact actions, cancel and restart: $ar',
+        (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(240, 700);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final initial = WatchlistController();
+      addTearDown(initial.dispose);
+      final group = initial.createCollection(ar ? 'قائمة العقود' : 'Research pairs')!;
+      initial.toggleFavorite('ETHUSDT');
+      initial.toggleFavorite('BTCUSDT');
+      await initial.pendingWrites;
+      var opens = 0, refreshes = 0;
+
+      Future<void> mount(WatchlistController watch) async {
+        await tester.pumpWidget(RepaintBoundary(
+          key: const Key('capture'),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: preview34Theme(ar ? Brightness.dark : Brightness.light,
+              fontFamily: ar ? 'CollectionArabic' : 'CollectionLatin',
+              fontFamilyFallback: const ['CollectionLatin', 'CollectionArabic']),
+            locale: Locale(ar ? 'ar' : 'en'),
+            supportedLocales: const [Locale('en'), Locale('ar')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.25)),
+              child: child!,
+            ),
+            home: Scaffold(body: Preview34Markets(
+              watch: watch, quotes: const {}, refreshing: false,
+              onRefresh: () => refreshes++, onSelected: (_) => opens++,
+            )),
+          ),
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tap(Object target) async {
+        final control = k(target);
+        await tester.ensureVisible(control);
+        await tester.pumpAndSettle();
+        expect(control.hitTestable(), findsOneWidget, reason: '$target');
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+      }
+      Future<void> order() async {
+        await tap('preview34-watchlist-switcher');
+        await tap(('preview34-watchlist-edit', group));
+        await tap('preview34-watchlist-order');
+      }
+      double y(String type, String code) =>
+          tester.getTopLeft(k('preview34-$type-$code')).dy;
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await mount(initial);
+      expect(y('market-row', 'BTCUSDT'), lessThan(y('market-row', 'ETHUSDT')));
+      await order();
+      final up = k('preview34-watchlist-order-up-ETHUSDT');
+      for (final width in [240.0, 360.0, 240.0]) {
+        tester.view.physicalSize = Size(width, 700);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(up), const Size(44, 44));
+        final bounds = tester.getRect(up);
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(width));
+        expect(up.hitTestable(), findsOneWidget);
+        expect(y('watchlist-order-row', 'BTCUSDT'), lessThan(y('watchlist-order-row', 'ETHUSDT')));
+      }
+      await tap('preview34-watchlist-order-up-ETHUSDT');
+      expect(y('watchlist-order-row', 'ETHUSDT'), lessThan(y('watchlist-order-row', 'BTCUSDT')));
+      await tap('preview34-watchlist-order-cancel');
+      await back();
+      expect(y('market-row', 'BTCUSDT'), lessThan(y('market-row', 'ETHUSDT')));
+
+      await order();
+      await tap('preview34-watchlist-order-up-ETHUSDT');
+      await capture(tester, 'TradeLab-WatchlistOrder-${ar ? 'ar' : 'en'}-Editor-Linux');
+      await tap('preview34-watchlist-order-save');
+      await back();
+      expect(y('market-row', 'ETHUSDT'), lessThan(y('market-row', 'BTCUSDT')));
+      expect(initial.activeCollectionId, group);
+
+      // A proposal must not overwrite a changed collection while the picker
+      // is on top of it, even if the otherwise-valid gesture was already made.
+      await order();
+      await tap('preview34-watchlist-order-down-ETHUSDT');
+      initial.toggleFavorite('USDJPY');
+      await tester.pumpAndSettle();
+      await tap('preview34-watchlist-order-save');
+      expect(k('preview34-watchlist-order-stale'), findsOneWidget);
+      await tap('preview34-watchlist-order-cancel');
+      await back();
+      expect(initial.favorites, {'ETHUSDT', 'BTCUSDT', 'USDJPY'});
+      await initial.pendingWrites;
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final restored = WatchlistController();
+      addTearDown(restored.dispose);
+      await restored.load();
+      await mount(restored);
+      expect(restored.activeCollectionId, group);
+      expect(y('market-row', 'ETHUSDT'), lessThan(y('market-row', 'BTCUSDT')));
+      expect(y('market-row', 'BTCUSDT'), lessThan(y('market-row', 'USDJPY')));
+      await capture(tester, 'TradeLab-WatchlistOrder-${ar ? 'ar' : 'en'}-Restored-Linux');
+      expect(opens, 0);
+      expect(refreshes, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
