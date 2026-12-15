@@ -2012,6 +2012,20 @@ abstract final class PineWitnessTimeAxis {
     return List<int>.unmodifiable(times);
   }
 
+  /// Crosshair labels distinguish timestamps with the same time-of-day.
+  static List<String> inspectionLabels(List<int> validatedTimes, int index) {
+    if (index < 0 || index >= validatedTimes.length) return const [];
+    final d = DateTime.fromMillisecondsSinceEpoch(validatedTimes[index], isUtc: true);
+    String two(int n) => n.toString().padLeft(2, '0');
+    final time = '${two(d.hour)}:${two(d.minute)}';
+    final date = '${two(d.month)}-${two(d.day)}';
+    return [
+      '${d.year.toString().padLeft(4, '0')}-$date $time UTC',
+      '$date ${time}Z',
+      label(validatedTimes, index),
+    ];
+  }
+
   static String label(List<int> validatedTimes, int index) {
     if (index < 0 || index >= validatedTimes.length) return '#$index';
     final d = DateTime.fromMillisecondsSinceEpoch(
@@ -2276,12 +2290,14 @@ final class _CalendarGrid extends CustomPainter {
 /// painted separately and do not depend on the retained text labels.
 abstract final class PineWitnessAxisBadges {
   /// Clamp the badge to the actual compact ruler, not a reference viewport.
-  static Rect? crosshairTimeRect(double x, Size plot, Size chart) {
+  static Rect? crosshairTimeRect(double x, Size plot, Size chart,
+      {double desiredWidth = 50}) {
     final ruler = chart.height - plot.height;
     if (!x.isFinite || !plot.isFinite || !chart.isFinite ||
         plot.width <= 0 || plot.width > chart.width ||
-        plot.height < 0 || ruler < 12) return null;
-    final width = math.min(plot.width, 50.0);
+        plot.height < 0 || ruler < 12 ||
+        !desiredWidth.isFinite || desiredWidth <= 0) return null;
+    final width = math.min(plot.width, desiredWidth);
     return Rect.fromCenter(
       center: Offset(
         x.clamp(width / 2, plot.width - width / 2).toDouble(),
@@ -2620,8 +2636,24 @@ final class _Crosshair extends CustomPainter {
       if (target.index < axisTimes.length) {
         final half = math.min(plot.width / 2, 25.0);
         final center = x.clamp(half, plot.width - half);
+        var label = PineWitnessTimeAxis.label(axisTimes, target.index);
+        var wantedWidth = 50.0;
+        if (fitTimeRuler) {
+          for (final variant in
+              PineWitnessTimeAxis.inspectionLabels(axisTimes, target.index)) {
+            final probe = style.text(variant, colors.surface);
+            final width = (probe.width + 8).ceilToDouble();
+            probe.dispose();
+            if (width <= plot.width) {
+              label = variant;
+              wantedWidth = width;
+              break;
+            }
+          }
+        }
         final rect = fitTimeRuler
-            ? PineWitnessAxisBadges.crosshairTimeRect(x, plot, size)
+            ? PineWitnessAxisBadges.crosshairTimeRect(
+                x, plot, size, desiredWidth: wantedWidth)
             : Rect.fromCenter(
                 center: Offset(center, plot.height + 14),
                 width: math.min(plot.width, 50),
@@ -2631,7 +2663,7 @@ final class _Crosshair extends CustomPainter {
         style.chip(
           canvas,
           rect,
-          PineWitnessTimeAxis.label(axisTimes, target.index),
+          label,
           colors.onSurface,
           colors.surface,
           outline: false,

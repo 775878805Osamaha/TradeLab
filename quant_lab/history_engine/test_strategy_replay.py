@@ -156,6 +156,28 @@ class SealedStrategyReplayTests(unittest.TestCase):
         self.assertEqual(decoded, [0, 1])
         self.assertEqual(observed, [(FIRST, FIRST + 139 * PERIOD)])
 
+    def test_indicator_is_rejected_before_strategy_replay_reads_or_checkpoints(self):
+        observed = []
+        authenticated = self.history
+        @contextmanager
+        def tracked(check):
+            with authenticated.open_history(check) as lease:
+                original = lease.iter_rows
+                def rows(first, end):
+                    observed.append((first, end))
+                    return original(first, end)
+                lease.iter_rows = rows
+                yield lease
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=replace(authenticated, open_history=tracked),
+                                    checkpoint_store=store)
+            request = self.command(139, persist=True, source='//@version=6\nindicator("Not a strategy")\nplot(close)')
+            reply = worker.handle(request)
+            self.assertFalse(reply["ok"])
+            self.assertNotIn("sealed_frame", reply)
+            self.assertEqual(observed, [])
+
     def test_no_mounted_authority_gaps_or_future_publish_nothing(self):
         commands = [
             (ReplayProtocol(), self.command(10)),

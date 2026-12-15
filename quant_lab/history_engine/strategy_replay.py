@@ -115,11 +115,22 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             context = RequestContext("replay", session_id=route, panel_id="sealed-archive",
                                      chart_ticker_id=ticker)
             def seed():
-                return ((_REPLAY_KEY, PineRuntime(
+                runtime = PineRuntime(
                     source, inputs=inputs, chart_symbol=ticker, chart_timeframe=timeframe,
                     chart_standard=True, allow_future=False, audit_strategy=True,
                     symbol_mintick=float(_price(history.symbol_mintick)), statement_budget=10_000,
-                )),)
+                )
+                require(runtime.broker is not None, "sealed strategy Replay requires a strategy")
+                return ((_REPLAY_KEY, runtime),)
+
+            # Admit an actual broker-backed script before reading an anchor
+            # candle or opening a checkpoint. Never reuse a restore-mutated seed.
+            pristine = seed()
+            def take_seed():
+                nonlocal pristine
+                initial, pristine = pristine, None
+                return initial if initial is not None else seed()
+
             engines, rows, anchor, anchor_candle = None, (), 0, None
             if checkpoint_store is not None:
                 try:
@@ -136,7 +147,7 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                         opening = first + (saved - 1) * period
                         item, = _iter_bars(lease, opening, opening + period, period, check)
                         candidate = checkpoint_store.get(route, saved, cancelled=expired)
-                        engines, rows = restore(candidate, saved, seed(), item[1], context=context,
+                        engines, rows = restore(candidate, saved, take_seed(), item[1], context=context,
                                                 cancelled=expired)
                         anchor, anchor_candle = saved, item[0]
                         break
@@ -147,7 +158,7 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                         # clean-origin evaluation (nor an excuse to skip data).
                         continue
             if engines is None:
-                engines = seed()
+                engines = take_seed()
             runtime = engines[0][1]
             evaluated_from = first + anchor * period
             visible_from = max(first, target - _VISIBLE_ROWS * period)

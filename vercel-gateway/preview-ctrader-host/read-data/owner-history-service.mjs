@@ -71,7 +71,8 @@ export function createOwnerHistoryService({authorizeOwner,bindingKey,market,jour
       if(run.cursor===null)return {status:run.status,cursor:null,...(run.retryAt?{retryAt:run.retryAt}:{})};
       const page=await market.historyPage(lease,{symbol,period,from:run.workStart??from,to:run.cursor},signal);
       signal?.throwIfAborted();
-      await market.assertSessionActive(lease);
+      await market.assertSessionActive(lease,signal);
+      signal?.throwIfAborted();
       journal.assertLease({owner,account},lease);
       return journal.commit(scope,run.cursor,page,{lease});
     },

@@ -85,9 +85,11 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
     }
     return op({access:refreshed.access,accountId:saved.accountId});
   }
-  async function active(id){
+  async function active(id,signal){
     if(!idOk(id))failure('invalid_session');
-    const blob=await store.read(id);
+    signal?.throwIfAborted();
+    const blob=await store.read(id,signal);
+    signal?.throwIfAborted();
     if(!blob)failure('session_missing');
     const saved=open(id,blob);
     if(saved.kind!=='ready'||saved.ends<=now())failure('reauthorization_required');
@@ -112,19 +114,23 @@ export function createRedisVaultStore({origin,token:bearer,fetcher=fetch,now=Dat
   if(u.origin!==origin||u.protocol!=='https:'||!/^[a-z0-9-]+\.upstash\.io$/.test(u.hostname)||
      !token(bearer)||bearer.length<16)failure('vault_store_config');
   const k=id=>idOk(id)?'tl-preview:demo-view-vault:'+id:failure('invalid_session');
-  async function cmd(command){
+  async function cmd(command,signal){
+    const limit=AbortSignal.timeout(3000);
+    const requestSignal=signal?AbortSignal.any([signal,limit]):limit;
     try{
+      requestSignal.throwIfAborted();
       const res=await fetcher(origin,{method:'POST',redirect:'error',cache:'no-store',
         headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},
-        body:JSON.stringify(command),signal:AbortSignal.timeout(3000)});
+        body:JSON.stringify(command),signal:requestSignal});
       if(!res.ok)failure('vault_store_unavailable');
       const body=await res.json();
+      requestSignal.throwIfAborted();
       if(body?.error||!Object.hasOwn(body,'result'))failure('vault_store_unavailable');
       return body.result;
-    }catch{failure('vault_store_unavailable');}
+    }catch{signal?.throwIfAborted();failure('vault_store_unavailable');}
   }
   return {
-    async read(id){const r=await cmd(['GET',k(id)]);if(r!==null&&typeof r!=='string')failure('vault_store_unavailable');return r;},
+    async read(id,signal){const r=await cmd(['GET',k(id)],signal);if(r!==null&&typeof r!=='string')failure('vault_store_unavailable');return r;},
     async compareAndSet(id,expected,newBlob,expires){
       const ttl=expires-now();
       if(!Number.isSafeInteger(ttl)||ttl<=0||ttl>30*86400000||

@@ -1,10 +1,57 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_viewport_witness_chrome.dart';
 
 void main() {
+  testWidgets('compact historical crosshair renders a wider dated UTC badge',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 240,
+          height: 330,
+          child: PineViewportGesturePane(
+            candles: List.filled(42, const TradeCandle(110, 160, 90, 120)),
+            revealedOpenUtcMs: List.generate(42, (i) =>
+              DateTime.utc(2025, 12, 3 + i, 2, 5).millisecondsSinceEpoch),
+            witnessStyle: PineViewportWitnessStyle(
+              reserveCompactLegend: true,
+              chrome: PineViewportWitnessChrome(title: 'BTC', volumeUnit: 'BTC'),
+            ),
+            plot: (_, __, ___) => const SizedBox.expand(),
+          ),
+        ),
+      ),
+    ));
+    await tester.tapAt(const Offset(130, 120));
+    await tester.pump(const Duration(milliseconds: 350));
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byWidgetPredicate((widget) => widget is RepaintBoundary &&
+          widget.child?.key == const ValueKey('pine-witness-crosshair')),
+    );
+    final opaque = await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      try {
+        final pixels = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        var count = 0;
+        for (var x = 0; x < 176; x++) {
+          if (pixels.getUint8((312 * image.width + x) * 4 + 3) > 240) count++;
+        }
+        return count;
+      } finally {
+        image.dispose();
+      }
+    });
+    debugPrint('compact crosshair badge raster width: $opaque px');
+    expect(opaque, greaterThan(50), reason: 'axis paints the date and time, not a five-character tick');
+  });
+
   testWidgets('compact hold owns only its original surface without drawing tools',
       (tester) async {
     Future<void> mount({required bool drawings, required int revision}) =>

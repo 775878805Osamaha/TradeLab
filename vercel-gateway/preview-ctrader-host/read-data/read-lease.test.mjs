@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {createReadLeaseVault,requestRefresh} from './read-lease.mjs';
+import {createReadLeaseVault,createRedisVaultStore,requestRefresh} from './read-lease.mjs';
 import {createDemoMarketReader} from './read-market.mjs';
 function harness({attest,rotate}={}){
  let at=1_000_000,calls=0;const db=new Map(),key=randomBytes(32);
@@ -77,4 +77,21 @@ test('approved exchange calls only demo, encrypts token pair, and exposes only b
  assert.deepEqual(Object.keys(lease).sort(),['expires','sessionId']);
  assert.doesNotMatch(JSON.stringify([...storeMap.values()]),/fixture-refresh|fixture-access/);
  assert.deepEqual(await x.symbols(lease.sessionId),[{id:123,name:'FIXTURE_ONLY'}]);
+});
+
+test('aborted vault eligibility GET stops transport and refuses even a late successful body',async()=>{
+ const abort=new AbortController();let transported;
+ const f=harness(),{sessionId}=await f.admit();
+ const store=createRedisVaultStore({origin:'https://offline-test.upstash.io',token:'offline-test-redis-token',
+   fetcher:async (_origin,options)=>{
+     transported=options.signal;
+     return {ok:true,json:async()=>{abort.abort();return {result:f.db.get(sessionId)};}};
+   }});
+ const vault=createReadLeaseVault({...f.opts,store});
+ await assert.rejects(vault.active(sessionId,abort.signal),{name:'AbortError'});
+ assert.equal(transported.aborted,true);
+ let lateReads=0;
+ const noFetch=createReadLeaseVault({...f.opts,store:{...store,read(){lateReads++;}}});
+ await assert.rejects(noFetch.active(sessionId,abort.signal),{name:'AbortError'});
+ assert.equal(lateReads,0);
 });

@@ -89,3 +89,28 @@ test('a broker response after owner revocation cannot advance checkpoint',async(
    assert.deepEqual(db.rows(scope,{from:60000,to:120000}),[]);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('cancel during the post-broker lease check preserves the checkpoint for an exact retry',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'tl-phase3-post-cancel-')),db=openHistoryJournal(join(dir,'test.db'));
+ try{
+   const abort=new AbortController();
+   let started,checked,reads=0;
+   const entering=new Promise(r=>{started=r;}),pending=new Promise(r=>{checked=r;});
+   const service=createOwnerHistoryService({authorizeOwner:async c=>c?.owner,bindingKey:randomBytes(32),journal:db,
+     market:{historyPage:async (_lease,request)=>{
+         reads++;assert.equal(request.to,120000);return page([60000,120000]);
+       },
+       assertSessionActive:async()=>{if(reads===1){started();await pending;}},
+     }});
+   const ctx={owner:scope.owner},binding=await service.bindAfterExchange(ctx,{sessionId:'A'.repeat(43),expires:Date.now()+20000},7);
+   const request={symbol:4,period:'M1',from:60000,to:120000};
+   const first=service.historyStep(ctx,binding,request,abort.signal);
+   await entering;abort.abort();checked();
+   await assert.rejects(first,{name:'AbortError'});
+   assert.equal(db.status(scope).cursor,120000);
+   assert.deepEqual(db.rows(scope,{from:60000,to:120000}),[]);
+   assert.equal((await service.historyStep(ctx,binding,request)).cursor,null);
+   assert.equal(reads,2);
+   assert.deepEqual(db.rows(scope,{from:60000,to:120000}).map(r=>r[0]),[60000,120000]);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
