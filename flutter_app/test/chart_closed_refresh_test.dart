@@ -73,6 +73,23 @@ void main() {
       verifiedEmptyWindowMs:2000,maxPages:2,olderPage:(_)async=>[]),
       throwsA(isA<ChartRefreshIntegrityException>()));
   });
+  test('multi-page recovery stops at the retained candle budget', () async {
+    final old = [bar(1, 10)];
+    final latest = List.generate(100001, (i) => bar(100002 + i, 20));
+    var requests = 0;
+    await expectLater(
+      ChartClosedRefresh.recoverRecent(old, latest, olderPage: (cursor) async {
+        requests++;
+        if (cursor == 1) return old;
+        expect(cursor, 100001);
+        return List.generate(100000, (i) => bar(2 + i, 20));
+      }),
+      throwsA(isA<ChartRefreshIntegrityException>().having(
+          (e) => e.message, 'message', contains('الذاكرة'))),
+    );
+    expect(requests, 1);
+    expect(old.single.timestamp, 1);
+  });
   test('retry backoff, recovery and integrity stop are deterministic', () {
     final now = DateTime.utc(2026,1,1);
     final state = ChartRefreshState();

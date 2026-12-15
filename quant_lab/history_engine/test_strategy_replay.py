@@ -227,6 +227,37 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertFalse(reply["ok"], reply)
             self.assertNotIn("sealed_frame", reply)
 
+    def test_cancelled_sealed_replay_keeps_primary_status_if_archive_cursor_close_fails(self):
+        history = self.history
+        read = []
+        closed = []
+
+        @contextmanager
+        def tracked(check):
+            with history.open_history(check) as lease:
+                original = lease.iter_rows
+                def rows(first, end):
+                    try:
+                        for candle in original(first, end):
+                            read.append(candle[0])
+                            yield candle
+                    finally:
+                        closed.append(True)
+                        raise ValueError("synthetic reader cleanup failure")
+                lease.iter_rows = rows
+                yield lease
+
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=replace(history, open_history=tracked),
+                                    checkpoint_store=store)
+            reply = worker.handle(self.command(139, persist=True), cancelled=lambda: bool(read))
+            self.assertFalse(reply["ok"])
+            self.assertNotIn("sealed_frame", reply)
+            self.assertEqual(reply["error"]["type"], "ReplayCancelled")
+            self.assertEqual(read, [FIRST])
+            self.assertEqual(closed, [True])
+
     def test_rejected_lease_and_cancel_never_write_or_publish(self):
         authenticated = self.history
 

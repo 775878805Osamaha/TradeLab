@@ -245,33 +245,41 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   String _query = '';
   int _searchRevision = 0;
   InstrumentKind? _category;
-  PreviewMarketSort _sort = PreviewMarketSort.listed;
-  bool _descending = false;
+  late var _quoteOrder = widget.watch.quoteOrder;
+  PreviewMarketSort get _sort => _quoteOrder.field;
+  bool get _descending => _quoteOrder.descending;
 
   @override
   void initState() {
     super.initState();
-    widget.watch.addListener(_syncQuoteLayout);
+    widget.watch.addListener(_syncQuotePreferences);
   }
 
   @override
   void didUpdateWidget(covariant Preview34Markets oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.watch, widget.watch)) {
-      oldWidget.watch.removeListener(_syncQuoteLayout);
+      oldWidget.watch.removeListener(_syncQuotePreferences);
       _compactQuotes = widget.watch.compactQuotes;
-      widget.watch.addListener(_syncQuoteLayout);
+      _quoteOrder = widget.watch.quoteOrder;
+      widget.watch.addListener(_syncQuotePreferences);
     }
   }
 
-  void _syncQuoteLayout() {
+  void _syncQuotePreferences() {
     final compact = widget.watch.compactQuotes;
-    if (compact != _compactQuotes) setState(() => _compactQuotes = compact);
+    final order = widget.watch.quoteOrder;
+    if (compact != _compactQuotes || order != _quoteOrder) {
+      setState(() {
+        _compactQuotes = compact;
+        _quoteOrder = order;
+      });
+    }
   }
 
   @override
   void dispose() {
-    widget.watch.removeListener(_syncQuoteLayout);
+    widget.watch.removeListener(_syncQuotePreferences);
     super.dispose();
   }
 
@@ -361,14 +369,11 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     );
   }
 
-  void _order(PreviewMarketSort selected) => setState(() {
-    _descending =
-        selected != PreviewMarketSort.listed &&
-        (selected == _sort
-            ? !_descending
-            : selected != PreviewMarketSort.symbol);
-    _sort = selected;
-  });
+  void _order(PreviewMarketSort selected) => widget.watch.setQuoteOrder(
+    selected,
+    descending:
+        selected == _sort ? !_descending : selected != PreviewMarketSort.symbol,
+  );
 
   Future<void> _menu({bool compact = false}) async {
     if (compact) FocusManager.instance.primaryFocus?.unfocus();

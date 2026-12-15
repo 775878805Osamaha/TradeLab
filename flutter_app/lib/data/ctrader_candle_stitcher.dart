@@ -5,12 +5,13 @@ import 'market_api.dart';
 /// A broker's market may be closed for many minutes, so a timestamp gap is
 /// not itself proof of corrupted data; conflicting overlap *is*.
 class CTraderCandleStitcher {
+  static const int maxRetainedBars = 200000;
   static List<MarketBar> append(
     List<MarketBar> existing,
     List<MarketBar> recent,
   ) {
     void requireWithinBudget(int count) {
-      if (count > 200000) {
+      if (count > maxRetainedBars) {
         throw const MarketDataException(
             'تجاوز التاريخ المحمّل حد الذاكرة. أعد فتح الشارت.');
       }

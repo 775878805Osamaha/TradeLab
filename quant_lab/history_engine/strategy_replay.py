@@ -19,7 +19,7 @@ from pine_replay_session import ReplayCancelled
 from pine_runtime import PineRuntime
 from runtime_probe.contract import MAX_MESSAGE, MAX_ROWS, MAX_SOURCE, encode, require, to_wire
 
-from .backtest import BacktestScope, _bar, _price
+from .backtest import BacktestScope, _bar, _owned_history_iterator, _price
 
 _REPLAY_KEY = "archive"
 _VISIBLE_ROWS = 128
@@ -47,9 +47,8 @@ def _commitment(history, first, end, series, timeframe, source, inputs, *, cance
 
 
 def _iter_bars(lease, first, end, period, check):
-    rows = iter(lease.iter_rows(first, end))
     opening = first
-    try:
+    with _owned_history_iterator(iter(lease.iter_rows(first, end))) as rows:
         while opening < end:
             check()
             row = next(rows, None)
@@ -60,10 +59,6 @@ def _iter_bars(lease, first, end, period, check):
             opening += period
         check()
         require(next(rows, None) is None, "sealed Replay lease returned a future row")
-    finally:
-        close = getattr(rows, "close", None)
-        if close is not None:
-            close()
 
 
 def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelled=None):

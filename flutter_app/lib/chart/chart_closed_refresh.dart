@@ -17,6 +17,14 @@ class ChartClosedRefresh {
       List<MarketBar> recent, {
       required Future<List<MarketBar>> Function(int beforeMs) olderPage,
       int maxPages=8, int verifiedEmptyWindowMs=0}) async {
+    void checkBudget(int count) {
+      if (count > CTraderCandleStitcher.maxRetainedBars) {
+        throw const ChartRefreshIntegrityException(
+          'تجاوز التاريخ المحمّل حد الذاكرة. أعد فتح الشارت.');
+      }
+    }
+    checkBudget(existing.length);
+    checkBudget(recent.length);
     validateBars(existing);
     validateBars(recent);
     if(existing.isEmpty)return recent;
@@ -28,11 +36,16 @@ class ChartClosedRefresh {
       throw const ChartRefreshIntegrityException('أعاد مصدر السوق تاريخًا أقدم من آخر شمعة معروضة.');
     }
     var pages=0;
-    var recovered=List<MarketBar>.of(recent);
-    var before=recovered.first.timestamp-1;
-    while(recovered.first.timestamp>boundary&&pages<maxPages&&before>=boundary){
+    var oldest=recent;
+    var count=recent.length;
+    // Keep the bounded source pages separate until continuity is proven.
+    // Flatten once, rather than copying the whole suffix on each page.
+    final newestFirst=<List<MarketBar>>[recent];
+    var before=oldest.first.timestamp-1;
+    while(oldest.first.timestamp>boundary&&pages<maxPages&&before>=boundary){
       final older=await olderPage(before);
       pages++;
+      checkBudget(count+older.length);
       validateBars(older);
       if(older.isEmpty){
         if(verifiedEmptyWindowMs<=0)break;
@@ -40,14 +53,16 @@ class ChartClosedRefresh {
         continue;
       }
       if(older.last.timestamp>before)break;
-      recovered=[...older,...recovered];
+      newestFirst.add(older);
+      count+=older.length;
+      oldest=older;
       before=older.first.timestamp-1;
     }
-    if(!recovered.any((bar)=>bar.timestamp==boundary)){
+    if(!oldest.any((bar)=>bar.timestamp==boundary)){
       throw const ChartRefreshIntegrityException(
         'تعذر استكمال الفترة بين الشموع المحفوظة والجديدة. لم تُدمج البيانات المنفصلة.');
     }
-    return List<MarketBar>.unmodifiable(recovered);
+    return List<MarketBar>.unmodifiable(newestFirst.reversed.expand((page)=>page));
   }
 
   static List<MarketBar> append(List<MarketBar> existing,

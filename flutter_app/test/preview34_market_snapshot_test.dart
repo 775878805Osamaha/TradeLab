@@ -103,6 +103,42 @@ void main() {
     expect(find.byKey(const ValueKey('preview34-compact-BTCUSDT')), findsOneWidget);
   });
 
+  testWidgets('watchlist restores numeric sort column and direction',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final first = WatchlistController();
+    final restored = WatchlistController();
+    addTearDown(first.dispose);
+    addTearDown(restored.dispose);
+    final fresh = DateTime.now().millisecondsSinceEpoch;
+    Future<void> mount(WatchlistController watch) => tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: Preview34Markets(
+        watch: watch, quotes: {
+          'BTCUSDT': PreviewMarketStat('BTCUSDT', 8, 3, fresh),
+          'ETHUSDT': PreviewMarketStat('ETHUSDT', 2, -1, fresh),
+        }, refreshing: false, onRefresh: () {}, onSelected: (_) {},
+      ))),
+    );
+    final header = find.byKey(const Key('preview34-market-column-price'));
+    double row(String code) => tester.getTopLeft(
+        find.byKey(ValueKey('preview34-market-row-$code'))).dy;
+    await mount(first);
+    await tester.tap(header);
+    await tester.pump();
+    await tester.tap(header);
+    await tester.pump();
+    expect(row('ETHUSDT'), lessThan(row('BTCUSDT')));
+    await first.pendingWrites;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(restored);
+    await restored.load();
+    await tester.pump();
+    expect(tester.widget<PreviewAction>(header).label, contains('Ascending'));
+    expect(row('ETHUSDT'), lessThan(row('BTCUSDT')));
+    expect(row('XAUUSD'), greaterThan(row('BTCUSDT')),
+        reason: 'unavailable quote stays last despite ascending direction');
+  });
+
   for (final locale in [const Locale('en'), const Locale('ar')]) {
     testWidgets(
       'market columns remain aligned at 320 dp in ${locale.languageCode}',

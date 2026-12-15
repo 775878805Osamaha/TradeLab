@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/tradelab_data.dart';
+import '../data/watchlist_controller.dart' show PreviewMarketSort;
 import 'preview34_ui.dart';
+
+export '../data/watchlist_controller.dart' show PreviewMarketSort;
 
 /// Display-only Binance Spot rolling statistics, not execution quotes.
 final class PreviewMarketStat {
@@ -123,8 +126,6 @@ final class PreviewSpotStats {
     _client.close();
   }
 }
-
-enum PreviewMarketSort { listed, symbol, price, change }
 
 /// The clock and symbol identity are checked exactly once per rendered table.
 /// Sort comparisons never depend on a live clock or retry a quote read.

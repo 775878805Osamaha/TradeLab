@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'tradelab_data.dart';
 
 enum WatchlistSort { sourceOrder, alphabetical, favoritesFirst }
+enum PreviewMarketSort { listed, symbol, price, change }
 
 /// One device-local watchlist shared by Markets and the chart symbol search.
 /// It persists preferences, never market data or broker credentials.
@@ -24,6 +25,8 @@ class WatchlistController extends ChangeNotifier {
   final Set<String> _favorites = {..._defaults};
   WatchlistSort _sort = WatchlistSort.sourceOrder;
   bool _compactQuotes = false;
+  ({PreviewMarketSort field, bool descending}) _quoteOrder =
+      (field: PreviewMarketSort.listed, descending: false);
   int _revision = 0;
   bool _disposed = false;
   Future<void> _writes = Future.value();
@@ -31,6 +34,7 @@ class WatchlistController extends ChangeNotifier {
   Set<String> get favorites => Set.unmodifiable(_favorites);
   WatchlistSort get sort => _sort;
   bool get compactQuotes => _compactQuotes;
+  ({PreviewMarketSort field, bool descending}) get quoteOrder => _quoteOrder;
   bool isFavorite(String code) => _favorites.contains(code);
   Future<void> get pendingWrites => _writes;
 
@@ -49,6 +53,13 @@ class WatchlistController extends ChangeNotifier {
           ..addAll(names.whereType<String>().where(allowed.contains));
       }
       _compactQuotes = decoded['compactQuotes'] == true;
+      final marketField = PreviewMarketSort.values.firstWhere(
+        (field) => field.name == decoded['quoteOrder'],
+        orElse: () => PreviewMarketSort.listed,
+      );
+      _quoteOrder = (field: marketField,
+        descending: marketField != PreviewMarketSort.listed &&
+            decoded['quoteDescending'] == true);
       final savedSort = decoded['sort'];
       _sort = WatchlistSort.values.firstWhere(
         (s) => s.name == savedSort,
@@ -78,6 +89,14 @@ class WatchlistController extends ChangeNotifier {
     _changed();
   }
 
+  void setQuoteOrder(PreviewMarketSort field, {required bool descending}) {
+    final next = (field: field,
+      descending: field != PreviewMarketSort.listed && descending);
+    if (_disposed || next == _quoteOrder) return;
+    _quoteOrder = next;
+    _changed();
+  }
+
   void _changed() {
     _revision++;
     final snapshot = jsonEncode({
@@ -85,6 +104,8 @@ class WatchlistController extends ChangeNotifier {
       'favorites': _favorites.toList(),
       'sort': _sort.name,
       'compactQuotes': _compactQuotes,
+      'quoteOrder': _quoteOrder.field.name,
+      'quoteDescending': _quoteOrder.descending,
     });
     _writes = _writes.then((_) async {
       try {
