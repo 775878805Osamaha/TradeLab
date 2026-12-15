@@ -86,7 +86,14 @@ class SealedStrategyReplayTests(unittest.TestCase):
         with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
                 binary_payload=True, compact_binary_delta=True) as fresh:
             worker = ReplayProtocol(history_provider=self.history, checkpoint_store=fresh)
-            resumed = self.result(worker, 220)
+            decoded = []
+            real_rows = SealedHistory._rows
+            def block(archive, index, check_cancelled=None):
+                decoded.append(index)
+                return real_rows(archive, index, check_cancelled)
+            with patch.object(SealedHistory, "_rows", block):
+                resumed = self.result(worker, 220)
+            self.assertEqual(decoded, [1, 0, 1])
             self.assertEqual(resumed["processed"], 0)
             self.assertEqual(resumed["checkpoint_cursor"], 220)
             self.assertEqual(resumed["frame_sha256"], first["frame_sha256"])

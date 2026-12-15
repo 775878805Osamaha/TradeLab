@@ -69,6 +69,17 @@ class SealedArchiveTest(unittest.TestCase):
             self.assertEqual(timeline.seek(at).rows[-1].end_ms, at)
             self.assertEqual(seen, [1, 1, 0])
 
+    def test_empty_intersection_never_touches_a_compressed_block(self):
+        with self.open() as archive, patch.object(archive, "_rows", wraps=archive._rows) as probe:
+            for kwargs in (
+                dict(from_open_ms=5 * FRAME, before_open_ms=5 * FRAME),
+                dict(from_open_ms=5 * FRAME, before_open_ms=4 * FRAME),
+                dict(from_open_ms=5 * FRAME, closed_at_ms=5 * FRAME),
+                dict(closed_at_ms=FRAME - 1),
+            ):
+                self.assertEqual(tuple(archive.iter_rows(KEY, **kwargs)), ())
+            probe.assert_not_called()
+
     def test_key_series_manifest_and_tampering_fail_closed(self):
         wrong = SeriesKey("binance","ETHUSDT",FRAME)
         for secret,key,pin in ((b"x"*32,KEY,self.receipt.manifest_sha256),

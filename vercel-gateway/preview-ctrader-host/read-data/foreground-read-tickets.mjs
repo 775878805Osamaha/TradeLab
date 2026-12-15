@@ -32,14 +32,17 @@ export function createForegroundTicketPorts({store,verifyOwner,verifyBinding,now
         throw Error('owner_required');
       signal?.throwIfAborted();
       const ticket=randomBytes(32).toString('base64url');
-      if(await store.putOnce(stableKey(ticket),JSON.stringify(record),expires)!==true)
+      if(await store.putOnce(stableKey(ticket),JSON.stringify(record),expires,signal)!==true)
         throw Error('ticket_store_unavailable');
+      signal?.throwIfAborted();
+      if(expires<=now())throw Error('ticket_expired');
       return {ticket,expiresUtcMs:expires,symbol};
     },
     async authorize({ticket,symbol,signal}){
       if(typeof ticket!=='string'||!opaque.test(ticket)||!validId(symbol))return null;
       signal?.throwIfAborted();
-      const raw=await store.read(stableKey(ticket));
+      const raw=await store.read(stableKey(ticket),signal);
+      signal?.throwIfAborted();
       if(typeof raw!=='string'||raw.length>1024)return null;
       let r;
       try{r=JSON.parse(raw);}catch{return null;}
@@ -57,26 +60,33 @@ export function createRedisForegroundTicketStore({origin,token,fetcher=fetch,now
   if(endpoint.origin!==origin||endpoint.protocol!=='https:'||
      !/^[a-z0-9-]+\.upstash\.io$/.test(endpoint.hostname)||typeof token!=='string'||
      token.length<16||token.length>4096||/\s/.test(token))throw Error('ticket_store_configuration');
-  async function call(command){
+  async function call(command,signal){
+    const budget=AbortSignal.timeout(2500);
+    const active=signal?AbortSignal.any([signal,budget]):budget;
+    active.throwIfAborted();
     const r=await fetcher(origin,{method:'POST',redirect:'error',cache:'no-store',
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-      body:JSON.stringify(command),signal:AbortSignal.timeout(2500)});
+      body:JSON.stringify(command),signal:active});
+    active.throwIfAborted();
     if(!r.ok)throw Error('ticket_store_unavailable');
-    return (await r.json()).result;
+    const body=await r.json();
+    active.throwIfAborted();
+    if(!Object.hasOwn(body??{},'result')||body.error)throw Error('ticket_store_unavailable');
+    return body.result;
   }
   return {
-    async read(key){
-      if(!key.startsWith(ns)||!/^\w{64}$/.test(key.slice(ns.length)))throw Error('ticket_key_invalid');
-      const raw=await call(['GET',key]);
+    async read(key,signal){
+      if(!key.startsWith(ns)||!/^[a-f0-9]{64}$/.test(key.slice(ns.length)))throw Error('ticket_key_invalid');
+      const raw=await call(['GET',key],signal);
       if(raw!==null&&typeof raw!=='string')throw Error('ticket_store_unavailable');
       return raw;
     },
-    async putOnce(key,value,expires){
+    async putOnce(key,value,expires,signal){
       const ttl=expires-now();
-      if(!key.startsWith(ns)||!/^\w{64}$/.test(key.slice(ns.length))||
+      if(!key.startsWith(ns)||!/^[a-f0-9]{64}$/.test(key.slice(ns.length))||
          !Number.isSafeInteger(ttl)||ttl<1||ttl>60000||
          typeof value!=='string'||value.length>1024)throw Error('ticket_store_invalid');
-      const r=await call(['SET',key,value,'PX',String(ttl),'NX']);
+      const r=await call(['SET',key,value,'PX',String(ttl),'NX'],signal);
       if(r!=='OK'&&r!==null)throw Error('ticket_store_unavailable');
       return r==='OK';
     },

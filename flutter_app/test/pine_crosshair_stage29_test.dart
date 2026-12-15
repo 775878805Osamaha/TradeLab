@@ -5,6 +5,53 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  testWidgets('compact hold owns only its original surface without drawing tools',
+      (tester) async {
+    Future<void> mount({required bool drawings, required int revision}) =>
+        tester.pumpWidget(MaterialApp(
+          home: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 500,
+              height: 330,
+              child: PineViewportGesturePane(
+                key: ValueKey(revision),
+                candles: List.filled(90, const TradeCandle(110, 160, 90, 120)),
+                drawingWitness: drawings,
+                witnessStyle: const PineViewportWitnessStyle(reserveCompactLegend: true),
+                plot: (_, __, ___) => const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ));
+
+    Object? inspection() {
+      final dynamic painter = tester.widget<CustomPaint>(
+          find.byKey(const ValueKey('pine-witness-crosshair'))).painter;
+      return painter.inspection.value;
+    }
+
+    await mount(drawings: true, revision: 0);
+    final ruler = await tester.startGesture(const Offset(470, 120));
+    await tester.pump(const Duration(milliseconds: 550));
+    await ruler.moveTo(const Offset(390, 120));
+    await tester.pump();
+    expect(inspection(), isNull, reason: 'ruler cannot turn into plot inspection');
+    await ruler.up();
+    await tester.pump(const Duration(milliseconds: 320));
+
+    await mount(drawings: false, revision: 1);
+    final plot = await tester.startGesture(const Offset(180, 120));
+    await tester.pump(const Duration(milliseconds: 550));
+    final initial = inspection();
+    expect(initial, isNotNull, reason: 'inspection does not require drawing tools');
+    await plot.moveBy(const Offset(24, 13));
+    await tester.pump();
+    expect(inspection(), isNot(initial));
+    await plot.up();
+    await tester.pump(const Duration(milliseconds: 320));
+  });
+
   testWidgets('crosshair repaints alone and clears on rewind', (tester) async {
     final bars = List.generate(
       90,

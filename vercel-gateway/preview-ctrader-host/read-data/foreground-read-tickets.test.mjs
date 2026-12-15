@@ -40,3 +40,47 @@ test('live and non-view provider claims cannot issue a ticket',async()=>{
     await assert.rejects(ports.issue({ownerSession:'signed-owner',account:7,symbol:42}),/owner_required/);
   }
 });
+
+test('foreground ticket Redis transport shares cancellation and rejects error envelopes',async()=>{
+  const origin='https://offline-test.upstash.io';
+  const binding={owner:'owner-a',lease:'L'.repeat(43),account:7,symbol:42,
+    scope:'SCOPE_VIEW',demo:true,expires:150000};
+  let watch=0,mode='get_abort';
+  let cancel=new AbortController();
+  const store=createRedisForegroundTicketStore({origin,token:'offline-server-redis-test',
+    now:()=>100000,fetcher:async (url,req)=>{
+      assert.equal(url,origin);
+      if(mode==='get_abort'){
+        cancel.abort();
+        assert.equal(req.signal.aborted,true);
+        return Response.json({result:JSON.stringify(binding)});
+      }
+      if(mode==='set_abort'){
+        cancel.abort();
+        assert.equal(req.signal.aborted,true);
+        return Response.json({result:'OK'});
+      }
+      return Response.json({result:'OK',error:'fixture storage error'});
+    }});
+  const ports=createForegroundTicketPorts({store,now:()=>100000,
+    verifyOwner:async()=>binding,verifyBinding:async()=>{watch++;return true;}});
+  await assert.rejects(ports.authorize({ticket:'A'.repeat(43),symbol:42,signal:cancel.signal}),
+    {name:'AbortError'});
+  assert.equal(watch,0);
+  mode='set_abort';
+  cancel=new AbortController();
+  await assert.rejects(ports.issue({ownerSession:'verified',account:7,symbol:42,signal:cancel.signal}),
+    {name:'AbortError'});
+  mode='envelope_error';
+  await assert.rejects(ports.issue({ownerSession:'verified',account:7,symbol:42}),
+    /ticket_store_unavailable/);
+});
+
+test('ticket expiring during storage is not returned to its caller',async()=>{
+  let stamp=100000;
+  const ports=createForegroundTicketPorts({now:()=>stamp,
+    store:{read:async()=>null,putOnce:async()=>{stamp=102000;return true;}},
+    verifyBinding:async()=>true,verifyOwner:async()=>({owner:'owner-a',lease:'L'.repeat(43),
+      account:7,symbol:42,scope:'SCOPE_VIEW',demo:true,expires:101000})});
+  await assert.rejects(ports.issue({ownerSession:'verified',account:7,symbol:42}),/ticket_expired/);
+});

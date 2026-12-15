@@ -255,6 +255,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   bool _movedHorizontally = false;
   bool _previewGroupStartedOnRuler = false;
   _GestureKind? _previewPreviousTapTarget, _previewCurrentTapTarget;
+  bool _previewLongPressOwnsPlot = false;
   Size? _previewGestureGeometry;
   bool get _retainLeadingHistory =>
       widget.witnessStyle?.reserveCompactLegend == true;
@@ -388,6 +389,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   void _interruptInput({bool notify = true}) {
     _previewPreviousTapTarget = _previewCurrentTapTarget = null;
+    _previewLongPressOwnsPlot = false;
     _cancelled = true;
     _stopFling();
     // Close the current recognizer sequence. A release or movement from a
@@ -1405,12 +1407,30 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 _inspect(details.localPosition, plotSize, scale);
               }
             },
-            onLongPressStart: !widget.drawingWitness || _drawing
+            onLongPressStart:
+                (!widget.drawingWitness && !_retainLeadingHistory) || _drawing
                 ? null
-                : (detail) => _inspect(detail.localPosition, plotSize, scale),
-            onLongPressMoveUpdate: !widget.drawingWitness || _drawing
+                : (detail) {
+                    if (_retainLeadingHistory) {
+                      final origin = _plotDown ?? detail.localPosition;
+                      _previewLongPressOwnsPlot = _acceptsInput &&
+                          !_multitouch &&
+                          (Offset.zero & plotSize).contains(origin);
+                      if (!_previewLongPressOwnsPlot) return;
+                    }
+                    _inspect(detail.localPosition, plotSize, scale);
+                  },
+            onLongPressMoveUpdate:
+                (!widget.drawingWitness && !_retainLeadingHistory) || _drawing
                 ? null
-                : (detail) => _inspect(detail.localPosition, plotSize, scale),
+                : (detail) {
+                    if (!_retainLeadingHistory || _previewLongPressOwnsPlot) {
+                      _inspect(detail.localPosition, plotSize, scale);
+                    }
+                  },
+            onLongPressEnd: _retainLeadingHistory && !_drawing
+                ? (_) => _previewLongPressOwnsPlot = false
+                : null,
             onScaleStart: (details) {
               if (!_acceptsInput) return;
               final p = details.localFocalPoint;
@@ -1570,7 +1590,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 final first = _horizontalScale._positions.isEmpty;
                 // A second contact need not cross Flutter's touch slop to
                 // make this group ineligible for one-finger inertia.
-                if (!first) _multitouch = true;
+                if (!first) {
+                  _multitouch = true;
+                  _previewLongPressOwnsPlot = false;
+                }
                 final preview = witness?.reserveCompactLegend == true;
                 final onRuler = preview &&
                     !(Offset.zero & plotSize).contains(event.localPosition);

@@ -216,6 +216,13 @@ class SealedHistory:
         """
         require(key == self._series, "history_seal_series")
         start,before,closed = map(_bound, (from_open_ms,before_open_ms,closed_at_ms))
+        # The closed-at watermark caps open times inclusively. If that cap
+        # and the exclusive end leave no possible opens, do not authenticate
+        # or inflate any block outside the requested intersection.
+        earliest = 0 if start is None else start
+        if ((before is not None and before <= earliest)
+                or (closed is not None and closed - key.timeframe_ms < earliest)):
+            return
         lo = 0 if start is None else bisect_right(self._ends,start)
         hi = len(self._offsets) if before is None else bisect_left(self._starts,before)
         if closed is not None:
