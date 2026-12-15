@@ -200,6 +200,18 @@ class TestDeepBacktestProtocol(unittest.TestCase):
         self.assertEqual(lease.consumed, 256)
         self.assertTrue(lease.closed)
 
+    def test_worker_retires_cursor_before_prefetch_on_first_row_cancellation(self):
+        lease = TestLease()
+        worker = self.protocol(lease)
+        request = dict(version=1, generation=0, command="deep_backtest_run",
+                       scope=IDENTITY | {"start_ms": 0, "end_ms": lease.end_ms},
+                       source=SOURCE, inputs={})
+        result = worker.handle(request, cancelled=lambda: lease.consumed != 0)
+        self.assertFalse(result["ok"])
+        self.assertNotIn("receipt", result)
+        self.assertTrue(lease.closed)
+        self.assertEqual(lease.consumed, 1)
+
     def test_authenticated_lease_cancels_before_decoding_later_block(self):
         from history_engine.schema import SeriesKey
         from history_engine.sealed import SealedHistory, seal_rows

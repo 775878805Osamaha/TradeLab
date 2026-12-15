@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createPrivateOwnerOperator} from './owner-operator.mjs';
+import {createPrivateOwnerOperator,createPrivateOwnerSessionRetirement} from './owner-operator.mjs';
 import {createOwnerDataInvitations,createRedisOwnerInvitationStore}
   from '../preview-ctrader-host/read-data/owner-data-invitation.mjs';
 
@@ -70,4 +70,16 @@ test('private failed delivery retires the fresh invite even when upstream cancel
     assert.equal(data.size,1);control.abort();throw Error('unverified transport');
   }}),/delivery_failed_invitation_retired/);
   assert.equal(data.size,0);
+});
+
+test('recovery rejects unpinned account and shared or invalid keys before touching Redis',()=>{
+  const ready={...env,PREVIEW_CTRADER_OWNER_MOBILE_KEY_B64:Buffer.alloc(32,1).toString('base64'),
+    PREVIEW_CTRADER_OWNER_VAULT_KEY_B64:Buffer.alloc(32,2).toString('base64')};
+  for(const patch of [{VERCEL_ENV:'preview'},{PREVIEW_CTRADER_ENABLE_PRIVATE_OPERATOR:'false'},
+    {PREVIEW_CTRADER_OPERATOR_OWNER:''},{PREVIEW_CTRADER_OPERATOR_DEMO_ACCOUNT:'042'},
+    {PREVIEW_CTRADER_OWNER_VAULT_KEY_B64:ready.PREVIEW_CTRADER_OWNER_MOBILE_KEY_B64},
+    {PREVIEW_CTRADER_OWNER_VAULT_KEY_B64:Buffer.alloc(32).toString('base64')}])
+    assert.throws(()=>createPrivateOwnerSessionRetirement({env:{...ready,...patch},fetcher:assertNoIo}),
+      /private_owner_retirement_not_configured/);
+  assert.equal(typeof createPrivateOwnerSessionRetirement({env:ready,fetcher:assertNoIo}),'function');
 });

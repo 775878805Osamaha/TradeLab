@@ -1762,6 +1762,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             chrome: chrome,
                             colors: colors,
                             axisTimes: _axisTimes,
+                            fitTimeRuler: _retainLeadingHistory,
                           ),
                         ),
                       ),
@@ -2178,6 +2179,23 @@ final class _CalendarGrid extends CustomPainter {
 /// Arbitration for the preview's two badge layers. Major grid lines are
 /// painted separately and do not depend on the retained text labels.
 abstract final class PineWitnessAxisBadges {
+  /// Clamp the badge to the actual compact ruler, not a reference viewport.
+  static Rect? crosshairTimeRect(double x, Size plot, Size chart) {
+    final ruler = chart.height - plot.height;
+    if (!x.isFinite || !plot.isFinite || !chart.isFinite ||
+        plot.width <= 0 || plot.width > chart.width ||
+        plot.height < 0 || ruler < 12) return null;
+    final width = math.min(plot.width, 50.0);
+    return Rect.fromCenter(
+      center: Offset(
+        x.clamp(width / 2, plot.width - width / 2).toDouble(),
+        plot.height + ruler / 2,
+      ),
+      width: width,
+      height: math.min(18.0, ruler - 2),
+    );
+  }
+
   static const chipHeight = 16.0;
   static const _clearance = 18.0;
 
@@ -2451,6 +2469,7 @@ final class _Crosshair extends CustomPainter {
     this.count,
     this.color, {
     this.chrome,
+    this.fitTimeRuler = false,
     required this.colors,
     required this.axisTimes,
   }) : super(repaint: inspection);
@@ -2464,6 +2483,7 @@ final class _Crosshair extends CustomPainter {
   final ColorScheme colors;
   final PineViewportWitnessChrome? chrome;
   final List<int> axisTimes;
+  final bool fitTimeRuler;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2504,13 +2524,17 @@ final class _Crosshair extends CustomPainter {
       if (target.index < axisTimes.length) {
         final half = math.min(plot.width / 2, 25.0);
         final center = x.clamp(half, plot.width - half);
+        final rect = fitTimeRuler
+            ? PineWitnessAxisBadges.crosshairTimeRect(x, plot, size)
+            : Rect.fromCenter(
+                center: Offset(center, plot.height + 14),
+                width: math.min(plot.width, 50),
+                height: 18,
+              );
+        if (rect == null) return;
         style.chip(
           canvas,
-          Rect.fromCenter(
-            center: Offset(center, plot.height + 14),
-            width: math.min(plot.width, 50),
-            height: 18,
-          ),
+          rect,
           PineWitnessTimeAxis.label(axisTimes, target.index),
           colors.onSurface,
           colors.surface,
@@ -2527,6 +2551,7 @@ final class _Crosshair extends CustomPainter {
       viewport != old.viewport ||
       scale != old.scale ||
       count != old.count ||
+      fitTimeRuler != old.fitTimeRuler ||
       color != old.color ||
       chrome != old.chrome ||
       colors != old.colors ||

@@ -4,11 +4,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
-from itertools import chain, islice
+from itertools import islice
 
 from runtime_probe.contract import MAX_ROWS
 
-from .backtest import BacktestScope, run_backtest
+from .backtest import BacktestScope, bounded_history_pages, run_backtest
 from .binance_archive import BinanceArchiveKey, INTERVAL_MS, download_binance_archive
 from .schema import Candle, SeriesKey, update_row_digest
 
@@ -120,17 +120,9 @@ def backtest_indexed(store, key, source, *, start_ms, end_ms, closed_at_ms,
         raise ValueError("Deep Backtesting requires an audited market-session calendar")
     rows = iter(store.iter_rows(key, from_open_ms=start_ms, before_open_ms=end_ms,
                                closed_at_ms=end_ms))
-    def chunks():
-        while True:
-            try:
-                first = next(rows)
-            except StopIteration:
-                return
-            # Signal a nonempty page without pre-reading its remaining rows.
-            # The evaluator checks cancellation and continuity at each pull.
-            yield chain((first,), islice(rows, WRITE_BATCH - 1))
     try:
-        receipt = run_backtest(source, scope, chunks(), inputs=inputs, cancelled=cancelled)
+        receipt = run_backtest(source, scope, bounded_history_pages(rows, WRITE_BATCH),
+                               inputs=inputs, cancelled=cancelled)
     finally:
         close = getattr(rows, "close", None)
         if close is not None:

@@ -8,6 +8,8 @@ import {pathToFileURL} from 'node:url';
 import {composeOwnerDataBrowser} from '../preview-ctrader-host/read-data/durable-owner-admission.mjs';
 import {createReadLeaseVault,createRedisVaultStore} from '../preview-ctrader-host/read-data/read-lease.mjs';
 
+import {createPrivateOwnerSessionRetirement} from './owner-operator.mjs';
+
 const nonce=()=>randomBytes(32).toString('base64url');
 const origin='https://tradelab-ctrader-preview-ro.vercel.app';
 const auth=origin+'/auth/ctrader/preview34';
@@ -90,7 +92,14 @@ export async function qualifyOwnerRedis(env=process.env,{fetcher=fetch}={}){
       {headers:{authorization:'Bearer '+session.sessionToken}}));
     assert.deepEqual(await (await catalog(b)).json(),{symbols:[{id:19,name:'QA.fixture'}]});
     assert.equal(await b.retireOwnerSession({},undefined),false);
-    assert.equal(await b.retireOwnerSession(operator,undefined),true);
+    const retirer=createPrivateOwnerSessionRetirement({fetcher,env:{...env,
+      PREVIEW_CTRADER_ENABLE_PRIVATE_OPERATOR:'true',PREVIEW_CTRADER_REGISTERED_APPLICATION_ID:'46509',
+      PREVIEW_CTRADER_REGISTERED_CALLBACK:callback,PREVIEW_CTRADER_OPERATOR_OWNER:owner,
+      PREVIEW_CTRADER_OPERATOR_DEMO_ACCOUNT:String(account),
+      PREVIEW_CTRADER_OWNER_MOBILE_KEY_B64:options.mobileKey.toString('base64'),
+      PREVIEW_CTRADER_OWNER_VAULT_KEY_B64:vaultKey.toString('base64')}});
+    const retired=await Promise.all([retirer({owner:'ignored',account:account+1}),retirer()]);
+    assert.deepEqual(retired.map(r=>r.retired).sort(),[false,true]);
     assert.equal((await catalog(a)).status,404);
     return {redis:fetcher===fetch?'configured-upstash':'local-test-transport',independentWorkers:2,providerNetworkRequests:0,
       singleUseInvitation:true,singleUseCallback:true,singleUseHandoff:true,

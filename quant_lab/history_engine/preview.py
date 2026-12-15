@@ -7,14 +7,14 @@ authorization, a future data horizon, or larger resource limits.
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from types import SimpleNamespace
-from itertools import islice
 from time import monotonic
 import math
 import re
 
 from runtime_probe.contract import MAX_ROWS, MAX_SOURCE, require, to_wire
 
-from .backtest import BacktestCancelled, BacktestDeadline, BacktestScope, run_backtest
+from .backtest import (BacktestCancelled, BacktestDeadline, BacktestScope,
+                       bounded_history_pages, run_backtest)
 
 _IDENTITY = {"provider", "venue", "symbol", "timeframe_ms"}
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -137,18 +137,11 @@ class PreviewHistory:
                 require(first <= start < end <= last, "requested range not covered by committed history")
                 rows = iter(lease.iter_rows(start, end))
 
-                def pages():
-                    while True:
-                        check()
-                        page = tuple(islice(rows, WRITE_BATCH))
-                        if not page:
-                            break
-                        yield page
-
                 equity = []
                 try:
-                    receipt = run_backtest(source, bound, pages(), inputs=inputs, cancelled=interrupted,
-                                           collect_equity=equity, compact_ledger=True, processed=processed)
+                    receipt = run_backtest(source, bound, bounded_history_pages(rows, WRITE_BATCH),
+                                           inputs=inputs, cancelled=interrupted, collect_equity=equity,
+                                           compact_ledger=True, processed=processed)
                 finally:
                     close = getattr(rows, "close", None)
                     if close is not None:

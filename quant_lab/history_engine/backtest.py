@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from decimal import Decimal
 from hashlib import sha256
+from itertools import chain, islice
 import json
 from operator import index
 import re
@@ -222,6 +223,22 @@ def _owned_history_iterator(iterator):
     else:
         if callable(close):
             close()
+
+
+def bounded_history_pages(rows, page_rows):
+    """Yield nonempty bounded views without materializing future rows.
+
+    Consumers must finish each page before opening the next. The owner of the
+    original cursor remains responsible for closing it on success or failure.
+    """
+    if type(page_rows) is not int or not 1 <= page_rows <= MAX_PARTITION_ROWS:
+        raise BacktestError("invalid historical page bound")
+    while True:
+        try:
+            first = next(rows)
+        except StopIteration:
+            return
+        yield chain((first,), islice(rows, page_rows - 1))
 
 
 def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterable[tuple]],

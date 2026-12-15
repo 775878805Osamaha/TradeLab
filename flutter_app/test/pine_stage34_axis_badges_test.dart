@@ -1,7 +1,25 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  test('compact crosshair badge stays in its measured ruler and plot width', () {
+    const plot = Size(176, 320);
+    for (final height in [16.0, 22.0, 28.0, 60.0]) {
+      final chart = Size(240, plot.height + height);
+      for (final x in [0.0, 88.0, 175.0]) {
+        final rect = PineWitnessAxisBadges.crosshairTimeRect(x, plot, chart)!;
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(plot.width));
+        expect(rect.top, greaterThan(plot.height));
+        expect(rect.bottom, lessThan(chart.height));
+        expect(rect.center.dy, plot.height + height / 2);
+      }
+    }
+    expect(PineWitnessAxisBadges.crosshairTimeRect(30, plot, plot), isNull);
+  });
+
   test('a volume competing with price moves beyond the date labels', () {
     final slot = PineWitnessAxisBadges.volumeSlot(
       volumeY: 388.5,

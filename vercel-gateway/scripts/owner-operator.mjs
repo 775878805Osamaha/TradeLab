@@ -4,6 +4,11 @@
 import {createOwnerDataInvitations,createRedisOwnerInvitationStore}
   from '../preview-ctrader-host/read-data/owner-data-invitation.mjs';
 
+import {createDurableOwnerAdmission}
+  from '../preview-ctrader-host/read-data/durable-owner-admission.mjs';
+import {createReadLeaseVault,createRedisVaultStore}
+  from '../preview-ctrader-host/read-data/read-lease.mjs';
+
 const origin='https://tradelab-ctrader-preview-ro.vercel.app';
 const start=origin+'/auth/ctrader/preview34/data-start';
 const opaque=/^[A-Za-z0-9_-]{43}$/;
@@ -69,4 +74,40 @@ export function createPrivateOwnerOperator({env=process.env,verifyRelease,fetche
       return invitations.revoke(authority,{invite},signal);
     },
   });
+}
+
+// Recovery is deliberately independent of deployment health: rollbacks and
+// DNS failures must not prevent revoking the already-bound app credential.
+// No broker operations or caller-selected account/session handles are wired.
+export function createPrivateOwnerSessionRetirement({env=process.env,fetcher=fetch,now=Date.now}={}){
+  const owner=env.PREVIEW_CTRADER_OPERATOR_OWNER;
+  const pinned=env.PREVIEW_CTRADER_OPERATOR_DEMO_ACCOUNT,account=Number(pinned);
+  if(env.VERCEL_ENV!=='production'||env.PREVIEW_CTRADER_ENABLE_PRIVATE_OPERATOR!=='true'||
+     env.PREVIEW_CTRADER_REGISTERED_APPLICATION_ID!=='46509'||
+     env.PREVIEW_CTRADER_REGISTERED_CALLBACK!==origin+'/auth/ctrader/preview34/callback'||
+     typeof owner!=='string'||!ownerPattern.test(owner)||
+     !Number.isSafeInteger(account)||account<1||String(account)!==pinned)
+    throw Error('private_owner_retirement_not_configured');
+  const key=name=>{
+    const encoded=env['PREVIEW_CTRADER_OWNER_'+name+'_KEY_B64'];
+    if(typeof encoded!=='string'||!(/^[A-Za-z0-9+/]{43}=$/).test(encoded))
+      throw Error('private_owner_retirement_not_configured');
+    const value=Buffer.from(encoded,'base64');
+    if(value.toString('base64')!==encoded||value.equals(Buffer.alloc(32)))
+      throw Error('private_owner_retirement_not_configured');
+    return value;
+  };
+  const mobileKey=key('MOBILE'), vaultKey=key('VAULT');
+  if(mobileKey.equals(vaultKey))throw Error('private_owner_retirement_not_configured');
+  const redis={origin:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN,fetcher,now};
+  const never=()=>{throw Error('retirement_has_no_broker_access');};
+  const vault=createReadLeaseVault({key:vaultKey,store:createRedisVaultStore(redis),now,
+    attest:never,refresh:never});
+  const admission=createDurableOwnerAdmission({origin:redis.origin,redisToken:redis.token,now,fetcher,
+    mobileKey,authorizeCallback:never,market:{exchangeAdmittedCode:never,
+      assertSessionActive:vault.active,revokeSession:vault.revoke}});
+  return async ({signal}={})=>{
+    signal?.throwIfAborted();
+    return {retired:await admission.retireOwnerBinding(owner,account,signal)};
+  };
 }

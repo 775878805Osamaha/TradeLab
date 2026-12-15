@@ -111,3 +111,12 @@ app challenge. Clients cannot choose the account or provide release evidence.
 Unverified delivery attempts retire the invitation when possible; otherwise
 its existing five-minute expiration remains in force. This is a tested
 operator boundary, not proof that a live verifier or invitation exists.
+
+A separate private retirement operation can invalidate the pinned DEMO app
+session even when the callback deployment is unhealthy. It deletes the
+matched authority indices atomically and retires the encrypted lease using
+the existing store; it does not contact the broker or accept an account or
+session ID from its caller. It creates no public sign-out route. Local
+qualification races two operators on the same synthetic session, then proves
+a second worker denies subsequent reads. This does not revoke provider-side
+authorization or demonstrate any change to a real account.
