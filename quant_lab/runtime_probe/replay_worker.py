@@ -95,9 +95,19 @@ class ReplayProtocol:
                 raise ReplayCancelled("Replay command cancelled")
             if cmd in self._HISTORY_FIELDS:
                 require(self._history_provider is not None, "trusted Android history is not mounted")
+                envelope = {"version": 1, "ok": True, "generation": self.generation,
+                            "cursor": self.session.cursor if self.session else None,
+                            "length": self.session.length if self.session else None,
+                            "running": bool(self.session and self.session.running)}
+
+                def validate_history_response(result):
+                    require(len(encode(envelope | result)) <= MAX_MESSAGE,
+                            "history response exceeds wire limit")
+
                 if cmd == "deep_replay_seek":
                     result = self._history_provider.seek_strategy(
-                        request, checkpoint_store=self._checkpoint_store, cancelled=cancelled)
+                        request, checkpoint_store=self._checkpoint_store, cancelled=cancelled,
+                        validate_response=validate_history_response)
                 else:
                     kwargs = {"cancelled": cancelled}
                     if cmd == "deep_backtest_run" and progress is not None:
@@ -106,12 +116,8 @@ class ReplayProtocol:
                             "generation": self.generation, "processed": count,
                         })
                     result = self._history_provider.execute(cmd, request, **kwargs)
-                result = {"version": 1, "ok": True, "generation": self.generation,
-                          "cursor": self.session.cursor if self.session else None,
-                          "length": self.session.length if self.session else None,
-                          "running": bool(self.session and self.session.running)} | result
-                require(len(encode(result)) <= MAX_MESSAGE, "history response exceeds wire limit")
-                return result
+                validate_history_response(result)
+                return envelope | result
             projected = None
             stored_bytes = None
             index_total = None

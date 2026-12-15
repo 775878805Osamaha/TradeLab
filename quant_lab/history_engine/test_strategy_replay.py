@@ -12,7 +12,7 @@ from history_engine.sealed import SealedHistory, seal_rows
 from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
 from pine_replay_session import PineReplaySession, ReplayScript
 from pine_runtime import Bar
-from runtime_probe.contract import to_wire
+from runtime_probe.contract import encode, to_wire
 from runtime_probe.replay_worker import ReplayProtocol
 
 PERIOD = 60_000
@@ -275,6 +275,21 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertEqual(reply["error"]["type"], "ReplayCancelled")
             self.assertEqual(read, [FIRST])
             self.assertEqual(closed, [True])
+
+    def test_oversized_wire_reply_never_publishes_checkpoint(self):
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=store)
+            reference = self.result(worker, 139)
+            # The frame alone fits; the actual versioned IPC envelope does not.
+            wire_limit = len(encode(reference))
+            with patch("runtime_probe.replay_worker.MAX_MESSAGE", wire_limit):
+                with patch.object(store, "put", wraps=store.put) as write:
+                    reply = worker.handle(self.command(139, persist=True))
+            self.assertFalse(reply["ok"])
+            self.assertNotIn("sealed_frame", reply)
+            write.assert_not_called()
+            self.assertIsNone(self.result(worker, 139)["checkpoint_cursor"])
 
     def test_rejected_lease_and_cancel_never_write_or_publish(self):
         authenticated = self.history

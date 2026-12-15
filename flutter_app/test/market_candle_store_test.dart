@@ -148,6 +148,18 @@ void main() {
     final limited = MarketCandleStore.mergeVerified(old, recent, maxCount: 2);
     expect(limited.map((bar) => bar.timestamp), [2000, 3000]);
   });
+  test('bounded merge still verifies conflicts in the discarded prefix', () {
+    const early = MarketBar(1000, TradeCandle(10, 12, 9, 11));
+    const oldRevision = MarketBar(1000, TradeCandle(10, 13, 9, 11));
+    const middle = MarketBar(2000, TradeCandle(11, 13, 10, 12));
+    const latest = MarketBar(3000, TradeCandle(12, 14, 11, 13));
+    expect(MarketCandleStore.mergeVerified([early, middle], [early, latest],
+        maxCount: 1), [latest]);
+    expect(() => MarketCandleStore.mergeVerified(
+        [early, middle], [oldRevision, latest], maxCount: 1),
+        throwsA(isA<MarketDataException>()));
+  });
+
   test('SQLite preserves known tick count and fills only unknown metadata', () async {
     final account = 'volume-${DateTime.now().microsecondsSinceEpoch}';
     const t = 1700000200000;

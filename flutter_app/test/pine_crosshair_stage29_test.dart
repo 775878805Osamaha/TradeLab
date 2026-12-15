@@ -72,10 +72,10 @@ void main() {
           ),
         ));
 
-    Object? inspection() {
+    ({int index, double price})? inspection() {
       final dynamic painter = tester.widget<CustomPaint>(
           find.byKey(const ValueKey('pine-witness-crosshair'))).painter;
-      return painter.inspection.value;
+      return painter.inspection.value as ({int index, double price})?;
     }
 
     await mount(drawings: true, revision: 0);
@@ -95,6 +95,17 @@ void main() {
     await plot.moveBy(const Offset(24, 13));
     await tester.pump();
     expect(inspection(), isNot(initial));
+    final inside = inspection()!;
+    await plot.moveTo(const Offset(485, -20));
+    await tester.pump();
+    final atUpperRight = inspection()!;
+    expect(atUpperRight.index, 89, reason: 'snap to last revealed candle');
+    expect(atUpperRight.price, greaterThan(inside.price));
+    await plot.moveTo(const Offset(-30, 360));
+    await tester.pump();
+    final atLowerLeft = inspection()!;
+    expect(atLowerLeft.index, lessThan(atUpperRight.index));
+    expect(atLowerLeft.price, lessThan(inside.price));
     await plot.up();
     await tester.pump(const Duration(milliseconds: 320));
   });

@@ -778,13 +778,25 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     });
   }
 
-  void _inspect(Offset point, Size plotSize, ChartPriceScale scale) {
-    if (!_acceptsInput || !(Offset.zero & plotSize).contains(point)) return;
+  void _inspect(Offset point, Size plotSize, ChartPriceScale scale,
+      {bool clampHeldContact = false}) {
+    if (!_acceptsInput || !point.isFinite) return;
+    if (clampHeldContact) {
+      // This contact already owns the plot, so a thumb leaving its visual
+      // bounds can reach the nearest edge without freezing the crosshair.
+      point = Offset(
+        point.dx.clamp(.5, plotSize.width - .5).toDouble(),
+        point.dy.clamp(.5, plotSize.height - .5).toDouble(),
+      );
+    } else if (!(Offset.zero & plotSize).contains(point)) {
+      return;
+    }
     final pick = ChartCrosshairSnap.resolve(
       viewport: _viewport,
       touchX: point.dx,
       plotWidth: plotSize.width,
       candleCount: widget.candles.length,
+      stickToVisible: clampHeldContact,
     );
     final index = pick.index;
     final price = scale.price(point.dy);
@@ -1575,7 +1587,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 ? null
                 : (detail) {
                     if (!_retainLeadingHistory || _previewLongPressOwnsPlot) {
-                      _inspect(detail.localPosition, plotSize, scale);
+                      _inspect(detail.localPosition, plotSize, scale,
+                          clampHeldContact: _retainLeadingHistory);
                     }
                   },
             onLongPressEnd: _retainLeadingHistory && !_drawing

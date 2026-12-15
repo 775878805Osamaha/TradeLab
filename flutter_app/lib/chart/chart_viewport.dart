@@ -627,12 +627,30 @@ class ChartCrosshairSnap {
     required double touchX,
     required double plotWidth,
     required int candleCount,
+    bool stickToVisible = false,
   }) {
     if (!touchX.isFinite || !plotWidth.isFinite || plotWidth <= 0) {
       return (x: 0, index: null);
     }
     final x = touchX.clamp(0.0, plotWidth).toDouble();
     if(touchX<0||touchX>plotWidth)return (x:x,index:null);
+    if (stickToVisible && candleCount > 0) {
+      final spacing = viewport.barWidth;
+      final firstX = viewport.chartX(
+          index: 0, candleCount: candleCount, plotWidth: plotWidth);
+      if (spacing.isFinite && spacing > 0 && firstX.isFinite) {
+        final lastVisible = ((plotWidth - 1e-6 - firstX) / spacing).floor();
+        final firstVisible = (-firstX / spacing).ceil();
+        final min = math.max(0, firstVisible);
+        final max = math.min(candleCount - 1, lastVisible);
+        if (min <= max) {
+          final index = ((x - firstX) / spacing).round().clamp(min, max).toInt();
+          return (x: viewport.chartX(index: index, candleCount: candleCount,
+              plotWidth: plotWidth), index: index);
+        }
+      }
+      return (x: x, index: null);
+    }
     final index = viewport.indexAt(
       x: x, plotWidth: plotWidth, candleCount: candleCount);
     if (index == null) return (x: x, index: null);

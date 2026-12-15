@@ -37,29 +37,39 @@ class MarketCandleStore {
     }
     validateBars(existing);
     validateBars(fetched);
-    final byTime = <int, MarketBar>{
-      for (final bar in existing) bar.timestamp: bar,
-    };
-    for (final bar in fetched) {
-      final archived = byTime[bar.timestamp];
-      if (archived != null &&
-          (archived.candle.open != bar.candle.open ||
-           archived.candle.high != bar.candle.high ||
-           archived.candle.low != bar.candle.low ||
-           archived.candle.close != bar.candle.close)) {
-        throw const MarketDataException(
-          'تعارض بين الشموع المحفوظة وبيانات المصدر. '
-          'أوقفنا تحديث الشارت لحماية Replay؛ تحقق من مصدر البيانات.');
+    // Both inputs are strictly increasing. Walk them backwards so the
+    // temporary result never exceeds the retained count. Still validate old
+    // overlaps after the result is full, including the discarded prefix.
+    final newestFirst = <MarketBar>[];
+    var left = existing.length - 1;
+    var right = fetched.length - 1;
+    while (left >= 0 || right >= 0) {
+      final archived = left >= 0 ? existing[left] : null;
+      final fresh = right >= 0 ? fetched[right] : null;
+      final MarketBar chosen;
+      if (fresh == null || (archived != null && archived.timestamp > fresh.timestamp)) {
+        chosen = archived!;
+        left--;
+      } else if (archived == null || fresh.timestamp > archived.timestamp) {
+        chosen = fresh;
+        right--;
+      } else {
+        if (archived.candle.open != fresh.candle.open ||
+            archived.candle.high != fresh.candle.high ||
+            archived.candle.low != fresh.candle.low ||
+            archived.candle.close != fresh.candle.close) {
+          throw const MarketDataException(
+            'تعارض بين الشموع المحفوظة وبيانات المصدر. '
+            'أوقفنا تحديث الشارت لحماية Replay؛ تحقق من مصدر البيانات.');
+        }
+        // Fill previously unknown volume, but never replace known metadata.
+        chosen = archived.candle.sourceVolume == null ? fresh : archived;
+        left--;
+        right--;
       }
-      // Keep already archived volume stable; use new metadata only to fill
-      // a previously unknown value for exactly the same closed candle.
-      byTime[bar.timestamp] =
-          archived != null && archived.candle.sourceVolume != null ? archived : bar;
+      if (newestFirst.length < maxCount) newestFirst.add(chosen);
     }
-    final timestamps = byTime.keys.toList()..sort();
-    final start = timestamps.length > maxCount ? timestamps.length - maxCount : 0;
-    return List<MarketBar>.unmodifiable(
-        timestamps.skip(start).map((ts) => byTime[ts]!));
+    return List<MarketBar>.unmodifiable(newestFirst.reversed);
   }
 
   /// Repair a disconnected cached/latest boundary using real broker pages.

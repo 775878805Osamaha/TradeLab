@@ -71,7 +71,8 @@ def _iter_bars(lease, first, end, period, check):
         require(next(rows, None) is None, "sealed Replay lease returned a future row")
 
 
-def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelled=None):
+def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelled=None,
+                            validate_response=None):
     """Only a trusted worker can supply the mount, cache and cancellation."""
     begin = monotonic()
 
@@ -205,6 +206,13 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             frame["frame_sha256"] = sha256(_json(frame)).hexdigest()
             frame["checkpoint_cursor"] = anchor or None
             frame["processed"] = cursor - anchor
+            # Size the complete result before capturing or writing anything.
+            # False is also the longer serialized outcome when a write fails.
+            frame["checkpoint_saved"] = anchor == cursor
+            if validate_response is not None:
+                validate_response({"sealed_frame": frame})
+            else:
+                require(len(encode(frame)) <= MAX_MESSAGE, "sealed Replay frame too large")
             if persist and anchor != cursor:
                 try:
                     payload = capture(cursor, engines, rows, cancelled=expired)
@@ -213,7 +221,6 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                 except _CACHE_ERRORS:
                     # A valid frame may be intrinsically too large to cache.
                     payload = None
-            require(len(encode(frame)) <= MAX_MESSAGE, "sealed Replay frame too large")
         # The trusted lease re-authenticates after reading, before any result
         # or checkpoint is published. No unverified partial result escapes.
         check()
