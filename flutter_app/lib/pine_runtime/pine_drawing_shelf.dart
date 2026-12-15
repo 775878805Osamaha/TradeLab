@@ -47,6 +47,9 @@ abstract final class PineDrawingShelfCodec {
             'mask': drawing.levelMask,
             'pattern': drawing.pattern.name,
             'locked': drawing.positionLocked,
+            if (drawing.fill != PineWitnessFill.original)
+              'fill': drawing.fill.name,
+            if (drawing.note.isNotEmpty) 'note': drawing.note,
           },
       ],
     });
@@ -102,6 +105,12 @@ abstract final class PineDrawingShelfCodec {
       final pattern = PineWitnessLinePattern.values
           .where((pattern) => pattern.name == e['pattern'])
           .firstOrNull;
+      final fill = e.containsKey('fill')
+          ? PineWitnessFill.values
+              .where((fill) => fill.name == e['fill'])
+              .firstOrNull
+          : PineWitnessFill.original;
+      final note = e.containsKey('note') ? e['note'] : '';
       final stroke = (e['stroke'] as num).toDouble();
       final palette = e['palette'] as int;
       final mask = e['mask'] as int;
@@ -109,6 +118,10 @@ abstract final class PineDrawingShelfCodec {
       final labels = e['labels'] as List;
       if (kind == null ||
           pattern == null ||
+          fill == null ||
+          note is! String ||
+          !PineWitnessTrend.validNote(note) ||
+          (fill != PineWitnessFill.original && !kind.canFill) ||
           !stroke.isFinite ||
           stroke < 1 ||
           stroke > 3 ||
@@ -139,6 +152,8 @@ abstract final class PineDrawingShelfCodec {
         levelMask: mask,
         pattern: pattern,
         positionLocked: e['locked'] as bool,
+        fill: fill,
+        note: note,
         levels: PineWitnessFibLevels(
           ratios.map((ratio) => (ratio as num).toDouble()).toList(),
           labels.cast<String>(),

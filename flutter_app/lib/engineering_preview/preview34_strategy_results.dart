@@ -1001,8 +1001,26 @@ class _LedgerPaneState extends State<_LedgerPane> {
   int _page = 0;
   int? _expandedRow;
   int _filter = 0;
+  final _orderSearch = TextEditingController();
+  ({int entry, int exit, int page, int filter, int row, bool newest})? _fillTrace;
+  int _pageEpoch = 0;
 
-  bool _accepts(Map<String, Object?> row) {
+  @override
+  void dispose() {
+    _orderSearch.dispose();
+    super.dispose();
+  }
+
+  bool _accepts(Map<String, Object?> row, String query) {
+    if (_fillTrace case final trace?) {
+      final candle = row['filled_bar'];
+      if (candle != trace.entry && candle != trace.exit) return false;
+    } else if (query.isNotEmpty) {
+      final ids = _closed ? [row['entry_id'], row['exit_id']] : [row['order_id']];
+      if (!ids.whereType<String>().any((id) => id.toLowerCase().contains(query))) {
+        return false;
+      }
+    }
     if (_filter == 0) return true;
     if (!_closed) return row['side'] == (_filter == 1 ? 'buy' : 'sell');
     final value = double.tryParse(row['net_profit'] as String);
@@ -1014,27 +1032,55 @@ class _LedgerPaneState extends State<_LedgerPane> {
     };
   }
 
-  void _select(bool closed) => setState(() {
-    _closed = closed;
-    _filter = 0;
-    _page = 0;
-    _expandedRow = null;
-  });
+  void _select(bool closed) {
+    if (_closed == closed && _fillTrace == null) return;
+    setState(() {
+      final trace = _fillTrace;
+      if (closed && trace != null) {
+        _closed = true;
+        _filter = trace.filter;
+        _page = trace.page;
+        _expandedRow = trace.row;
+        _newestFirst = trace.newest;
+      } else {
+        _closed = closed;
+        _filter = 0;
+        _page = 0;
+        _expandedRow = null;
+      }
+      _fillTrace = null;
+    });
+  }
+
+  void _trace(Map<String, Object?> row, int index) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _fillTrace = (entry: row['entry_bar'] as int, exit: row['exit_bar'] as int,
+          page: _page, filter: _filter, row: index, newest: _newestFirst);
+      _closed = false;
+      _filter = _page = 0;
+      _expandedRow = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     String tr(String ar, String en) => _label(context, ar, en);
     final rows = _closed ? widget.report.closed : widget.report.fills;
+    final query = _orderSearch.text.trim().toLowerCase();
+    final trace = _fillTrace;
     final indices = [
       for (var offset = 0; offset < rows.length; offset++)
-        if (_accepts(rows[_newestFirst ? rows.length - 1 - offset : offset]))
+        if (_accepts(rows[_newestFirst ? rows.length - 1 - offset : offset], query))
           _newestFirst ? rows.length - 1 - offset : offset,
     ];
     final count = indices.length;
-    final start = _page * pageSize;
+    final visiblePage = count == 0 ? 0 : math.min(_page, (count - 1) ~/ pageSize);
+    final start = visiblePage * pageSize;
     final end = math.min(count, start + pageSize);
     return ListView(
-      key: ValueKey(('strategy-ledger', _closed, _filter, _newestFirst, _page)),
+      key: ValueKey(('strategy-ledger', _closed, _filter, _newestFirst,
+          _pageEpoch, trace?.row)),
       padding: const EdgeInsets.all(16),
       children: [
         _ResultRail(
@@ -1046,6 +1092,47 @@ class _LedgerPaneState extends State<_LedgerPane> {
           keyPrefix: 'strategy-ledger-kind',
           onSelected: (i) => _select(i == 0),
         ),
+        if (trace != null) ...[
+          _Notice(tr(
+            'تنفيذات وقعت على شمعتَي الدخول والخروج للصفقة #${trace.row}. قد تشمل أوامر أخرى.',
+            'Fills on trade #${trace.row} entry/exit candles. Other orders may share those candles.',
+          )),
+          _ResultControl(
+            key: const ValueKey('strategy-ledger-return'),
+            label: tr('العودة إلى الصفقة', 'Back to trade'),
+            onPressed: () => _select(true),
+          ),
+        ] else if (rows.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: TextField(
+              key: const ValueKey('strategy-ledger-search'),
+              controller: _orderSearch,
+              maxLength: 128,
+              textDirection: TextDirection.ltr,
+              textInputAction: TextInputAction.search,
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: (_) => setState(() {
+                _page = 0;
+                _expandedRow = null;
+              }),
+              decoration: previewFieldDecoration(context,
+                label: tr('بحث بمعرّف الأمر', 'Search order ID')).copyWith(
+                  counterText: '',
+                  suffixIcon: _orderSearch.text.isEmpty ? null : PreviewAction(
+                    key: const ValueKey('strategy-ledger-search-clear'),
+                    label: tr('مسح البحث', 'Clear search'),
+                    icon: Icons.close,
+                    onPressed: () => setState(() {
+                      _orderSearch.clear();
+                      _page = 0;
+                      _expandedRow = null;
+                    }),
+                  ),
+                ),
+            ),
+          ),
         if (rows.isNotEmpty)
           _ResultRail(
             labels: _closed
@@ -1081,7 +1168,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
         if (count == 0) ...[
           const SizedBox(height: 12),
           _Notice(
-            _filter != 0
+            _filter != 0 || query.isNotEmpty || trace != null
                 ? tr(
                     'لا توجد نتائج لهذا الفلتر.',
                     'No results match this filter.',
@@ -1097,31 +1184,35 @@ class _LedgerPaneState extends State<_LedgerPane> {
                   ),
           ),
         ] else ...[
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _ResultControl(
-                label: tr('السابق', 'Previous'),
-                onPressed: _page == 0
-                    ? null
-                    : () => setState(() {
-                        _page--;
-                        _expandedRow = null;
-                      }),
-              ),
-              _sourceText('${start + 1}–$end / $count'),
-              _ResultControl(
-                label: tr('التالي', 'Next'),
-                onPressed: end == count
-                    ? null
-                    : () => setState(() {
-                        _page++;
-                        _expandedRow = null;
-                      }),
-              ),
-            ],
-          ),
+          if (count <= pageSize)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: _sourceText('${start + 1}–$end / $count'),
+            )
+          else
+            Row(
+              children: [
+                Expanded(child: _ResultControl(
+                  label: tr('السابق', 'Previous'),
+                  onPressed: visiblePage == 0 ? null : () => setState(() {
+                    _page = visiblePage - 1;
+                    _pageEpoch++;
+                    _expandedRow = null;
+                  }),
+                )),
+                const SizedBox(width: 8),
+                _sourceText('${start + 1}–$end / $count'),
+                const SizedBox(width: 8),
+                Expanded(child: _ResultControl(
+                  label: tr('التالي', 'Next'),
+                  onPressed: end == count ? null : () => setState(() {
+                    _page = visiblePage + 1;
+                    _pageEpoch++;
+                    _expandedRow = null;
+                  }),
+                )),
+              ],
+            ),
           for (var i = start; i < end; i++)
             _row(context, rows[indices[i]], indices[i] + 1),
         ],
@@ -1170,6 +1261,12 @@ class _LedgerPaneState extends State<_LedgerPane> {
           onPressed: () =>
               setState(() => _expandedRow = expanded ? null : index),
         ),
+        if (expanded && _closed)
+          _ResultControl(
+            key: ValueKey(('strategy-ledger-trace', index)),
+            label: tr('تنفيذات على شمعتَي الصفقة', 'Fills on these candles'),
+            onPressed: () => _trace(row, index),
+          ),
         if (expanded)
           for (final (title, value) in fields)
             Text('$title: \u2066$value\u2069'),

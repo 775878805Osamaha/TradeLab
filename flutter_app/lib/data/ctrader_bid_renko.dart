@@ -1,17 +1,19 @@
 import 'package:flutter/foundation.dart' show compute;
 
 import 'fixed_tick_renko.dart';
+import 'causal_market_event_tape.dart';
 import 'market_api.dart';
 
 /// Bricks are synthetic; [ticks] are the original verified BID observations.
 final class CTraderBidRenkoSnapshot {
   const CTraderBidRenkoSnapshot._(this.accountId, this.symbol, this.fromMs,
-      this.toMs, this.digits, this.ticks, this.bricks);
+      this.toMs, this.digits, this.tape);
 
   final String accountId, symbol;
   final int fromMs, toMs, digits;
-  final List<MarketTick> ticks;
-  final List<RenkoBrick> bricks;
+  final CausalMarketEventTape<MarketTick, RenkoBrick> tape;
+  List<MarketTick> get ticks => tape.source;
+  List<RenkoBrick> get bricks => tape.events;
 }
 
 abstract final class CTraderBidRenko {
@@ -104,7 +106,17 @@ abstract final class CTraderBidRenko {
     final bricks = await compute(_project, (projector, ticks, digits),
         debugLabel: 'ctrader-bid-renko');
     assertCurrent();
-    return CTraderBidRenkoSnapshot._(accountId, symbol, fromMs, toMs, digits,
-        List.unmodifiable(ticks), List.unmodifiable(bricks));
+    return CTraderBidRenkoSnapshot._(
+        accountId,
+        symbol,
+        fromMs,
+        toMs,
+        digits,
+        CausalMarketEventTape<MarketTick, RenkoBrick>(
+            source: ticks,
+            events: bricks,
+            timestampOfSource: (tick) => tick.timestamp,
+            sourceOrdinalOf: (brick) => brick.sourceOrdinal,
+            sourceUtcOf: (brick) => brick.sourceUtcMs));
   }
 }

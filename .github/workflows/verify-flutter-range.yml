@@ -90,6 +90,12 @@ jobs:
             test/preview34_full_replay_ipc_test.dart test/preview49_worker_lifecycle_test.dart test/preview_replay_worker_lease_test.dart test/pine_preview_native_scope_test.dart \
             test/pine_chart_surface_ownership_test.dart test/pine_guided_inputs_test.dart \
             test/pine_gesture_inertia_lifecycle_test.dart test/pine_local_completion_test.dart test/preview34_market_snapshot_test.dart
+      - name: Verify chart style, drawing storage, and cTrader owner entry without building APK
+        run: |
+          flutter test --concurrency=1 test/chart_type_sheet_test.dart test/confirmed_line_break_test.dart \
+            test/ctrader_bid_renko_test.dart test/causal_market_event_tape_test.dart test/pine_preview_filled_shape_geometry_test.dart \
+            test/pine_drawing_shelf_codec_test.dart test/pine_drawing_shelf_flow_test.dart test/pine_drawing_appearance_flow_test.dart \
+            test/preview34_ctrader_cold_return_test.dart test/preview34_ctrader_account_management_test.dart
       - name: Verify causal rolling windows for reviewed public history
         run: flutter test test/preview34_public_history_test.dart
       - name: Verify compact chart ruler input and accessibility

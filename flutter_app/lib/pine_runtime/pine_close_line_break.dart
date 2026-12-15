@@ -1,12 +1,14 @@
 import '../data/confirmed_line_break.dart';
+import '../data/causal_market_event_tape.dart';
 import 'pine_chart_adapter.dart';
 
 /// Deliberately separate dimensions: synthetic lines may be fewer than
 /// market rows. Treating line indices as market-bar indices is invalid.
 final class PineCloseLineBreak {
-  const PineCloseLineBreak._(this.market, this.lines);
+  const PineCloseLineBreak._(this.market, this.tape);
   final PineChartPrefix market;
-  final List<PriceBreakLine> lines;
+  final CausalMarketEventTape<PineChartCandle, PriceBreakLine> tape;
+  List<PriceBreakLine> get lines => tape.events;
 
   factory PineCloseLineBreak.fromRevealed(
     List<PineChartCandle> source,
@@ -43,6 +45,14 @@ final class PineCloseLineBreak {
         lines.add(line);
       }
     }
-    return PineCloseLineBreak._(market, List.unmodifiable(lines));
+    return PineCloseLineBreak._(
+        market,
+        CausalMarketEventTape<PineChartCandle, PriceBreakLine>(
+          source: market,
+          events: lines,
+          timestampOfSource: (bar) => bar.closeUtcMs,
+          sourceOrdinalOf: (line) => line.sourceOrdinal,
+          sourceUtcOf: (line) => line.sourceCloseUtcMs,
+        ));
   }
 }

@@ -501,6 +501,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Entry candle open UTC:'), findsOneWidget);
     expect(find.textContaining('Exit candle open UTC:'), findsOneWidget);
+    if (!baseline) {
+      final trace = find.byKey(const ValueKey(('strategy-ledger-trace', 1)));
+      await tester.ensureVisible(trace);
+      await tester.tap(trace);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Other orders may share those candles.'), findsOneWidget);
+      expect(find.text('1–2 / 2'), findsOneWidget);
+      if (env['TRADELAB_TESTER_LEDGER_EVIDENCE'] case final path?) {
+        final render = tester.renderObject<RenderRepaintBoundary>(find.byKey(_renderKey));
+        await tester.runAsync(() async {
+          final image = await render.toImage(pixelRatio: 1);
+          try {
+            final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            File(path).writeAsBytesSync(
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      expect(find.byKey(const ValueKey('strategy-ledger-search')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('strategy-ledger-return')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Entry candle open UTC:'), findsOneWidget);
+      final search = find.byKey(const ValueKey('strategy-ledger-search'));
+      await tester.ensureVisible(search);
+      await tester.enterText(search, 'no such [id]');
+      await tester.pumpAndSettle();
+      expect(find.text('No results match this filter.'), findsOneWidget);
+      expect(tradeDetail, findsNothing);
+      expect(tester.widget<EditableText>(find.descendant(
+        of: search, matching: find.byType(EditableText))).focusNode.hasFocus, isTrue);
+      await tester.enterText(search, 'l');
+      await tester.pumpAndSettle();
+      expect(find.text('1–1 / 1'), findsOneWidget, reason:'Literal order ID case folds');
+      await tester.tap(find.byKey(const ValueKey('strategy-ledger-search-clear')));
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.byKey(const ValueKey('strategy-ledger-kind-1')));
     await tester.pumpAndSettle();
     expect(find.text('1–2 / 2'), findsOneWidget);

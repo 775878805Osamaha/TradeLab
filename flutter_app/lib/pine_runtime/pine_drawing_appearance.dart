@@ -1,0 +1,136 @@
+part of 'pine_viewport_gesture_pane.dart';
+
+enum PineWitnessFill { original, none, strong }
+
+final class _PineDrawingAppearance extends StatefulWidget {
+  const _PineDrawingAppearance(this.initial);
+
+  final PineWitnessTrend initial;
+
+  @override
+  State<_PineDrawingAppearance> createState() => _PineDrawingAppearanceState();
+}
+
+final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
+  late var _draft = widget.initial;
+  late final _note = TextEditingController(text: _draft.note);
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    Widget group(String title, List<Widget> choices) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style: TextStyle(color: p.muted, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Wrap(spacing: 4, runSpacing: 4, children: choices),
+          ]),
+        );
+    Widget option(String id, String label, bool selected, VoidCallback set) =>
+        IntrinsicWidth(
+            child: PreviewAction(
+          key: ValueKey('drawing-appearance-$id'),
+          label: label,
+          showLabel: true,
+          selected: selected,
+          onPressed: () => setState(set),
+        ));
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        group(l('سماكة الخط', 'Stroke width'), [
+          for (var i = 1; i <= 3; i++)
+            option('width-$i', '$i', _draft.strokeWidth == i,
+                () => _draft = _draft.copyWith(strokeWidth: i.toDouble())),
+        ]),
+        group(l('لون الرسم', 'Drawing color'), [
+          for (final (i, (ar, en)) in const [
+            ('السمة', 'Theme'),
+            ('أزرق', 'Blue'),
+            ('أخضر', 'Green'),
+            ('كهرماني', 'Amber'),
+          ].indexed)
+            option('color-$i', l(ar, en), _draft.palette == i,
+                () => _draft = _draft.copyWith(palette: i)),
+        ]),
+        group(l('نمط الخط', 'Line pattern'), [
+          for (final (value, ar, en) in const [
+            (PineWitnessLinePattern.solid, 'متصل', 'Solid'),
+            (PineWitnessLinePattern.dashed, 'متقطع', 'Dashed'),
+            (PineWitnessLinePattern.dotted, 'منقّط', 'Dotted'),
+          ])
+            option('pattern-${value.name}', l(ar, en), _draft.pattern == value,
+                () => _draft = _draft.copyWith(pattern: value)),
+        ]),
+        if (_draft.kind.canFill)
+          group(l('تعبئة الشكل', 'Shape fill'), [
+            for (final (value, ar, en) in const [
+              (PineWitnessFill.original, 'قياسية', 'Standard'),
+              (PineWitnessFill.none, 'بدون تعبئة', 'Outline only'),
+              (PineWitnessFill.strong, 'أوضح', 'Stronger'),
+            ])
+              option('fill-${value.name}', l(ar, en), _draft.fill == value,
+                  () => _draft = _draft.copyWith(fill: value)),
+          ]),
+        const SizedBox(height: 4),
+        TextField(
+          key: const Key('drawing-appearance-note'),
+          controller: _note,
+          maxLength: PineWitnessTrend.maxNoteLength,
+          maxLines: 1,
+          enableIMEPersonalizedLearning: false,
+          onChanged: (_) {
+            if (_invalid) setState(() => _invalid = false);
+          },
+          decoration: previewFieldDecoration(context,
+                  label: l('ملاحظة الرسم', 'Drawing note'))
+              .copyWith(
+            errorText: _invalid
+                ? l('اكتب ملاحظة قصيرة من سطر واحد',
+                    'Enter a short, single-line note')
+                : null,
+          ),
+        ),
+        Text(
+            l('تظهر الملاحظة عند تحديد الرسم فقط.',
+                'The note appears only when the drawing is selected.'),
+            style: TextStyle(color: p.muted, fontSize: 12)),
+        const SizedBox(height: 6),
+        Wrap(alignment: WrapAlignment.end, spacing: 6, children: [
+          IntrinsicWidth(
+              child: PreviewAction(
+            key: const Key('drawing-appearance-cancel'),
+            label: l('إلغاء', 'Cancel'),
+            showLabel: true,
+            onPressed: () => Navigator.pop(context),
+          )),
+          IntrinsicWidth(
+              child: PreviewAction(
+            key: const Key('drawing-appearance-apply'),
+            label: l('تطبيق المظهر', 'Apply appearance'),
+            showLabel: true,
+            selected: true,
+            onPressed: () {
+              final note = _note.text.trim();
+              if (!PineWitnessTrend.validNote(note)) {
+                setState(() => _invalid = true);
+                return;
+              }
+              Navigator.pop(context, _draft.copyWith(note: note));
+            },
+          )),
+        ]),
+      ]),
+    );
+  }
+}

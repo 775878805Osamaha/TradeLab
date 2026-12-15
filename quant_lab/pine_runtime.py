@@ -748,7 +748,7 @@ class PineRuntime:
                 values, scalar_names=self._compact_scalar_names[kind]
             ) if self._compact_object_storage else values)
 
-        def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security):
+        def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security,*,live_fixed_interval=None):
             offset=0
             if item.tag=="expr_history" and isinstance(item.value,int):
                 offset=item.value
@@ -760,6 +760,8 @@ class PineRuntime:
             if (security and lookahead=="on" and feed.interval_ms>nominal
                     and not offset and not self.allow_future):
                 raise ValueError("unoffset higher-timeframe lookahead would expose future data")
+            if live_fixed_interval is not None and not offset:
+                raise ValueError("live calculated HTF expressions require a positive confirmed offset")
             key=(*key,item.token.line,item.token.column,offset)
             if key not in self.remote_contexts:
                 if len(self.remote_contexts)>=40:
@@ -781,6 +783,12 @@ class PineRuntime:
                 self.remote_contexts[key]=(child,feed.calculated([]) if observed else IncrementalFixedFeed(feed.interval_ms))
             child,series=self.remote_contexts[key]
             cutoff=bar.time_close
+            # A fixed-grid lagged expression may execute only the previous
+            # requested buckets. Never evaluate the active bucket even on
+            # the chart close that also closes that bucket.
+            if (security and lookahead=="on" and offset and not observed and
+                    feed.interval_ms>(live_fixed_interval or nominal)):
+                cutoff=bar.time//feed.interval_ms*feed.interval_ms
             if security and lookahead=="on" and feed.interval_ms>nominal and not offset:
                 cutoff=feed.diagnostic_cutoff(bar.time,cutoff) if observed else (bar.time//feed.interval_ms+1)*feed.interval_ms
             for i in range(child.count,len(feed.samples)):
@@ -886,7 +894,8 @@ class PineRuntime:
                     items=selection.args if selection.tag=="tuple" else (selection,)
                     gaps,lookahead=args.get("gaps","off"),args.get("lookahead","off")
                     nominal=self.nominal_chart_ms or bar.time_close-bar.time
-                    if lookahead not in ("off","on") or max(nominal,context[1])%min(nominal,context[1]):
+                    if (gaps not in ("off","on") or lookahead not in ("off","on")
+                            or max(nominal,context[1])%min(nominal,context[1])):
                         raise ValueError("invalid live requested lookahead or resolution")
                     if security and context[1]<nominal:
                         raise ValueError("live lower-frame scalar merge is unsupported; use lower_tf")
@@ -894,8 +903,16 @@ class PineRuntime:
                     preview=request_observation.developing.get(FeedIdentity(*context))
                     result=[]
                     for item in items:
-                        if item.tag not in {"name","history"}:
-                            raise ValueError("live requested data supports raw fields only")
+                        field_name=item.value[0] if item.tag=="history" else item.value
+                        if item.tag not in {"name","history"} or field_name not in REMOTE_FIELDS:
+                            if not (security and lookahead=="on" and type(feed) is FixedTimeframeFeed
+                                    and context[1]>nominal and not bar.time%nominal):
+                                raise ValueError("live calculated requests require a confirmed fixed HTF grid")
+                            series,offset=calculated_series(context,feed,symbol,frame,item,gaps,
+                                                            lookahead,security,live_fixed_interval=nominal)
+                            result.append(series.security(bar.time,nominal,
+                                                          gaps=gaps,lookahead=lookahead,offset=offset))
+                            continue
                         field,off=item.value if item.tag=="history" else (item.value,0)
                         val=raw_observation(feed,field=field,offset=off,chart_open=bar.time,asof=asof,
                                             developing=preview,gaps=gaps,lower=not security,

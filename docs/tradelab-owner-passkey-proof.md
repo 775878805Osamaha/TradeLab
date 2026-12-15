@@ -35,7 +35,25 @@ cannot be restored in self-service mode. A fixture verifies pending proof is
 persisted before launch and erased before one-time redeemption after restart.
 
 The standalone Vercel output builder rejects any addition to its audited
-mount set, including this future endpoint. Browser admission, private
-enrollment with proof of possession, positive exact-origin hosted validation
+mount set, including this future endpoint. Browser admission, a trusted
+operator enrollment surface, positive exact-origin hosted validation
 and Android package validation are still gates. Local integration fixtures
 do not authorize anyone and are not evidence of a linked broker account.
+
+
+## Private enrollment implementation
+
+Unbundled scripts now implement a one-time registration ceremony followed by a
+different live assertion with user verification. The exact RP/origin and
+admitted operator installation, release, authorization epoch, owner, and DEMO
+VIEW account are pinned. Only a successful signed assertion can install the
+public credential; Redis atomically checks expiry, the same current operator
+authority, and no previous record. The authority itself is an operator
+provisioning input, not created by these scripts. They do not mount URLs or
+enable the app build flag.
+
+Testing covers signed ES256 attestation-object and authentication fixtures,
+revocation, duplicate/stale proof, wrong origin, no UV, cross-origin context,
+and real isolated Redis; this is not the hosted owner enrollment. An approved
+operator control plane and browser at the exact origin remain necessary before
+using the owner flow. See [SimpleWebAuthn server verification](https://simplewebauthn.dev/docs/packages/server).

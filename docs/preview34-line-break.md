@@ -7,3 +7,9 @@ The Preview chart actions open a functioning read-only Line Break panel for a ve
 The real panel draws an event axis with source-clock labels and a selection crosshair. It scrolls by synthetic lines, exposes 1/2/3/5 previous-line settings, and a tap shows the original close and timestamp separately. For host rendering safety the view shows at most 480 of the emitted lines, with truncation disclosed; the underlying computation only uses the existing loaded source snapshot. This is not a replacement for the unified Chart Type picker: in the unified pane drawings, OHLC labels, indicators, and Replay are indexed by source candle; a proper many-to-one mapping must be added before sharing that surface. No synthetic price is passed to execution. Android touch or TradingView screenshot parity is not claimed.
 
 Run `flutter test test/confirmed_line_break_test.dart`. Set TRADELAB_LINE_BREAK_EVIDENCE to a local PNG output path (the font-enabled harness uses the host’s Noto Sans) to capture the working panel.
+
+## Exact event address
+
+The panel resolves inspection through an account/window-bound projection identity, source ordinal, exact UTC close and intra-source ordinal. A binary lookup computes the number of display events owned by the revealed market prefix. Missing line events, withheld future events, duplicate source timestamps and foreign-projection addresses are never mapped to a nearest candle. A still-visible source address is revalidated after an explicit rebuild; if it no longer emits an event, the panel chooses the latest visible event, not a synthetic substitute. The 480-event display window carries its absolute event offset into crosshair hit testing.
+
+The same tape binds cTrader Renko bricks to original BID ticks; a source tick can emit multiple bricks sharing its timestamp and source ordinal, individually identified by intra-source ordinal. This does not activate a Renko picker or project Pine/drawings onto synthetic axes.

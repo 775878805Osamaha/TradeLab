@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_price_text_formatter.dart';
@@ -16,6 +17,7 @@ import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
 
 part 'pine_drawing_shelf.dart';
+part 'pine_drawing_appearance.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -203,18 +205,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   static const _togglePositionLock = 61;
+  static const _editAppearance = 62;
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
     if (index == null || index >= _drawings.length ||
         !identical(_drawings[index], observed)) return;
-    var mask = observed.levelMask;
-    var width = observed.strokeWidth;
-    var palette = observed.palette;
-    var pattern = observed.pattern;
+    if (_drawingEditStart != null ||
+        widget.witnessStyle?.editDrawings != true) return;
     if (option == _togglePositionLock) {
-      if (_drawingEditStart != null ||
-          widget.witnessStyle?.editDrawings != true) return;
       setState(() {
         _endGesture();
         _recordDrawingChange();
@@ -223,27 +222,33 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       });
       return;
     }
-    if (option >= 30 && option < 30 + PineWitnessLinePattern.values.length) {
-      pattern = PineWitnessLinePattern.values[option - 30];
-    } else if (option >= 20 && option < 20 + PineWitnessTrend.colors.length) {
-      palette = option - 20;
-    } else if (option < 3) {
-      width = (option + 1).toDouble();
-    } else if (observed.kind == PineWitnessDrawingKind.fibonacci) {
-      final next = mask ^ (1 << (option - 3));
-      if (next != 0) mask = next;
-    }
-    if (mask == observed.levelMask &&
-        width == observed.strokeWidth &&
-        palette == observed.palette &&
-        pattern == observed.pattern) return;
+    if (observed.kind != PineWitnessDrawingKind.fibonacci ||
+        option < 3 || option > 9) return;
+    final mask = observed.levelMask ^ (1 << (option - 3));
+    if (mask == 0) return;
     setState(() {
       _recordDrawingChange();
-      _drawings = [..._drawings]..[index] = observed.copyWith(
-          strokeWidth: width,
-          levelMask: mask,
-          palette: palette,
-          pattern: pattern);
+      _drawings = [..._drawings]..[index] = observed.copyWith(levelMask: mask);
+    });
+  }
+
+  Future<void> _editDrawingAppearance(PineWitnessTrend observed) async {
+    final identity = widget.seriesIdentity;
+    final value = await showPreviewPanel<PineWitnessTrend>(
+      context,
+      previewLabel(context, 'مظهر الرسم وملاحظته', 'Appearance and note'),
+      _PineDrawingAppearance(observed),
+    );
+    if (!mounted || value == null || widget.seriesIdentity != identity ||
+        !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
+        _drawingEditStart != null || value.sameAnchorsAndStyle(observed)) return;
+    final index = _selectedDrawing;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
+    setState(() {
+      _endGesture();
+      _recordDrawingChange();
+      _drawings = [..._drawings]..[index] = value;
     });
   }
 
@@ -924,7 +929,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (projected == null) continue;
       if (drawing.kind == PineWitnessDrawingKind.ellipse ||
           drawing.kind == PineWitnessDrawingKind.triangle) {
-        if (projected.hitFilledShape(drawing.kind, point)) return i;
+        if (projected.hitFilledShape(drawing.kind, point, interior: drawing.fillEnabled)) return i;
         continue;
       }
       if (drawing.kind.usesProjectedStroke
@@ -1364,40 +1369,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
             onTap: () => Navigator.pop(panel, _togglePositionLock),
           ),
+          PreviewRow(
+            key: const Key('drawing-open-appearance'),
+            title: previewLabel(panel, 'المظهر والملاحظة', 'Appearance and note'),
+            subtitle: previewLabel(panel, 'السماكة واللون والنمط والتعبئة',
+                'Width, color, line pattern and fill'),
+            onTap: () => Navigator.pop(panel, _editAppearance),
+          ),
           for (final (value, ar, en, checked, enabled) in [
-            for (var i = 1; i <= 3; i++)
-              (
-                i - 1,
-                'سماكة الخط: $i',
-                'Stroke width: $i',
-                observed.strokeWidth == i,
-                true
-              ),
-            for (final (i, names) in const [
-              ('السمة', 'Theme'),
-              ('أزرق', 'Blue'),
-              ('أخضر', 'Green'),
-              ('كهرماني', 'Amber'),
-            ].indexed)
-              (
-                20 + i,
-                'اللون: ${names.$1}',
-                'Color: ${names.$2}',
-                observed.palette == i,
-                true
-              ),
-            for (final (pattern, ar, en) in const [
-              (PineWitnessLinePattern.solid, 'متصل', 'solid'),
-              (PineWitnessLinePattern.dashed, 'متقطع', 'dashed'),
-              (PineWitnessLinePattern.dotted, 'منقّط', 'dotted'),
-            ])
-              (
-                30 + pattern.index,
-                'الخط: $ar',
-                'Line: $en',
-                observed.pattern == pattern,
-                true
-              ),
             if (observed.kind == PineWitnessDrawingKind.fibonacci) ...[
               (
                 60,
@@ -1430,6 +1409,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         !identical(_drawings[_selectedDrawing!], observed)) return;
     if (option == 60) {
       await _editFib(observed);
+    } else if (option == _editAppearance) {
+      await _editDrawingAppearance(observed);
     } else {
       _applyDrawingStyle(observed, option);
     }
@@ -2086,6 +2067,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             plotSize,
                             Theme.of(context).colorScheme.tertiary,
                             pendingSecond: _pendingSecond,
+                            noteDirection: Directionality.of(context),
+                            noteStyle: Theme.of(context).textTheme.bodySmall,
                             selected: _selectedDrawing,
                             layout: drawingLayout,
                           ),
@@ -3024,6 +3007,9 @@ enum PineWitnessDrawingKind {
   ellipse,
   triangle;
 
+  bool get canFill => this == rectangle || this == ellipse ||
+      this == triangle || this == channel || this == fibonacci;
+
   bool get threeAnchors => this == channel || this == triangle;
 
   bool get singleAnchor =>
@@ -3170,6 +3156,8 @@ final class PineWitnessTrend {
     this.palette = 0,
     this.pattern = PineWitnessLinePattern.solid,
     this.positionLocked = false,
+    this.fill = PineWitnessFill.original,
+    this.note = '',
   });
   final PineWitnessAnchor first, last;
   final PineWitnessDrawingKind kind;
@@ -3177,6 +3165,18 @@ final class PineWitnessTrend {
   final int levelMask, palette;
   final PineWitnessLinePattern pattern;
   final bool positionLocked;
+  final PineWitnessFill fill;
+  final String note;
+  static const maxNoteLength = 96;
+  static bool validNote(String text) => text.length <= maxNoteLength &&
+      !RegExp(r'[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]')
+          .hasMatch(text);
+  bool get fillEnabled => fill != PineWitnessFill.none;
+  int fillAlpha(int original) => switch (fill) {
+    PineWitnessFill.original => original,
+    PineWitnessFill.none => 0,
+    PineWitnessFill.strong => math.min(255, original * 2 + 20),
+  };
   final PineWitnessFibLevels levels;
   final PineWitnessAnchor? channelAnchor;
   static const colors = <Color?>[
@@ -3201,6 +3201,7 @@ final class PineWitnessTrend {
       identical(levels, other.levels) &&
       palette == other.palette &&
       positionLocked == other.positionLocked &&
+      fill == other.fill && note == other.note &&
       pattern == other.pattern;
 
   PineWitnessTrend copyWith({
@@ -3212,6 +3213,8 @@ final class PineWitnessTrend {
     int? palette,
     PineWitnessLinePattern? pattern,
     bool? positionLocked,
+    PineWitnessFill? fill,
+    String? note,
     PineWitnessAnchor? channelAnchor,
   }) =>
       PineWitnessTrend(
@@ -3224,6 +3227,8 @@ final class PineWitnessTrend {
         palette: palette ?? this.palette,
         pattern: pattern ?? this.pattern,
         positionLocked: positionLocked ?? this.positionLocked,
+        fill: fill ?? this.fill,
+        note: note ?? this.note,
         channelAnchor: channelAnchor ?? this.channelAnchor,
       );
 
@@ -3315,7 +3320,7 @@ final class PineWitnessTrend {
     if (kind == PineWitnessDrawingKind.channel && parallel == null)
       return false;
     if (distanceTo(p, a, b, scale: scale) <= 10) return true;
-    if (kind == PineWitnessDrawingKind.rectangle) {
+    if (kind == PineWitnessDrawingKind.rectangle && fillEnabled) {
       final box = Rect.fromPoints(a, b);
       return p.dx >= box.left &&
           p.dx <= box.right &&
@@ -3324,6 +3329,7 @@ final class PineWitnessTrend {
     }
     if (parallel != null) {
       if (distanceToSegment(p, parallel.from, parallel.to) <= 10) return true;
+      if (!fillEnabled) return false;
       final dx = b.dx - a.dx;
       if (dx == 0) return false;
       final t = (p.dx - a.dx) / dx;
@@ -3333,7 +3339,7 @@ final class PineWitnessTrend {
       return p.dy >= firstY + math.min(0.0, offsetY) &&
           p.dy <= firstY + math.max(0.0, offsetY);
     }
-    if (kind == PineWitnessDrawingKind.fibonacci &&
+    if (kind == PineWitnessDrawingKind.fibonacci && fillEnabled &&
         p.dx >= math.min(a.dx, b.dx) &&
         p.dx <= math.max(a.dx, b.dx)) {
       var low = double.infinity;
@@ -3604,22 +3610,26 @@ final class PineWitnessDrawingProjection {
     return edge.dx * point.dy - edge.dy * point.dx;
   }
 
-  bool hitFilledShape(PineWitnessDrawingKind kind, Offset point) {
+  bool hitFilledShape(PineWitnessDrawingKind kind, Offset point, {bool interior = true}) {
     if (kind == PineWitnessDrawingKind.ellipse) {
       final bounds = ellipseBounds;
       if (bounds.isEmpty) return false;
       final d = point - bounds.center;
       final x = d.dx / (bounds.width / 2 + 4);
       final y = d.dy / (bounds.height / 2 + 4);
-      return x * x + y * y <= 1;
+      if (x * x + y * y > 1) return false;
+      if (interior || bounds.width <= 8 || bounds.height <= 8) return true;
+      final innerX = d.dx / (bounds.width / 2 - 4);
+      final innerY = d.dy / (bounds.height / 2 - 4);
+      return innerX * innerX + innerY * innerY >= 1;
     }
     if (kind != PineWitnessDrawingKind.triangle || vertex == null) return false;
     final c = vertex!;
     final a = _side(first, last, point);
     final b = _side(last, c, point);
     final d = _side(c, first, point);
-    if ((a >= 0 && b >= 0 && d >= 0) ||
-        (a <= 0 && b <= 0 && d <= 0)) return true;
+    if (interior && ((a >= 0 && b >= 0 && d >= 0) ||
+        (a <= 0 && b <= 0 && d <= 0))) return true;
     return PineWitnessTrend.distanceToSegment(point, first, last) <= 4 ||
         PineWitnessTrend.distanceToSegment(point, last, c) <= 4 ||
         PineWitnessTrend.distanceToSegment(point, c, first) <= 4;
@@ -3782,6 +3792,8 @@ final class _TrendPainter extends CustomPainter {
     this.plot,
     this.color, {
     this.pendingSecond,
+    this.noteDirection = TextDirection.ltr,
+    this.noteStyle,
     this.selected,
     this.layout,
   });
@@ -3794,14 +3806,17 @@ final class _TrendPainter extends CustomPainter {
   final Size plot;
   final Color color;
   final int? selected;
+  final TextDirection noteDirection;
+  final TextStyle? noteStyle;
 
-  void _label(Canvas canvas, String text, Offset place, {int lines = 1}) {
+  void _label(Canvas canvas, String text, Offset place, {int lines = 1, TextDirection direction = TextDirection.ltr,
+        TextStyle? baseStyle}) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(color: color, fontSize: 10),
+        style: (baseStyle ?? const TextStyle()).copyWith(color: color, fontSize: 10),
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: direction,
       maxLines: lines,
       ellipsis: lines > 1 ? '…' : null,
     )..layout(maxWidth: plot.width);
@@ -3898,7 +3913,7 @@ final class _TrendPainter extends CustomPainter {
         if (line.kind == PineWitnessDrawingKind.ellipse) {
           final bounds = projected.ellipseBounds;
           if (bounds.isEmpty) continue;
-          canvas.drawOval(bounds, Paint()..color = drawingColor.withAlpha(40));
+          canvas.drawOval(bounds, Paint()..color = drawingColor.withAlpha(line.fillAlpha(40)));
           if (line.pattern == PineWitnessLinePattern.solid) {
             canvas.drawOval(bounds, Paint()
               ..color = drawingColor
@@ -3930,13 +3945,13 @@ final class _TrendPainter extends CustomPainter {
             ..moveTo(a.dx, a.dy)
             ..lineTo(b.dx, b.dy)
             ..lineTo(c.dx, c.dy)
-            ..close(), Paint()..color = drawingColor.withAlpha(40));
+            ..close(), Paint()..color = drawingColor.withAlpha(line.fillAlpha(40)));
           _stroke(canvas, a, b, ink, line.pattern);
           _stroke(canvas, b, c, ink, line.pattern);
           _stroke(canvas, c, a, ink, line.pattern);
         } else if (lines[i].kind == PineWitnessDrawingKind.rectangle) {
           final rect = Rect.fromPoints(a, b);
-          canvas.drawRect(rect, Paint()..color = drawingColor.withAlpha(40));
+          canvas.drawRect(rect, Paint()..color = drawingColor.withAlpha(line.fillAlpha(40)));
           if (lines[i].pattern == PineWitnessLinePattern.solid) {
             canvas.drawRect(
               rect,
@@ -3961,7 +3976,7 @@ final class _TrendPainter extends CustomPainter {
             ..lineTo(parallel.to.dx, parallel.to.dy)
             ..lineTo(parallel.from.dx, parallel.from.dy)
             ..close();
-          canvas.drawPath(area, Paint()..color = drawingColor.withAlpha(25));
+          canvas.drawPath(area, Paint()..color = drawingColor.withAlpha(line.fillAlpha(25)));
           _stroke(canvas, a, b, ink, lines[i].pattern);
           _stroke(canvas, parallel.from, parallel.to, ink, lines[i].pattern);
         } else if (lines[i].kind == PineWitnessDrawingKind.fibonacci) {
@@ -3972,7 +3987,7 @@ final class _TrendPainter extends CustomPainter {
             final level = levels[j];
             canvas.drawRect(
               Rect.fromPoints(previous.from, level.to),
-              Paint()..color = drawingColor.withAlpha(j.isOdd ? 18 : 30),
+              Paint()..color = drawingColor.withAlpha(line.fillAlpha(j.isOdd ? 18 : 30)),
             );
           }
           for (final level in levels) {
@@ -4010,6 +4025,11 @@ final class _TrendPainter extends CustomPainter {
             );
           }
         }
+        if (selected == i && line.note.isNotEmpty &&
+            (Offset.zero & plot).contains(a)) {
+          _label(canvas, line.note, a.translate(8, -22),
+              lines: 2, direction: noteDirection, baseStyle: noteStyle);
+        }
         if (selected == i && !line.positionLocked) {
           for (final handle
               in lines[i].controlPoints(a, b, plot, projected.control)) {
@@ -4038,10 +4058,36 @@ final class _TrendPainter extends CustomPainter {
   }
 
   @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final index = selected;
+    if (index == null || index >= lines.length || lines[index].note.isEmpty) {
+      return const [];
+    }
+    final line = lines[index];
+    final projected = layout == null
+        ? PineWitnessDrawingProjection._legacy(line, times, viewport, scale, plot)
+        : layout!.forDrawing(line);
+    final bounds = Offset.zero & plot;
+    if (projected == null || !bounds.contains(projected.first)) {
+      return const [];
+    }
+    return [
+      CustomPainterSemantics(
+        rect: Rect.fromCenter(center: projected.first, width: 20, height: 20)
+            .intersect(bounds),
+        properties: SemanticsProperties(
+          label: line.note, textDirection: noteDirection,
+        ),
+      ),
+    ];
+  };
+
+  @override
   bool shouldRepaint(covariant _TrendPainter old) =>
       !identical(lines, old.lines) ||
       pending != old.pending ||
       pendingSecond != old.pendingSecond ||
+      noteDirection != old.noteDirection || noteStyle != old.noteStyle ||
       selected != old.selected ||
       !identical(times, old.times) ||
       viewport != old.viewport ||

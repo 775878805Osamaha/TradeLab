@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/confirmed_line_break.dart';
+import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_line_break.dart';
 import 'preview34_ui.dart';
@@ -11,9 +12,13 @@ import 'preview34_ui.dart';
 /// drawing or Replay controls belonging to the source-time chart.
 class Preview34LineBreakPanel extends StatefulWidget {
   const Preview34LineBreakPanel(
-      {super.key, required this.symbol, required this.source});
+      {super.key,
+      required this.symbol,
+      required this.source,
+      this.revealedSourceCount});
   final String symbol;
   final List<PineChartCandle> source;
+  final int? revealedSourceCount;
 
   @override
   State<Preview34LineBreakPanel> createState() => _LineBreakPanelState();
@@ -23,7 +28,8 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   static const _visibleBudget = 480;
   static const _height = 235.0;
   static const _step = 21.0;
-  int _lookback = 3, _index = 0;
+  int _lookback = 3, _firstEvent = 0;
+  MarketEventAddress? _selected;
   PineCloseLineBreak? _model;
   List<PriceBreakLine> _shown = const [];
 
@@ -33,18 +39,49 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
     _project();
   }
 
+  @override
+  void didUpdateWidget(covariant Preview34LineBreakPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.source, widget.source) ||
+        oldWidget.symbol != widget.symbol ||
+        oldWidget.revealedSourceCount != widget.revealedSourceCount) {
+      if (!identical(oldWidget.source, widget.source) ||
+          oldWidget.symbol != widget.symbol) {
+        _selected = null;
+      }
+      _project();
+    }
+  }
+
   void _project() {
+    final previous = _selected;
+    _selected = null;
     try {
-      final model = PineCloseLineBreak.fromRevealed(
-          widget.source, widget.source.length,
-          linesToCompare: _lookback, maxLines: widget.source.length);
+      final revealed = widget.revealedSourceCount ?? widget.source.length;
+      final model = PineCloseLineBreak.fromRevealed(widget.source, revealed,
+          linesToCompare: _lookback, maxLines: math.max(1, revealed));
       _model = model;
-      final lines = model.lines;
-      _shown = lines.length > _visibleBudget
-          ? lines.sublist(lines.length - _visibleBudget)
-          : lines;
-      _index = math.max(0, _shown.length - 1);
+      final tape = model.tape;
+      final visible = tape.visibleCount(revealed);
+      _firstEvent = math.max(0, visible - _visibleBudget);
+      _shown = tape.events.sublist(_firstEvent, visible);
+      if (previous != null) {
+        final exact = tape.addressForSource(
+            sourceOrdinal: previous.sourceOrdinal,
+            sourceUtcMs: previous.sourceUtcMs,
+            intraSourceOrdinal: previous.intraSourceOrdinal,
+            revealedSourceCount: revealed);
+        final resolved = exact == null
+            ? null
+            : tape.resolve(exact, revealedSourceCount: revealed);
+        if (resolved != null && resolved.eventIndex >= _firstEvent)
+          _selected = exact;
+      }
+      _selected ??= tape.addressAt(visible - 1, revealedSourceCount: revealed);
     } on FormatException {
+      _model = null;
+      _shown = const [];
+    } on RangeError {
       _model = null;
       _shown = const [];
     }
@@ -55,12 +92,15 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final model = _model;
-    final selection = _shown.isEmpty ? null : _shown[_index];
-    // The snapshot is already bounded. Retain source references, never
-    // recalculate raw closes from a synthetic coordinate.
-    final source = selection == null
+    final address = _selected;
+    final tape = model?.tape;
+    final resolved = tape == null || address == null
         ? null
-        : model!.market.elementAt(selection.sourceOrdinal);
+        : tape.resolve(address, revealedSourceCount: tape.source.length);
+    final selection = resolved?.display;
+    final source = resolved?.market;
+    final selectedIndex =
+        resolved == null ? 0 : resolved.eventIndex - _firstEvent;
     final low =
         _shown.fold(double.infinity, (n, line) => math.min(n, line.low));
     final high = _shown.fold(
@@ -119,15 +159,18 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                     reverse: true,
                     child: GestureDetector(
                       onTapDown: (event) => setState(() {
-                        _index = (event.localPosition.dx / step)
-                            .floor()
-                            .clamp(0, _shown.length - 1);
+                        final offset = (event.localPosition.dx / step).floor();
+                        if (offset >= 0 && offset < _shown.length) {
+                          _selected = model.tape.addressAt(
+                              _firstEvent + offset,
+                              revealedSourceCount: model.tape.source.length);
+                        }
                       }),
                       child: CustomPaint(
                         key: const Key('preview34-line-break-event-plot'),
                         size: Size(_shown.length * step, _height),
-                        painter: _Lines(
-                            _shown, _index, step, y, p.accent, p.line, p.muted),
+                        painter: _Lines(_shown, selectedIndex, step, y,
+                            p.accent, p.line, p.muted),
                       ),
                     ),
                   ),

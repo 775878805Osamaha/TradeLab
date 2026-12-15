@@ -62,6 +62,8 @@ test('candidate directory exposes only exact paths, not operator URLs or a rewri
         'preview-ctrader-host/read-data/owner-passkey-redis.mjs',
         'node_modules/@simplewebauthn',
         'scripts/owner-operator.mjs',
+        'scripts/owner-passkey-enroll.mjs',
+        'scripts/owner-passkey-enroll-store.mjs',
         'scripts/qualify-owner-redis.mjs',
       ])assert.equal(existsSync(join(dir,forbidden)),false,forbidden);
       const vc=JSON.parse(readFileSync(join(dir,'.vc-config.json'),'utf8'));
