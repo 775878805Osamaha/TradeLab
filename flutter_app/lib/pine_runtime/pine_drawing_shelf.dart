@@ -272,7 +272,7 @@ abstract final class PineDrawingShelfCodec {
               (first!.openUtcMs == last!.openUtcMs &&
                   first.openUtcMs == third.openUtcMs) ||
               PinePositionDistances.validate(
-                      kind, first!.price, last!.price, third.price) ==
+                      kind, first.price, last.price, third.price) ==
                   null)) {
         throw const FormatException('Invalid position drawing');
       }
