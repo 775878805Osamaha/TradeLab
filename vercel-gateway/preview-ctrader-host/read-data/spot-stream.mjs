@@ -2,6 +2,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {createSpotObservation} from './spot-observation.mjs';
 
 const fail=code=>{throw Error(code)};
+const freshnessMs=2000;
 
 // A bounded live quote snapshot feed, not a lossless historical tick stream.
 // One mailbox prevents a slow consumer from growing memory. Quotes during
@@ -31,11 +32,12 @@ export async function runDemoSpotStream({vault,channel,session,symbol,assertOwne
         const spec=await channel.symbolDetails(account,access,symbol);
         if(closed||signal.aborted)return null;
         if(Number(spec?.symbolId)!==symbol)fail('spot_symbol_mismatch');
-        const normalize=createSpotObservation({account,symbol,digits:spec.digits,now});
+        const normalize=createSpotObservation({account,symbol,digits:spec.digits,now,
+          staleMs:freshnessMs,withFreshness:true});
         return channel.subscribeWithLifecycle(account,access,symbol,packet=>{
           if(closed||signal.aborted)return;
           const q=normalize(packet);
-          if(!q||(prior!==null&&q.timestamp<prior))return;
+          if(!q||(prior!==null&&q.quote.timestamp<prior))return;
           if(connected)arm();
           if(pending)coalesced++;
           pending=q;
@@ -55,11 +57,13 @@ export async function runDemoSpotStream({vault,channel,session,symbol,assertOwne
       }else stop();
       while(!closed&&!signal.aborted){
         if(!pending){await new Promise(resolve=>{waiter=resolve;});continue;}
-        const next=pending;pending=null;
+        const {quote:next,oldestSideUtcMs}=pending;pending=null;
         await assertOwner();
         // The owner check takes time. Do not send a stale quote or old socket event.
         if(closed||signal.aborted)break;
-        if(now()-next.timestamp>2000||(prior!==null&&next.timestamp<prior))continue;
+        const stamp=now();
+        if(next.timestamp>stamp||stamp-oldestSideUtcMs>freshnessMs||
+           (prior!==null&&next.timestamp<prior))continue;
         await deliver({quote:next,generation,previousPublishedUtcMs:prior,
           gapUnverified:generation>0&&publicationCount>0,coalesced});
         prior=next.timestamp;publicationCount++;

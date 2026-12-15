@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from history_engine.backtest import (BacktestCancelled, BacktestError, BacktestScope, MAX_EQUITY_SAMPLES,
-                                     _HistoricalLedger, run_backtest)
+                                     _HistoricalLedger, _digest, run_backtest)
 from pine_strategy import Fill
 from history_engine.preview import PreviewHistory
 from runtime_probe.contract import MAX_ROWS, to_wire
@@ -80,6 +80,21 @@ class TestDeepBacktestProtocol(unittest.TestCase):
         request = dict(version=1, generation=0, command="deep_backtest_run",
                        scope=IDENTITY | {"start_ms": 0, "end_ms": count*FRAME}, source=SOURCE, inputs={}) | top
         return p.handle(request)
+
+    def test_market_hash_matches_legacy_json_bytes_and_preserves_exact_text(self):
+        rows = list(candles(522))
+        rows[1] = (*rows[1][:2], "101.00000000000000001", "103.00", "100",
+                   "102.0000", "-0")
+        scope = BacktestScope("binance", "BTCUSDT", FRAME, 0, len(rows) * FRAME,
+                              len(rows) * FRAME, MAX_ROWS)
+        with patch("history_engine.backtest._digest_market_row", side_effect=_digest):
+            baseline = run_backtest(SOURCE, scope, (rows,))
+        candidate = run_backtest(SOURCE, scope, (rows[:256], rows[256:]))
+        self.assertEqual(candidate, baseline)
+        normalized = list(rows)
+        normalized[1] = (*normalized[1][:-1], "0")
+        self.assertNotEqual(candidate.market_sha256,
+                            run_backtest(SOURCE, scope, (normalized,)).market_sha256)
 
     def test_progress_is_nondecreasing_nonterminal_and_final_pin_can_still_fail(self):
         report = []

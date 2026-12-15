@@ -508,10 +508,22 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         _olderRequestInSight = false;
         _olderRequestedDuringContact = false;
         _stopFling(); // Its start and clamping bounds belonged to the old list.
-        // A single horizontal contact can keep dragging: the overlap retains
-        // its exact x. Cancel other ownership (drawings, pinch and rulers).
-        if (_kind != _GestureKind.plot || _plotDrag != _PlotDrag.horizontal ||
-            _multitouch || _drawingEditStart != null) {
+        // The verified overlap holds every shared candle at the same x.
+        // Keep real plot navigation alive, but never carry an editing
+        // gesture, ruler, or trackpad's synthetic pinch across the update.
+        final touching = _horizontalScale._positions.length;
+        final plotNavigation = _kind == _GestureKind.plot &&
+            !_cancelled && !_drawing && _drawingEditStart == null;
+        final horizontalDrag = plotNavigation &&
+            touching == 1 && !_multitouch && _plotDrag == _PlotDrag.horizontal;
+        final pinch = plotNavigation &&
+            touching == 2 && _plotGesture?.hadMultiTouch == true;
+        if (pinch) {
+          // Rebase the scale and its centroid over the already remapped
+          // viewport. The first update cannot replay pre-prepend motion.
+          _horizontalScale.rebase();
+          _plotGesture = ChartTouchGesture();
+        } else if (!horizontalDrag) {
           _interruptInput(notify: false);
         }
         _remapInspection(previousTimes, oldIndexToNewIndex: prepended);

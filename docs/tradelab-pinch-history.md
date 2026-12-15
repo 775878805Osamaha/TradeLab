@@ -9,3 +9,11 @@ queue another page, and loading or rendering the view alone does not fetch.
 
 The Flutter witness uses two touch pointers and asserts that candle spacing
 decreases before the older-edge request, with no duplicate request.
+
+When a verified page arrives during a two-finger plot pinch, shared
+candles retain their screen projection and the held fingers stay active.
+The pinch re-anchors to the remapped viewport before applying more zoom,
+so old gesture offsets cannot replay against the new page. Gestures on
+rulers, synthetic trackpad contacts and unfinished drawing edits are not
+carried across the update. Unverified or replaced windows still retire
+touches.

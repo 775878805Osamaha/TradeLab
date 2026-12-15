@@ -171,6 +171,20 @@ def _digest(digest, value):
     digest.update(b"\n")
 
 
+def _digest_market_row(digest, row):
+    """Encode the existing market-v1 hash bytes for a validated candle.
+
+    _bar has already enforced integer times and ASCII decimal lexemes.
+    Preserve the exact original JSON spaces/newline and never normalize
+    prices (including trailing zeros). Fallback for non-plain string values.
+    """
+    o, h, low, close, volume = row[2:]
+    if type(o) is type(h) is type(low) is type(close) is type(volume) is str:
+        digest.update(('[%d, %d, "%s", "%s", "%s", "%s", "%s"]\n' % row).encode("ascii"))
+    else:
+        _digest(digest, row)
+
+
 def _encode(value):
     if isinstance(value, Decimal):
         return {"decimal": str(value)}
@@ -325,7 +339,7 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                     output = runtime.step(bar, dataset_last=last, last_confirmed_history=last)
                     statement = runtime.last_strategy_receipt
                     snapshot = statement.post_fill
-                    _digest(markets, row)
+                    _digest_market_row(markets, row)
                     _digest(results, (output.bar_index, output.plots, statement))
                     if samples is not None and count == next_sample:
                         samples.append((row[0], snapshot.equity))

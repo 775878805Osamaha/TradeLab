@@ -10,7 +10,10 @@ void main() {
       (tester) async {
     var requests = 0;
     late ChartViewport view;
-    await tester.pumpWidget(MaterialApp(
+    final all = List.generate(384, (i) =>
+        TradeCandle(120 + i / 10, 140 + i / 10, 90 + i / 10, 110 + i / 10));
+    var begin = 128;
+    Future<void> mount() => tester.pumpWidget(MaterialApp(
       home: Align(
         alignment: Alignment.topLeft,
         child: SizedBox(
@@ -20,8 +23,9 @@ void main() {
             initialViewport: const ChartViewport(
               barWidth: 10, scrollBars: 220, rightMarginBars: 2,
             ),
-            candles: List.filled(256, const TradeCandle(120, 140, 90, 110)),
-            revealedOpenUtcMs: List.generate(256, (i) => i * 300000),
+            seriesIdentity: 'pinch verified history',
+            candles: all.sublist(begin, begin + 256),
+            revealedOpenUtcMs: List.generate(256, (i) => (begin + i) * 300000),
             witnessStyle: const PineViewportWitnessStyle(
               reserveCompactLegend: true,
             ),
@@ -34,6 +38,7 @@ void main() {
         ),
       ),
     ));
+    await mount();
     final left = await tester.startGesture(const Offset(66, 170), pointer: 1);
     final right = await tester.startGesture(const Offset(244, 170), pointer: 2);
     expect(requests, 0, reason: 'contacts alone cannot trigger a request');
@@ -48,6 +53,22 @@ void main() {
     await right.moveBy(const Offset(-4, 0));
     await tester.pump();
     expect(requests, 1, reason: 'same gesture cannot duplicate a page request');
+
+    final beforePage = view;
+    final sharedX = view.chartX(index: 0, candleCount: 256, plotWidth: 296);
+    begin = 0;
+    await mount();
+    expect(view.barWidth, beforePage.barWidth);
+    expect(view.chartX(index: 128, candleCount: 256, plotWidth: 296),
+        closeTo(sharedX, 1e-9), reason: 'prepend cannot move a shared candle');
+    for (var i = 0; i < 4; i++) {
+      await left.moveBy(const Offset(-8, 0));
+      await right.moveBy(const Offset(8, 0));
+      await tester.pump();
+    }
+    expect(view.barWidth, greaterThan(beforePage.barWidth),
+        reason: 'same held fingers can continue zoom after verified overlap');
+    expect(requests, 1);
     await right.up();
     await left.up();
     await tester.pump(const Duration(milliseconds: 350));
