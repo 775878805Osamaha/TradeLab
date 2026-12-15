@@ -10,6 +10,7 @@ void main() {
       Icons.search,
       Icons.show_chart,
       Icons.bookmark_border,
+      Icons.content_copy,
       Icons.folder_open_outlined,
       Icons.settings_outlined,
       Icons.ssid_chart,
