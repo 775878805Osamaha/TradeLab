@@ -60,7 +60,22 @@ class OfflineYearFixtureTest(unittest.TestCase):
             data = dict(verified_partitions=[part],rows_sha256=digest.hexdigest())
             with patch("history_engine.qualify_year.utc",side_effect=lambda month: (month-1)*frame),                  patch("history_engine.qualify_year.YEAR_ROWS",1):
                 with _store(path) as snapshot:
-                    self.assertEqual(list(_pages(snapshot,data,lambda:False,lambda _:None)),[(row,)])
+                    events = []
+                    self.assertEqual(list(_pages(snapshot, data, lambda: False, events.append)), [(row,)])
+                    self.assertEqual(events, [{"period": "2025-01", "verified_rows": 1}])
+                    events.clear()
+                    data["rows_sha256"] = "f"*64
+                    with self.assertRaisesRegex(ValueError, "consumed year"):
+                        list(_pages(snapshot, data, lambda: False, events.append))
+                    self.assertEqual(events, [])
+                    data["rows_sha256"] = digest.hexdigest()
+                    stop = False
+                    it = _pages(snapshot, data, lambda: stop, events.append)
+                    self.assertEqual(next(it), (row,))
+                    stop = True
+                    with self.assertRaises(BacktestCancelled):
+                        next(it)
+                    self.assertEqual(events, [])
                     with self.assertRaises(BacktestCancelled):
                         list(_pages(snapshot,data,lambda:True,lambda _:None))
                     with self.assertRaisesRegex(ValueError,"month provenance"):

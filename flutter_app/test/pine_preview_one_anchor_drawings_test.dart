@@ -152,6 +152,10 @@ void main() {
     final x = xOf(base);
     await tap(Offset(x, 65));
     expect(painter().selected, 0);
+    await tap(Offset(size.width + 14, 110));
+    expect(painter().selected, 0, reason: 'price ruler does not own selection');
+    await tap(Offset(x, size.height + 8));
+    expect(painter().selected, 0, reason: 'time ruler does not own selection');
     await drag(Offset(x, size.height / 2), const Offset(52, 40), cancel: true);
     expect(line(0), same(base));
     await drag(Offset(x, size.height / 2), const Offset(52, 40));

@@ -1558,6 +1558,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   },
             onTapUp: (details) {
               if (!_acceptsInput) return;
+              // In compact mode only plot taps may change drawing selection.
+              // Ruler taps have their own controls and should leave it intact.
+              if (_retainLeadingHistory &&
+                  _targetAt(details.localPosition, plotSize) !=
+                      _GestureKind.plot) {
+                return;
+              }
               if (_drawing) {
                 setState(() => _tap(details.localPosition, plotSize, scale));
               } else {

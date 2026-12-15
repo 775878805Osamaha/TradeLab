@@ -124,7 +124,8 @@ def _store(path):
 def _pages(store, doc, cancelled, progress):
     year = sha256()
     processed = 0
-    for month, pinned in enumerate(doc["verified_partitions"], 1):
+    partitions = doc["verified_partitions"]
+    for month, pinned in enumerate(partitions, 1):
         first, last = utc(month), utc(month+1)
         logical = f"binance-spot-klines/monthly/BTCUSDT-1m-{pinned['period']}"
         metadata = store._conn.execute("""
@@ -150,9 +151,13 @@ def _pages(store, doc, cancelled, progress):
         _require(n == pinned["rows"] and digest.hexdigest() == pinned["rows_sha256"],
                  "consumed month rows differ from recorded digest")
         processed += n
-        progress({"period":pinned["period"],"verified_rows":processed})
+        if month < len(partitions):
+            progress({"period":pinned["period"],"verified_rows":processed})
     _require(processed == YEAR_ROWS and year.hexdigest() == doc["rows_sha256"],
              "consumed year does not match verified row digest")
+    if cancelled():
+        raise BacktestCancelled("offline resource deadline; nothing published")
+    progress({"period":partitions[-1]["period"],"verified_rows":processed})
 
 
 def qualify(db, db_sha, receipt, receipt_sha, *, cancelled, progress):

@@ -27,7 +27,10 @@ class ChartClosedRefresh {
     checkBudget(recent.length);
     validateBars(existing);
     validateBars(recent);
-    if(existing.isEmpty)return recent;
+    // Provider response buffers are not owned by the chart. Keep the rows
+    // accepted here stable across subsequent asynchronous page requests.
+    final newest = List<MarketBar>.unmodifiable(recent);
+    if(existing.isEmpty)return newest;
     if(recent.isEmpty){
       throw const MarketDataException('لم يُرجع مصدر السوق شموعًا للتحقق من استمرارية التاريخ.');
     }
@@ -36,11 +39,11 @@ class ChartClosedRefresh {
       throw const ChartRefreshIntegrityException('أعاد مصدر السوق تاريخًا أقدم من آخر شمعة معروضة.');
     }
     var pages=0;
-    var oldest=recent;
+    var oldest=newest;
     var count=recent.length;
     // Keep the bounded source pages separate until continuity is proven.
     // Flatten once, rather than copying the whole suffix on each page.
-    final newestFirst=<List<MarketBar>>[recent];
+    final newestFirst=<List<MarketBar>>[newest];
     var before=oldest.first.timestamp-1;
     while(oldest.first.timestamp>boundary&&pages<maxPages&&before>=boundary){
       final older=await olderPage(before);
@@ -53,15 +56,17 @@ class ChartClosedRefresh {
         continue;
       }
       if(older.last.timestamp>before)break;
-      newestFirst.add(older);
+      final page = List<MarketBar>.unmodifiable(older);
+      newestFirst.add(page);
       count+=older.length;
-      oldest=older;
+      oldest=page;
       before=older.first.timestamp-1;
     }
     if(!oldest.any((bar)=>bar.timestamp==boundary)){
       throw const ChartRefreshIntegrityException(
         'تعذر استكمال الفترة بين الشموع المحفوظة والجديدة. لم تُدمج البيانات المنفصلة.');
     }
+    if (newestFirst.length == 1) return newest;
     return List<MarketBar>.unmodifiable(newestFirst.reversed.expand((page)=>page));
   }
 
