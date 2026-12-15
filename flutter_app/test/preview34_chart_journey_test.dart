@@ -658,7 +658,8 @@ plot(close)
     addTearDown(tester.view.resetDevicePixelRatio);
     const frame = Key('keltner-chart-evidence');
     final png = env['TRADELAB_KELTNER_CHART_EVIDENCE'];
-    if (png != null) {
+    final needEvidenceFont = png != null || env['TRADELAB_QUARTILE_CHART_EVIDENCE'] != null;
+    if (needEvidenceFont) {
       final bytes = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
           .readAsBytesSync();
       for (final font in ['KeltnerEvidence', 'sans-serif', 'Roboto', 'monospace']) {
@@ -673,7 +674,7 @@ plot(close)
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
               brightness: Brightness.dark,
-              fontFamily: png == null ? null : 'KeltnerEvidence'),
+              fontFamily: needEvidenceFont ? 'KeltnerEvidence' : null),
           home: Scaffold(
             body: Preview34ChartScreen(
               active: true,
@@ -751,6 +752,23 @@ plot(close)
           'KeltnerEvidence');
       await capture(png);
     }
+    await tester.pump(const Duration(milliseconds: 320));
+    await add('quartile-channel', 'Nearest-rank Quartile Channel');
+    await _waitFor(tester, () => chart.evaluate().length == 1 &&
+        tester.widget<PineWorkspaceChart>(chart)
+        .lanes.any((lane) => lane.script.id == 'preview_builtin_quartile-channel'
+            && lane.error == null && lane.run?.result.events.length == 80));
+    final quantiles = tester.widget<PineWorkspaceChart>(chart).lanes
+        .singleWhere((lane) => lane.script.id == 'preview_builtin_quartile-channel');
+    final market = tester.widget<PineWorkspaceChart>(chart).historicalCandles
+        .skip(60).map((item) => item.candle.close).toList()..sort();
+    final quantileTick = quantiles.run!.result.events.last['tick']
+        as Map<String, Object?>;
+    final plots = (quantileTick['plots'] as List<Object?>).cast<List<Object?>>();
+    expect(plots.map((pair) => pair.first), ['Q1', 'Q2', 'Q3']);
+    expect(plots.map((pair) => pair.last), [market[4], market[9], market[14]]);
+    final rankPng = env['TRADELAB_QUARTILE_CHART_EVIDENCE'];
+    if (rankPng != null) await capture(rankPng);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() =>

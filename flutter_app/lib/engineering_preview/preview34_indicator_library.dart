@@ -146,6 +146,14 @@ const preview34Indicators = [
           'plot(basis, "Basis", color=color.blue)\n'
           'plot(upper, "Upper", color=color.red)\n'
           'plot(lower, "Lower", color=color.green)\n'),
+  Preview34Indicator(
+      'quartile-channel', 'Nearest-rank Quartile Channel', 'قناة الأرباع للرتبة الأقرب',
+      Preview34IndicatorCategory.volatility,
+      inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'plot(ta.percentile_nearest_rank(close, n, 25.0), "Q1", color=color.green)\n'
+          'plot(ta.percentile_nearest_rank(close, n, 50.0), "Q2", color=color.blue)\n'
+          'plot(ta.percentile_nearest_rank(close, n, 75.0), "Q3", color=color.orange)\n'),
   Preview34Indicator('kc', 'Keltner Channels', 'قنوات كيلتنر',
       Preview34IndicatorCategory.volatility,
       inputs: [

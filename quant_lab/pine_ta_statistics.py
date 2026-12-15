@@ -11,7 +11,7 @@ from math import exp, floor, fsum, isfinite, sqrt
 from pine_ta import _Average
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank"})
 _MAX_LENGTH = 10_000
 
 
@@ -245,7 +245,8 @@ class TAStatisticsCall:
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,)}
+                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,),
+                 "percentile_nearest_rank": (3,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
         if name in {"kc", "kcw"}:
@@ -281,6 +282,29 @@ class TAStatisticsCall:
                 highest, lowest, close = highest / scale, lowest / scale, close / scale
                 span = highest - lowest
             return -100 * ((highest - close) / span)
+        if name == "percentile_nearest_rank":
+            value = _number(args[0])
+            length = args[1]
+            percentage = _number(args[2])
+            if percentage is not None and not 0 <= percentage <= 100:
+                raise ValueError("nearest-rank percentage must be in [0, 100]")
+            self._lengths((length,))
+            if self._window is None:
+                self._window = deque(maxlen=length)
+            if value is not None:
+                self._window.append(value)
+            if percentage is None or len(self._window) != length:
+                return None
+            if percentage == 0:
+                return float(min(self._window))
+            if percentage == 100:
+                return float(max(self._window))
+            # Ceil the represented percentage without rounding across a rank
+            # boundary while multiplying and dividing a binary float.
+            numerator, denominator = percentage.as_integer_ratio()
+            divisor = 100 * denominator
+            rank = (numerator * length + divisor - 1) // divisor
+            return float(sorted(self._window)[rank - 1])
         if name == "correlation":
             a,b=map(_number,args[:2])
             length=args[2]

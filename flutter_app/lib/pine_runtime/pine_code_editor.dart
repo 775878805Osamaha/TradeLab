@@ -145,6 +145,7 @@ class PineSourceController extends TextEditingController {
     'ta.macd',
     'ta.mfi',
     'ta.obv',
+    'ta.percentile_nearest_rank',
     'ta.pvt',
     'ta.range',
     'ta.rsi',

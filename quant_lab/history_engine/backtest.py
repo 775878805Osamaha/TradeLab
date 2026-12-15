@@ -18,6 +18,7 @@ from .monthly_risk import MonthlyRisk, MonthlyRiskReceipt
 
 MAX_PARTITION_ROWS = 4096
 MAX_EQUITY_SAMPLES = 256
+BACKTEST_PROGRESS_ROWS = 256
 _LEDGER_BLOCK = 64
 _LEDGER_SCALARS = frozenset((str, int, bool, Decimal, type(None)))
 
@@ -409,7 +410,7 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                         if sample.hits < sample.misses:
                             parse_price = _price
                     fills += len(snapshot.fills)
-                    if processed is not None and count % 256 == 0 and count < expected:
+                    if processed is not None and count % BACKTEST_PROGRESS_ROWS == 0 and count < expected:
                         # Nonterminal only: store verification and the receipt still
                         # have to succeed before the host confirms the final count.
                         check_cancel()

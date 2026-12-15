@@ -195,6 +195,51 @@ void main() {
       await open('range');
       expect(ticks('range'), '37');
       expect(trade('range'), 'Market trade #1023: 128.03');
+      await exit('range');
+      snapshot = _snapshot([
+        _trade(20, 10003),
+        _trade(21, 10853),
+        _trade(22, 10024),
+        _trade(23, 12055),
+      ]);
+
+      Future<void> witness(String mode, String action) async {
+        final button = field(mode, 'witness-$action');
+        await t.ensureVisible(button);
+        await t.tap(button);
+        await t.pumpAndSettle();
+      }
+
+      await open('range');
+      expect(trade('range'), 'Market trade #1023: 120.55');
+      await witness('range', 'previous');
+      expect(trade('range'), 'Market trade #1022: 100.24');
+      await witness('range', 'next');
+      expect(trade('range'), 'Market trade #1023: 120.55');
+      await exit('range');
+
+      await open('renko');
+      await change('renko', '100');
+      expect(trade('renko'), 'Market trade #1023: 120.55');
+      final time = t.widget<Text>(field('renko', 'time')).data;
+      await witness('renko', 'previous');
+      expect(trade('renko'), 'Market trade #1022: 100.24');
+      expect(t.widget<Text>(field('renko', 'time')).data, time,
+          reason: 'ID, not timestamp alone, distinguishes equal-ms trades');
+      expect(t.widget<Text>(field('renko', 'close')).data,
+          'Synthetic brick close: 101.03');
+      await witness('renko', 'next');
+      expect(trade('renko'), 'Market trade #1023: 120.55');
+      expect(t.widget<Text>(field('renko', 'close')).data,
+          'Synthetic brick close: 120.03');
+
+      await witness('renko', 'previous');
+      await change('renko', '1000');
+      expect(field('renko', 'inspection-unavailable'), findsOneWidget);
+      expect(field('renko', 'trade'), findsNothing);
+      await witness('renko', 'latest');
+      expect(trade('renko'), 'Market trade #1023: 120.55');
+      expect(field('renko', 'inspection-unavailable'), findsNothing);
       expect(t.takeException(), isNull);
     },
   );

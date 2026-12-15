@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+from threading import get_ident
 
 from pine_replay_session import PineReplaySession, ReplayCancelled, ReplayScript
 from pine_runtime import Bar
@@ -114,12 +115,45 @@ class ReplayProtocol:
                 else:
                     kwargs = {"cancelled": cancelled,
                               "validate_response": validate_history_response}
-                    if cmd == "deep_backtest_run" and progress is not None:
-                        kwargs["processed"] = lambda count: progress({
-                            "version": 1, "event": "backtest_progress",
-                            "generation": self.generation, "processed": count,
-                        })
-                    result = self._history_provider.execute(cmd, request, **kwargs)
+                    if cmd != "deep_backtest_run" or progress is None:
+                        result = self._history_provider.execute(cmd, request, **kwargs)
+                    else:
+                        from history_engine.backtest import BACKTEST_PROGRESS_ROWS
+                        from .contract import MAX_ROWS
+
+                        scope = request["scope"]
+                        total = None
+                        if type(scope) is dict:
+                            start, end, stride = (scope.get(name) for name in
+                                                  ("start_ms", "end_ms", "timeframe_ms"))
+                            if (all(type(x) is int for x in (start, end, stride)) and
+                                    0 <= start < end and stride > 0 and
+                                    start % stride == end % stride == 0):
+                                total = (end - start) // stride
+                        owner = get_ident()
+                        generation = self.generation
+                        active, previous = True, 0
+
+                        def report(count):
+                            nonlocal previous
+                            # Only the synchronous owner can report before
+                            # retirement; stale callbacks cannot leak into a
+                            # later job even though both use generation zero.
+                            if not active or get_ident() != owner:
+                                return
+                            require(total is not None and total <= MAX_ROWS and
+                                    type(count) is int and
+                                    count == previous + BACKTEST_PROGRESS_ROWS and count < total,
+                                    "invalid nonterminal backtest progress")
+                            previous = count
+                            progress({"version": 1, "event": "backtest_progress",
+                                      "generation": generation, "processed": count})
+
+                        try:
+                            result = self._history_provider.execute(
+                                cmd, request, processed=report, **kwargs)
+                        finally:
+                            active = False
                 return envelope | result
             projected = None
             stored_bytes = None

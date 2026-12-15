@@ -6,6 +6,7 @@ import '../data/causal_market_event_tape.dart';
 import '../data/fixed_tick_renko.dart' show RenkoCapacityException;
 import 'preview34_ui.dart';
 import 'preview34_event_axis_pinch.dart';
+import 'preview34_event_witness_navigation.dart';
 
 enum Preview34BinanceTradeKind { range, renko, footprint, volumeCandles }
 
@@ -169,6 +170,43 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     });
   }
 
+  void _inspect(int visible, {bool focus = false}) {
+    if (visible < 0 || visible >= _bars.length) return;
+    final address = _model.addressAt(_offset + visible,
+        revealedSourceCount: _model.source.length);
+    if (address == null) return;
+    final trade = _model.source[address.sourceOrdinal];
+    setState(() {
+      _selected = address;
+      _inspected = (
+        ordinal: address.sourceOrdinal,
+        utcMs: trade.utcMs,
+        id: trade.id,
+        close: _bars[visible].close,
+      );
+    });
+    if (focus) _center(visible);
+  }
+
+  /// Navigate distinct witnesses, not equal-ms timestamps or synthetic bricks.
+  /// For a Renko jump, pick the final retained brick attributed to that print.
+  int? _adjacentWitness(int i, int direction) {
+    if (i < 0 || i >= _bars.length) return null;
+    final current = _bars[i].sourceOrdinal;
+    var next = i + direction;
+    while (next >= 0 &&
+        next < _bars.length &&
+        _bars[next].sourceOrdinal == current) {
+      next += direction;
+    }
+    if (next < 0 || next >= _bars.length) return null;
+    final target = _bars[next].sourceOrdinal;
+    while (next + 1 < _bars.length && _bars[next + 1].sourceOrdinal == target) {
+      next++;
+    }
+    return next;
+  }
+
   void _scale(int n, int selectedIndex) {
     setState(() => _zoom = n);
     _center(selectedIndex);
@@ -192,6 +230,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
         ? null
         : _model.resolve(address, revealedSourceCount: _model.source.length);
     final selected = selection == null ? -1 : selection.eventIndex - _offset;
+    final previous = _adjacentWitness(selected, -1);
+    final next = _adjacentWitness(selected, 1);
     return Scaffold(
         body: SafeArea(child: LayoutBuilder(builder: (context, box) {
       final height = math.max(210.0, box.maxHeight - 386);
@@ -323,7 +363,21 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                             : l('$_ticks حركة · ${_bars.length} من ${_model.events.length} شمعة',
                                 '$_ticks ticks · ${_bars.length} of ${_model.events.length} bars'),
                         key: Key('$prefix-summary'),
-                        style: TextStyle(color: p.muted, fontSize: 12))),
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis)),
+                Preview34EventWitnessNavigation(
+                  prefix: prefix,
+                  tradeSource: true,
+                  compact: true,
+                  previous: previous == null
+                      ? null
+                      : () => _inspect(previous, focus: true),
+                  next: next == null ? null : () => _inspect(next, focus: true),
+                  latest: selected < 0
+                      ? () => _inspect(_bars.length - 1, focus: true)
+                      : null,
+                ),
               ]),
               SizedBox(
                   height: height,
@@ -370,22 +424,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                                         if (suppressTap()) return;
                                         final i = (tap.localPosition.dx / step)
                                             .floor();
-                                        if (i < 0 || i >= _bars.length) return;
-                                        final address = _model.addressAt(
-                                            _offset + i,
-                                            revealedSourceCount:
-                                                _model.source.length)!;
-                                        final trade = _model
-                                            .source[address.sourceOrdinal];
-                                        setState(() {
-                                          _selected = address;
-                                          _inspected = (
-                                            ordinal: address.sourceOrdinal,
-                                            utcMs: trade.utcMs,
-                                            id: trade.id,
-                                            close: _bars[i].close
-                                          );
-                                        });
+                                        _inspect(i);
                                       },
                                       child: CustomPaint(
                                         key: Key('$prefix-plot'),

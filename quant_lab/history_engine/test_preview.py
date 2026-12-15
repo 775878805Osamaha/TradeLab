@@ -238,6 +238,55 @@ class TestDeepBacktestProtocol(unittest.TestCase):
             run_backtest(SOURCE, scope, (rows,))
         self.assertEqual(parsed.call_count, 128 * 4 + 128 * 5)
 
+    def test_sealed_progress_callback_retires_and_refuses_invalid_adapter_counts(self):
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import seal_rows
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "history.tlh"
+            key = SeriesKey("binance", "BTCUSDT", FRAME, "spot")
+            secret = b"a" * 32
+            archive = seal_rows(path, secret=secret, series=key, rows=candles(620),
+                                source_receipt_sha256=PIN)
+            provision = PreviewHistory.from_sealed(
+                path, secret=secret, series=key, manifest_sha256=archive.manifest_sha256,
+                closed_at_ms=620 * FRAME, symbol_mintick="0.01",
+            )
+            request = dict(version=1, generation=0, command="deep_backtest_run",
+                           scope=IDENTITY | {"start_ms": 0, "end_ms": 620*FRAME},
+                           source=SOURCE, inputs={})
+            oracle = provision.execute("deep_backtest_run", request)
+
+            for invalid in (None, 256, 512.0, 500, 620, 768):
+                with self.subTest(invalid=invalid):
+                    retained, events = [], []
+
+                    class Adapter:
+                        def execute(self, cmd, req, *, processed, **kwargs):
+                            retained.append(processed)
+                            def report(count):
+                                processed(count)
+                                if invalid is not None and count == 256:
+                                    processed(invalid)
+                            return provision.execute(cmd, req, processed=report, **kwargs)
+
+                    with TemporaryDirectory() as checkpoints:
+                        p = PreviewReplayProtocol(checkpoints, history_provider=Adapter())
+                        try:
+                            result = p.handle(request, progress=events.append)
+                            if invalid is None:
+                                self.assertTrue(result["ok"], result)
+                                self.assertEqual(result["receipt"], oracle["receipt"])
+                            else:
+                                self.assertFalse(result["ok"], result.keys())
+                                self.assertNotIn("receipt", result)
+                            expected = [256, 512] if invalid is None else [256]
+                            self.assertEqual([event["processed"] for event in events], expected)
+                            retained[0](768)
+                            self.assertEqual([event["processed"] for event in events], expected)
+                        finally:
+                            p._preview_store.close()
+
     def test_progress_is_nondecreasing_nonterminal_and_final_pin_can_still_fail(self):
         report = []
         p = self.protocol(TestLease(final_pin=False))
