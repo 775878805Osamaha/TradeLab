@@ -129,6 +129,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   PineWitnessTrend? _translationStart;
   PineWitnessAnchor? _pending, _pendingSecond;
   List<PineWitnessTrend> _drawings = const [];
+  bool _drawingsHidden = false;
   PineWitnessDrawingLayout? _drawingLayout;
 
   bool get _usesPreviewDrawingLayout =>
@@ -427,6 +428,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       // Otherwise _endGesture restores its pre-edit drawing list.
       _interruptInput(notify: false);
       _drawings = const [];
+      _drawingsHidden = false;
       _clearDrawingHistory();
       _drawing = false;
       _drawingKind = PineWitnessDrawingKind.trend;
@@ -465,6 +467,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _pending = null;
       _pendingSecond = null;
       _drawings = const [];
+      _drawingsHidden = false;
       _clearDrawingHistory();
       _selectedDrawing = null;
       _editingHandle = null;
@@ -792,6 +795,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void _armDrawing(PineWitnessDrawingKind kind) {
     _endGesture();
     _drawing = !_drawing || _drawingKind != kind;
+    if (_drawing) _drawingsHidden = false;
     _drawingKind = kind;
     _selectedDrawing = null;
     _inspection.value = null;
@@ -871,7 +875,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   int? _drawingAt(Offset point, Size plot, ChartPriceScale scale) {
-    if (!(Offset.zero & plot).contains(point)) return null;
+    if (_drawingsHidden || !(Offset.zero & plot).contains(point)) return null;
     for (var i = _drawings.length - 1; i >= 0; i--) {
       final drawing = _drawings[i];
       final projected = _drawingProjection(drawing, plot, scale);
@@ -979,6 +983,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               title: previewLabel(panel, 'إلغاء وضع الرسم', 'Cancel drawing placement'),
               onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.cancel),
             ),
+          if (_drawings.isNotEmpty)
+            PreviewRow(
+              title: _drawingsHidden
+                  ? previewLabel(panel, 'إظهار الرسومات', 'Show drawings')
+                  : previewLabel(panel, 'إخفاء الرسومات', 'Hide drawings'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.visibility),
+            ),
+          if (_drawings.length < 64)
           for (final (kind, ar, en) in [
             if (includeTrend)
               (PineWitnessDrawingKind.trend, 'خط الاتجاه', 'Trend line'),
@@ -1015,6 +1027,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.seriesIdentity != series ||
         !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.visibility && _drawings.isNotEmpty) {
+      setState(() {
+        _endGesture();
+        _drawingsHidden = !_drawingsHidden;
+        _selectedDrawing = null;
+        _drawing = false;
+        _pending = _pendingSecond = null;
+      });
+      return;
+    }
     if (choice == _PreviewDrawingCommand.cancel) {
       // A same-series live close does not prevent discarding pending anchors.
       if (_drawing) setState(() => _armDrawing(_drawingKind));
@@ -1282,7 +1304,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.channel => Icons.ssid_chart,
                           _ => Icons.draw_outlined,
                         },
-                        onPressed: _axisTimes.isNotEmpty && _drawings.length < 64
+                        onPressed: _axisTimes.isNotEmpty
                             ? () => _chooseDrawing(includeTrend: foldTrend)
                             : null,
                       ),
@@ -1440,7 +1462,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 logarithmic: _logarithmic,
                 inverted: _inverted,
               );
-          final drawingLayout = _usesPreviewDrawingLayout
+          final drawingLayout = _usesPreviewDrawingLayout && !_drawingsHidden
               ? PineWitnessDrawingLayout.build(
                   _drawings, _axisTimes, _viewport, scale, plotSize,
                   previous: _drawingLayout,
@@ -1809,7 +1831,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         ),
                       ),
                     ),
-                  if (widget.drawingWitness &&
+                  if (widget.drawingWitness && !_drawingsHidden &&
                       (_drawings.isNotEmpty || _pending != null))
                     Positioned.fill(
                       child: IgnorePointer(
@@ -2743,7 +2765,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
 
-enum _PreviewDrawingCommand { cancel, style, delete }
+enum _PreviewDrawingCommand { cancel, style, delete, visibility }
 
 enum PineWitnessDrawingKind {
   trend,

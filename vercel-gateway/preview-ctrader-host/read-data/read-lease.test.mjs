@@ -95,3 +95,33 @@ test('aborted vault eligibility GET stops transport and refuses even a late succ
  await assert.rejects(noFetch.active(sessionId,abort.signal),{name:'AbortError'});
  assert.equal(lateReads,0);
 });
+
+test('an abandoned read never starts broker refresh after the lease GET',async()=>{
+ const f=harness(),{sessionId}=await f.admit(),abort=new AbortController();
+ f.advance(65000);
+ let reads=0,dispatches=0;
+ const vault=createReadLeaseVault({...f.opts,store:{...f.opts.store,async read(id){
+   reads++;abort.abort();return f.db.get(id);
+ }}});
+ await assert.rejects(vault.use(sessionId,()=>{dispatches++;},abort.signal),{name:'AbortError'});
+ assert.equal(reads,1);
+ assert.equal(f.readCalls(),0);
+ assert.equal(dispatches,0);
+ assert.equal(await f.vault.use(sessionId,x=>x.access),'new-access');
+});
+
+test('in-progress rotation finishes safely when its initiating reader leaves',async()=>{
+ const abort=new AbortController();
+ let begin,reply,dispatches=0;
+ const started=new Promise(r=>{begin=r;});
+ const f=harness({rotate:()=>{begin();return new Promise(r=>{reply=r;});}});
+ const {sessionId}=await f.admit();f.advance(65000);
+ const running=f.vault.use(sessionId,()=>{dispatches++;},abort.signal);
+ await started;abort.abort();
+ reply({access:'new-access',refresh:'new-refresh',until:1240000});
+ await assert.rejects(running,{name:'AbortError'});
+ assert.equal(dispatches,0);
+ assert.equal(f.readCalls(),1);
+ assert.equal(await f.vault.use(sessionId,x=>x.access),'new-access');
+ assert.equal(f.readCalls(),1);
+});

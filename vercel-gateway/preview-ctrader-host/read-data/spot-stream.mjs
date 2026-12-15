@@ -28,8 +28,9 @@ export async function runDemoSpotStream({vault,channel,session,symbol,assertOwne
     if(signal.aborted)abort();
     try{
       const opened=vault.use(session,async({access,accountId})=>{
+        if(closed||signal.aborted)return null;
         const account=Number(accountId);
-        const spec=await channel.symbolDetails(account,access,symbol);
+        const spec=await channel.symbolDetails(account,access,symbol,signal);
         if(closed||signal.aborted)return null;
         if(Number(spec?.symbolId)!==symbol)fail('spot_symbol_mismatch');
         const normalize=createSpotObservation({account,symbol,digits:spec.digits,now,
@@ -43,7 +44,7 @@ export async function runDemoSpotStream({vault,channel,session,symbol,assertOwne
           pending=q;
           if(waiter){const wake=waiter;waiter=null;wake();}
         },stop);
-      });
+      },signal);
       // Retire a late successful subscription after timeout or abort.
       opened.then(close=>{if(closed&&typeof close==='function')close();},()=>{});
       const connection=await Promise.race([
@@ -71,7 +72,7 @@ export async function runDemoSpotStream({vault,channel,session,symbol,assertOwne
     }catch(e){
       // Auth failures and consumer errors are terminal; only known transient
       // transport failures can re-subscribe.
-      if(!['ctrader_subscription_retired','ctrader_subscription_not_connected','cTrader connection closed',
+      if(!signal.aborted&&!['ctrader_subscription_retired','ctrader_subscription_not_connected','cTrader connection closed',
         'ctrader_socket_connection_failed','ctrader_read_request_rejected'].includes(e?.message))throw e;
     }finally{
       stop();signal.removeEventListener('abort',abort);unsubscribe?.();

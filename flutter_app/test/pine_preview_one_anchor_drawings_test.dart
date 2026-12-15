@@ -173,6 +173,25 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Future<void> visibility(String command) async {
+      await tester.tap(find.byTooltip('Drawing tools'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(command));
+      await tester.pumpAndSettle();
+    }
+    await visibility('Hide drawings');
+    expect(find.byWidgetPredicate((w) => w is CustomPaint &&
+        w.painter.runtimeType.toString() == '_TrendPainter'), findsNothing);
+    await tap(Offset(x, 65));
+    await drag(Offset(x, 65), const Offset(52, 0));
+    expect(view.scrollBars, greaterThan(0), reason: 'hidden shape cannot own drag');
+    await visibility('Show drawings');
+    expect(line(0), same(base), reason: 'visibility is not a drawing edit');
+    expect(painter().selected, isNull);
+    await tester.tap(find.byTooltip('Reset chart view'));
+    await tester.pumpAndSettle();
+    await tap(Offset(x, 65));
+
     await positionAction('Lock drawing position');
     final locked = line(0);
     await drag(Offset(xOf(locked), size.height / 2), const Offset(52, 0));

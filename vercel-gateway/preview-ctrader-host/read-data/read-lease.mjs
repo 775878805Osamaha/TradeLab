@@ -61,9 +61,12 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
     if(!await store.compareAndSet(id,null,seal(id,{kind:'ready',accountId,ends,...g}),ends))failure('store_conflict');
     return {sessionId:id,expires:ends};
   }
-  async function use(id,op){
+  async function use(id,op,signal){
     if(!idOk(id)||typeof op!=='function')failure('invalid_session');
-    const old=await store.read(id);if(old==null)failure('session_missing');
+    signal?.throwIfAborted();
+    const old=await store.read(id,signal);
+    signal?.throwIfAborted();
+    if(old==null)failure('session_missing');
     const saved=open(id,old);
     if(saved.kind!=='ready'||!rawAccount(saved.accountId)||!Number.isSafeInteger(saved.ends)||saved.ends<=now())
       failure('reauthorization_required');
@@ -83,6 +86,9 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
       if(saved.ends>now())try {await store.compareAndSet(id,pending,seal(id,{kind:'revoked',ends:saved.ends}),saved.ends);}catch{}
       failure('reauthorization_required');
     }
+    // Once rotation owns the durable fence it must finish even if its
+    // initiating reader leaves. The cancelled caller may not read the broker.
+    signal?.throwIfAborted();
     return op({access:refreshed.access,accountId:saved.accountId});
   }
   async function active(id,signal){

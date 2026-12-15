@@ -144,9 +144,13 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                     check()
                     try:
                         require(type(saved) is int and 0 < saved <= cursor, "invalid sealed Replay anchor")
+                        # The candidate may have been evicted after listing.
+                        # Admit its authenticated payload before touching the
+                        # corresponding archive block. Restore still requires
+                        # the exact, independently verified anchor candle.
+                        candidate = checkpoint_store.get(route, saved, cancelled=expired)
                         opening = first + (saved - 1) * period
                         item, = _iter_bars(lease, opening, opening + period, period, check)
-                        candidate = checkpoint_store.get(route, saved, cancelled=expired)
                         engines, rows = restore(candidate, saved, take_seed(), item[1], context=context,
                                                 cancelled=expired)
                         anchor, anchor_candle = saved, item[0]

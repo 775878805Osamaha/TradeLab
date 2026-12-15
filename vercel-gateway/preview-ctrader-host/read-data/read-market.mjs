@@ -51,9 +51,9 @@ async function taxonomyFor(channel,account,access,signal){
 
 export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmedCalendarThrough}){
   if(!vault||!demoChannel)reject('market_config');
-  const invoke=(session,fn)=>vault.use(session,({access,accountId})=>fn(Number(accountId),access));
+  const invoke=(session,signal,fn)=>vault.use(session,({access,accountId})=>fn(Number(accountId),access),signal);
   return {
-    symbols(session,{taxonomy=false,signal}={}){return invoke(session,async(account,access)=>{
+    symbols(session,{taxonomy=false,signal}={}){return invoke(session,signal,async(account,access)=>{
       signal?.throwIfAborted();
       const rows=await demoChannel.symbols(account,access);
       signal?.throwIfAborted();
@@ -79,7 +79,7 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
     details(session,symbol,signal){
       signal?.throwIfAborted();
       if(!pos(symbol))reject('invalid_symbol');
-      return invoke(session,async(account,access)=>{
+      return invoke(session,signal,async(account,access)=>{
         signal?.throwIfAborted();
         const s=await demoChannel.symbolDetails(account,access,symbol,signal);
         signal?.throwIfAborted();
@@ -92,7 +92,7 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
     },
     firstFreshQuote(session,symbol,signal){
       if(!pos(symbol))reject('invalid_symbol');
-      return invoke(session,async(account,access)=>{
+      return invoke(session,signal,async(account,access)=>{
         signal?.throwIfAborted();
         const details=await demoChannel.symbolDetails(account,access,symbol);
         if(Number(details?.symbolId)!==symbol)reject('wrong_symbol');
@@ -130,7 +130,7 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
       if(!pos(symbol)||!Object.hasOwn(periods,period)||!pos(from)||!pos(to)||from>to||
          !pos(count)||count>128)reject('invalid_history_range');
       const [frame,ms]=periods[period];
-      return invoke(session,async(account,access)=>{
+      return invoke(session,signal,async(account,access)=>{
         signal?.throwIfAborted();
         const end=ms===null ? await confirmedCalendarThrough?.({accountId:account,symbol,period}) : now()-ms;
         if(!Number.isSafeInteger(end)||end>now())

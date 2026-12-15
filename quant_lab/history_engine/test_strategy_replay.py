@@ -126,6 +126,41 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertEqual(restored["frame_sha256"], initial["frame_sha256"])
             self.assertEqual(decoded, [1, 0])
 
+    def test_stale_checkpoint_lookup_does_not_read_its_archive_anchor(self):
+        reads = []
+        history = self.history
+        @contextmanager
+        def track(check):
+            with history.open_history(check) as lease:
+                original = lease.iter_rows
+                def rows(first, end):
+                    reads.append((first, end))
+                    return original(first, end)
+                lease.iter_rows = rows
+                yield lease
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=replace(history, open_history=track),
+                                    checkpoint_store=store)
+            self.assertTrue(self.result(worker, 129, persist=True)["checkpoint_saved"])
+            self.assertTrue(self.result(worker, 257, persist=True)["checkpoint_saved"])
+            expected = self.result(worker, 260)
+            reads.clear()
+            get = store.get
+            attempts = []
+            def stale(route, cursor, **kwargs):
+                attempts.append(cursor)
+                if cursor == 257:
+                    raise ValueError("checkpoint retired after listing")
+                return get(route, cursor, **kwargs)
+            with patch.object(store, "get", stale):
+                recovered = self.result(worker, 260)
+            self.assertEqual(attempts, [257, 129])
+            self.assertEqual(recovered["checkpoint_cursor"], 129)
+            self.assertEqual(recovered["frame_sha256"], expected["frame_sha256"])
+            self.assertEqual(len(reads), 2)
+            self.assertNotIn((FIRST + 256 * PERIOD, FIRST + 257 * PERIOD), reads)
+
     def test_worker_never_requests_a_row_after_the_exact_reveal(self):
         observed = []
         authenticated = self.history
