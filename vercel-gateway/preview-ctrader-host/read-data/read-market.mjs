@@ -30,18 +30,22 @@ function keyed(rows,category){
   return result;
 }
 async function taxonomyFor(channel,account,access,signal){
-  const unset=[null,null];
-  if(signal?.aborted)return unset;
+  signal?.throwIfAborted();
+  const settled=[null,null];
   let timer,abort;
-  const deadline=new Promise(resolve=>{
-    abort=()=>resolve(unset);
-    timer=setTimeout(abort,900);
+  const cutoff=new Promise(resolve=>{
+    abort=resolve;
+    timer=setTimeout(resolve,900);
     signal?.addEventListener('abort',abort,{once:true});
   });
   try{
-    return await Promise.race([deadline,Promise.all(['symbolCategories','assetClasses'].map(async key=>{
-      try{return await channel[key]?.(account,access);}catch{return null;}
+    await Promise.race([cutoff,Promise.all(['symbolCategories','assetClasses'].map(async (key,index)=>{
+      try{settled[index]=await channel[key]?.(account,access)??null;}catch{}
     }))]);
+    signal?.throwIfAborted();
+    // A late sibling cannot erase completed metadata or mutate the result
+    // after the shared 900ms budget; joins still require an exact category ID.
+    return settled.slice();
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 
@@ -50,7 +54,9 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
   const invoke=(session,fn)=>vault.use(session,({access,accountId})=>fn(Number(accountId),access));
   return {
     symbols(session,{taxonomy=false,signal}={}){return invoke(session,async(account,access)=>{
+      signal?.throwIfAborted();
       const rows=await demoChannel.symbols(account,access);
+      signal?.throwIfAborted();
       if(!Array.isArray(rows)||rows.length>20000)reject('invalid_symbol_catalog');
       const seen=new Set();
       const parsed=rows.map(s=>{

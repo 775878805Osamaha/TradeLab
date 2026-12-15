@@ -108,6 +108,24 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertIsNone(changed["checkpoint_cursor"])
             self.assertNotEqual(changed["frame_sha256"], first["frame_sha256"])
 
+    def test_checkpoint_boundary_uses_the_authenticated_anchor_candle_once(self):
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=store)
+            initial = self.result(worker, 129, persist=True)
+            self.assertTrue(initial["checkpoint_saved"])
+            decoded = []
+            real_rows = SealedHistory._rows
+            def block(archive, index, check_cancelled=None):
+                decoded.append(index)
+                return real_rows(archive, index, check_cancelled)
+            with patch.object(SealedHistory, "_rows", block):
+                restored = self.result(worker, 129)
+            self.assertEqual(restored["checkpoint_cursor"], 129)
+            self.assertEqual(restored["processed"], 0)
+            self.assertEqual(restored["frame_sha256"], initial["frame_sha256"])
+            self.assertEqual(decoded, [1, 0])
+
     def test_worker_never_requests_a_row_after_the_exact_reveal(self):
         observed = []
         authenticated = self.history

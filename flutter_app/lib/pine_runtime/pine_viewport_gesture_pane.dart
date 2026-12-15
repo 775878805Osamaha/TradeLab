@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
@@ -686,6 +687,39 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _historyIntent(next, plot.width, count, towardOlder: false);
       if (next != _viewport) setState(() => _viewport = next);
     }
+  }
+
+  void _compactWheel(PointerSignalEvent event, Size plot, int count,
+      ChartPriceScale scale) {
+    if (event is! PointerScrollEvent || !_canUseRulerAction ||
+        _kind != null || !event.localPosition.isFinite ||
+        !event.scrollDelta.isFinite || event.scrollDelta == Offset.zero) return;
+    final point = event.localPosition;
+    final target = _targetAt(point, plot);
+    if (target == _GestureKind.gutter) return;
+    final delta = event.scrollDelta;
+    final horizontal = delta.dx.abs() > delta.dy.abs();
+    if (horizontal && target == _GestureKind.price) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (!_canUseRulerAction || _kind != null) return;
+      _stopFling();
+      if (target == _GestureKind.price) {
+        final current = _manualPrice ?? scale;
+        final next = current.dragPriceAxis(deltaY: delta.dy, focalY: point.dy);
+        if (next != current) setState(() => _manualPrice = next);
+        return;
+      }
+      final pan = target == _GestureKind.plot && horizontal;
+      final next = pan
+          ? _viewport.pan(deltaX: -delta.dx, plotWidth: plot.width,
+              candleCount: count, retainLeadingHistory: true)
+          : _viewport.dragTimeAxis(deltaX: horizontal ? -delta.dx : -delta.dy,
+              anchorX: point.dx, plotWidth: plot.width,
+              candleCount: count, retainLeadingHistory: true);
+      if (next != _viewport) setState(() => _viewport = next);
+      // A wheel notch does not open a new asynchronous history request.
+      _historyIntent(next, plot.width, count, towardOlder: false);
+    });
   }
 
   void _inspect(Offset point, Size plotSize, ChartPriceScale scale) {
@@ -1585,6 +1619,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             },
             child: Listener(
               behavior: HitTestBehavior.opaque,
+              onPointerSignal: _retainLeadingHistory
+                  ? (event) => _compactWheel(event, plotSize, count, scale)
+                  : null,
               onPointerDown: (event) {
                 _stopFling();
                 final first = _horizontalScale._positions.isEmpty;

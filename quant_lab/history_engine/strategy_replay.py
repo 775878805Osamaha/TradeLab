@@ -120,7 +120,7 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                     chart_standard=True, allow_future=False, audit_strategy=True,
                     symbol_mintick=float(_price(history.symbol_mintick)), statement_budget=10_000,
                 )),)
-            engines, rows, anchor = None, (), 0
+            engines, rows, anchor, anchor_candle = None, (), 0, None
             if checkpoint_store is not None:
                 try:
                     candidates = checkpoint_store.candidates(route, cursor, cancelled=expired,
@@ -138,7 +138,7 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                         candidate = checkpoint_store.get(route, saved, cancelled=expired)
                         engines, rows = restore(candidate, saved, seed(), item[1], context=context,
                                                 cancelled=expired)
-                        anchor = saved
+                        anchor, anchor_candle = saved, item[0]
                         break
                     except (CheckpointCancelled, ReplayCancelled):
                         raise
@@ -164,9 +164,15 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             # Those evaluated rows just passed the same sealed, exact-range
             # iterator as the visible chart. Only the skipped portion before
             # a restored checkpoint needs an extra read.
-            visible = [] if evaluated_from <= visible_from else [row for row, _ in _iter_bars(
-                lease, visible_from, evaluated_from, period, check,
+            # Restore already authenticated and validated the anchor row from
+            # this lease. Reuse it rather than decoding its block a second time.
+            include_anchor = anchor_candle is not None and anchor_candle[0] >= visible_from
+            earlier_end = anchor_candle[0] if include_anchor else evaluated_from
+            visible = [] if earlier_end <= visible_from else [row for row, _ in _iter_bars(
+                lease, visible_from, earlier_end, period, check,
             )]
+            if include_anchor:
+                visible.append(anchor_candle)
             visible.extend(evaluated_visible)
             require(len(visible) == min(cursor, _VISIBLE_ROWS), "unverified sealed Replay frame")
             frame = identity | {

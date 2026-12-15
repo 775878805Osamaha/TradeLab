@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -50,6 +51,38 @@ void main() {
     await tester.tapAt(point);
     await tester.pump(const Duration(milliseconds: 320));
   }
+
+  testWidgets('wheel zoom anchors the pointer and targets only its own axis',
+      (tester) async {
+    await mount(tester);
+    Future<void> scroll(Offset position, Offset delta) async {
+      tester.binding.handlePointerEvent(PointerScrollEvent(
+        position: position, scrollDelta: delta, kind: PointerDeviceKind.mouse,
+      ));
+      await tester.pump();
+    }
+    const width = 436.0;
+    const x = 164.0;
+    double ordinal() => (x - view.chartX(
+      index: 0, candleCount: candles.length, plotWidth: width,
+    )) / view.barWidth;
+    final anchor = ordinal();
+    await scroll(const Offset(x, 140), const Offset(0, -42));
+    expect(view.barWidth, greaterThan(initial.barWidth));
+    expect(ordinal(), closeTo(anchor, 1e-9));
+    final zoomed = view;
+    final originalPrice = domain(price);
+    await scroll(const Offset(472, 140), const Offset(0, 28));
+    expect(view, zoomed);
+    expect(domain(price), isNot(originalPrice));
+    final manualPrice = domain(price);
+    await scroll(const Offset(472, 320), const Offset(0, 80));
+    expect((view, domain(price)), (zoomed, manualPrice));
+    await scroll(const Offset(x, 140), const Offset(-32, 0));
+    expect(view.scrollBars, greaterThan(zoomed.scrollBars));
+    expect(view.barWidth, zoomed.barWidth);
+    expect(domain(price), manualPrice);
+  });
 
   testWidgets('compact ruler touches reset one axis; gutter resets neither',
       (tester) async {

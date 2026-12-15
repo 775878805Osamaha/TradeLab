@@ -86,3 +86,23 @@ test('optional taxonomy latency never prevents a proven flat catalog',async()=>{
   abort.abort();
   await assert.rejects(inFlight,{name:'AbortError'});
 });
+
+test('an optional stalled asset class does not erase account-verified categories',async()=>{
+  let resolveClass,symbolCalls=0;
+  const market=createDemoMarketReader({vault:{use:(_lease,fn)=>fn({accountId:'9',access:'fixture'})},
+    demoChannel:{
+      symbols:async()=>{symbolCalls++;return [{symbolId:7,symbolName:'FX.fixture',symbolCategoryId:9}];},
+      symbolCategories:async()=>[{id:9,name:'Verified',assetClassId:21}],
+      assetClasses:()=>new Promise(resolve=>{resolveClass=resolve;}),
+    }});
+  const rows=await market.symbols('lease-fixture',{taxonomy:true});
+  assert.deepEqual(rows,[{id:7,name:'FX.fixture',category:'Verified'}]);
+  resolveClass([{id:21,name:'Too late'}]);
+  await Promise.resolve();
+  assert.deepEqual(rows,[{id:7,name:'FX.fixture',category:'Verified'}]);
+  const stopped=new AbortController();
+  stopped.abort();
+  await assert.rejects(market.symbols('lease-fixture',{taxonomy:true,signal:stopped.signal}),
+    {name:'AbortError'});
+  assert.equal(symbolCalls,1);
+});
