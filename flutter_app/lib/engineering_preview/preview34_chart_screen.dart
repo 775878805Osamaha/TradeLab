@@ -1558,14 +1558,29 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               selected: false,
               onTap: () => Navigator.pop(panel, ChartKind.kagi),
             ),
+            const SizedBox(height: 6),
+            _PriceStyleTile(
+              key: const Key('preview34-type-pointAndFigure'),
+              kind: ChartKind.pointAndFigure,
+              label: previewLabel(panel, 'النقطة والشكل · للعرض فقط',
+                  'Point & Figure · read-only'),
+              selected: false,
+              onTap: () => Navigator.pop(panel, ChartKind.pointAndFigure),
+            ),
           ],
         ]),
       )),
       fitContent: true,
     );
-    if (kind == ChartKind.lineBreak || kind == ChartKind.kagi) {
+    final eventKind = switch (kind) {
+      ChartKind.lineBreak => Preview34HistoricalEventKind.lineBreak,
+      ChartKind.kagi => Preview34HistoricalEventKind.kagi,
+      ChartKind.pointAndFigure => Preview34HistoricalEventKind.pointAndFigure,
+      _ => null,
+    };
+    if (eventKind != null) {
       if (mounted && widget.active && _current(scope)) {
-        await _showHistoricalEvents(kagi: kind == ChartKind.kagi);
+        await _showHistoricalEvents(kind: eventKind);
       }
       return;
     }
@@ -1673,7 +1688,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       _deepReplay == null &&
       _privatePreview == null;
 
-  Future<void> _showHistoricalEvents({bool kagi = false}) async {
+  Future<void> _showHistoricalEvents({
+    Preview34HistoricalEventKind kind = Preview34HistoricalEventKind.lineBreak,
+  }) async {
     if (!_lineBreakAvailable) return;
     final fixture = _fixture!;
     await Navigator.of(context).push<void>(MaterialPageRoute(
@@ -1681,7 +1698,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         symbol: fixture.symbol,
         interval: fixture.timeframe,
         source: fixture.candles,
-        kagi: kagi,
+        kind: kind,
       ),
     ));
   }

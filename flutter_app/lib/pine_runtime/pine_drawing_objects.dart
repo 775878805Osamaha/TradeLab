@@ -21,6 +21,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
       l('قياس السعر والوقت', 'Measure price and time'),
     PineWitnessDrawingKind.priceRange => l('نطاق السعر', 'Price range'),
     PineWitnessDrawingKind.timeRange => l('نطاق الوقت', 'Time range'),
+    PineWitnessDrawingKind.priceChannel =>
+      l('قناة سعرية متوازية', 'Price parallel channel'),
     PineWitnessDrawingKind.channel => l('قناة متوازية', 'Parallel channel'),
   };
 }

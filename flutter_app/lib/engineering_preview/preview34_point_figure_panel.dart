@@ -1,0 +1,416 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../data/causal_market_event_tape.dart';
+import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_close_point_figure.dart';
+import 'preview34_ui.dart';
+
+class Preview34PointFigurePanel extends StatefulWidget {
+  const Preview34PointFigurePanel({
+    super.key,
+    required this.symbol,
+    required this.source,
+    required this.height,
+  });
+  final String symbol;
+  final List<PineChartCandle> source;
+  final double height;
+
+  @override
+  State<Preview34PointFigurePanel> createState() => _PointFigurePanelState();
+}
+
+typedef _Mark = ({int column, int box, bool rising, int segment});
+
+class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
+  static const _cell = 20.0;
+  static const _rulerWidth = 61.0;
+  static const _axisHeight = 22.0;
+  static const _maxColumns = 24, _maxRows = 24;
+  final _boxInput = TextEditingController(text: '1');
+  final _reversalInput = TextEditingController(text: '3');
+  PineClosePointFigure? _model;
+  MarketEventAddress? _selected;
+  int _box = 0, _column = -1;
+  int _priceCenter = 1, _right = 0;
+  int _minBox = 1, _maxBox = 1;
+  bool _invalid = false;
+  var _drag = Offset.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    _apply(1, 3);
+  }
+
+  @override
+  void dispose() {
+    _boxInput.dispose();
+    _reversalInput.dispose();
+    super.dispose();
+  }
+
+  String _plain(String value) =>
+      String.fromCharCodes(value.trim().runes.map((rune) {
+        if (rune >= 0x0660 && rune <= 0x0669) return rune - 0x0660 + 48;
+        if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
+        return rune == 0x066b ? 46 : rune;
+      }));
+
+  void _apply(double? size, int? reversal) {
+    if (size == null || reversal == null) {
+      _invalid = true;
+      return;
+    }
+    try {
+      final model = PineClosePointFigure.fromRevealed(
+        widget.source,
+        widget.source.length,
+        boxSize: size,
+        reversalBoxes: reversal,
+      );
+      _model = model;
+      _invalid = false;
+      _minBox = 1;
+      _maxBox = 1;
+      var low = true;
+      for (final run in model.tape.events) {
+        final min = math.min(run.firstBox, run.lastBox);
+        if (low || min < _minBox) {
+          _minBox = min;
+          low = false;
+        }
+        _maxBox = math.max(_maxBox, math.max(run.firstBox, run.lastBox));
+      }
+      _latest();
+    } on FormatException {
+      _invalid = true;
+    } on RangeError {
+      _invalid = true;
+    }
+  }
+
+  int get _lastColumn => _model?.tape.events.lastOrNull?.column ?? 0;
+
+  void _latest() {
+    final model = _model!;
+    final last = model.tape.events.lastOrNull;
+    _selected = model.tape.addressAt(model.tape.events.length - 1,
+        revealedSourceCount: model.tape.source.length);
+    _box = last?.lastBox ?? 1;
+    _column = last?.column ?? -1;
+    _priceCenter = _box;
+    _right = last?.column ?? 0;
+  }
+
+  void _pan(int columns, int boxes) {
+    _right = (_right + columns).clamp(0, _lastColumn);
+    _priceCenter = (_priceCenter + boxes).clamp(_minBox, _maxBox);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final palette = PreviewPalette.of(context);
+    final model = _model;
+    final tape = model?.tape;
+    final address = _selected;
+    final selection = tape == null || address == null
+        ? null
+        : tape.resolve(address, revealedSourceCount: tape.source.length);
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(widget.symbol,
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: palette.ink, fontWeight: FontWeight.w700)),
+        Text(
+            l('شبكة ثابتة من إغلاقات مؤكدة؛ تبدأ سلسلة جديدة عند فجوات البيانات.',
+                'Fixed grid from confirmed closes. Data gaps start new sequences.'),
+            style: TextStyle(color: palette.muted, fontSize: 12)),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+              child: _field(const Key('preview34-point-figure-size'), _boxInput,
+                  l('حجم الصندوق', 'Box size'),
+                  decimal: true)),
+          const SizedBox(width: 8),
+          Expanded(
+              child: _field(const Key('preview34-point-figure-reversal'),
+                  _reversalInput, l('صناديق الانعكاس', 'Reversal boxes'))),
+          PreviewAction(
+            key: const Key('preview34-point-figure-apply'),
+            label: l('تطبيق', 'Apply'),
+            showLabel: true,
+            horizontalPadding: 5,
+            onPressed: () {
+              setState(() => _apply(double.tryParse(_plain(_boxInput.text)),
+                  int.tryParse(_plain(_reversalInput.text))));
+              FocusScope.of(context).unfocus();
+            },
+          ),
+        ]),
+        if (_invalid)
+          Text(
+              l('إعداد غير صالح أو نافذة غير مؤهلة. الانعكاس صندوقان على الأقل.',
+                  'Invalid setting or unverified history. Reversal needs at least two boxes.'),
+              key: const Key('preview34-point-figure-invalid'),
+              style: TextStyle(color: palette.muted, fontSize: 12)),
+        if (model != null && selection == null)
+          Text(l('لم يبلغ السعر مستوى أي صندوق.', 'No grid box was reached.')),
+        if (model != null && selection != null) ...[
+          Wrap(children: [
+            _nav('older', l('أعمدة أقدم', 'Earlier columns'), '‹',
+                _right == 0 ? null : () => _pan(-4, 0)),
+            _nav('newer', l('أعمدة أحدث', 'Newer columns'), '›',
+                _right == _lastColumn ? null : () => _pan(4, 0)),
+            _nav('up', l('السعر الأعلى', 'Higher prices'), '+',
+                _priceCenter == _maxBox ? null : () => _pan(0, 6)),
+            _nav('down', l('السعر الأدنى', 'Lower prices'), '-',
+                _priceCenter == _minBox ? null : () => _pan(0, -6)),
+            _nav('latest', l('آخر صندوق', 'Latest box'), l('الأحدث', 'Latest'),
+                _latest),
+          ]),
+          SizedBox(
+            height: widget.height,
+            child: LayoutBuilder(builder: (context, bounds) {
+              final width = math.max(_cell, bounds.maxWidth - _rulerWidth);
+              final height = math.max(_cell, bounds.maxHeight - _axisHeight);
+              final count = (width / _cell).floor().clamp(1, _maxColumns);
+              final rows = (height / _cell).floor().clamp(1, _maxRows);
+              final left = math.max(0, _right - count + 1);
+              final right = _right;
+              final bottom = math.max(1, _priceCenter - rows ~/ 2);
+              final top = bottom + rows - 1;
+              final cells = <_Mark>[];
+              // Bound work by the viewport, regardless of the number of raw
+              // candles or crossed prices in one compressed source run.
+              for (var column = left; column <= right; column++) {
+                for (var box = bottom; box <= top; box++) {
+                  final address = model.addressForBox(
+                      column: column,
+                      boxIndex: box,
+                      revealedSourceCount: model.tape.source.length);
+                  if (address == null) continue;
+                  final event = model.tape
+                      .resolve(address,
+                          revealedSourceCount: model.tape.source.length)!
+                      .display;
+                  cells.add((
+                    column: column,
+                    box: box,
+                    rising: event.rising,
+                    segment: event.segment
+                  ));
+                }
+              }
+              return Directionality(
+                textDirection: TextDirection.ltr,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (event) {
+                    final point = event.localPosition;
+                    if (point.dx < 0 ||
+                        point.dy < 0 ||
+                        point.dx >= (right - left + 1) * _cell ||
+                        point.dy >= rows * _cell) return;
+                    final column = left + (point.dx / _cell).floor();
+                    final box = top - (point.dy / _cell).floor();
+                    final tap = model.addressForBox(
+                        column: column,
+                        boxIndex: box,
+                        revealedSourceCount: model.tape.source.length);
+                    if (tap != null) {
+                      setState(() {
+                        _selected = tap;
+                        _column = column;
+                        _box = box;
+                      });
+                    }
+                  },
+                  onPanStart: (_) => _drag = Offset.zero,
+                  onPanUpdate: (event) {
+                    _drag += event.delta;
+                    final horizontal = (_drag.dx / _cell).truncate();
+                    final vertical = (_drag.dy / _cell).truncate();
+                    if (horizontal == 0 && vertical == 0) return;
+                    _drag -= Offset(horizontal * _cell, vertical * _cell);
+                    setState(() => _pan(-horizontal, vertical));
+                  },
+                  child: CustomPaint(
+                    key: const Key('preview34-point-figure-plot'),
+                    painter: _Board(
+                        cells,
+                        model,
+                        left,
+                        top,
+                        count,
+                        rows,
+                        _column,
+                        _box,
+                        _cell,
+                        palette.line,
+                        palette.muted,
+                        palette.accent),
+                    size: Size(bounds.maxWidth, bounds.maxHeight),
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 6),
+          Text(
+              l('مستوى الصندوق المحسوب: ${_format(model.priceForBox(_box))}',
+                  'Synthetic box level: ${_format(model.priceForBox(_box))}'),
+              key: const Key('preview34-point-figure-level')),
+          Text(
+              l('إغلاق السوق الأصلي: ${selection.market.candle.close}',
+                  'Original market close: ${selection.market.candle.close}'),
+              key: const Key('preview34-point-figure-market')),
+          Text(
+              DateTime.fromMillisecondsSinceEpoch(selection.market.closeUtcMs,
+                      isUtc: true)
+                  .toIso8601String(),
+              textDirection: TextDirection.ltr,
+              key: const Key('preview34-point-figure-source-time'),
+              style: TextStyle(color: palette.muted, fontSize: 12)),
+        ],
+      ]),
+    );
+  }
+
+  Widget _field(Key key, TextEditingController controller, String label,
+          {bool decimal = false}) =>
+      TextField(
+        key: key,
+        controller: controller,
+        textDirection: TextDirection.ltr,
+        keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+        decoration: InputDecoration(isDense: true, labelText: label),
+      );
+
+  Widget _nav(String key, String label, String caption, VoidCallback? action) =>
+      SizedBox(
+        width: key == 'latest' ? 72 : 44,
+        child: PreviewAction(
+          key: Key('preview34-point-figure-$key'),
+          label: label,
+          showLabel: true,
+          horizontalPadding: 4,
+          visibleLabel: caption,
+          onPressed: action == null ? null : () => setState(action),
+        ),
+      );
+}
+
+String _format(double value) {
+  final raw = value.toStringAsFixed(8);
+  return raw.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+}
+
+class _Board extends CustomPainter {
+  const _Board(
+      this.cells,
+      this.model,
+      this.left,
+      this.top,
+      this.columns,
+      this.rows,
+      this.selectedColumn,
+      this.selectedBox,
+      this.cell,
+      this.grid,
+      this.labels,
+      this.accent);
+  final List<_Mark> cells;
+  final PineClosePointFigure model;
+  final int left, top, columns, rows, selectedColumn, selectedBox;
+  final double cell;
+  final Color grid, labels, accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = columns * cell, height = rows * cell;
+    final paint = Paint()..color = grid;
+    for (var i = 0; i <= columns; i++) {
+      final x = i * cell;
+      canvas.drawLine(Offset(x, 0), Offset(x, height), paint);
+    }
+    for (var i = 0; i <= rows; i++) {
+      final y = i * cell;
+      canvas.drawLine(Offset(0, y), Offset(width, y), paint);
+      if (i < rows && (i == 0 || i == rows - 1 || i % 3 == 0)) {
+        _text(
+            canvas,
+            _format(model.priceForBox(top - i)),
+            Offset(width + 5, (i + .5) * cell - 6),
+            math.max(0, size.width - width - 5));
+      }
+    }
+    if (selectedColumn >= left &&
+        selectedColumn < left + columns &&
+        selectedBox <= top &&
+        selectedBox > top - rows) {
+      final x = (selectedColumn - left + .5) * cell;
+      final y = (top - selectedBox + .5) * cell;
+      paint.color = accent.withValues(alpha: .55);
+      canvas.drawLine(Offset(x, 0), Offset(x, height), paint);
+      canvas.drawLine(Offset(0, y), Offset(width, y), paint);
+    }
+    final segments = <int, int>{};
+    for (final mark in cells) {
+      segments[mark.column] = mark.segment;
+      final x = (mark.column - left + .5) * cell;
+      final y = (top - mark.box + .5) * cell;
+      const r = 5.2;
+      paint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.7
+        ..color =
+            mark.rising ? const Color(0xff089981) : const Color(0xfff23645);
+      if (mark.rising) {
+        canvas.drawLine(Offset(x - r, y - r), Offset(x + r, y + r), paint);
+        canvas.drawLine(Offset(x - r, y + r), Offset(x + r, y - r), paint);
+      } else {
+        canvas.drawCircle(Offset(x, y), r, paint);
+      }
+    }
+    int? previous;
+    for (final entry in segments.entries) {
+      if (previous != null && entry.value != previous) {
+        final x = (entry.key - left) * cell;
+        paint
+          ..color = labels
+          ..strokeWidth = 1;
+        for (var y = 0.0; y < height; y += 7) {
+          canvas.drawLine(Offset(x, y), Offset(x, y + 4), paint);
+        }
+      }
+      previous = entry.value;
+    }
+    for (var i = 0;
+        i < columns && left + i <= model.tape.events.last.column;
+        i += 3) {
+      _text(canvas, '#${left + i + 1}', Offset(i * cell + 2, height + 3), 58);
+    }
+  }
+
+  void _text(Canvas canvas, String value, Offset position, double width) {
+    final text = TextPainter(
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+        text: TextSpan(
+            text: value,
+            style: TextStyle(
+                color: labels, fontSize: 10, fontFamily: 'sans-serif')))
+      ..layout(maxWidth: width);
+    text.paint(canvas, position);
+    text.dispose();
+  }
+
+  @override
+  bool shouldRepaint(covariant _Board old) => true;
+}

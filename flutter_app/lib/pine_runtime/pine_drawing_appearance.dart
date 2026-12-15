@@ -82,6 +82,27 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
               option('fill-${value.name}', l(ar, en), _draft.fill == value,
                   () => _draft = _draft.copyWith(fill: value)),
           ]),
+        if (_draft.kind == PineWitnessDrawingKind.priceChannel)
+          group(l('حدود القناة', 'Channel boundaries'), [
+            option(
+                'channel-midline',
+                l('خط المنتصف', 'Midline'),
+                _draft.channelMidline,
+                () => _draft =
+                    _draft.copyWith(channelMidline: !_draft.channelMidline)),
+            option(
+                'channel-extend-left',
+                l('تمديد لليسار', 'Extend left'),
+                _draft.channelExtendLeft,
+                () => _draft = _draft.copyWith(
+                    channelExtendLeft: !_draft.channelExtendLeft)),
+            option(
+                'channel-extend-right',
+                l('تمديد لليمين', 'Extend right'),
+                _draft.channelExtendRight,
+                () => _draft = _draft.copyWith(
+                    channelExtendRight: !_draft.channelExtendRight)),
+          ]),
         const SizedBox(height: 4),
         TextField(
           key: const Key('drawing-appearance-note'),

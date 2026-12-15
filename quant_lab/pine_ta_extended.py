@@ -7,7 +7,8 @@ and https://www.tradingview.com/support/solutions/43000634738-supertrend/.
 Sparse/na Supertrend behavior is an explicit local policy, not native parity.
 """
 from pine_ta_window import TAScalarWindow
-from pine_ta import recent_extrema
+from pine_ta import pivot_value, recent_extrema
+from itertools import islice
 from math import fsum, isfinite
 
 
@@ -143,6 +144,27 @@ class DynamicExtremaCall:
                               self.name.endswith("bars"))
 
 
+DYNAMIC_PIVOTS=frozenset({"pivothigh","pivotlow"})
+
+
+class DynamicPivotCall:
+    """Variable confirmation widths over admitted call-site observations."""
+    def __init__(self,name):
+        self.name=name
+        self.values=TAScalarWindow(maxlen=5001)
+
+    def update(self,*args):
+        if len(args)!=3 or any(type(v) is not int or v<0 for v in args[1:]) or sum(args[1:])>5000:
+            raise ValueError("dynamic pivot strengths must be nonnegative integers with combined span <= 5000")
+        sample,left,right=args
+        self.values.append(_number(sample))
+        width=left+right+1
+        if len(self.values)<width:
+            return None
+        window=tuple(islice(reversed(self.values),width))[::-1]
+        return pivot_value(window,left,right,self.name=="pivothigh")
+
+
 def make_ta_call(name, *, dynamic=False):
     from pine_ta_statistics import TA_STATISTICS_NAMES, TAStatisticsCall
     if name in TA_STATISTICS_NAMES:
@@ -151,6 +173,8 @@ def make_ta_call(name, *, dynamic=False):
         return MACDCall()
     if name in DYNAMIC_EXTREMA and dynamic:
         return DynamicExtremaCall(name)
+    if name in DYNAMIC_PIVOTS and dynamic:
+        return DynamicPivotCall(name)
     if name in TA_EXTENDED_NAMES:
         return TAExtendedCall(name)
     from pine_ta import TACall

@@ -8,6 +8,9 @@ import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_line_break.dart';
 import 'preview34_ui.dart';
 import 'preview34_kagi_panel.dart';
+import 'preview34_point_figure_panel.dart';
+
+enum Preview34HistoricalEventKind { lineBreak, kagi, pointAndFigure }
 
 /// Isolated chart mode: no source-time gestures, Pine or trading actions.
 class Preview34HistoricalEventRoute extends StatelessWidget {
@@ -16,17 +19,31 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     required this.symbol,
     required this.interval,
     required this.source,
-    this.kagi = false,
+    this.kind = Preview34HistoricalEventKind.lineBreak,
   });
 
   final String symbol, interval;
-  final bool kagi;
+  final Preview34HistoricalEventKind kind;
   final List<PineChartCandle> source;
 
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
+    final (id, title) = switch (kind) {
+      Preview34HistoricalEventKind.lineBreak => (
+          'line-break',
+          l('كسر الخط · $interval', 'Line Break · $interval')
+        ),
+      Preview34HistoricalEventKind.kagi => (
+          'kagi',
+          l('كاغي · $interval', 'Kagi · $interval')
+        ),
+      Preview34HistoricalEventKind.pointAndFigure => (
+          'point-figure',
+          l('النقطة والشكل · $interval', 'Point & Figure · $interval')
+        ),
+    };
     return Scaffold(
       body: SafeArea(
         child: LayoutBuilder(
@@ -38,9 +55,7 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                     SizedBox(
                       width: 52,
                       child: PreviewAction(
-                        key: Key(kagi
-                            ? 'preview34-kagi-exit'
-                            : 'preview34-line-break-exit'),
+                        key: Key('preview34-$id-exit'),
                         label: l('عودة للشارت', 'Back to chart'),
                         icon: Icons.arrow_back,
                         onPressed: () => Navigator.pop(context),
@@ -48,13 +63,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                     ),
                     Expanded(
                       child: Text(
-                        kagi
-                            ? l('كاغي · $interval', 'Kagi · $interval')
-                            : l('كسر الخط · $interval',
-                                'Line Break · $interval'),
-                        key: Key(kagi
-                            ? 'preview34-kagi-mode'
-                            : 'preview34-line-break-mode'),
+                        title,
+                        key: Key('preview34-$id-mode'),
                         style: TextStyle(
                           color: p.ink,
                           fontSize: 17,
@@ -69,7 +79,13 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (kagi)
+                        if (kind == Preview34HistoricalEventKind.pointAndFigure)
+                          Preview34PointFigurePanel(
+                            symbol: symbol,
+                            source: source,
+                            height: math.max(235, box.maxHeight - 386),
+                          )
+                        else if (kind == Preview34HistoricalEventKind.kagi)
                           Preview34KagiPanel(
                             symbol: symbol,
                             source: source,

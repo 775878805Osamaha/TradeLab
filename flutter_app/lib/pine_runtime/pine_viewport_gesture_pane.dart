@@ -19,6 +19,7 @@ import 'pine_viewport_witness_chrome.dart';
 part 'pine_drawing_shelf.dart';
 part 'pine_drawing_appearance.dart';
 part 'pine_drawing_objects.dart';
+part 'pine_price_channel.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -949,6 +950,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (drawing.hidden) continue;
       final projected = _drawingProjection(drawing, plot, scale);
       if (projected == null) continue;
+      if (drawing.kind == PineWitnessDrawingKind.priceChannel) {
+        if (projected.priceChannel!.sections.any((section) =>
+            section.hit(point, fill: drawing.fillEnabled))) return i;
+        continue;
+      }
       if (drawing.kind.isRange) {
         if (projected.hitRange(drawing.kind, point, drawing.fillEnabled)) return i;
         continue;
@@ -1154,6 +1160,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final plot = _previewGestureGeometry;
     final projection = _drawingLayout?.forDrawing(drawing);
     if (plot == null || projection == null) return false;
+    if (drawing.kind == PineWitnessDrawingKind.priceChannel) {
+      return projection.priceChannel!.visible;
+    }
     if (drawing.kind.isRange) {
       return projection.rangeBounds(drawing.kind).overlaps(Offset.zero & plot);
     }
@@ -1329,6 +1338,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'قناة متوازية',
               'Parallel channel'
             ),
+            (PineWitnessDrawingKind.priceChannel, 'قناة سعرية متوازية',
+              'Price parallel channel'),
           ])
             PreviewRow(
               title: previewLabel(panel, ar, en),
@@ -1646,7 +1657,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.priceRange => Icons.height,
                           PineWitnessDrawingKind.timeRange => Icons.width_normal,
                           PineWitnessDrawingKind.measure => Icons.square_foot,
-                          PineWitnessDrawingKind.channel => Icons.ssid_chart,
+                          PineWitnessDrawingKind.channel ||
+                          PineWitnessDrawingKind.priceChannel => Icons.ssid_chart,
                           _ => Icons.draw_outlined,
                         },
                         onPressed: _axisTimes.isNotEmpty
@@ -3163,14 +3175,15 @@ enum PineWitnessDrawingKind {
   ellipse,
   triangle,
   priceRange,
-  timeRange;
+  timeRange,
+  priceChannel;
 
   bool get isRange => this == priceRange || this == timeRange;
 
   bool get canFill => this == rectangle || this == ellipse ||
-      this == triangle || this == channel || this == fibonacci || isRange;
+      this == triangle || this == channel || this == priceChannel || this == fibonacci || isRange;
 
-  bool get threeAnchors => this == channel || this == triangle;
+  bool get threeAnchors => this == channel || this == priceChannel || this == triangle;
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
@@ -3319,6 +3332,9 @@ final class PineWitnessTrend {
     this.fill = PineWitnessFill.original,
     this.note = '',
     this.hidden = false,
+    this.channelMidline = true,
+    this.channelExtendLeft = false,
+    this.channelExtendRight = false,
   });
   final PineWitnessAnchor first, last;
   final PineWitnessDrawingKind kind;
@@ -3329,6 +3345,7 @@ final class PineWitnessTrend {
   final PineWitnessFill fill;
   final String note;
   final bool hidden;
+  final bool channelMidline, channelExtendLeft, channelExtendRight;
   static const maxNoteLength = 96;
   static bool validNote(String text) => text.length <= maxNoteLength &&
       !RegExp(r'[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]')
@@ -3363,6 +3380,9 @@ final class PineWitnessTrend {
       identical(levels, other.levels) &&
       palette == other.palette &&
       positionLocked == other.positionLocked &&
+      channelMidline == other.channelMidline &&
+      channelExtendLeft == other.channelExtendLeft &&
+      channelExtendRight == other.channelExtendRight &&
       fill == other.fill && note == other.note && hidden == other.hidden &&
       pattern == other.pattern;
 
@@ -3378,6 +3398,9 @@ final class PineWitnessTrend {
     PineWitnessFill? fill,
     String? note,
     bool? hidden,
+    bool? channelMidline,
+    bool? channelExtendLeft,
+    bool? channelExtendRight,
     PineWitnessAnchor? channelAnchor,
   }) =>
       PineWitnessTrend(
@@ -3393,6 +3416,9 @@ final class PineWitnessTrend {
         fill: fill ?? this.fill,
         note: note ?? this.note,
         hidden: hidden ?? this.hidden,
+        channelMidline: channelMidline ?? this.channelMidline,
+        channelExtendLeft: channelExtendLeft ?? this.channelExtendLeft,
+        channelExtendRight: channelExtendRight ?? this.channelExtendRight,
         channelAnchor: channelAnchor ?? this.channelAnchor,
       );
 
@@ -3408,6 +3434,7 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.crossLine =>
           first == last,
         PineWitnessDrawingKind.channel ||
+        PineWitnessDrawingKind.priceChannel ||
         PineWitnessDrawingKind.timeRange => first.openUtcMs != last.openUtcMs,
         PineWitnessDrawingKind.priceRange => first.price != last.price,
         PineWitnessDrawingKind.rectangle ||
@@ -3761,7 +3788,7 @@ final class PineWitnessTrend {
     ChartPriceScale scale,
     Size plot,
   ) {
-    if (kind == PineWitnessDrawingKind.triangle) {
+    if (kind == PineWitnessDrawingKind.triangle || kind == PineWitnessDrawingKind.priceChannel) {
       final shape = PineWitnessDrawingProjection.project(
           this, times, viewport, scale, plot);
       return shape == null ? null : (shape.first, shape.last);
@@ -3787,11 +3814,13 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 /// The same positions drive painting, hit testing and controls. Resolve
 /// channel anchors once rather than projecting the first two a second time.
 final class PineWitnessDrawingProjection {
-  const PineWitnessDrawingProjection._(this.first, this.last, this.parallel, {this.vertex});
+  const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
+      {this.vertex, this.priceChannel});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
   final Offset? vertex;
+  final PinePriceChannelGeometry? priceChannel;
   Offset? get control => vertex ?? parallel?.control;
   Rect get ellipseBounds => Rect.fromPoints(first, last);
 
@@ -3908,7 +3937,8 @@ final class PineWitnessDrawingProjection {
     ChartPriceScale scale,
     Size plot,
   ) {
-    if (drawing.kind == PineWitnessDrawingKind.triangle) {
+    if (drawing.kind == PineWitnessDrawingKind.triangle ||
+        drawing.kind == PineWitnessDrawingKind.priceChannel) {
       return project(drawing, times, viewport, scale, plot);
     }
     final endpoints = drawing.endpoints(times, viewport, scale, plot);
@@ -3943,6 +3973,18 @@ final class PineWitnessDrawingProjection {
       final area = _side(a, b, c).abs();
       if (!area.isFinite || area < 0.01) return null;
       return PineWitnessDrawingProjection._(a, b, null, vertex: c);
+    }
+    if (drawing.kind == PineWitnessDrawingKind.priceChannel) {
+      final anchor = drawing.channelAnchor;
+      final c = anchor == null ? null : point(anchor);
+      if (c == null || times.isEmpty) return null;
+      final raw = PinePriceChannelGeometry.project(drawing, a, b, c,
+        viewport.chartX(index: 0, plotWidth: plot.width, candleCount: times.length),
+        viewport.chartX(index: times.length - 1, plotWidth: plot.width,
+            candleCount: times.length),
+        scale, plot);
+      return raw == null ? null : PineWitnessDrawingProjection._(a, b, null,
+          vertex: c, priceChannel: raw);
     }
     if (drawing.kind == PineWitnessDrawingKind.channel) {
       final anchor = drawing.channelAnchor;
@@ -4191,6 +4233,41 @@ final class _TrendPainter extends CustomPainter {
             _stroke(
                 canvas, rect.bottomLeft, rect.topLeft, ink, lines[i].pattern);
           }
+        } else if (projected.priceChannel case final channel?) {
+          // Keep outlines on the curves rather than on synthetic clip edges.
+          if (line.fillEnabled) {
+            final fillPath = Path();
+            for (final section in channel.sections) {
+              if (section.band.isNotEmpty) fillPath.addPolygon(section.band, true);
+            }
+            canvas.drawPath(fillPath, Paint()
+              ..color = drawingColor.withAlpha(line.fillAlpha(25)));
+          }
+          final mid = Paint()
+            ..color = drawingColor.withAlpha(165)
+            ..strokeWidth = math.max(1.0, ink.strokeWidth * .75);
+          for (var rail = 0; rail < 3; rail++) {
+            var distance = 0.0;
+            final pattern = rail == 2 ? PineWitnessLinePattern.dashed : line.pattern;
+            for (final section in channel.sections) {
+              final segment = switch (rail) {
+                0 => section.base,
+                1 => section.parallel,
+                _ => section.midline,
+              };
+              if (segment == null) continue;
+              final step = pattern == PineWitnessLinePattern.dotted ? 6 : 11;
+              _stroke(canvas, segment.$1, segment.$2, rail == 2 ? mid : ink,
+                pattern, phase: distance % step);
+              distance += (segment.$2 - segment.$1).distance;
+            }
+          }
+          final control = projected.control;
+          if (selected == i && channel.visible && control != null &&
+              (Offset.zero & plot).contains(control)) {
+            _label(canvas, channel.offsetLabel, control.translate(7, -17),
+                baseStyle: noteStyle);
+          }
         } else if (parallel != null) {
           final area = Path()
             ..moveTo(a.dx, a.dy)
@@ -4320,7 +4397,9 @@ final class _TrendPainter extends CustomPainter {
   SemanticsBuilderCallback get semanticsBuilder => (size) {
     final index = selected;
     if (index == null || index >= lines.length || lines[index].hidden ||
-        (!lines[index].kind.isRange && lines[index].note.isEmpty)) {
+        (!lines[index].kind.isRange &&
+         lines[index].kind != PineWitnessDrawingKind.priceChannel &&
+         lines[index].note.isEmpty)) {
       return const [];
     }
     final line = lines[index];
@@ -4332,12 +4411,18 @@ final class _TrendPainter extends CustomPainter {
     final noteVisible = bounds.contains(projected.first) && line.note.isNotEmpty;
     final range = line.kind.isRange
         ? projected.rangeBounds(line.kind).intersect(bounds) : Rect.zero;
-    final result = range.isEmpty
-        ? null : line.rangeLabel(times, arabic: noteDirection == TextDirection.rtl);
+    final control = projected.control;
+    final raw = projected.priceChannel;
+    final channelVisible = raw != null && raw.visible && control != null &&
+        bounds.contains(control);
+    final result = channelVisible ? raw.offsetLabel : range.isEmpty ? null
+        : line.rangeLabel(times, arabic: noteDirection == TextDirection.rtl);
     if (!noteVisible && result == null) return const [];
     return [
       CustomPainterSemantics(
-        rect: result != null ? range : Rect.fromCenter(
+        rect: channelVisible ? Rect.fromCenter(
+          center: control, width: 20, height: 20,
+        ).intersect(bounds) : result != null ? range : Rect.fromCenter(
           center: projected.first, width: 20, height: 20,
         ).intersect(bounds),
         properties: SemanticsProperties(

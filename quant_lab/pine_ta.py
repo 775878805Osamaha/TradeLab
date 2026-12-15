@@ -80,6 +80,18 @@ class _Average:
         return self.result
 
 
+def pivot_value(values, left, right, high):
+    """Shared narrow local tie/missing policy on exactly one causal window."""
+    if None in values:
+        return None
+    center=values[left]
+    if high:
+        matches=all(v<=center for v in values[:left]) and all(v<center for v in values[left+1:])
+    else:
+        matches=all(v>=center for v in values[:left]) and all(v>center for v in values[left+1:])
+    return center if matches else None
+
+
 class TACall:
     """Call-site state, with `update(*args)` accepting explicit positional inputs.
 
@@ -178,17 +190,9 @@ class TACall:
             self._configure((left, right), allow_zero=True,
                             window=left + right + 1 if type(left) is type(right) is int else None)
             self._values.append(sample)
-            if len(self._values) < self._values.maxlen or None in self._values:
+            if len(self._values) < self._values.maxlen:
                 return None
-            values = tuple(self._values)
-            center = values[left]
-            if name == "pivothigh":
-                matches = (all(v <= center for v in values[:left])
-                           and all(v < center for v in values[left + 1:]))
-            else:
-                matches = (all(v >= center for v in values[:left])
-                           and all(v > center for v in values[left + 1:]))
-            return center if matches else None
+            return pivot_value(tuple(self._values),left,right,name=="pivothigh")
 
         length = args[1] if len(args) == 2 else 1
         if name in {"change", "mom", "roc"}:

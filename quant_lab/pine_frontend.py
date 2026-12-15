@@ -60,6 +60,7 @@ class Program:
     functions: tuple[Stmt, ...] = ()
     version: int = 6
     v5_constant_divisions: frozenset[tuple[int, int]] = frozenset()
+    dynamic_pivot_sites: frozenset[tuple[int, int]] = frozenset()
 
 
 MAX_BYTES = 131072
@@ -739,8 +740,22 @@ def compile_pine(source):
             return 3
         return max(strength(expr), *(non_dynamic_strength(a) for a in expr.args)) if expr.args else strength(expr)
 
+    dynamic_pivot_sites = set()
+
+    def context_dependent_pivot_strength(expr):
+        # Local parameter/variable shadowing can hide a globally qualified
+        # input. Do not misclassify unshadowed constant or input widths.
+        return (expr.tag=="name" and expr.value in may_shadow or
+                any(context_dependent_pivot_strength(a) for a in expr.args))
+
     def check(expr, visible, root=False, regular=True, in_function=False, local=False,
               nested_leg=0, requested_expression=False):
+        if (expr.tag=="call" and expr.value in {"ta.pivothigh","ta.pivotlow"} and len(expr.args) in (2,3)
+                and all(leg.tag!="kw" for leg in expr.args)
+                and any(non_dynamic_strength(leg)>2 or
+                        ((in_function or local) and context_dependent_pivot_strength(leg))
+                        for leg in expr.args[-2:])):
+            dynamic_pivot_sites.add((expr.token.line,expr.token.column))
         if (version == 5 and expr.tag == "binary" and expr.value == "/"
                 and all(strength(a) == 0 for a in expr.args)
                 and all(_constant_in_scope(a, not local and not in_function and not requested_expression)
@@ -1091,4 +1106,4 @@ def compile_pine(source):
 
         statements=tuple(map(lower_stmt,statements))
         functions=[s for s in statements if s.mode in {"function","method"}]
-    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions))
+    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions),frozenset(dynamic_pivot_sites))

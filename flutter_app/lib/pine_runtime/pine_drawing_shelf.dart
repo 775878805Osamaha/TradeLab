@@ -51,6 +51,9 @@ abstract final class PineDrawingShelfCodec {
               'fill': drawing.fill.name,
             if (drawing.note.isNotEmpty) 'note': drawing.note,
             if (drawing.hidden) 'hidden': true,
+            if (!drawing.channelMidline) 'channelMidline': false,
+            if (drawing.channelExtendLeft) 'channelExtendLeft': true,
+            if (drawing.channelExtendRight) 'channelExtendRight': true,
           },
       ],
     });
@@ -113,6 +116,12 @@ abstract final class PineDrawingShelfCodec {
           : PineWitnessFill.original;
       final note = e.containsKey('note') ? e['note'] : '';
       final hidden = e.containsKey('hidden') ? e['hidden'] : false;
+      final midline =
+          e.containsKey('channelMidline') ? e['channelMidline'] : true;
+      final extendLeft =
+          e.containsKey('channelExtendLeft') ? e['channelExtendLeft'] : false;
+      final extendRight =
+          e.containsKey('channelExtendRight') ? e['channelExtendRight'] : false;
       final stroke = (e['stroke'] as num).toDouble();
       final palette = e['palette'] as int;
       final mask = e['mask'] as int;
@@ -123,6 +132,11 @@ abstract final class PineDrawingShelfCodec {
           fill == null ||
           note is! String ||
           hidden is! bool ||
+          midline is! bool ||
+          extendLeft is! bool ||
+          extendRight is! bool ||
+          (kind != PineWitnessDrawingKind.priceChannel &&
+              (!midline || extendLeft || extendRight)) ||
           !PineWitnessTrend.validNote(note) ||
           (fill != PineWitnessFill.original && !kind.canFill) ||
           !stroke.isFinite ||
@@ -158,6 +172,9 @@ abstract final class PineDrawingShelfCodec {
         fill: fill,
         note: note,
         hidden: hidden,
+        channelMidline: midline,
+        channelExtendLeft: extendLeft,
+        channelExtendRight: extendRight,
         levels: PineWitnessFibLevels(
           ratios.map((ratio) => (ratio as num).toDouble()).toList(),
           labels.cast<String>(),
