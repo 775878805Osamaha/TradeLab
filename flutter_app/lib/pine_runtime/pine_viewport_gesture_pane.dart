@@ -2397,11 +2397,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 )
               : null;
           _drawingLayout = drawingLayout;
+          // Flutter installs a double-tap recognizer even for cancel-only.
+          // Keep all point-tracking callbacks off during ordinary placement
+          // so single taps reach the selected drawing tool immediately.
+          final trackDoubleTapPoint = edit && !_drawing;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onDoubleTapDown: _drawing || !edit ? null
-                : (details) => _pinDoubleTapAt = details.localPosition,
-            onDoubleTapCancel: () => _pinDoubleTapAt = null,
+            onDoubleTapDown: trackDoubleTapPoint
+                ? (details) => _pinDoubleTapAt = details.localPosition
+                : null,
+            onDoubleTapCancel:
+                trackDoubleTapPoint ? () => _pinDoubleTapAt = null : null,
             onDoubleTap: _drawing
                 ? null
                 : () {
