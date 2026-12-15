@@ -75,3 +75,19 @@ Local Pine v5/v6 execution now accepts function/method matrix fill over an exist
   UDT-field shadowing, rewind, and prior-confirmed HTF fixtures are in
   `quant_lab/test_pine_volume_series.py`. The HTF fixture explicitly uses
   `(ta.obv + 0)[1]` and does not certify unoffset or every remote context.
+
+### Weighted smoothers across v5 and v6
+
+- `ta.alma(source, length, offset, sigma, floor=false)` applies a normalized
+  Gaussian over a fixed admitted lookback. It accepts `length` in 1–10,000,
+  `offset` in 0–1, positive finite `sigma`, and a boolean `floor`. Narrow
+  kernels preserve their closest samples instead of zeroing all weights.
+- `ta.swma(source)` uses four chronological weights: 1, 2, 2, 1, divided
+  by 6. ALMA and SWMA preserve position: a missing sample yields no result
+  until the complete window no longer contains it. The existing HMA kernel
+  also accepts its named `source` and `length` arguments.
+- [TradingView ALMA reference](https://www.tradingview.com/support/solutions/43000594683-arnaud-legoux-moving-average/)
+  and [Pine v6 SWMA reference](https://www.tradingview.com/pine-script-reference/v6/#fun_ta.swma).
+  Independent formula, positional gaps, open-bar updates, and Replay rewind
+  tests are in `quant_lab/test_pine_weighted_smoothers.py`; this is not a
+  TradingView-native comparison or a claim for dynamic lengths.

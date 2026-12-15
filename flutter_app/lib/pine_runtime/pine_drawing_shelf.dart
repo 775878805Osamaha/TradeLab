@@ -222,6 +222,9 @@ abstract final class PineDrawingShelfCodec {
           !PineWitnessTrend.hasArea(kind, first, last)) {
         throw const FormatException('Invalid drawing shape');
       }
+      if (kind == PineWitnessDrawingKind.rotatedRectangle && (third == first || third == last)) {
+        throw const FormatException('Invalid rotated rectangle width');
+      }
       if (kind.isPosition &&
           (third == null ||
               (first.openUtcMs == last.openUtcMs &&

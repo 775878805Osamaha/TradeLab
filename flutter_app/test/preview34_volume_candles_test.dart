@@ -89,6 +89,30 @@ void main() {
     expect(() => admit([fixture.first, fixture[2]]), throwsFormatException);
   });
 
+  test('previous-close direction, gap guard, and exact duration trade map', () {
+    final snapshot = admit(fixture);
+    final second =
+        BinanceVolumeCandles.fromSnapshot(snapshot, intervalMs: 1000);
+    final half = BinanceVolumeCandles.fromSnapshot(snapshot, intervalMs: 500);
+    final bars = second.tape.events;
+    expect(second.eventContainingTrade(0), isNull);
+    expect(second.eventContainingTrade(5), 0);
+    expect(second.eventContainingTrade(6),
+        1); // right witness of first is not part of first
+    expect(half.eventContainingTrade(5), isNotNull);
+    final containing = half.tape.events[half.eventContainingTrade(5)!].interval;
+    expect(containing.startUtcMs, base + 1500);
+    expect(containing.lastTradeOrdinal, 5);
+    expect(
+        BinanceVolumeCandles.rises(bars[1], bars.first, previousClose: false),
+        isTrue);
+    expect(BinanceVolumeCandles.rises(bars[1], bars.first, previousClose: true),
+        isFalse);
+    expect(
+        BinanceVolumeCandles.rises(bars.last, bars.first, previousClose: true),
+        isTrue);
+  });
+
   test('independent batch OHLCV oracle and monotonic exact volume width', () {
     final rng = Random(1047);
     final raw = <Map<String, Object>>[];
@@ -249,13 +273,16 @@ void main() {
             .events;
     final last = candles.last;
     final footprint = BinanceTradeFootprint.fromSnapshot(snapshot,
-      intervalMs: 1000, ticksPerLevel: 100).tape.events;
-    expect(footprint.length,candles.length);
-    for (var i=0;i<candles.length;i++) {
-      expect(footprint[i].startUtcMs,candles[i].interval.startUtcMs);
-      expect(footprint[i].boundaryWitnessOrdinal,candles[i].interval.boundaryWitnessOrdinal);
-      expect(footprint[i].buy+footprint[i].sell,candles[i].volume);
-      expect(footprint[i].trades,candles[i].trades);
+            intervalMs: 1000, ticksPerLevel: 100)
+        .tape
+        .events;
+    expect(footprint.length, candles.length);
+    for (var i = 0; i < candles.length; i++) {
+      expect(footprint[i].startUtcMs, candles[i].interval.startUtcMs);
+      expect(footprint[i].boundaryWitnessOrdinal,
+          candles[i].interval.boundaryWitnessOrdinal);
+      expect(footprint[i].buy + footprint[i].sell, candles[i].volume);
+      expect(footprint[i].trades, candles[i].trades);
     }
     expect(
         t
@@ -270,6 +297,19 @@ void main() {
         t.widget<Text>(witness).data,
         contains(
             'right witness #${snapshot.trades[last.interval.boundaryWitnessOrdinal].id}'));
+    final color = find.byKey(const Key('preview34-binance-volume-color'));
+    final width = find.byKey(const Key('preview34-binance-volume-width'));
+    final oldPainter = t.widget<CustomPaint>(plot).painter!;
+    await t.tap(color);
+    await t.pumpAndSettle();
+    expect(find.text('Color: previous close'), findsOneWidget);
+    expect(
+        t.widget<CustomPaint>(plot).painter!.shouldRepaint(oldPainter), isTrue);
+    await t.tap(width);
+    await t.pumpAndSettle();
+    expect(find.text('Width: snapshot peak'), findsOneWidget);
+    expect(t.widget<Text>(total).data,
+        'Base volume: ${q(last.volume)} · ${last.trades} trades');
     if (evidence != null) {
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {
@@ -292,12 +332,36 @@ void main() {
     expect(t.widget<Text>(total).data,
         isNot('Base volume: ${q(last.volume)} · ${last.trades} trades'));
 
+    if (public == null) {
+      // First full second contains raw trade #2005 at 1900 ms. The new
+      // right witness need not be the same candle object or source index.
+      expect(t.widget<Text>(witness).data, contains('2005'));
+      final half =
+          find.byKey(const Key('preview34-binance-volume-duration-500'));
+      await t.tap(half);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(witness).data, contains('2005'));
+      final time = find.byKey(const Key('preview34-binance-volume-utc'));
+      expect(
+          t.widget<Text>(time).data,
+          DateTime.fromMillisecondsSinceEpoch(base + 1500, isUtc: true)
+              .toIso8601String());
+    }
     await t
         .tap(find.byKey(const Key('preview34-binance-volume-duration-10000')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('preview34-binance-volume-empty')),
         findsOneWidget);
     expect(plot, findsNothing);
+    if (public == null) {
+      final seconds =
+          find.byKey(const Key('preview34-binance-volume-duration-1000'));
+      await t.tap(seconds);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(witness).data, contains('2005'));
+      expect(find.text('Color: previous close'), findsOneWidget);
+      expect(find.text('Width: snapshot peak'), findsOneWidget);
+    }
     await t.tap(find.byKey(const Key('preview34-binance-volume-exit')));
     await t.pumpAndSettle();
     expect(t.element(ordinary), same(original));

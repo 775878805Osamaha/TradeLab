@@ -21,6 +21,10 @@ class _VolumeState extends State<Preview34VolumeCandles> {
   final _scroll = ScrollController();
   late BinanceVolumeCandles _data;
   MarketEventAddress? _picked;
+  int? _selectedTrade;
+  bool _previousClose = false, _fixedWidth = false;
+  BigInt _admittedPeak = BigInt.zero;
+  int _projection = 0;
   List<BinanceVolumeCandle> _bars = const [];
   int _duration = 1000, _zoom = 1, _first = 0;
   double _pixels = 0;
@@ -50,28 +54,51 @@ class _VolumeState extends State<Preview34VolumeCandles> {
     }
   }
 
-  void _project(int intervalMs) {
+  void _project(int intervalMs, {bool retainTrade = false}) {
+    final selectedTrade = retainTrade ? _selectedTrade : null;
     _duration = intervalMs;
+    _projection++;
     _data = BinanceVolumeCandles.fromSnapshot(widget.snapshot,
         intervalMs: intervalMs);
     final tape = _data.tape;
     _first = math.max(0, tape.events.length - _budget);
     _bars = tape.events.sublist(_first);
-    _picked = tape.addressAt(tape.events.length - 1,
-        revealedSourceCount: tape.source.length);
-    _pixels = 0;
-    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _admittedPeak = tape.events.fold(
+        BigInt.zero, (peak, item) => item.volume > peak ? item.volume : peak);
+    final index = selectedTrade == null
+        ? (retainTrade ? null : tape.events.length - 1)
+        : _data.eventContainingTrade(selectedTrade);
+    _picked = index == null || index < _first
+        ? null
+        : tape.addressAt(index, revealedSourceCount: tape.source.length);
+    _selectedTrade = selectedTrade ??
+        (_picked == null
+            ? null
+            : tape.events[index!].interval.lastTradeOrdinal);
+    if (retainTrade) {
+      _center(
+          index == null || index < _first ? _bars.length - 1 : index - _first);
+    }
+  }
+
+  void _center(int selected) {
+    final zoom = _zoom, projection = _projection;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_scroll.hasClients ||
+          _zoom != zoom ||
+          _projection != projection ||
+          _bars.isEmpty) return;
+      final viewport = _scroll.position.viewportDimension;
+      final step = math.max(_steps[zoom], viewport / _bars.length);
+      _scroll.jumpTo(((_bars.length - selected - .5) * step - viewport / 2)
+          .clamp(0.0, _scroll.position.maxScrollExtent));
+    });
   }
 
   void _zoomTo(int index, int selected) {
     setState(() => _zoom = index);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || _zoom != index) return;
-      final viewport = _scroll.position.viewportDimension;
-      final step = math.max(_steps[index], viewport / _bars.length);
-      _scroll.jumpTo(((_bars.length - selected - .5) * step - viewport / 2)
-          .clamp(0.0, _scroll.position.maxScrollExtent));
-    });
+    _center(selected);
   }
 
   @override
@@ -85,10 +112,10 @@ class _VolumeState extends State<Preview34VolumeCandles> {
         ? null
         : tape.resolve(address, revealedSourceCount: tape.source.length);
     final selected = resolved?.display;
-    final selectedIndex = (resolved?.eventIndex ?? _first) - _first;
+    final selectedIndex = (resolved?.eventIndex ?? (_first - 1)) - _first;
     return Scaffold(
         body: SafeArea(child: LayoutBuilder(builder: (context, box) {
-      final height = math.max(220.0, box.maxHeight - 380);
+      final height = math.max(220.0, box.maxHeight - 440);
       return Column(children: [
         Row(children: [
           SizedBox(
@@ -116,8 +143,8 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                 textDirection: TextDirection.ltr,
                 style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
             Text(
-                l('الشمعة الأعرض تعني حجمًا أكبر من الصفقات الفعلية ضمن الشاشة.',
-                    'Wider bodies mean more actual traded quantity in the viewport.'),
+                l('جسم أعرض يعني حجم تداول فعلي أكبر وفق المقياس المحدد.',
+                    'Wider bodies mean more actual traded quantity on the selected scale.'),
                 style: TextStyle(color: p.muted, fontSize: 12)),
             Wrap(children: [
               for (final duration in BinanceWitnessedTradeIntervals.supported)
@@ -131,7 +158,10 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                       showLabel: true,
                       horizontalPadding: 3,
                       selected: duration == _duration,
-                      onPressed: () => setState(() => _project(duration)),
+                      onPressed: duration == _duration
+                          ? null
+                          : () => setState(
+                              () => _project(duration, retainTrade: true)),
                     )),
             ]),
             Text(
@@ -139,14 +169,33 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                     '${tape.events.length} complete intervals · ${snapshot.trades.length} snapshot trades'),
                 key: const Key('preview34-binance-volume-coverage'),
                 style: TextStyle(color: p.muted, fontSize: 12)),
-            if (selected == null)
+            Wrap(spacing: 8, children: [
+              PreviewAction(
+                key: const Key('preview34-binance-volume-color'),
+                label: _previousClose
+                    ? l('اللون: الإغلاق السابق', 'Color: previous close')
+                    : l('اللون: الفتح', 'Color: open'),
+                showLabel: true,
+                onPressed: () =>
+                    setState(() => _previousClose = !_previousClose),
+              ),
+              PreviewAction(
+                key: const Key('preview34-binance-volume-width'),
+                label: _fixedWidth
+                    ? l('العرض: ذروة اللقطة', 'Width: snapshot peak')
+                    : l('العرض: ذروة الشاشة', 'Width: viewport peak'),
+                showLabel: true,
+                onPressed: () => setState(() => _fixedWidth = !_fixedWidth),
+              ),
+            ]),
+            if (_bars.isEmpty)
               Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Text(
                       l('لا توجد فترة مكتملة ضمن نافذة الصفقات. جرّب مدة أقصر.',
                           'No complete interval in this trade window. Try a shorter interval.'),
                       key: const Key('preview34-binance-volume-empty'))),
-            if (selected != null) ...[
+            if (_bars.isNotEmpty) ...[
               Row(children: [
                 for (final (delta, glyph, ar, en) in const [
                   (-1, '-', 'تصغير', 'Zoom out'),
@@ -161,7 +210,11 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                           visibleLabel: glyph,
                           onPressed: _zoom + delta >= 0 &&
                                   _zoom + delta < _steps.length
-                              ? () => _zoomTo(_zoom + delta, selectedIndex)
+                              ? () => _zoomTo(
+                                  _zoom + delta,
+                                  selectedIndex >= 0
+                                      ? selectedIndex
+                                      : _bars.length - 1)
                               : null)),
                 Expanded(
                     child: Text(l('محور الفترات · UTC', 'Interval axis · UTC'),
@@ -204,9 +257,12 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                               onTapUp: (tap) {
                                 final i = (tap.localPosition.dx / step).floor();
                                 if (i < 0 || i >= _bars.length) return;
-                                setState(() => _picked = tape.addressAt(
-                                    _first + i,
-                                    revealedSourceCount: tape.source.length));
+                                setState(() {
+                                  _picked = tape.addressAt(_first + i,
+                                      revealedSourceCount: tape.source.length);
+                                  _selectedTrade =
+                                      _bars[i].interval.lastTradeOrdinal;
+                                });
                               },
                               child: CustomPaint(
                                 key: const Key('preview34-binance-volume-plot'),
@@ -221,8 +277,12 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                                     first,
                                     end,
                                     selectedIndex,
-                                    max,
-                                    _duration),
+                                    _fixedWidth ? _admittedPeak : max,
+                                    _duration,
+                                    _previousClose,
+                                    _first > 0
+                                        ? tape.events[_first - 1]
+                                        : null),
                               )),
                         )),
                         SizedBox(
@@ -247,6 +307,14 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                       ]),
                     );
                   })),
+            ],
+            if (_bars.isNotEmpty && selected == null)
+              Text(
+                  l('الصفقة المختارة خارج الفترات الموثّقة لهذه المدة.',
+                      'The selected trade is outside witnessed intervals at this duration.'),
+                  key: const Key(
+                      'preview34-binance-volume-selection-unavailable')),
+            if (selected != null) ...[
               Text(
                   l('حجم الأصل: ${BinanceSpotBaseQuantity.label(selected.volume)} · ${selected.trades} صفقة',
                       'Base volume: ${BinanceSpotBaseQuantity.label(selected.volume)} · ${selected.trades} trades'),
@@ -296,7 +364,9 @@ class _VolumePainter extends CustomPainter {
       this.end,
       this.selection,
       this.max,
-      this.duration);
+      this.duration,
+      this.previousClose,
+      this.before);
 
   final List<BinanceVolumeCandle> bars;
   final double step;
@@ -304,6 +374,8 @@ class _VolumePainter extends CustomPainter {
   final Color accent, grid, labels;
   final int first, end, selection, duration;
   final BigInt max;
+  final bool previousClose;
+  final BinanceVolumeCandle? before;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -332,7 +404,9 @@ class _VolumePainter extends CustomPainter {
               Offset(x - step / 2, yy), Offset(x - step / 2, yy + 3), paint);
         }
       }
-      paint.color = bar.close >= bar.open
+      paint.color = BinanceVolumeCandles.rises(
+              bar, i > 0 ? bars[i - 1] : before,
+              previousClose: previousClose)
           ? const Color(0xff089981)
           : const Color(0xfff23645);
       canvas.drawLine(Offset(x, y(bar.high)), Offset(x, y(bar.low)), paint);
@@ -374,6 +448,8 @@ class _VolumePainter extends CustomPainter {
       selection != old.selection ||
       max != old.max ||
       duration != old.duration ||
+      previousClose != old.previousClose ||
+      before != old.before ||
       accent != old.accent ||
       grid != old.grid ||
       labels != old.labels;

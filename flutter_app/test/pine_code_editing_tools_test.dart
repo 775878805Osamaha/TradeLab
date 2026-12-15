@@ -15,6 +15,27 @@ TextEditingValue value(String text, int caret) => TextEditingValue(
 );
 
 void main() {
+  test('accepts bounded completions for qualified volume and smoothing builtins', () {
+    for (final (prefix, expected) in [
+      ('ta.ob', 'ta.obv'),
+      ('ta.pv', 'ta.pvt'),
+      ('ta.al', 'ta.alma'),
+      ('ta.sw', 'ta.swma'),
+      ('ta.hm', 'ta.hma'),
+    ]) {
+      final source = PineSourceController(text: 'plot($prefix)');
+      try {
+        source.selection = TextSelection.collapsed(offset: 5 + prefix.length);
+        expect(source.suggestions, contains(expected));
+        expect(source.applySuggestion(expected), isTrue);
+        expect(source.text, 'plot($expected)');
+        expect(source.selection.extentOffset, 5 + expected.length);
+      } finally {
+        source.dispose();
+      }
+    }
+  });
+
   test('line comments preserve original Unicode selection, CRLF and protected Pine directives', () {
     const original='//@version=6\r\n    a="😀"\r\n    b=1\r\nplot(b)';
     final c=PineSourceController(text:original);

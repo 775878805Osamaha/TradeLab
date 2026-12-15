@@ -64,6 +64,34 @@ final class BinanceVolumeCandles {
     );
   }
 
+  /// An aggregate can carry a trade across duration changes only when it
+  /// actually contains the exact raw ordinal, not its right boundary witness.
+  int? eventContainingTrade(int ordinal) {
+    final events = tape.events;
+    var lo = 0, hi = events.length;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (events[mid].interval.lastTradeOrdinal < ordinal) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo < events.length &&
+            events[lo].interval.firstTradeOrdinal <= ordinal
+        ? lo
+        : null;
+  }
+
+  /// The reference defines previous-close direction; this read-only source
+  /// refuses to compare across an unwitnessed/empty interval.
+  static bool rises(BinanceVolumeCandle bar, BinanceVolumeCandle? prior,
+          {required bool previousClose}) =>
+      bar.close >=
+      (previousClose && prior?.interval.endUtcMs == bar.interval.startUtcMs
+          ? prior!.close
+          : bar.open);
+
   /// A local render policy, not a TradingView width-parity claim. The closest
   /// documented principle is that more volume means a wider candle:
   /// https://www.tradingview.com/support/solutions/43000724995-understanding-volume-candle-charts/

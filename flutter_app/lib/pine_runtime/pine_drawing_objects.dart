@@ -14,6 +14,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.trendAngle => l('زاوية الاتجاه', 'Trend angle'),
     PineWitnessDrawingKind.extendedLine => l('خط ممتد', 'Extended line'),
     PineWitnessDrawingKind.crossLine => l('خط متقاطع', 'Cross line'),
+    PineWitnessDrawingKind.rotatedRectangle => l('مستطيل مائل', 'Rotated rectangle'),
+    PineWitnessDrawingKind.circle => l('دائرة', 'Circle'),
     PineWitnessDrawingKind.rectangle => l('مستطيل', 'Rectangle'),
     PineWitnessDrawingKind.ellipse => l('شكل بيضاوي', 'Ellipse'),
     PineWitnessDrawingKind.triangle => l('مثلث', 'Triangle'),

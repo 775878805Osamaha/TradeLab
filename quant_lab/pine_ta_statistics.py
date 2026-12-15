@@ -5,10 +5,10 @@ Directional Movement article. Fixed lengths only. Sparse DMI and degenerate
 regression behavior are explicitly defined below, not native-verified.
 """
 from collections import deque
-from math import fsum, isfinite, sqrt
+from math import exp, floor, fsum, isfinite, sqrt
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma"})
 _MAX_LENGTH = 10_000
 
 
@@ -78,6 +78,7 @@ class TAStatisticsCall:
     ADX is the Wilder average of 100*|DI+−DI−|/(DI++DI−).
     Stdev/variance, BB, BB width, mean deviation, and WMA use the last length non-NA observations.
     ROC and linreg retain positional slots rather than dropping missing bars.
+    ALMA and SWMA need every positional sample in their window.
     CCI admits nonmissing samples but makes no observation on a missing
     current source. Williams %R requires complete admitted HLC. Both return
     undefined on a flat denominator, without substituting a signal.
@@ -127,12 +128,48 @@ class TAStatisticsCall:
             dx_rma.push(100 * (abs(plus - minus) / total) if total else 0.0)
         return plus, minus, dx_rma.value
 
+    def _smooth(self, args):
+        value = _number(args[0])
+        if self.name == "swma":
+            length = 4
+        else:
+            length = args[1]
+            offset, sigma = map(_number, args[2:4])
+            rounded = args[4] if len(args) == 5 else False
+            if (offset is None or not 0 <= offset <= 1 or sigma is None or sigma <= 0
+                    or type(rounded) is not bool):
+                raise ValueError("ALMA requires offset [0,1], positive sigma and boolean floor")
+        self._lengths((length,))
+        if self._window is None:
+            self._window = deque(maxlen=length)
+        self._window.append(value)
+        if len(self._window) < length or None in self._window:
+            return None
+        if self.name == "swma":
+            return fsum(sample * (weight / 6) for sample, weight in zip(self._window, (1, 2, 2, 1)))
+        center = offset * (length - 1)
+        if rounded:
+            center = floor(center)
+        distance = [(i - center) ** 2 for i in range(length)]
+        best = min(distance)
+        ratio = sigma / length
+        # Remove the common closest-sample exponent before computing weights.
+        # This prevents every exponent underflowing at a large positive sigma.
+        weights = []
+        for d in distance:
+            z = sqrt(d - best) * ratio
+            weights.append(exp(-0.5 * z * z))
+        total = fsum(weights)
+        return fsum(sample * (weight / total) for sample, weight in zip(self._window, weights))
+
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,)}
+                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
+        if name in {"alma", "swma"}:
+            return self._smooth(args)
         if name == "dmi":
             return self._dmi(args)
         if name == "wpr":
