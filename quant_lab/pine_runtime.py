@@ -1345,14 +1345,14 @@ class PineRuntime:
                     closed=opened+width
             return opened if name=="time" else closed
 
-        def valuewhen_source(expr):
+        def ta_source(expr, positional_index):
             # The positional values are canonicalized by the ordinary binder.
             # Type recovery must inspect the same AST argument, not its order
             # in the source when named parameters were reordered.
             for arg in expr.args:
                 if arg.tag == "kw" and arg.value == "source":
                     return arg.args[0]
-            return expr.args[1]
+            return expr.args[positional_index]
 
         def builtin_ta(e, t, v):
             name = e.value
@@ -1385,7 +1385,7 @@ class PineRuntime:
                 event,source,occurrence=v
                 event=condition(event,t)
                 is_color=type(source) is PineColor or (
-                    source is None and inferred_expression(valuewhen_source(e))=="color")
+                    source is None and inferred_expression(ta_source(e,1))=="color")
                 if type(source) is PineColor:
                     # An immutable packed scalar preserves alpha and keeps the
                     # existing bounded TA window/checkpoint representation.
@@ -2213,12 +2213,16 @@ class PineRuntime:
                     return "color"
                 if (e.value=="ta.valuewhen" and len(e.args)==3 and "ta" not in current
                         and ("function",e.value) not in self.functions):
-                    return inferred_expression(valuewhen_source(e),requested)
+                    return inferred_expression(ta_source(e,1),requested)
+                if (e.value=="ta.range" and len(e.args)==2 and "ta" not in current
+                        and ("function",e.value) not in self.functions):
+                    source_type = inferred_expression(ta_source(e,0), requested)
+                    return "int" if source_type == "int" else "float"
                 if e.value in {"color.new","color.rgb"}:
                     return "color"
                 if e.value in STRATEGY_GETTER_TYPES:
                     return STRATEGY_GETTER_TYPES[e.value]
-                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap","ta.correlation","ta.linreg","ta.cci","ta.wpr","ta.alma","ta.swma","ta.tsi","ta.cmo"}:
+                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap","ta.correlation","ta.linreg","ta.cci","ta.wpr","ta.alma","ta.swma","ta.tsi","ta.cmo","ta.cog"}:
                     return "float"
                 if e.value in {"ta.highestbars","ta.lowestbars"}:
                     return "int"

@@ -7,6 +7,7 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_line_break.dart';
 import 'preview34_ui.dart';
+import 'preview34_event_witness_navigation.dart';
 import 'preview34_event_axis_pinch.dart';
 import 'preview34_kagi_panel.dart';
 import 'preview34_kagi_preferences.dart';
@@ -263,6 +264,18 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
     }
   }
 
+  void _inspect(int visibleIndex, {bool center = false}) {
+    final tape = _model?.tape;
+    if (tape == null || visibleIndex < 0 || visibleIndex >= _shown.length) {
+      return;
+    }
+    final exact = tape.addressAt(_firstEvent + visibleIndex,
+        revealedSourceCount: tape.source.length);
+    if (exact == null) return;
+    setState(() => _inspected = _selected = exact);
+    if (center) _center(visibleIndex);
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -427,14 +440,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                                       final offset =
                                           (event.localPosition.dx / step)
                                               .floor();
-                                      if (offset < 0 || offset >= _shown.length)
-                                        return;
-                                      final exact = model.tape.addressAt(
-                                          _firstEvent + offset,
-                                          revealedSourceCount:
-                                              model.tape.source.length);
-                                      setState(
-                                          () => _inspected = _selected = exact);
+                                      _inspect(offset);
                                     },
                                     child: CustomPaint(
                                       key: const Key(
@@ -513,6 +519,16 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                 style: TextStyle(color: p.muted, fontSize: 12),
               ),
             ],
+            Preview34EventWitnessNavigation(
+              prefix: 'preview34-line-break',
+              previous: selectedIndex > 0
+                  ? () => _inspect(selectedIndex - 1, center: true)
+                  : null,
+              next: selectedIndex >= 0 && selectedIndex + 1 < _shown.length
+                  ? () => _inspect(selectedIndex + 1, center: true)
+                  : null,
+              latest: () => _inspect(_shown.length - 1, center: true),
+            ),
           ],
         ],
       ),

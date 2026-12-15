@@ -11,7 +11,7 @@ from math import exp, floor, fsum, isfinite, sqrt
 from pine_ta import _Average
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog"})
 _MAX_LENGTH = 10_000
 
 
@@ -80,6 +80,7 @@ class TAStatisticsCall:
     adjacent rows and retaining the last defined DI on zero TR (fixnan).
     ADX is the Wilder average of 100*|DI+−DI−|/(DI++DI−).
     Stdev/variance, BB, BB width, mean deviation, and WMA use the last length non-NA observations.
+    Range and COG use the last length valid samples in this local profile.
     ROC and linreg retain positional slots rather than dropping missing bars.
     ALMA and SWMA need every positional sample in their window.
     CCI admits nonmissing samples but makes no observation on a missing
@@ -244,7 +245,7 @@ class TAStatisticsCall:
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,)}
+                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
         if name in {"kc", "kcw"}:
@@ -319,6 +320,25 @@ class TAStatisticsCall:
                 return None
             deviation = fsum(map(abs, centered)) / length
             return centered[-1] / (.015 * deviation)
+        if name == "range":
+            span = max(window) - min(window)
+            # Keep integer arithmetic exact; a float overflow is not a signal.
+            return span if type(span) is int or isfinite(span) else None
+        if name == "cog":
+            scale = max(map(abs, window))
+            if not scale:
+                return None
+            if all(type(sample) is int for sample in window):
+                denominator = sum(window)
+                numerator = sum(i * sample for i, sample in enumerate(reversed(window), 1))
+            else:
+                weights = tuple(sample / scale for sample in reversed(window))
+                denominator = fsum(weights)
+                numerator = fsum(i * sample for i, sample in enumerate(weights, 1))
+            if not denominator:
+                return None
+            result = -numerator / denominator
+            return result if isfinite(result) else None
         if name == "wma":
             return fsum(i * x for i, x in enumerate(window, 1)) / (length * (length + 1) / 2)
         if name == "linreg" and (length < 2 or None in window):

@@ -7,6 +7,7 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_point_figure.dart';
 import 'preview34_ui.dart';
+import 'preview34_event_witness_navigation.dart';
 
 class Preview34PointFigurePanel extends StatefulWidget {
   const Preview34PointFigurePanel({
@@ -189,6 +190,23 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     if (_selected == null || _column < 0) return;
     _right = _column;
     _priceCenter = _box;
+  }
+
+  void _inspectRun(int eventIndex) {
+    final model = _model;
+    if (model == null) return;
+    final tape = model.tape;
+    final address =
+        tape.addressAt(eventIndex, revealedSourceCount: tape.source.length);
+    if (address == null) return;
+    final run = tape.events[eventIndex];
+    setState(() {
+      _inspected = _selected = address;
+      _column = run.column;
+      _box = run.lastBox;
+      _inspectedPriceUnits = _box * model.boxUnits;
+      _showInspection();
+    });
   }
 
   void _pan(int columns, int boxes) {
@@ -394,8 +412,21 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
               l('تكبير الشبكة ${(_cell * 5).round()}٪',
                   'Grid zoom ${(_cell * 5).round()}%'),
               key: const Key('preview34-point-figure-grid-zoom'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(color: palette.muted, fontSize: 12),
             )),
+            Preview34EventWitnessNavigation(
+              prefix: 'preview34-point-figure',
+              compact: true,
+              previous: selection != null && selection.eventIndex > 0
+                  ? () => _inspectRun(selection.eventIndex - 1)
+                  : null,
+              next: selection != null &&
+                      selection.eventIndex + 1 < model.tape.events.length
+                  ? () => _inspectRun(selection.eventIndex + 1)
+                  : null,
+            ),
           ]),
           SizedBox(
             height: widget.height,

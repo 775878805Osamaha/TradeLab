@@ -185,6 +185,22 @@ void main() {
     await t.tap(find.byKey(const Key('preview34-point-figure-inspection')));
     await t.pumpAndSettle();
     expect(t.widget<Text>(time).data, exactTime);
+    Future<void> inspect(String action) async {
+      final target = find.byKey(Key('preview34-point-figure-witness-$action'));
+      await t.ensureVisible(target);
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await inspect('previous');
+    expect(t.widget<Text>(market).data, 'Original market close: 101.0');
+    expect(t.widget<Text>(level).data, 'Synthetic box level: 101');
+    await inspect('next');
+    expect(t.widget<Text>(time).data, exactTime);
+    expect(t.widget<Text>(market).data, 'Original market close: 105.4');
+    expect(t.widget<Text>(level).data, 'Synthetic box level: 105',
+        reason: 'stepping selects the terminal box of this witnessed run');
+    await t.ensureVisible(find.byKey(const Key('preview34-point-figure-exit')));
     await t.tap(find.byKey(const Key('preview34-point-figure-exit')));
     await t.pumpAndSettle();
     expect(t.element(old), same(ordinary));

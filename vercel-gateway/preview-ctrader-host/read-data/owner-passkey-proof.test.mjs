@@ -17,7 +17,7 @@ import {createOwnerDataCallback} from './owner-data-callback.mjs';
 import {createPrivateOwnerConnectFixture} from '../../scripts/owner-connect-fixture.mjs';
 import {createOwnerConnectBrowserFixture} from '../../scripts/owner-connect-browser-fixture.mjs';
 
-import {packagePrivateOwnerPasskeyFixture,snapshotPrivatePasskeyAssets}
+import {packagePrivateOwnerPasskeyFixture,snapshotPrivatePasskeyAssets,verifyPrivateOwnerPasskeyFixture}
   from '../../scripts/package-private-owner-passkey-fixture.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest();
@@ -537,6 +537,23 @@ test('isolated .func imports its sealed SDK and real synthetic signature with no
   assert.equal(checked.headers['Set-Cookie'].length,2,'no joined cookie headers');
   assert.equal((await call(app,'POST','/verify',proof,cookie)).status,404);
   assert.equal(issues,1);
+});
+
+test('retained offline package matches the audited output closure and launcher',t=>{
+  const root=mkdtempSync(join(tmpdir(),'tl-retained-owner-func-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const parent=join(root,'candidate'),fn=packagePrivateOwnerPasskeyFixture(parent);
+  verifyPrivateOwnerPasskeyFixture(parent);
+  const unexpected=join(parent,'config.json');
+  writeFileSync(unexpected,'{}');
+  assert.throws(()=>verifyPrivateOwnerPasskeyFixture(parent),/private_passkey_output_mismatch/);
+  rmSync(unexpected);
+  const manifest=join(fn,'.vc-config.json'),before=readFileSync(manifest);
+  appendFileSync(manifest,' ');
+  assert.throws(()=>verifyPrivateOwnerPasskeyFixture(parent),/private_passkey_output_mismatch/);
+  writeFileSync(manifest,before);
+  rmSync(join(fn,'scripts','owner-connect-fixture.mjs'));
+  assert.throws(()=>verifyPrivateOwnerPasskeyFixture(parent),/private_passkey_output_mismatch/);
 });
 
 test('offline SDK asset seal refuses an altered runtime file',t=>{

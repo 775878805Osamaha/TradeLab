@@ -86,7 +86,7 @@ TA_NAMED_SIGNATURES = {
     "ta.kc": (("source", "length", "mult", "useTrueRange"), 3),
     "ta.kcw": (("source", "length", "mult", "useTrueRange"), 3),
     **{f"ta.{name}": (("source","length"),2)
-       for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","cmo","mfi","vwma","hma","mom","roc")},
+       for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","cmo","mfi","vwma","hma","mom","roc","range","cog")},
     **{f"ta.{name}": (("source1", "source2"), 2)
        for name in ("cross", "crossover", "crossunder")},
     "ta.barssince": (("condition",), 1),

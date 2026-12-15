@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/main_preview33.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_glyph.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
@@ -75,6 +76,127 @@ void main() {
     }
   });
   for (final ar in [false, true]) {
+    testWidgets('physical drawing rail owns its touch targets and chart state (${ar ? 'ar' : 'en'})',
+        (tester) async {
+      final width = ar ? 390.0 : 320.0;
+      final lang = ar ? 'ar' : 'en';
+      tester.view.physicalSize = Size(width, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final bars = [
+        for (var i = 0; i < 148; i++)
+          PineChartCandle(
+            TradeCandle(100 + i % 9.0, 105 + i % 9.0, 98 + i % 9.0,
+                101 + i % 9.0, sourceVolume: 20.0),
+            1710000000000 + i * 300000,
+            1710000000000 + (i + 1) * 300000,
+          ),
+      ];
+      final figure = find.byKey(const Key('mobile-rail-figure'));
+      Future<void> mount(String symbol, {bool qualified = true}) =>
+          tester.pumpWidget(RepaintBoundary(
+              key: const Key('mobile-rail-figure'),
+              child: MaterialApp(
+                debugShowCheckedModeBanner: false,
+                locale: Locale(lang),
+                supportedLocales: const [Locale('ar'), Locale('en')],
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                theme: preview34Theme(ar ? Brightness.light : Brightness.dark,
+                    fontFamily: fonts == null ? null : 'NotoSans-Regular',
+                    fontFamilyFallback: fonts == null ? null : const ['NotoSansArabic-Regular']),
+                home: Scaffold(
+                  body: PineWorkspaceChart(
+                    historicalCandles: bars,
+                    lanes: const [],
+                    fullWitnessLabel: 'BINANCE:$symbol · 5m',
+                    drawingShelfScope: qualified ? (symbol: symbol, timeframe: '5m') : null,
+                    navigationWitness: true,
+                    drawingWitness: true,
+                    fillAvailableSpace: true,
+                  ),
+                ),
+              )));
+      Finder key(String id) => find.byKey(ValueKey(id));
+      final canvas = find.byWidgetPredicate((w) =>
+          w is CustomPaint && w.painter is PineWorkspaceCandlePainter);
+      final plot = key('pine-witness-rulers');
+      final rail = key('drawing-mobile-rail');
+      final trendPainter = find.byWidgetPredicate((w) =>
+          w is CustomPaint && w.painter.runtimeType.toString() == '_TrendPainter');
+      PineWorkspaceCandlePainter painter() =>
+          tester.widget<CustomPaint>(canvas).painter! as PineWorkspaceCandlePainter;
+      List<PineWitnessTrend> drawings() =>
+          (tester.widget<CustomPaint>(trendPainter).painter as dynamic).lines
+              as List<PineWitnessTrend>;
+      Future<void> command(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      Future<void> tools() =>
+          command(find.byTooltip(ar ? 'أدوات الرسم' : 'Drawing tools'));
+      Future<void> place(double x, double y) async {
+        final bounds = tester.getRect(plot);
+        await tester.tapAt(bounds.topLeft + Offset(bounds.width*x, bounds.height*y));
+        await tester.pumpAndSettle(const Duration(milliseconds: 350));
+      }
+      String name(String stage) => '$lang-${width.round()}-rail-$stage';
+      await mount('BTCUSDT');
+      await tester.pumpAndSettle();
+      final stableCanvas = tester.element(canvas);
+      final right = tester.getRect(find.byType(PineViewportGesturePane)).right;
+      await _capture(tester, figure, name('before'));
+      await tools();
+      await command(key('drawing-toggle-mobile-rail'));
+      expect(rail, findsOneWidget);
+      expect(tester.getRect(rail).right, tester.getRect(plot).left);
+      expect(tester.getRect(rail).left, 0);
+      expect(tester.getRect(find.byType(PineViewportGesturePane)).right, right);
+      for (final id in ['close', 'cursor', 'trend', 'horizontalRay']) {
+        final glyph = find.descendant(
+            of: key('drawing-rail-$id'), matching: find.byType(PreviewGlyph));
+        expect(glyph, findsOneWidget);
+        expect(find.descendant(of: glyph, matching: find.byType(CustomPaint)),
+            findsOneWidget, reason: '$id must use a real font-independent glyph');
+      }
+      expect(tester.getSize(key('drawing-rail-trend')).height, 44);
+      expect(tester.getSize(key('drawing-rail-trend')).width, greaterThanOrEqualTo(44));
+      expect(tester.element(canvas), same(stableCanvas));
+      await _capture(tester, figure, name('open'));
+      await command(key('drawing-rail-trend'));
+      await place(.33, .6);
+      await command(key('drawing-rail-cursor'));
+      await place(.62, .32);
+      expect(trendPainter, findsNothing);
+      await command(key('drawing-rail-trend'));
+      await place(.33, .6);
+      await place(.62, .32);
+      final original = drawings().single;
+      expect(original.kind, PineWitnessDrawingKind.trend);
+      final beforeRailScroll = painter().viewport;
+      await tester.dragFrom(tester.getCenter(key('drawing-rail-fibonacci')),
+          const Offset(0,-120));
+      await tester.pumpAndSettle();
+      expect(painter().viewport.scrollBars, beforeRailScroll.scrollBars);
+      expect(drawings().single, same(original));
+      await _capture(tester, figure, name('drawn'));
+      await command(key('drawing-rail-close'));
+      expect(rail, findsNothing);
+      expect(tester.element(canvas), same(stableCanvas));
+      expect(drawings().single, same(original));
+
+      await tools();
+      await command(key('drawing-toggle-mobile-rail'));
+      await mount('ETHUSDT', qualified: false);
+      await tester.pumpAndSettle();
+      expect(rail, findsNothing);
+      await tools();
+      expect(key('drawing-toggle-mobile-rail'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+
     testWidgets(
         'Preview chart draws two-anchor annotations over synthetic candles (${ar ? 'ar' : 'en'})',
         (tester) async {

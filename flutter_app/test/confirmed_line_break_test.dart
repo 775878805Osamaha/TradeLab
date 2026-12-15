@@ -1,3 +1,4 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -149,8 +150,10 @@ void main() {
         reason: 'the event mode must stay inside the same Advanced Chart page');
     expect(find.byKey(const Key('preview34-inline-historical-event')),
         findsOneWidget);
-    expect(t.element(find.byKey(const Key('preview34-canvas-area'),
-        skipOffstage: false)), same(candleElement));
+    expect(
+        t.element(find.byKey(const Key('preview34-canvas-area'),
+            skipOffstage: false)),
+        same(candleElement));
     expect(find.byKey(const Key('preview34-line-break-mode')), findsOneWidget);
     expect(
         find.text(
@@ -204,7 +207,8 @@ void main() {
     await t.pumpAndSettle();
     expect(plot, findsNothing);
     expect(find.byKey(const Key('preview34-inline-historical-event')),
-        findsNothing, reason: 'changing symbols retires the old source snapshot');
+        findsNothing,
+        reason: 'changing symbols retires the old source snapshot');
     expect(candleArea, findsOneWidget);
     expect(pageWitness.pagePushes, 1);
     expect(t.takeException(), isNull);
@@ -269,6 +273,26 @@ void main() {
     expect(find.text('Original market close: 619.0'), findsOneWidget,
         reason:
             'panning rescales the paint but does not invent a different inspection');
+    Future<void> inspect(String action) async {
+      final target = find.byKey(Key('preview34-line-break-witness-$action'));
+      await t.ensureVisible(target);
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await inspect('previous');
+    expect(find.text('Original market close: 618.0'), findsOneWidget);
+    expect(axis('high'), 619, reason: 'exact witness is back in view');
+    await inspect('next');
+    expect(find.text('Original market close: 619.0'), findsOneWidget);
+    expect(
+        t
+            .widget<PreviewAction>(
+                find.byKey(const Key('preview34-line-break-witness-next')))
+            .onPressed,
+        isNull);
+    await inspect('latest');
+    expect(find.text('Original market close: 619.0'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

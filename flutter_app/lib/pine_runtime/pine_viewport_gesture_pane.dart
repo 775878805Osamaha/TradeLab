@@ -165,6 +165,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   bool _drawing = false;
+  bool _mobileDrawingRailOpen = false;
   PineWitnessDrawingKind _drawingKind = PineWitnessDrawingKind.trend;
   bool _logarithmic = false;
   bool _inverted = false;
@@ -986,6 +987,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         oldWidget.seriesIdentity != widget.seriesIdentity ||
         !identical(oldWidget.viewportBookmarkStore, widget.viewportBookmarkStore);
     if (bookmarkScopeChanged) _retireViewportBookmark();
+    if (!_canShowMobileDrawingRail ||
+        oldWidget.seriesIdentity != widget.seriesIdentity ||
+        oldWidget.drawingShelfScope != widget.drawingShelfScope) {
+      _mobileDrawingRailOpen = false;
+    }
 
     if (oldWidget.seriesIdentity != widget.seriesIdentity ||
         oldWidget.drawingShelfScope != widget.drawingShelfScope) {
@@ -2258,6 +2264,89 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     );
   }
 
+  // Market-price drawings share the existing chart coordinate transform.
+  // Do not expose this row on a replay/derived/unqualified surface.
+  bool get _canShowMobileDrawingRail => widget.viewportBookmarkScope != null &&
+      widget.drawingShelfScope != null &&
+      widget.drawingWitness &&
+      widget.witnessStyle?.editDrawings == true;
+
+  void _toggleMobileDrawingRail() {
+    if (!_canShowMobileDrawingRail) return;
+    _retireViewportBookmark();
+    setState(() {
+      _interruptInput(notify: false);
+      _mobileDrawingRailOpen = !_mobileDrawingRailOpen;
+    });
+  }
+
+  Widget _mobileDrawingRail() {
+    final palette = PreviewPalette.of(context);
+    final canPlace = _axisTimes.isNotEmpty && _drawings.length < 64;
+    Widget command(String id, String ar, String en, IconData icon,
+        VoidCallback? apply, {bool? selected}) {
+      return SizedBox(
+        height: 44,
+        child: PreviewAction(
+          key: ValueKey('drawing-rail-$id'),
+          label: previewLabel(context, ar, en),
+          icon: icon,
+          onPressed: apply,
+          selected: selected,
+          showLabel: false,
+        ),
+      );
+    }
+
+    return DecoratedBox(
+      key: const Key('drawing-mobile-rail'),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(right: BorderSide(color: palette.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          command('close', 'إغلاق شريط الرسم', 'Close drawing rail',
+              Icons.chevron_left, _toggleMobileDrawingRail),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              primary: false,
+              children: [
+                command('cursor', 'المؤشر', 'Cursor', Icons.near_me_outlined,
+                    () {
+                  if (_drawing) setState(() => _armDrawing(_drawingKind));
+                }, selected: !_drawing),
+                for (final (kind, ar, en, icon) in const [
+                  (PineWitnessDrawingKind.vertical, 'خط عمودي', 'Vertical line',
+                    Icons.vertical_align_center),
+                  (PineWitnessDrawingKind.trend, 'خط الاتجاه', 'Trend line',
+                    Icons.show_chart),
+                  (PineWitnessDrawingKind.horizontalRay, 'شعاع أفقي', 'Horizontal ray',
+                    Icons.arrow_right_alt),
+                  (PineWitnessDrawingKind.horizontal, 'خط أفقي', 'Horizontal line',
+                    Icons.horizontal_rule),
+                  (PineWitnessDrawingKind.fibonacci, 'تصحيح فيبوناتشي', 'Fib retracement',
+                    Icons.stacked_line_chart),
+                  (PineWitnessDrawingKind.priceRange, 'نطاق السعر', 'Price range',
+                    Icons.height),
+                  (PineWitnessDrawingKind.timeRange, 'نطاق الوقت', 'Time range',
+                    Icons.straighten),
+                  (PineWitnessDrawingKind.rectangle, 'مستطيل', 'Rectangle',
+                    Icons.crop_landscape),
+                ])
+                  command(kind.name, ar, en, icon,
+                      canPlace ? () => setState(() => _armDrawing(kind)) : null,
+                      selected: _drawing && _drawingKind == kind),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _chooseDrawing({required bool includeTrend}) async {
     if (_freehandContacts.isNotEmpty) setState(() => _resetFreehand());
     final series = widget.seriesIdentity;
@@ -2272,6 +2361,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       previewLabel(context, 'أدوات الرسم', 'Drawing tools'),
       Builder(
         builder: (panel) => Column(children: [
+          if (_canShowMobileDrawingRail && MediaQuery.sizeOf(panel).width >= 280)
+            PreviewRow(
+              key: const Key('drawing-toggle-mobile-rail'),
+              title: _mobileDrawingRailOpen
+                  ? previewLabel(panel, 'إخفاء شريط الرسم', 'Hide drawing rail')
+                  : previewLabel(panel, 'إظهار شريط الرسم', 'Show drawing rail'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.rail),
+            ),
           if (_drawing)
             PreviewRow(
               title: previewLabel(panel, 'إلغاء وضع الرسم', 'Cancel drawing placement'),
@@ -2414,6 +2511,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.seriesIdentity != series ||
         !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.rail) {
+      if (widget.drawingShelfScope == drawingScope) _toggleMobileDrawingRail();
+      return;
+    }
     if (choice == _PreviewDrawingCommand.objects) {
       await _manageDrawingObjects();
       return;
@@ -2882,7 +2983,28 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               ),
             ),
             if (_drawing && _drawingKind.isChain) _chainActions(),
-            Expanded(child: pane),
+            Expanded(
+              child: Row(
+                // Keep chart-time progression and prices fixed even in RTL.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                textDirection: TextDirection.ltr,
+                children: [
+                  if (_mobileDrawingRailOpen && _canShowMobileDrawingRail &&
+                      constraints.maxWidth >= 280)
+                    SizedBox(
+                      width: 46,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          bottom: widget.witnessStyle?.timeHeight ??
+                              PineViewportGesturePane.timeHeight,
+                        ),
+                        child: _mobileDrawingRail(),
+                      ),
+                    ),
+                  Expanded(key: const ValueKey('pine-plot-row-pane'), child: pane),
+                ],
+              ),
+            ),
           ],
         );
       },
@@ -4452,7 +4574,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
 
-enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects }
+enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects, rail }
 
 enum PineWitnessDrawingKind {
   trend,

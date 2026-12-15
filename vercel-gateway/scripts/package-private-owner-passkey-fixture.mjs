@@ -1,7 +1,7 @@
 // Build an inert offline .func without any Vercel deployment config or mounts.
 import {createHash} from 'node:crypto';
-import {lstatSync,mkdirSync,readdirSync,realpathSync,writeFileSync} from 'node:fs';
-import {dirname,join} from 'node:path';
+import {lstatSync,mkdirSync,opendirSync,readdirSync,realpathSync,writeFileSync} from 'node:fs';
+import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifiedOwnerSource} from './package-owner-vercel.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -42,14 +42,55 @@ export function snapshotPrivatePasskeyAssets(gateway=root){
   return files;
 }
 
-export function packagePrivateOwnerPasskeyFixture(parent){
+function expectedFiles(){
   const manifest={launcherType:'Nodejs',runtime:'nodejs22.x',handler:entry,
     shouldAddHelpers:false,maxDuration:25};
-  const files=[
+  return [
     ...sources.map(path=>[path,verifiedOwnerSource(root,path)]),
     ...snapshotPrivatePasskeyAssets(),
     ['.vc-config.json',JSON.stringify(manifest)+'\n'],
   ];
+}
+
+// Re-check a retained local artifact against the pinned package and this
+// source checkout; never infer its integrity from a receipt it supplied.
+function checkOutput(parent,files){
+  const fail=()=>{throw Error('private_passkey_output_mismatch');};
+  const base=resolve(parent);
+  const name='offline-owner-passkey.func';
+  if(realpathSync(base)!==base)fail();
+  const top=opendirSync(base);
+  try{if(top.readSync()?.name!==name||top.readSync()!==null)fail();}
+  finally{top.closeSync();}
+  const target=join(base,name);
+  if(!lstatSync(target).isDirectory()||realpathSync(target)!==target)fail();
+  const expected=new Map(files.map(([path,bytes])=>[path,sha(bytes)]));
+  const directories=new Set();
+  for(const path of expected.keys()){
+    for(let branch=dirname(path);branch!=='.';branch=dirname(branch))directories.add(branch);
+  }
+  function visit(branch){
+    const dir=opendirSync(join(target,branch));
+    try{
+      for(let item; (item=dir.readSync())!==null;){
+        const path=branch?branch+'/'+item.name:item.name;
+        if(item.isDirectory()&&directories.delete(path))visit(path);
+        else if(item.isFile()&&expected.has(path)){
+          if(sha(verifiedOwnerSource(target,path,{npmInventory:true}))!==expected.get(path))fail();
+          expected.delete(path);
+        }else fail();
+      }
+    }finally{dir.closeSync();}
+  }
+  visit('');
+  if(expected.size||directories.size)fail();
+}
+export function verifyPrivateOwnerPasskeyFixture(parent){
+  checkOutput(parent,expectedFiles());
+}
+
+export function packagePrivateOwnerPasskeyFixture(parent){
+  const files=expectedFiles();
   mkdirSync(parent);
   const target=join(parent,'offline-owner-passkey.func');
   mkdirSync(target);
@@ -58,5 +99,6 @@ export function packagePrivateOwnerPasskeyFixture(parent){
     mkdirSync(dirname(full),{recursive:true});
     writeFileSync(full,bytes,{flag:'wx'});
   }
+  checkOutput(parent,files);
   return target;
 }

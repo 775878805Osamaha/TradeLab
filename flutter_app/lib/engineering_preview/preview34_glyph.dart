@@ -36,6 +36,8 @@ class PreviewGlyph extends StatelessWidget {
     Icons.dark_mode_outlined,
     Icons.light_mode_outlined,
     Icons.chevron_right,
+    Icons.chevron_left,
+    Icons.near_me_outlined,
     Icons.expand_more,
     Icons.arrow_back,
     Icons.arrow_upward,
@@ -182,6 +184,11 @@ class _GlyphPainter extends CustomPainter {
         p([6, 9, 12, 15, 18, 9]);
       case Icons.chevron_right:
         p([9, 6, 15, 12, 9, 18]);
+      case Icons.chevron_left:
+        // This control closes a rail on the physical left in both locales.
+        p([15, 6, 9, 12, 15, 18]);
+      case Icons.near_me_outlined:
+        p([6, 4, 19, 13, 12.6, 13.9, 10, 20, 6, 4]);
       case Icons.arrow_back:
         p([10.5, 5.5, 4, 12, 10.5, 18.5]);
         p([4, 12, 20, 12]);
