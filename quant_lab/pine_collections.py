@@ -127,11 +127,12 @@ _METHOD_ARITIES = {
     "get": 1, "set": 2, "push": 1, "pop": 0, "shift": 0, "unshift": 1,
     "clear": 0, "size": 0, "remove": 1, "insert": 2, "first": 0, "last": 0,
     "copy": 0, "reverse": 0, "includes": 1, "indexof": 1, "lastindexof": 1,
-    "fill": (1, 3), "join": 1,
+    "fill": (1, 3), "join": 1, "sort": (0, 1), "sort_indices": (0, 1),
     "avg": 0, "sum": 0, "min": 0, "max": 0, "range": 0,
 }
 
 ARRAY_METHODS = frozenset(_METHOD_ARITIES)
+ARRAY_ORDER_METHODS = frozenset({"sort", "sort_indices"})
 ARRAY_FACTORIES = frozenset({"from", "new_int", "new_float", "new_bool", "new_string"})
 
 
@@ -193,6 +194,22 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
     if method in _NUMERIC_REDUCTIONS:
         return _reduce_numeric(method, receiver)
     items = receiver._items
+    if method in ARRAY_ORDER_METHODS:
+        if receiver.element_type not in ("int","float"):
+            raise PineCollectionError("array sorting supports numeric IDs only")
+        order=args[0] if args else "order.ascending"
+        if type(order) is not str or order not in ("order.ascending","order.descending"):
+            raise PineCollectionError("invalid array sort order")
+        descending=order=="order.descending"
+        def key(value):
+            # Ints stay ints (including exact values above double precision).
+            # Missing elements are last ascending, first descending.
+            return value is None,0 if value is None else value
+        if method=="sort":
+            items.sort(key=key,reverse=descending)
+            return None
+        return PineArray("int",sorted(range(len(items)),key=lambda i:key(items[i]),reverse=descending),
+                         receiver._reference_type)
     if method == "size":
         return len(receiver)
     if method == "copy":

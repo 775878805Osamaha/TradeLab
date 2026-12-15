@@ -103,6 +103,57 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
                 () => _draft = _draft.copyWith(
                     channelExtendRight: !_draft.channelExtendRight)),
           ]),
+        if (_draft.kind == PineWitnessDrawingKind.fibExtension)
+          group(l('امتداد فيبوناتشي', 'Fib extension'), [
+            option(
+                'fib-keep-guide',
+                l('خط الموجة', 'Wave guide'),
+                _draft.fibGuide,
+                () => _draft = _draft.copyWith(fibGuide: !_draft.fibGuide)),
+            option(
+                'fib-price-labels',
+                l('عرض الأسعار', 'Show prices'),
+                _draft.fibPrices,
+                () => _draft = _draft.copyWith(fibPrices: !_draft.fibPrices)),
+            option(
+                'fib-reverse',
+                l('عكس الاتجاه', 'Reverse'),
+                _draft.fibReverse,
+                () => _draft = _draft.copyWith(fibReverse: !_draft.fibReverse)),
+          ]),
+        if (_draft.kind == PineWitnessDrawingKind.regression) ...[
+          group(l('مصدر الانحدار', 'Regression source'), [
+            for (final (source, ar, en) in const [
+              (PineRegressionSource.close, 'الإغلاق', 'Close'),
+              (PineRegressionSource.open, 'الافتتاح', 'Open'),
+              (PineRegressionSource.high, 'الأعلى', 'High'),
+              (PineRegressionSource.low, 'الأدنى', 'Low'),
+            ])
+              option(
+                  'regression-${source.name}',
+                  l(ar, en),
+                  _draft.regressionSource == source,
+                  () => _draft = _draft.copyWith(regressionSource: source)),
+          ]),
+          for (final upper in [true, false])
+            group(
+                upper
+                    ? l('النطاق العلوي', 'Upper deviation')
+                    : l('النطاق السفلي', 'Lower deviation'),
+                [
+                  for (var value = 0; value <= 3; value++)
+                    option(
+                        'regression-${upper ? 'upper' : 'lower'}-$value',
+                        value == 0 ? l('إخفاء', 'Hide') : '$value σ',
+                        (upper
+                                ? _draft.regressionUpper
+                                : _draft.regressionLower) ==
+                            value,
+                        () => _draft = upper
+                            ? _draft.copyWith(regressionUpper: value)
+                            : _draft.copyWith(regressionLower: value)),
+                ]),
+        ],
         const SizedBox(height: 4),
         TextField(
           key: const Key('drawing-appearance-note'),

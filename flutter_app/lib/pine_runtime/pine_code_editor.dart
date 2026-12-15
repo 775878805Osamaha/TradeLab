@@ -370,6 +370,89 @@ class PineSourceController extends TextEditingController {
     return (number: low + 1, start: start, end: end);
   }
 
+  ({int first, int last})? _selectedLineRange() {
+    if (!selection.isValid || selection.end > text.length ||
+        !value.composing.isCollapsed || text.length > maxSourceLength) return null;
+    final end = selection.isCollapsed ? selection.end : selection.end - 1;
+    return (first: lineForOffset(selection.start).number,
+      last: lineForOffset(end).number);
+  }
+
+  bool _lineDirective(String line) => line.trimLeft().startsWith('//@');
+
+  /// One atomic, reversible edit. Directives and empty rows are not changed.
+  bool toggleLineComments() {
+    final range = _selectedLineRange();
+    if (range == null) return false;
+    final lines = <({int at, bool commented, int removal})>[];
+    for (var i = range.first; i <= range.last; i++) {
+      final start = _lineStarts[i - 1];
+      final row = lineForOffset(start);
+      final textLine = text.substring(start, row.end);
+      if (_lineDirective(textLine)) continue;
+      final indent = textLine.length - textLine.trimLeft().length;
+      if (indent == textLine.length) continue;
+      final content = textLine.substring(indent);
+      final commented = content.startsWith('//');
+      lines.add((at: start + indent, commented: commented,
+        removal: content.startsWith('// ') ? 3 : 2));
+    }
+    if (lines.isEmpty) return false;
+    final remove = lines.every((line) => line.commented);
+    final edits = [
+      for (final line in lines)
+        if (remove || !line.commented)
+          (start: line.at, end: line.at + (remove ? line.removal : 0),
+            value: remove ? '' : '// '),
+    ];
+    final out = StringBuffer();
+    var cursor = 0;
+    for (final edit in edits) {
+      out.write(text.substring(cursor, edit.start));
+      out.write(edit.value);
+      cursor = edit.end;
+    }
+    out.write(text.substring(cursor));
+    if (out.length > maxSourceLength) return false;
+    int move(int offset) {
+      var delta = 0;
+      for (final edit in edits) {
+        if (offset < edit.start) break;
+        if (offset < edit.end) return edit.start + delta;
+        delta += edit.value.length - (edit.end - edit.start);
+      }
+      return offset + delta;
+    }
+    value = TextEditingValue(text: out.toString(), selection: TextSelection(
+      baseOffset: move(selection.baseOffset), extentOffset: move(selection.extentOffset),
+      affinity: selection.affinity, isDirectional: selection.isDirectional,
+    ));
+    return true;
+  }
+
+  /// Duplicate complete source lines, keeping the duplicate selected in the
+  /// same direction. Never duplicate a Pine version/compile directive.
+  bool duplicateSelectedLines() {
+    final range = _selectedLineRange();
+    if (range == null) return false;
+    for (var i = range.first; i <= range.last; i++) {
+      final row = lineForOffset(_lineStarts[i - 1]);
+      if (_lineDirective(text.substring(row.start, row.end))) return false;
+    }
+    final start = _lineStarts[range.first - 1];
+    final hasNext = range.last < _lineStarts.length;
+    final end = hasNext ? _lineStarts[range.last] : text.length;
+    final chunk = text.substring(start, end);
+    final separator = hasNext ? '' : text.contains('\r\n') ? '\r\n' : '\n';
+    if (chunk.length + separator.length + text.length > maxSourceLength) return false;
+    final shift = end - start + separator.length;
+    value = TextEditingValue(text: text.replaceRange(end,end,separator + chunk),
+      selection: TextSelection(baseOffset: selection.baseOffset + shift,
+        extentOffset: selection.extentOffset + shift, affinity:selection.affinity,
+        isDirectional:selection.isDirectional));
+    return true;
+  }
+
   ({int start, int end, String prefix})? _completionTarget() {
     if (text.length > maxSourceLength ||
         !selection.isValid ||
@@ -688,6 +771,45 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     _reveal(TextRange.collapsed(offset), height, style, scaler);
   }
 
+  void _editLines(bool duplicate, {bool focusedOnly = false}) {
+    if (!widget.enabled || (focusedOnly && !_focus.hasFocus)) return;
+    final edited = duplicate ? widget.controller.duplicateSelectedLines() :
+        widget.controller.toggleLineComments();
+    if (edited && mounted) _focus.requestFocus();
+  }
+
+  Future<void> _showLineCommands() async {
+    if (!widget.enabled) return;
+    final controller = widget.controller;
+    final original = controller.value;
+    String localize(BuildContext panel, String ar, String en) =>
+        widget.localizePreviewTools ? previewLabel(panel, ar, en) : ar;
+    final selected = await showPreviewPanel<bool>(
+      context,
+      localize(context,'أوامر السطر','Line commands'),
+      Builder(builder:(panel) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PreviewRow(key:const ValueKey('pine-edit-comment'),
+            title:localize(panel,'تبديل تعليق السطر','Toggle line comment'),
+            trailing:const Padding(padding:EdgeInsetsDirectional.only(end:12),
+              child:Text('Ctrl+/',textDirection:TextDirection.ltr)),
+            onTap:()=>Navigator.pop(panel,false)),
+          PreviewRow(key:const ValueKey('pine-edit-duplicate'),
+            title:localize(panel,'تكرار الأسطر المحددة','Duplicate selected lines'),
+            trailing:const Padding(padding:EdgeInsetsDirectional.only(end:12),
+              child:Text('Ctrl+D',textDirection:TextDirection.ltr)),
+            onTap:()=>Navigator.pop(panel,true)),
+        ],
+      )),
+      fitContent:true,
+    );
+    if (mounted && selected != null && identical(controller,widget.controller) &&
+        original.text == controller.text && original.selection == controller.selection) {
+      _editLines(selected);
+    }
+  }
+
   void _showSearch() => _setSearchOpen(!_searchOpen);
 
   void _setSearchOpen(bool open) {
@@ -989,6 +1111,13 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                               ),
                       ),
                       PreviewAction(
+                        key: const ValueKey('pine-line-commands'),
+                        label: l('أوامر السطر', 'Line commands'),
+                        visibleLabel: '//',
+                        showLabel: true,
+                        onPressed: widget.enabled ? _showLineCommands : null,
+                      ),
+                      PreviewAction(
                         label: l('تراجع', 'Undo'),
                         icon: Icons.undo,
                         onPressed: widget.enabled && _undo.value.canUndo
@@ -1239,6 +1368,12 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                               width: width,
                                               child: CallbackShortcuts(
                                                 bindings: {
+                                                  if (widget.enabled) ...{
+                                                    const SingleActivator(LogicalKeyboardKey.slash, control: true): () => _editLines(false, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.slash, meta: true): () => _editLines(false, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.keyD, control: true): () => _editLines(true, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.keyD, meta: true): () => _editLines(true, focusedOnly: true),
+                                                  },
                                                   if (suggestions.isNotEmpty)
                                                     const SingleActivator(
                                                       LogicalKeyboardKey.tab,

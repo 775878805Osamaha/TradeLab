@@ -54,6 +54,15 @@ abstract final class PineDrawingShelfCodec {
             if (!drawing.channelMidline) 'channelMidline': false,
             if (drawing.channelExtendLeft) 'channelExtendLeft': true,
             if (drawing.channelExtendRight) 'channelExtendRight': true,
+            if (drawing.regressionSource != PineRegressionSource.close)
+              'regressionSource': drawing.regressionSource.name,
+            if (drawing.fibReverse) 'fibReverse': true,
+            if (!drawing.fibGuide) 'fibGuide': false,
+            if (!drawing.fibPrices) 'fibPrices': false,
+            if (drawing.regressionUpper != 2)
+              'regressionUpper': drawing.regressionUpper,
+            if (drawing.regressionLower != 2)
+              'regressionLower': drawing.regressionLower,
           },
       ],
     });
@@ -122,6 +131,16 @@ abstract final class PineDrawingShelfCodec {
           e.containsKey('channelExtendLeft') ? e['channelExtendLeft'] : false;
       final extendRight =
           e.containsKey('channelExtendRight') ? e['channelExtendRight'] : false;
+      final source = e.containsKey('regressionSource')
+          ? PineRegressionSource.values
+              .where((v) => v.name == e['regressionSource'])
+              .firstOrNull
+          : PineRegressionSource.close;
+      final upper = e.containsKey('regressionUpper') ? e['regressionUpper'] : 2;
+      final lower = e.containsKey('regressionLower') ? e['regressionLower'] : 2;
+      final fibReverse = e.containsKey('fibReverse') ? e['fibReverse'] : false;
+      final fibGuide = e.containsKey('fibGuide') ? e['fibGuide'] : true;
+      final fibPrices = e.containsKey('fibPrices') ? e['fibPrices'] : true;
       final stroke = (e['stroke'] as num).toDouble();
       final palette = e['palette'] as int;
       final mask = e['mask'] as int;
@@ -130,6 +149,22 @@ abstract final class PineDrawingShelfCodec {
       if (kind == null ||
           pattern == null ||
           fill == null ||
+          fibReverse is! bool ||
+          fibGuide is! bool ||
+          fibPrices is! bool ||
+          (kind != PineWitnessDrawingKind.fibExtension &&
+              (fibReverse || !fibGuide || !fibPrices)) ||
+          source == null ||
+          upper is! int ||
+          lower is! int ||
+          upper < 0 ||
+          upper > 3 ||
+          lower < 0 ||
+          lower > 3 ||
+          (kind != PineWitnessDrawingKind.regression &&
+              (source != PineRegressionSource.close ||
+                  upper != 2 ||
+                  lower != 2)) ||
           note is! String ||
           hidden is! bool ||
           midline is! bool ||
@@ -175,6 +210,12 @@ abstract final class PineDrawingShelfCodec {
         channelMidline: midline,
         channelExtendLeft: extendLeft,
         channelExtendRight: extendRight,
+        regressionSource: source,
+        regressionUpper: upper,
+        regressionLower: lower,
+        fibReverse: fibReverse,
+        fibGuide: fibGuide,
+        fibPrices: fibPrices,
         levels: PineWitnessFibLevels(
           ratios.map((ratio) => (ratio as num).toDouble()).toList(),
           labels.cast<String>(),

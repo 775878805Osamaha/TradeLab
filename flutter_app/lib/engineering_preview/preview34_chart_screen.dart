@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import '../data/binance_trade_range.dart';
+import 'preview34_binance_range.dart';
+
 import '../chart/chart_type_sheet.dart' show ChartKind, ChartKindGlyphPainter;
 import '../chart/chart_series_renderer.dart' show ChartPriceInput, ChartSeriesRenderer;
 import 'package:flutter/foundation.dart'
@@ -77,6 +80,7 @@ class Preview34ChartScreen extends StatefulWidget {
     required this.onAccount,
     required this.onImmersive,
     this.loadMarket,
+    this.loadRange,
     this.cTrader,
     this.issueQuoteCapability,
     this.loadOlderMarket,
@@ -93,6 +97,7 @@ class Preview34ChartScreen extends StatefulWidget {
 
   // Injected for deterministic host acceptance, never by the Android entrypoint.
   final PreviewMarketLoader? loadMarket;
+  final Future<BinanceTradeRange> Function(TradeSymbol)? loadRange;
   final Preview34CTrader? cTrader;
   // Optional read-only capability port. It is separate from all OAuth tokens.
   final PreviewQuoteCapabilityIssuer? issueQuoteCapability;
@@ -163,6 +168,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   int _playSpeed = 1;
   bool _playing = false;
   String? _status;
+  bool _rangeLoading = false;
   _PreviewMarketIssue? _marketIssue;
 
   (int, bool)? _ctraderReadState;
@@ -1539,6 +1545,26 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 )),
             ]);
           }),
+          if (_rangeAvailable) ...[
+            const SizedBox(height: 8),
+            _PriceStyleTile(
+              key: const Key('preview34-type-range'),
+              kind: ChartKind.range,
+              label: previewLabel(panel, 'المدى · جلب صفقات Binance',
+                  'Range · load Binance trades'),
+              selected: false,
+              onTap: () => Navigator.pop(panel, ChartKind.range),
+            ),
+            const SizedBox(height: 6),
+            _PriceStyleTile(
+              key: const Key('preview34-type-renko'),
+              kind: ChartKind.renko,
+              label: previewLabel(panel, 'رينكو التقليدي · جلب صفقات Binance',
+                  'Traditional Renko · load Binance trades'),
+              selected: false,
+              onTap: () => Navigator.pop(panel, ChartKind.renko),
+            ),
+          ],
           if (_lineBreakAvailable) ...[
             const SizedBox(height: 8),
             _PriceStyleTile(
@@ -1572,6 +1598,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       )),
       fitContent: true,
     );
+    if (kind == ChartKind.range || kind == ChartKind.renko) {
+      if (mounted && _current(scope)) {
+        await _showBinanceTradeChart(kind == ChartKind.renko
+            ? Preview34BinanceTradeKind.renko : Preview34BinanceTradeKind.range);
+      }
+      return;
+    }
     final eventKind = switch (kind) {
       ChartKind.lineBreak => Preview34HistoricalEventKind.lineBreak,
       ChartKind.kagi => Preview34HistoricalEventKind.kagi,
@@ -1687,6 +1720,47 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       _hasMarketHistory(_fixture) &&
       _deepReplay == null &&
       _privatePreview == null;
+
+  bool get _rangeAvailable =>
+      !_rangeLoading && _lineBreakAvailable &&
+      (widget.loadMarket == null || widget.loadRange != null);
+
+  Future<void> _showBinanceTradeChart(Preview34BinanceTradeKind kind) async {
+    if (!_rangeAvailable) return;
+    final scope = _context;
+    final symbol = _symbol;
+    // The underlying chart remains unchanged. The route is published only
+    // after the exact public trade window passes admission.
+    bool current() => _current(scope) && _replay == null &&
+        _deepReplay == null && _privatePreview == null;
+    setState(() { _rangeLoading = true; });
+    final loaded = await () async {
+      try {
+        return await (widget.loadRange?.call(symbol) ??
+            BinanceTradeRange.load(symbol.code, current: current));
+      } catch (_) {
+        if (current()) {
+          setState(() => _status = kind == Preview34BinanceTradeKind.renko
+              ? previewLabel(context, 'تعذر التحقق من صفقات Binance. لم يُفتح شارت رينكو.',
+                  'Binance trade sequence could not be verified. Renko was not opened.')
+              : previewLabel(context,
+                  'تعذر التحقق من صفقات Binance المتتالية. لم يُفتح شارت المدى.',
+                  'Binance trade sequence could not be verified. Range was not opened.'));
+        }
+        return null;
+      } finally {
+        if (mounted) setState(() => _rangeLoading = false);
+      }
+    }();
+    if (!current() || loaded == null) return;
+    if (loaded.symbol != symbol.code) {
+      setState(() => _status = previewLabel(context, 'وصل رمز مختلف.',
+          'The trade source returned a different symbol.'));
+      return;
+    }
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => Preview34BinanceTradeChart(snapshot: loaded, kind: kind)));
+  }
 
   Future<void> _showHistoricalEvents({
     Preview34HistoricalEventKind kind = Preview34HistoricalEventKind.lineBreak,
@@ -2482,7 +2556,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       color: Theme.of(context).colorScheme.surface,
       child: Column(
         children: [
-          if (_loading ||
+          if (_rangeLoading ||
+              _loading ||
               _loadingHistory ||
               _calculating ||
               _privatePreview != null ||

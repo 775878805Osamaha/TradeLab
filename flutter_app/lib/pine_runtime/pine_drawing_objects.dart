@@ -15,6 +15,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.rectangle => l('مستطيل', 'Rectangle'),
     PineWitnessDrawingKind.ellipse => l('شكل بيضاوي', 'Ellipse'),
     PineWitnessDrawingKind.triangle => l('مثلث', 'Triangle'),
+    PineWitnessDrawingKind.fibExtension =>
+      l('امتداد فيبوناتشي', 'Trend-based Fib extension'),
     PineWitnessDrawingKind.fibonacci =>
       l('تصحيح فيبوناتشي', 'Fibonacci retracement'),
     PineWitnessDrawingKind.measure =>
@@ -23,6 +25,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.timeRange => l('نطاق الوقت', 'Time range'),
     PineWitnessDrawingKind.priceChannel =>
       l('قناة سعرية متوازية', 'Price parallel channel'),
+    PineWitnessDrawingKind.regression =>
+      l('اتجاه الانحدار', 'Regression trend'),
     PineWitnessDrawingKind.channel => l('قناة متوازية', 'Parallel channel'),
   };
 }

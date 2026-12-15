@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 class _CountingTimes extends ListBase<int> {
@@ -50,6 +51,8 @@ void main() {
 
   test('same projection for legacy paint and handle hit geometry', () {
     final times = _CountingTimes(1024);
+    final raw = List.generate(times.length,
+        (i) => TradeCandle(40, 120, 30, 60 + (i % 20).toDouble()));
     for (final inverted in [false, true]) {
       for (final logarithmic in [false, true]) {
         final usedScale = ChartPriceScale(
@@ -67,7 +70,8 @@ void main() {
                 ? first
                 : (openUtcMs: 997 * 60000, price: 80.0),
             kind: kind,
-            channelAnchor: (openUtcMs: 995 * 60000, price: 130),
+            channelAnchor:
+                kind.threeAnchors ? (openUtcMs: 995 * 60000, price: 130) : null,
           );
           final current = PineWitnessDrawingProjection.project(
             line,
@@ -75,11 +79,12 @@ void main() {
             viewport,
             usedScale,
             plot,
+            rawCandles: raw,
           )!;
           expect((
             current.first,
             current.last,
-          ), line.endpoints(times, viewport, usedScale, plot));
+          ), line.endpoints(times, viewport, usedScale, plot, rawCandles: raw));
           expect(
             current.parallel,
             line.channelProjection(times, viewport, usedScale, plot),

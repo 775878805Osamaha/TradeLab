@@ -72,7 +72,41 @@ final class PinePriceChannelGeometry {
     if (!left.isFinite || !right.isFinite || left >= right) {
       return PinePriceChannelGeometry(offset, const []);
     }
-    final offsets = [0.0, offset, offset / 2];
+    return PinePriceChannelGeometry(
+        offset,
+        sample(
+          left: left,
+          right: right,
+          anchorX: a.dx,
+          anchorPrice: drawing.first.price,
+          slope: slope,
+          lowerOffset: 0,
+          upperOffset: offset,
+          midOffset: offset / 2,
+          showLower: true,
+          showUpper: true,
+          showMid: drawing.channelMidline,
+          scale: scale,
+        ));
+  }
+
+  /// Sample at bounded visible x intervals and at exact price-scale crossings.
+  static List<PinePriceChannelSection> sample({
+    required double left,
+    required double right,
+    required double anchorX,
+    required double anchorPrice,
+    required double slope,
+    required double lowerOffset,
+    required double upperOffset,
+    required double midOffset,
+    required bool showLower,
+    required bool showUpper,
+    required bool showMid,
+    required ChartPriceScale scale,
+  }) {
+    double priceAt(double x) => anchorPrice + (x - anchorX) * slope;
+    final offsets = [lowerOffset, upperOffset, midOffset];
     final count = ((right - left) / 5).ceil().clamp(1, 96);
     final points = <double>{
       for (var i = 0; i <= count; i++) left + (right - left) * i / count,
@@ -81,7 +115,7 @@ final class PinePriceChannelGeometry {
     if (slope != 0) {
       for (final shift in offsets) {
         for (final bound in [scale.minimum, scale.maximum]) {
-          final cross = a.dx + (bound - drawing.first.price - shift) / slope;
+          final cross = anchorX + (bound - anchorPrice - shift) / slope;
           if (cross.isFinite && left < cross && cross < right)
             points.add(cross);
         }
@@ -91,7 +125,7 @@ final class PinePriceChannelGeometry {
     double screen(double price) =>
         scale.y(price.clamp(scale.minimum, scale.maximum).toDouble());
     final estimate = scale.height.isFinite && scale.maximum > scale.minimum;
-    if (!estimate) return PinePriceChannelGeometry(offset, const []);
+    if (!estimate) return const [];
     final sections = <PinePriceChannelSection>[];
     for (var i = 1; i < xs.length; i++) {
       final x = xs[i - 1], next = xs[i];
@@ -109,18 +143,24 @@ final class PinePriceChannelGeometry {
         );
       }
 
-      final band = math.max(middle, middle + offset) >= scale.minimum &&
-              math.min(middle, middle + offset) <= scale.maximum
+      final band = lowerOffset != upperOffset &&
+              math.max(middle + lowerOffset, middle + upperOffset) >=
+                  scale.minimum &&
+              math.min(middle + lowerOffset, middle + upperOffset) <=
+                  scale.maximum
           ? [
-              Offset(x, screen(low)),
-              Offset(x, screen(low + offset)),
-              Offset(next, screen(high + offset)),
-              Offset(next, screen(high)),
+              Offset(x, screen(low + lowerOffset)),
+              Offset(x, screen(low + upperOffset)),
+              Offset(next, screen(high + upperOffset)),
+              Offset(next, screen(high + lowerOffset)),
             ]
           : const <Offset>[];
-      sections.add(PinePriceChannelSection(rail(0), rail(offset),
-          drawing.channelMidline ? rail(offset / 2) : null, band));
+      sections.add(PinePriceChannelSection(
+          showLower ? rail(lowerOffset) : null,
+          showUpper ? rail(upperOffset) : null,
+          showMid ? rail(midOffset) : null,
+          band));
     }
-    return PinePriceChannelGeometry(offset, List.unmodifiable(sections));
+    return List.unmodifiable(sections);
   }
 }

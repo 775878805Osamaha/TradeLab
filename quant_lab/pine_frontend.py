@@ -80,7 +80,8 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                     for a in ("top","middle","bottom") for b in ("left","center","right")},
                   "display.all":"display.all","display.none":"display.none","display.data_window":"display.data_window","display.status_line":"display.status_line",
                   "barmerge.gaps_on":"on","barmerge.gaps_off":"off",
-                  "barmerge.lookahead_on":"on","barmerge.lookahead_off":"off"}
+                  "barmerge.lookahead_on":"on","barmerge.lookahead_off":"off",
+                  "order.ascending":"order.ascending","order.descending":"order.descending"}
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int, "dynamic_requests": bool}
 STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
@@ -891,7 +892,7 @@ def compile_pine(source):
                 raise expr.token.error(f"unsupported function: {expr.value}")
             if bounds is not None and not bounds[0] <= len(expr.args) <= bounds[1]:
                 raise expr.token.error(f"unsupported arity for {expr.value}")
-            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition","time","time_close"} and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
+            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition","time","time_close","ta.correlation","ta.linreg"} and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")

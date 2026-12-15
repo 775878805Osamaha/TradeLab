@@ -1,4 +1,10 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_code_editor.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
@@ -9,6 +15,104 @@ TextEditingValue value(String text, int caret) => TextEditingValue(
 );
 
 void main() {
+  test('line comments preserve original Unicode selection, CRLF and protected Pine directives', () {
+    const original='//@version=6\r\n    a="😀"\r\n    b=1\r\nplot(b)';
+    final c=PineSourceController(text:original);
+    addTearDown(c.dispose);
+    c.selection=TextSelection(baseOffset:original.indexOf('plot'),extentOffset:0,isDirectional:true);
+    expect(c.toggleLineComments(),isTrue);
+    expect(c.text,'//@version=6\r\n    // a="😀"\r\n    // b=1\r\nplot(b)');
+    expect(c.selection.baseOffset,c.text.indexOf('plot'));
+    expect(c.selection.extentOffset,0);
+    expect(c.selection.isDirectional,isTrue);
+    expect(c.toggleLineComments(),isTrue);
+    expect(c.text,original);
+    expect(c.selection.baseOffset,original.indexOf('plot'));
+    c.selection=const TextSelection.collapsed(offset:0);
+    expect(c.toggleLineComments(),isFalse);
+    expect(c.duplicateSelectedLines(),isFalse);
+    c.value=c.value.copyWith(selection:TextSelection.collapsed(offset:original.indexOf('b=1')),
+      composing:TextRange(start:original.indexOf('b=1'),end:original.indexOf('b=1')+1));
+    expect(c.toggleLineComments(),isFalse);
+    expect(c.duplicateSelectedLines(),isFalse);
+    expect(c.text,original);
+  });
+
+  test('duplicates complete lines without corrupting the last line or source length cap', () {
+    const original='//@version=6\r\nplot(close)\r\nplot(open)';
+    final c=PineSourceController(text:original);
+    addTearDown(c.dispose);
+    c.selection=TextSelection.collapsed(offset:original.length);
+    expect(c.duplicateSelectedLines(),true);
+    expect(c.text,'$original\r\nplot(open)');
+    expect(c.selection.extentOffset,c.text.length);
+    c.value=value('a'*PineSourceController.maxSourceLength,0);
+    expect(c.duplicateSelectedLines(),false);
+    expect(c.toggleLineComments(),false);
+  });
+
+  testWidgets('line commands and Ctrl shortcuts edit the Pine source with an isolated undo history',(tester) async {
+    final source=PineSourceController(text:'//@version=6\nindicator("Public fixture")\nplot(close)\nplot(open)');
+    addTearDown(source.dispose);
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(360,620);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final evidence=Platform.environment['TRADELAB_EDITOR_LINES_EVIDENCE'];
+    if(evidence!=null){
+      for (final (name,file) in const [('EditorLinesEvidence','DejaVuSans.ttf'),('monospace','DejaVuSansMono.ttf')]) {
+        final font=FontLoader(name)..addFont(Future.value(ByteData.sublistView(
+          File('/usr/share/fonts/truetype/dejavu/$file').readAsBytesSync())));
+        await font.load();
+      }
+    }
+    const frame=ValueKey('pine-line-menu-evidence');
+    await tester.pumpWidget(RepaintBoundary(key:frame,child:MaterialApp(
+      debugShowCheckedModeBanner:false,
+      theme: evidence==null ? null : ThemeData(fontFamily:'EditorLinesEvidence'),
+      supportedLocales:const [Locale('en'),Locale('ar')],
+      localizationsDelegates:GlobalMaterialLocalizations.delegates,
+      home:Scaffold(body:PineCodeEditor(controller:source,localizePreviewTools:true)),
+    )));
+    final field=find.byKey(const ValueKey('pine-code-field'));
+    await tester.tap(field);
+    await tester.pump();
+    source.selection=TextSelection.collapsed(offset:source.text.indexOf('plot(close)')+5);
+    await tester.pumpAndSettle();
+    final menu=find.byKey(const ValueKey('pine-line-commands'));
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    if(evidence!=null){
+      final boundary=tester.renderObject<RenderRepaintBoundary>(find.byKey(frame));
+      final bytes=await tester.runAsync(() async{
+        final pic=await boundary.toImage(pixelRatio:1);
+        try{return await pic.toByteData(format:ui.ImageByteFormat.png);}finally{pic.dispose();}
+      });
+      File(evidence).writeAsBytesSync(bytes!.buffer.asUint8List(bytes.offsetInBytes,bytes.lengthInBytes));
+    }
+    await tester.tap(find.byKey(const ValueKey('pine-edit-comment')));
+    await tester.pump(const Duration(milliseconds:600));
+    expect(source.text,contains('// plot(close)'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.slash);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump(const Duration(milliseconds:600));
+    expect(source.text,contains('\nplot(close)'));
+    expect(source.text,isNot(contains('// plot(close)')));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump(const Duration(milliseconds:600));
+    expect(source.text,contains('plot(close)\nplot(close)'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(RegExp(r'plot\(close\)').allMatches(source.text).length,1);
+    expect(tester.takeException(),isNull);
+  });
+
   test('search is literal, case-sensitive, non-overlapping and UTF-16', () {
     expect(pineLiteralMatches('😀...x.x.X.', 'x.'), [
       const TextRange(start: 5, end: 7),

@@ -287,6 +287,7 @@ final class PineWorkspaceChart extends StatelessWidget {
               candles: candles,
               displayScaleCandles: synthetic ? displayCandles : null,
               drawingWitness: drawingWitness,
+              regressionWitness: enhanced && revealed.every((row) => row.confirmed),
               drawingShelfScope: replay == null ? drawingShelfScope : null,
               revealedOpenUtcMs: List<int>.unmodifiable(
                 revealed.map((row) => row.openUtcMs),

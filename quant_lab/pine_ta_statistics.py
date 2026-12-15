@@ -8,7 +8,7 @@ from collections import deque
 from math import fsum, isfinite, sqrt
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation"})
 _MAX_LENGTH = 10_000
 
 
@@ -18,6 +18,36 @@ def _number(x):
     if type(x) not in (float, int) or not isfinite(x):
         raise ValueError("expected finite numeric sample or None")
     return x
+
+
+def _centered_unit_axis(values):
+    anchor=values[0]
+    shifted=[value-anchor for value in values]
+    try:
+        representable=all(map(isfinite,shifted))
+    except OverflowError:
+        representable=False
+    if not representable:
+        # Opposite large finite observations can overflow subtraction.
+        scale=max(map(abs,values))
+        shifted=[value/scale-anchor/scale for value in values]
+    stretch=max(map(abs,shifted))
+    if stretch==0:
+        return None
+    normalized=[value/stretch for value in shifted]
+    mean=fsum(normalized)/len(normalized)
+    return [value-mean for value in normalized]
+
+
+def _pearson(pairs):
+    left,right=zip(*pairs)
+    a,b=_centered_unit_axis(left),_centered_unit_axis(right)
+    if a is None or b is None:
+        return None
+    denom=sqrt(fsum(x*x for x in a)*fsum(y*y for y in b))
+    if not denom:
+        return None
+    return max(-1.0,min(1.0,fsum(x*y for x,y in zip(a,b))/denom))
 
 
 class _Wilder:
@@ -48,6 +78,8 @@ class TAStatisticsCall:
     ADX is the Wilder average of 100*|DI+−DI−|/(DI++DI−).
     Stdev/variance, BB, BB width, mean deviation, and WMA use the last length non-NA observations.
     ROC and linreg retain positional slots rather than dropping missing bars.
+    Correlation uses only complete pairs in its fixed window; this missing
+    observation policy is a local profile, not sparse-session native parity.
     """
     def __init__(self, name):
         if name not in TA_STATISTICS_NAMES:
@@ -95,11 +127,22 @@ class TAStatisticsCall:
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3)}
+                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
         if name == "dmi":
             return self._dmi(args)
+        if name == "correlation":
+            a,b=map(_number,args[:2])
+            length=args[2]
+            self._lengths((length,))
+            if self._window is None:
+                self._window=deque(maxlen=length)
+            if a is not None and b is not None:
+                self._window.append((a,b))
+            if length<2 or len(self._window)<length:
+                return None
+            return _pearson(self._window)
         value = _number(args[0])
         length = args[1]
         setting = args[2] if len(args) == 3 else True

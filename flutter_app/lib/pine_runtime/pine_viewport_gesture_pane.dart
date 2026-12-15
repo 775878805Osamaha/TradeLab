@@ -20,6 +20,8 @@ part 'pine_drawing_shelf.dart';
 part 'pine_drawing_appearance.dart';
 part 'pine_drawing_objects.dart';
 part 'pine_price_channel.dart';
+part 'pine_regression_trend.dart';
+part 'pine_fib_extension.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -67,6 +69,7 @@ final class PineViewportGesturePane extends StatefulWidget {
     required this.plot,
     this.revealedOpenUtcMs = const [],
     this.drawingWitness = false,
+    this.regressionWitness = false,
     this.initialViewport = const ChartViewport(rightMarginBars: 2),
     this.witnessStyle,
     this.seriesIdentity,
@@ -83,6 +86,7 @@ final class PineViewportGesturePane extends StatefulWidget {
   final List<TradeCandle>? displayScaleCandles;
   final PineViewportPlot plot;
   final bool drawingWitness;
+  final bool regressionWitness;
 
   /// Timestamps from the already revealed candle prefix, never an external clock.
   final List<int> revealedOpenUtcMs;
@@ -164,12 +168,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   PineWitnessDrawingProjection? _drawingProjection(
       PineWitnessTrend line, Size plot, ChartPriceScale scale) {
     final layout = _drawingLayout;
+    if (line.kind == PineWitnessDrawingKind.regression && !widget.regressionWitness) {
+      return null;
+    }
     if (_usesPreviewDrawingLayout &&
         layout != null &&
         layout.matches(_axisTimes, _viewport, scale, plot) &&
         layout.contains(line)) return layout.forDrawing(line);
     return PineWitnessDrawingProjection._legacy(
-        line, _axisTimes, _viewport, scale, plot);
+        line, _axisTimes, _viewport, scale, plot,
+        rawCandles: widget.regressionWitness ? widget.candles : null);
   }
   final _undoDrawings = <List<PineWitnessTrend>>[];
   final _redoDrawings = <List<PineWitnessTrend>>[];
@@ -232,7 +240,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       });
       return;
     }
-    if (observed.kind != PineWitnessDrawingKind.fibonacci ||
+    if (!observed.kind.isFib ||
         option < 3 || option > 9) return;
     final mask = observed.levelMask ^ (1 << (option - 3));
     if (mask == 0) return;
@@ -263,11 +271,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   Future<void> _editFib(PineWitnessTrend observed) async {
+    final identity = widget.seriesIdentity;
     final value = await showPreviewPanel<PineWitnessFibLevels>(
         context,
-        previewLabel(context, 'مستويات Fibonacci', 'Fibonacci levels'),
+        observed.kind == PineWitnessDrawingKind.fibExtension
+            ? previewLabel(context, 'مستويات امتداد فيبوناتشي', 'Fib extension levels')
+            : previewLabel(context, 'مستويات Fibonacci', 'Fibonacci levels'),
         _FibLevelEditor(initial: observed.levels));
-    if (!mounted || value == null) return;
+    if (!mounted || value == null || widget.seriesIdentity != identity ||
+        !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
+        !_drawingRevealed(observed) || _drawingEditStart != null) return;
     final index = _selectedDrawing;
     if (index == null ||
         !identical(_drawings[index], observed) ||
@@ -912,11 +925,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (first == null) {
       _pending = next;
     } else if (PineWitnessTrend.hasArea(_drawingKind, first, next)) {
+      final candidate = PineWitnessTrend(first, next, kind: _drawingKind);
+      if (candidate.kind == PineWitnessDrawingKind.regression &&
+          (!widget.regressionWitness ||
+            PineRegressionTrendFit.compute(candidate, _axisTimes, widget.candles) == null)) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content:
+          Text(previewLabel(context, 'اختر نطاقًا من الشموع المعروضة ضمن الحد.',
+            'Choose a supported interval of revealed candles.'))));
+        return;
+      }
       _recordDrawingChange();
-      _drawings = [
-        ..._drawings,
-        PineWitnessTrend(first, next, kind: _drawingKind),
-      ];
+      _drawings = [..._drawings, candidate];
       _pending = null;
       _pendingSecond = null;
       _drawing =
@@ -950,7 +969,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (drawing.hidden) continue;
       final projected = _drawingProjection(drawing, plot, scale);
       if (projected == null) continue;
-      if (drawing.kind == PineWitnessDrawingKind.priceChannel) {
+      if (drawing.kind == PineWitnessDrawingKind.fibExtension) {
+        if (projected.fibExtension!.hit(point,
+            guide: drawing.fibGuide, fill: drawing.fillEnabled)) return i;
+        continue;
+      }
+      if (drawing.kind == PineWitnessDrawingKind.priceChannel ||
+          drawing.kind == PineWitnessDrawingKind.regression) {
         if (projected.priceChannel!.sections.any((section) =>
             section.hit(point, fill: drawing.fillEnabled))) return i;
         continue;
@@ -997,15 +1022,18 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             : null)
         : PineWitnessTrend.pick(point, _axisTimes, _viewport, scale, plot);
     if (next == null) return;
+    final baseNext = old.kind == PineWitnessDrawingKind.regression
+        ? (openUtcMs: next.openUtcMs, price: endpoint == 0 ? old.first.price : old.last.price)
+        : next;
     final first = switch (old.kind) {
       PineWitnessDrawingKind.vertical =>
         (openUtcMs: next.openUtcMs, price: old.first.price),
-      _ => endpoint == 0 ? next : old.first,
+      _ => endpoint == 0 ? baseNext : old.first,
     };
     final last = old.kind.singleAnchor
         ? first
         : endpoint == 1
-            ? next
+            ? baseNext
             : old.last;
     final third = endpoint == 2 ? next : old.channelAnchor;
     if (!PineWitnessTrend.hasArea(old.kind, first, last) ||
@@ -1015,8 +1043,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         old.copyWith(first: first, last: last, channelAnchor: third);
     if (old.kind.threeAnchors &&
         PineWitnessDrawingProjection.project(
-            updated, _axisTimes, _viewport, scale, plot) == null)
-      return;
+            updated, _axisTimes, _viewport, scale, plot) == null) return;
+    if (old.kind == PineWitnessDrawingKind.regression &&
+        PineRegressionTrendFit.compute(updated, _axisTimes, widget.candles) == null) return;
     setState(() {
       _drawingEditStart ??= _drawings;
       _drawings = [..._drawings]..[index] = updated;
@@ -1040,6 +1069,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         barDelta: b - a, verticalPixels: point.dy - origin.dy);
     final old = _drawings[index];
     if (updated == null ||
+        (updated.kind == PineWitnessDrawingKind.regression &&
+         PineRegressionTrendFit.compute(updated, _axisTimes, widget.candles) == null) ||
         (old.first == updated.first &&
             old.last == updated.last &&
             old.channelAnchor == updated.channelAnchor)) {
@@ -1149,7 +1180,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     bool contains(PineWitnessAnchor p) =>
         PineWitnessTrend._indexOfTime(_axisTimes, p.openUtcMs) != null;
     final third = drawing.channelAnchor;
-    return contains(drawing.first) && contains(drawing.last) &&
+    return (drawing.kind != PineWitnessDrawingKind.regression ||
+        widget.regressionWitness) && contains(drawing.first) && contains(drawing.last) &&
         (third == null || contains(third));
   }
 
@@ -1160,7 +1192,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final plot = _previewGestureGeometry;
     final projection = _drawingLayout?.forDrawing(drawing);
     if (plot == null || projection == null) return false;
-    if (drawing.kind == PineWitnessDrawingKind.priceChannel) {
+    if (drawing.kind == PineWitnessDrawingKind.fibExtension) {
+      return projection.fibExtension!.visible(plot, guide: drawing.fibGuide);
+    }
+    if (drawing.kind == PineWitnessDrawingKind.priceChannel ||
+        drawing.kind == PineWitnessDrawingKind.regression) {
       return projection.priceChannel!.visible;
     }
     if (drawing.kind.isRange) {
@@ -1326,6 +1362,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'تصحيح فيبوناتشي',
               'Fibonacci retracement'
             ),
+            (PineWitnessDrawingKind.fibExtension, 'امتداد فيبوناتشي',
+              'Trend-based Fib extension'),
             (
               PineWitnessDrawingKind.measure,
               'قياس السعر والوقت',
@@ -1340,6 +1378,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             ),
             (PineWitnessDrawingKind.priceChannel, 'قناة سعرية متوازية',
               'Price parallel channel'),
+            if (widget.regressionWitness)
+              (PineWitnessDrawingKind.regression, 'اتجاه الانحدار', 'Regression trend'),
           ])
             PreviewRow(
               title: previewLabel(panel, ar, en),
@@ -1542,7 +1582,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             onTap: () => Navigator.pop(panel, _editAppearance),
           ),
           for (final (value, ar, en, checked, enabled) in [
-            if (observed.kind == PineWitnessDrawingKind.fibonacci) ...[
+            if (observed.kind.isFib) ...[
               (
                 60,
                 'تعديل المستويات والأسماء',
@@ -1652,13 +1692,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.triangle => Icons.change_history,
                           PineWitnessDrawingKind.rectangle =>
                             Icons.crop_landscape,
+                          PineWitnessDrawingKind.fibExtension ||
                           PineWitnessDrawingKind.fibonacci =>
                             Icons.stacked_line_chart,
                           PineWitnessDrawingKind.priceRange => Icons.height,
                           PineWitnessDrawingKind.timeRange => Icons.width_normal,
                           PineWitnessDrawingKind.measure => Icons.square_foot,
                           PineWitnessDrawingKind.channel ||
-                          PineWitnessDrawingKind.priceChannel => Icons.ssid_chart,
+                          PineWitnessDrawingKind.priceChannel ||
+                          PineWitnessDrawingKind.regression => Icons.ssid_chart,
                           _ => Icons.draw_outlined,
                         },
                         onPressed: _axisTimes.isNotEmpty
@@ -1823,6 +1865,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               ? PineWitnessDrawingLayout.build(
                   _drawings, _axisTimes, _viewport, scale, plotSize,
                   previous: _drawingLayout,
+                  rawCandles: widget.regressionWitness ? widget.candles : null,
                 )
               : null;
           _drawingLayout = drawingLayout;
@@ -3176,14 +3219,18 @@ enum PineWitnessDrawingKind {
   triangle,
   priceRange,
   timeRange,
-  priceChannel;
+  priceChannel,
+  regression,
+  fibExtension;
+
+  bool get isFib => this == fibonacci || this == fibExtension;
 
   bool get isRange => this == priceRange || this == timeRange;
 
   bool get canFill => this == rectangle || this == ellipse ||
-      this == triangle || this == channel || this == priceChannel || this == fibonacci || isRange;
+      this == triangle || this == channel || this == priceChannel || this == regression || isFib || isRange;
 
-  bool get threeAnchors => this == channel || this == priceChannel || this == triangle;
+  bool get threeAnchors => this == channel || this == priceChannel || this == triangle || this == fibExtension;
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
@@ -3200,6 +3247,8 @@ final class PineWitnessFibLevels {
   const PineWitnessFibLevels._(this.ratios, this.names);
   static const standard = PineWitnessFibLevels._(
       [0, .236, .382, .5, .618, .786, 1], ['', '', '', '', '', '', '']);
+  static const extension = PineWitnessFibLevels._(
+      [0, .618, 1, 1.618, 2, 2.618, 4.236], ['', '', '', '', '', '', '']);
   final List<double> ratios;
   final List<String> names;
 
@@ -3253,11 +3302,20 @@ class _FibLevelEditorState extends State<_FibLevelEditor> {
     super.dispose();
   }
 
+  static String _normalizedPercent(String input) =>
+      String.fromCharCodes(input.trim().runes.map((digit) => switch (digit) {
+        >= 0x660 && <= 0x669 => digit - 0x630,
+        >= 0x6f0 && <= 0x6f9 => digit - 0x6c0,
+        0x66b || 0x2c => 0x2e,
+        0x2212 => 0x2d,
+        _ => digit,
+      }));
+
   void _apply() {
     try {
       final value = PineWitnessFibLevels([
         for (final controller in _paths)
-          double.parse(controller.text.trim().replaceAll(',', '.')) / 100,
+          double.parse(_normalizedPercent(controller.text)) / 100,
       ], [
         for (final controller in _names) controller.text.trim()
       ]);
@@ -3324,7 +3382,7 @@ final class PineWitnessTrend {
     this.kind = PineWitnessDrawingKind.trend,
     this.strokeWidth = 2,
     this.levelMask = 127,
-    this.levels = PineWitnessFibLevels.standard,
+    PineWitnessFibLevels? levels,
     this.channelAnchor,
     this.palette = 0,
     this.pattern = PineWitnessLinePattern.solid,
@@ -3335,7 +3393,14 @@ final class PineWitnessTrend {
     this.channelMidline = true,
     this.channelExtendLeft = false,
     this.channelExtendRight = false,
-  });
+    this.regressionSource = PineRegressionSource.close,
+    this.regressionUpper = 2,
+    this.regressionLower = 2,
+    this.fibReverse = false,
+    this.fibGuide = true,
+    this.fibPrices = true,
+  }) : levels = levels ?? (kind == PineWitnessDrawingKind.fibExtension
+        ? PineWitnessFibLevels.extension : PineWitnessFibLevels.standard);
   final PineWitnessAnchor first, last;
   final PineWitnessDrawingKind kind;
   final double strokeWidth;
@@ -3346,6 +3411,9 @@ final class PineWitnessTrend {
   final String note;
   final bool hidden;
   final bool channelMidline, channelExtendLeft, channelExtendRight;
+  final PineRegressionSource regressionSource;
+  final int regressionUpper, regressionLower;
+  final bool fibReverse, fibGuide, fibPrices;
   static const maxNoteLength = 96;
   static bool validNote(String text) => text.length <= maxNoteLength &&
       !RegExp(r'[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]')
@@ -3383,6 +3451,9 @@ final class PineWitnessTrend {
       channelMidline == other.channelMidline &&
       channelExtendLeft == other.channelExtendLeft &&
       channelExtendRight == other.channelExtendRight &&
+      regressionSource == other.regressionSource &&
+      regressionUpper == other.regressionUpper && regressionLower == other.regressionLower &&
+      fibReverse == other.fibReverse && fibGuide == other.fibGuide && fibPrices == other.fibPrices &&
       fill == other.fill && note == other.note && hidden == other.hidden &&
       pattern == other.pattern;
 
@@ -3401,6 +3472,12 @@ final class PineWitnessTrend {
     bool? channelMidline,
     bool? channelExtendLeft,
     bool? channelExtendRight,
+    PineRegressionSource? regressionSource,
+    int? regressionUpper,
+    int? regressionLower,
+    bool? fibReverse,
+    bool? fibGuide,
+    bool? fibPrices,
     PineWitnessAnchor? channelAnchor,
   }) =>
       PineWitnessTrend(
@@ -3419,6 +3496,12 @@ final class PineWitnessTrend {
         channelMidline: channelMidline ?? this.channelMidline,
         channelExtendLeft: channelExtendLeft ?? this.channelExtendLeft,
         channelExtendRight: channelExtendRight ?? this.channelExtendRight,
+        regressionSource: regressionSource ?? this.regressionSource,
+        regressionUpper: regressionUpper ?? this.regressionUpper,
+        regressionLower: regressionLower ?? this.regressionLower,
+        fibReverse: fibReverse ?? this.fibReverse,
+        fibGuide: fibGuide ?? this.fibGuide,
+        fibPrices: fibPrices ?? this.fibPrices,
         channelAnchor: channelAnchor ?? this.channelAnchor,
       );
 
@@ -3435,10 +3518,12 @@ final class PineWitnessTrend {
           first == last,
         PineWitnessDrawingKind.channel ||
         PineWitnessDrawingKind.priceChannel ||
+        PineWitnessDrawingKind.regression ||
         PineWitnessDrawingKind.timeRange => first.openUtcMs != last.openUtcMs,
         PineWitnessDrawingKind.priceRange => first.price != last.price,
         PineWitnessDrawingKind.rectangle ||
         PineWitnessDrawingKind.ellipse ||
+        PineWitnessDrawingKind.fibExtension ||
         PineWitnessDrawingKind.fibonacci =>
           first.openUtcMs != last.openUtcMs && first.price != last.price,
         PineWitnessDrawingKind.trend ||
@@ -3684,7 +3769,7 @@ final class PineWitnessTrend {
     PineWitnessAnchor? move(PineWitnessAnchor anchor) {
       final i = _indexOfTime(times, anchor.openUtcMs);
       if (i == null || i + shift < 0 || i + shift >= times.length) return null;
-      if (kind == PineWitnessDrawingKind.vertical) {
+      if (kind == PineWitnessDrawingKind.vertical || kind == PineWitnessDrawingKind.regression) {
         return (openUtcMs: times[i + shift], price: anchor.price);
       }
       final y = scale.y(anchor.price);
@@ -3786,11 +3871,15 @@ final class PineWitnessTrend {
     List<int> times,
     ChartViewport viewport,
     ChartPriceScale scale,
-    Size plot,
-  ) {
-    if (kind == PineWitnessDrawingKind.triangle || kind == PineWitnessDrawingKind.priceChannel) {
+    Size plot, {
+    List<TradeCandle>? rawCandles,
+  }) {
+    if (kind == PineWitnessDrawingKind.triangle ||
+        kind == PineWitnessDrawingKind.fibExtension ||
+        kind == PineWitnessDrawingKind.priceChannel ||
+        kind == PineWitnessDrawingKind.regression) {
       final shape = PineWitnessDrawingProjection.project(
-          this, times, viewport, scale, plot);
+          this, times, viewport, scale, plot, rawCandles: rawCandles);
       return shape == null ? null : (shape.first, shape.last);
     }
     if (kind.singleAnchor) {
@@ -3815,12 +3904,14 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 /// channel anchors once rather than projecting the first two a second time.
 final class PineWitnessDrawingProjection {
   const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
-      {this.vertex, this.priceChannel});
+      {this.vertex, this.priceChannel, this.regression, this.fibExtension});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
   final Offset? vertex;
   final PinePriceChannelGeometry? priceChannel;
+  final PineRegressionTrendFit? regression;
+  final PineFibExtensionGeometry? fibExtension;
   Offset? get control => vertex ?? parallel?.control;
   Rect get ellipseBounds => Rect.fromPoints(first, last);
 
@@ -3935,11 +4026,14 @@ final class PineWitnessDrawingProjection {
     List<int> times,
     ChartViewport viewport,
     ChartPriceScale scale,
-    Size plot,
-  ) {
+    Size plot, {
+    List<TradeCandle>? rawCandles,
+  }) {
     if (drawing.kind == PineWitnessDrawingKind.triangle ||
-        drawing.kind == PineWitnessDrawingKind.priceChannel) {
-      return project(drawing, times, viewport, scale, plot);
+        drawing.kind == PineWitnessDrawingKind.fibExtension ||
+        drawing.kind == PineWitnessDrawingKind.priceChannel ||
+        drawing.kind == PineWitnessDrawingKind.regression) {
+      return project(drawing, times, viewport, scale, plot, rawCandles: rawCandles);
     }
     final endpoints = drawing.endpoints(times, viewport, scale, plot);
     if (endpoints == null) return null;
@@ -3952,8 +4046,26 @@ final class PineWitnessDrawingProjection {
     List<int> times,
     ChartViewport viewport,
     ChartPriceScale scale,
-    Size plot,
-  ) {
+    Size plot, {
+    List<TradeCandle>? rawCandles,
+    PineRegressionTrendFit? fit,
+  }) {
+    if (drawing.kind == PineWitnessDrawingKind.regression) {
+      final model = fit ?? (rawCandles == null ? null :
+          PineRegressionTrendFit.compute(drawing, times, rawCandles));
+      if (model == null) return null;
+      final old = PineWitnessTrend._indexOfTime(times, drawing.first.openUtcMs);
+      final newer = PineWitnessTrend._indexOfTime(times, drawing.last.openUtcMs);
+      if (old == null || newer == null || old == newer ||
+          math.min(old, newer) != model.startIndex ||
+          math.max(old, newer) != model.endIndex) return null;
+      Offset at(int i) => Offset(viewport.chartX(index: i, plotWidth: plot.width,
+          candleCount: times.length), scale.y(model.priceAt(i.toDouble())));
+      final a = at(old), b = at(newer);
+      if (!a.isFinite || !b.isFinite) return null;
+      return PineWitnessDrawingProjection._(a, b, null, regression: model,
+        priceChannel: model.geometry(drawing, a, b, scale, plot));
+    }
     if (drawing.kind.singleAnchor) {
       final segment = drawing._singleAnchorSegment(times, viewport, scale, plot);
       return segment == null
@@ -3966,6 +4078,15 @@ final class PineWitnessDrawingProjection {
     if (a == null) return null;
     final b = drawing.last == drawing.first ? a : point(drawing.last);
     if (b == null) return null;
+    if (drawing.kind == PineWitnessDrawingKind.fibExtension) {
+      final anchor = drawing.channelAnchor;
+      final c = anchor == null ? null : point(anchor);
+      if (c == null || !PineWitnessTrend.hasArea(drawing.kind, drawing.first, drawing.last)) return null;
+      final right = viewport.chartX(
+          index: times.length - 1, plotWidth: plot.width, candleCount: times.length);
+      return PineWitnessDrawingProjection._(a, b, null, vertex: c,
+          fibExtension: PineFibExtensionGeometry.project(drawing, a, b, c, right, scale));
+    }
     if (drawing.kind == PineWitnessDrawingKind.triangle) {
       final anchor = drawing.channelAnchor;
       final c = anchor == null ? null : point(anchor);
@@ -4003,7 +4124,8 @@ final class PineWitnessDrawingProjection {
 /// unavailable/future anchors cannot be substituted at a later hit test.
 final class PineWitnessDrawingLayout {
   PineWitnessDrawingLayout._(
-      this._drawings, this._times, this._viewport, this._scale, this._size) {
+      this._drawings, this._times, this._viewport, this._scale, this._size,
+      this._rawCandles) {
     _geometry = Map<PineWitnessTrend, PineWitnessDrawingProjection?>.identity();
   }
 
@@ -4012,6 +4134,8 @@ final class PineWitnessDrawingLayout {
   final ChartViewport _viewport;
   final ChartPriceScale _scale;
   final Size _size;
+  final List<TradeCandle>? _rawCandles;
+  final _fit = <(int, int, PineRegressionSource), PineRegressionTrendFit?>{};
   late final Map<PineWitnessTrend, PineWitnessDrawingProjection?> _geometry;
 
   bool matches(List<int> times, ChartViewport viewport, ChartPriceScale scale,
@@ -4029,17 +4153,32 @@ final class PineWitnessDrawingLayout {
   static PineWitnessDrawingLayout build(
       List<PineWitnessTrend> drawings, List<int> times, ChartViewport viewport,
       ChartPriceScale scale, Size size,
-      {PineWitnessDrawingLayout? previous}) {
-    final prior = previous?.matches(times, viewport, scale, size) == true
+      {PineWitnessDrawingLayout? previous, List<TradeCandle>? rawCandles}) {
+    final prior = identical(previous?._rawCandles, rawCandles) &&
+        previous?.matches(times, viewport, scale, size) == true
         ? previous
         : null;
     if (prior != null && identical(prior._drawings, drawings)) return prior;
-    final result = PineWitnessDrawingLayout._(drawings, times, viewport, scale, size);
+    final result = PineWitnessDrawingLayout._(
+        drawings, times, viewport, scale, size, rawCandles);
+    final reuseFits = identical(previous?._times, times) &&
+        identical(previous?._rawCandles, rawCandles);
     for (final drawing in drawings) {
       if (drawing.hidden) continue;
-      result._geometry[drawing] = prior?.contains(drawing) == true
-          ? prior!.forDrawing(drawing)
-          : PineWitnessDrawingProjection.project(drawing, times, viewport, scale, size);
+      if (drawing.kind == PineWitnessDrawingKind.regression && rawCandles != null) {
+        final access = (drawing.first.openUtcMs, drawing.last.openUtcMs,
+            drawing.regressionSource);
+        final model = result._fit.putIfAbsent(access, () =>
+          reuseFits && previous!._fit.containsKey(access) ? previous._fit[access]
+              : PineRegressionTrendFit.compute(drawing, times, rawCandles));
+        result._geometry[drawing] = model == null ? null
+            : PineWitnessDrawingProjection.project(drawing, times, viewport, scale, size,
+                fit: model);
+      } else {
+        result._geometry[drawing] = prior?.contains(drawing) == true
+            ? prior!.forDrawing(drawing)
+            : PineWitnessDrawingProjection.project(drawing, times, viewport, scale, size);
+      }
     }
     return result;
   }
@@ -4267,6 +4406,10 @@ final class _TrendPainter extends CustomPainter {
               (Offset.zero & plot).contains(control)) {
             _label(canvas, channel.offsetLabel, control.translate(7, -17),
                 baseStyle: noteStyle);
+          } else if (selected == i && channel.visible &&
+              projected.regression != null && (Offset.zero & plot).contains(a)) {
+            _label(canvas, projected.regression!.summary(arabic: noteDirection == TextDirection.rtl),
+                a.translate(7, -17), direction: noteDirection, baseStyle: noteStyle);
           }
         } else if (parallel != null) {
           final area = Path()
@@ -4278,6 +4421,28 @@ final class _TrendPainter extends CustomPainter {
           canvas.drawPath(area, Paint()..color = drawingColor.withAlpha(line.fillAlpha(25)));
           _stroke(canvas, a, b, ink, lines[i].pattern);
           _stroke(canvas, parallel.from, parallel.to, ink, lines[i].pattern);
+        } else if (projected.fibExtension case final extension?) {
+          if (line.fibGuide) {
+            final guide = Paint()
+              ..strokeWidth = math.max(1.0, ink.strokeWidth * .75)
+              ..color = drawingColor.withAlpha(150);
+            _stroke(canvas, a, b, guide, PineWitnessLinePattern.dashed);
+            _stroke(canvas, b, extension.basis, guide, PineWitnessLinePattern.dashed);
+          }
+          final levels = extension.levels;
+          if (line.fillEnabled) {
+            for (var j = 1; j < levels.length; j++) {
+              canvas.drawRect(Rect.fromPoints(levels[j - 1].from, levels[j].to),
+                  Paint()..color = drawingColor.withAlpha(line.fillAlpha(j.isOdd ? 18 : 30)));
+            }
+          }
+          for (final level in levels) {
+            _stroke(canvas, level.from, level.to, ink, line.pattern);
+          }
+          for (final level in extension.labeledLevels(plot)) {
+            _label(canvas, PineFibExtensionGeometry.label(level, prices: line.fibPrices),
+                level.from.translate(4, -14), direction: noteDirection, baseStyle: noteStyle);
+          }
         } else if (lines[i].kind == PineWitnessDrawingKind.fibonacci) {
           final levels =
               lines[i].fibonacci(a, b, scale).toList(growable: false);
@@ -4399,6 +4564,8 @@ final class _TrendPainter extends CustomPainter {
     if (index == null || index >= lines.length || lines[index].hidden ||
         (!lines[index].kind.isRange &&
          lines[index].kind != PineWitnessDrawingKind.priceChannel &&
+         lines[index].kind != PineWitnessDrawingKind.regression &&
+         lines[index].kind != PineWitnessDrawingKind.fibExtension &&
          lines[index].note.isEmpty)) {
       return const [];
     }
@@ -4415,14 +4582,30 @@ final class _TrendPainter extends CustomPainter {
     final raw = projected.priceChannel;
     final channelVisible = raw != null && raw.visible && control != null &&
         bounds.contains(control);
-    final result = channelVisible ? raw.offsetLabel : range.isEmpty ? null
+    final fit = projected.regression;
+    final fitVisible = fit != null && raw?.visible == true &&
+        bounds.contains(projected.first);
+    final result = fitVisible ? fit.summary(arabic: noteDirection == TextDirection.rtl)
+        : channelVisible ? raw.offsetLabel : range.isEmpty ? null
         : line.rangeLabel(times, arabic: noteDirection == TextDirection.rtl);
-    if (!noteVisible && result == null) return const [];
+    final extension = projected.fibExtension;
     return [
-      CustomPainterSemantics(
+      if (extension != null)
+        for (final level in extension.labeledLevels(plot))
+          CustomPainterSemantics(
+            rect: Rect.fromLTWH(
+              level.from.dx.clamp(0.0, math.max(0.0, plot.width - 96)).toDouble(),
+              math.max(0.0, level.from.dy - 14), 96, 12,
+            ).intersect(bounds),
+            properties: SemanticsProperties(
+              label: PineFibExtensionGeometry.label(level, prices: line.fibPrices),
+              textDirection: noteDirection,
+            ),
+          ),
+      if (noteVisible || result != null) CustomPainterSemantics(
         rect: channelVisible ? Rect.fromCenter(
           center: control, width: 20, height: 20,
-        ).intersect(bounds) : result != null ? range : Rect.fromCenter(
+        ).intersect(bounds) : result != null && !fitVisible ? range : Rect.fromCenter(
           center: projected.first, width: 20, height: 20,
         ).intersect(bounds),
         properties: SemanticsProperties(

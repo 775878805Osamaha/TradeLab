@@ -39,7 +39,7 @@ from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
 from pine_tabular_collections import PineMap, PineMatrix, construct_map, construct_matrix, dispatch_map, dispatch_matrix
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS, PineDrawingRef, PineDrawingError, PineDrawingStore
-from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, construct_array, dispatch_array
+from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, ARRAY_ORDER_METHODS, construct_array, dispatch_array
 
 
 
@@ -1199,6 +1199,16 @@ class PineRuntime:
             except ValueError as error:
                 raise t.error(str(error)) from error
 
+        def dispatch_array_order(method,pos,kws,t):
+            try:
+                selected=bind_args(pos,kws,("id","order"),required=1)
+                rest=(selected["order"],) if "order" in selected else ()
+                return dispatch_collection(dispatch_array,method,selected["id"],*rest)
+            except ValueError as err:
+                if isinstance(err,PineError):
+                    raise
+                raise t.error(str(err)) from err
+
         def invoke_postfix(obj,method,pos,kws,t):
             if ("method",method) in self.functions:
                 result=user_invoke(self.functions[("method",method)],(obj,*pos),kws,t,fallback=True)
@@ -1208,6 +1218,8 @@ class PineRuntime:
                 return invoke_drawing("chart.point.copy",(obj,*pos),kws,t)
             if isinstance(obj,PineDrawingRef):
                 return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
+            if isinstance(obj,PineArray) and method in ARRAY_ORDER_METHODS:
+                return dispatch_array_order(method,(obj,*pos),kws,t)
             if kws and isinstance(obj,PineMatrix):
                 return dispatch_named_matrix(method,(obj,*pos),kws,t)
             if kws:
@@ -1436,6 +1448,17 @@ class PineRuntime:
                 namespace = _TA_DIRECT_NAMESPACE.get(e.value)
                 if (namespace is not None and namespace not in current
                         and ("function", e.value) not in self.functions):
+                    if e.value in {"ta.correlation","ta.linreg"} and any(arg.tag=="kw" for arg in e.args):
+                        try:
+                            names=(("source1","source2","length") if e.value=="ta.correlation"
+                                   else ("source","length","offset"))
+                            pos,kw=args_values(e.args,t)
+                            selected=bind_args(pos,kw,names,required=len(names))
+                            return builtin_ta(e,t,tuple(selected[name] for name in names))
+                        except ValueError as err:
+                            if isinstance(err,PineError):
+                                raise
+                            raise t.error(str(err)) from err
                     return builtin_ta(e, t, tuple(map(evaluate, e.args)))
             if tag=="call" and e.value in {"time","time_close"}:
                 try:
@@ -1712,6 +1735,9 @@ class PineRuntime:
                     if isinstance(obj,PineDrawingRef):
                         pos,kws=args_values(e.args,t)
                         return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
+                    if isinstance(obj,PineArray) and method in ARRAY_ORDER_METHODS:
+                        pos,kws=args_values(e.args,t)
+                        return dispatch_array_order(method,(obj,*pos),kws,t)
                     if isinstance(obj,(PineMap,PineMatrix)):
                         pos,kws=args_values(e.args,t)
                         if kws and isinstance(obj,PineMatrix):
@@ -1722,6 +1748,10 @@ class PineRuntime:
                             return dispatch_collection(dispatch_map if isinstance(obj,PineMap) else dispatch_matrix, method,obj,*pos)
                         except PineCollectionError as error:
                             raise t.error(str(error)) from error
+            if (tag=="call" and e.value.startswith("array.") and
+                    e.value[6:] in ARRAY_ORDER_METHODS):
+                pos,kws=args_values(e.args,t)
+                return dispatch_array_order(e.value[6:],pos,kws,t)
             if tag == "array_ctor":
                 options = {}
                 positions = ("size","initial_value")
@@ -1992,7 +2022,7 @@ class PineRuntime:
                     return "color"
                 if e.value in STRATEGY_GETTER_TYPES:
                     return STRATEGY_GETTER_TYPES[e.value]
-                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap"}:
+                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap","ta.correlation","ta.linreg"}:
                     return "float"
                 if e.value in {"ta.highestbars","ta.lowestbars"}:
                     return "int"

@@ -1,0 +1,416 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+
+import '../data/binance_trade_range.dart';
+import '../data/causal_market_event_tape.dart';
+import '../data/fixed_tick_renko.dart' show RenkoCapacityException;
+import 'preview34_ui.dart';
+
+enum Preview34BinanceTradeKind { range, renko }
+
+class Preview34BinanceTradeChart extends StatefulWidget {
+  const Preview34BinanceTradeChart({
+    super.key,
+    required this.snapshot,
+    required this.kind,
+  });
+  final BinanceTradeRange snapshot;
+  final Preview34BinanceTradeKind kind;
+
+  @override
+  State<Preview34BinanceTradeChart> createState() => _RangeState();
+}
+
+class _RangeState extends State<Preview34BinanceTradeChart> {
+  static const _chartBudget = 240;
+  static const _steps = [12.0, 20.0, 36.0, 55.0];
+  final _input = TextEditingController(text: '100');
+  final _scroll = ScrollController();
+  var _zoom = 1, _offset = 0, _ticks = 100;
+  var _invalid = false, _capacity = false;
+  bool get _renko => widget.kind == Preview34BinanceTradeKind.renko;
+  double _pixels = 0;
+  late CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar> _model;
+  MarketEventAddress? _selected;
+  List<BinanceTradeRangeBar> _bars = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _model = widget.snapshot.project(1, revealedSourceCount: 0);
+    _project(100);
+    _scroll.addListener(_scrollChanged);
+    _input.text = '$_ticks';
+  }
+
+  void _scrollChanged() {
+    final pixels = _scroll.offset;
+    if (mounted && (_pixels - pixels).abs() >= .5) {
+      setState(() => _pixels = pixels);
+    }
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.removeListener(_scrollChanged);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _project(int n) {
+    final snapshot = widget.snapshot;
+    try {
+      final model = _renko ? snapshot.projectRenko(n) : snapshot.project(n);
+      final first = math.max(0, model.events.length - _chartBudget);
+      _model = model;
+      _offset = first;
+      _bars = model.events.sublist(first);
+      _selected = model.addressAt(model.events.length - 1,
+          revealedSourceCount: model.source.length);
+      _invalid = false;
+      _capacity = false;
+      _ticks = n;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    } on RenkoCapacityException {
+      _invalid = false;
+      _capacity = true;
+    } on RangeError {
+      _capacity = false;
+      _invalid = true;
+    }
+  }
+
+  void _scale(int n, int selectedIndex) {
+    setState(() => _zoom = n);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || _zoom != n) return;
+      final viewport = _scroll.position.viewportDimension;
+      _scroll.jumpTo(
+          ((_bars.length - selectedIndex - .5) * _steps[n] - viewport / 2)
+              .clamp(0.0, _scroll.position.maxScrollExtent));
+    });
+  }
+
+  int? _inputNumber() =>
+      int.tryParse(String.fromCharCodes(_input.text.trim().runes.map((rune) {
+        if (rune >= 0x0660 && rune <= 0x0669) return rune - 0x0660 + 48;
+        if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
+        return rune;
+      })));
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final prefix = 'preview34-binance-${widget.kind.name}';
+    final p = PreviewPalette.of(context);
+    final snapshot = widget.snapshot;
+    final address = _selected;
+    final selection = address == null
+        ? null
+        : _model.resolve(address, revealedSourceCount: _model.source.length);
+    final selected = (selection?.eventIndex ?? _offset) - _offset;
+    return Scaffold(
+        body: SafeArea(child: LayoutBuilder(builder: (context, box) {
+      final height = math.max(210.0, box.maxHeight - 386);
+      return Column(children: [
+        Row(children: [
+          SizedBox(
+              width: 52,
+              child: PreviewAction(
+                  key: Key('$prefix-exit'),
+                  label: l('عودة للشارت', 'Back to chart'),
+                  icon: Icons.arrow_back,
+                  onPressed: () => Navigator.pop(context))),
+          Expanded(
+              child: Text(
+                  _renko
+                      ? l('رينكو التقليدي', 'Traditional Renko')
+                      : l('شموع المدى', 'Range Bars'),
+                  key: Key('$prefix-mode'),
+                  style: TextStyle(
+                      color: p.ink,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17))),
+        ]),
+        Expanded(
+            child: SingleChildScrollView(
+                child: Padding(
+          padding: const EdgeInsets.all(14),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('BINANCE:${snapshot.symbol}',
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
+            Text(
+                _renko
+                    ? l('${snapshot.trades.length} صفقة فعلية · شبكة تبدأ بأول صفقة.',
+                        '${snapshot.trades.length} Spot trades · first trade anchors the grid.')
+                    : l('${snapshot.trades.length} صفقة فعلية متتالية · لا شموع افتراضية بين الأسعار.',
+                        '${snapshot.trades.length} consecutive Spot trades · no phantom bars.'),
+                key: Key('$prefix-count'),
+                style: TextStyle(color: p.muted, fontSize: 12)),
+            Text(
+                l('أقل حركة سعرية: ${snapshot.formatPrice(snapshot.tickUnits)}',
+                    'Exchange tick size: ${snapshot.formatPrice(snapshot.tickUnits)}'),
+                style: TextStyle(color: p.muted, fontSize: 12)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                  child: TextField(
+                key: Key('$prefix-ticks'),
+                controller: _input,
+                keyboardType: TextInputType.number,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(
+                    isDense: true,
+                    labelText: _renko
+                        ? l('حجم لبنة رينكو بعدد الحركات', 'Box size in ticks')
+                        : l('المدى بعدد حركات السعر', 'Range in ticks')),
+              )),
+              PreviewAction(
+                  key: Key('$prefix-apply'),
+                  label: l('تطبيق', 'Apply'),
+                  showLabel: true,
+                  onPressed: () {
+                    final n = _inputNumber();
+                    setState(() {
+                      if (n == null) {
+                        _capacity = false;
+                        _invalid = true;
+                      } else {
+                        _project(n);
+                      }
+                    });
+                    FocusScope.of(context).unfocus();
+                  }),
+            ]),
+            if (_invalid)
+              Text(
+                  _renko
+                      ? l('حجم اللبنة خارج النطاق المدعوم.',
+                          'Box size is outside the supported bounds.')
+                      : l('المدى خارج النطاق المدعوم.',
+                          'Range is outside the supported bounds.'),
+                  key: Key('$prefix-invalid'),
+                  style: TextStyle(color: p.muted)),
+            if (_capacity)
+              Text(
+                  l('تجاوزت النتيجة 4096 لبنة. اختر حجمًا أكبر.',
+                      'More than 4,096 bricks. Choose a larger box size.'),
+                  key: Key('$prefix-capacity'),
+                  style: TextStyle(color: p.muted)),
+            if (_bars.isEmpty && !_capacity)
+              Text(_renko
+                  ? l('لم تكتمل أي لبنة في هذه النافذة.',
+                      'No completed bricks in this window.')
+                  : l('لم يكتمل المدى ضمن هذه النافذة.',
+                      'No completed range in this trade window.')),
+            if (selection != null) ...[
+              Row(children: [
+                for (final (delta, glyph, ar, en) in const [
+                  (-1, '-', 'تصغير', 'Zoom out'),
+                  (1, '+', 'تكبير', 'Zoom in'),
+                ])
+                  SizedBox(
+                      width: 44,
+                      child: PreviewAction(
+                          key: Key('$prefix-zoom-$delta'),
+                          label: l(ar, en),
+                          showLabel: true,
+                          visibleLabel: glyph,
+                          onPressed: _zoom + delta >= 0 &&
+                                  _zoom + delta < _steps.length
+                              ? () => _scale(_zoom + delta, selected)
+                              : null)),
+                Expanded(
+                    child: Text(
+                        _renko
+                            ? l('$_ticks حركة · ${_bars.length} من ${_model.events.length} لبنة',
+                                '$_ticks ticks · ${_bars.length} of ${_model.events.length} bricks')
+                            : l('$_ticks حركة · ${_bars.length} من ${_model.events.length} شمعة',
+                                '$_ticks ticks · ${_bars.length} of ${_model.events.length} bars'),
+                        key: Key('$prefix-summary'),
+                        style: TextStyle(color: p.muted, fontSize: 12))),
+              ]),
+              SizedBox(
+                  height: height,
+                  child: LayoutBuilder(builder: (context, bounds) {
+                    final viewport = math.max(1.0, bounds.maxWidth - 62);
+                    final step =
+                        math.max(_steps[_zoom], viewport / _bars.length);
+                    final total = step * _bars.length;
+                    final left = (total - viewport - _pixels)
+                        .clamp(0.0, math.max(0.0, total - viewport));
+                    final first =
+                        (left / step).floor().clamp(0, _bars.length - 1);
+                    final end = ((left + viewport) / step)
+                        .ceil()
+                        .clamp(first + 1, _bars.length);
+                    var high = _bars[first].high, low = _bars[first].low;
+                    for (var i = first + 1; i < end; i++) {
+                      high = math.max(high, _bars[i].high);
+                      low = math.min(low, _bars[i].low);
+                    }
+                    double y(int price) =>
+                        15 + (height - 50) * (high - price) / (high - low);
+                    return Row(children: [
+                      Expanded(
+                          child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: SingleChildScrollView(
+                          key: Key('$prefix-scroll'),
+                          reverse: true,
+                          scrollDirection: Axis.horizontal,
+                          controller: _scroll,
+                          child: GestureDetector(
+                              onTapUp: (tap) {
+                                final i = (tap.localPosition.dx / step).floor();
+                                if (i < 0 || i >= _bars.length) return;
+                                setState(() => _selected = _model.addressAt(
+                                    _offset + i,
+                                    revealedSourceCount: _model.source.length));
+                              },
+                              child: CustomPaint(
+                                key: Key('$prefix-plot'),
+                                size: Size(step * _bars.length, height),
+                                painter: _RangePainter(
+                                    _bars,
+                                    selected,
+                                    step,
+                                    y,
+                                    p.accent,
+                                    p.line,
+                                    p.muted,
+                                    first,
+                                    end,
+                                    _renko),
+                              )),
+                        ),
+                      )),
+                      SizedBox(
+                          height: height,
+                          width: 62,
+                          child: Stack(children: [
+                            for (final price in [high, (low + high) ~/ 2, low])
+                              Positioned(
+                                  top: y(price) - 7,
+                                  left: 5,
+                                  right: 0,
+                                  child: Text(snapshot.formatPrice(price),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                          color: p.muted, fontSize: 10))),
+                          ])),
+                    ]);
+                  })),
+              Text(
+                  _renko
+                      ? l('إغلاق اللبنة المحسوب: ${snapshot.formatPrice(selection.display.close)}',
+                          'Synthetic brick close: ${snapshot.formatPrice(selection.display.close)}')
+                      : l('إغلاق شمعة المدى: ${snapshot.formatPrice(selection.display.close)}',
+                          'Range bar close: ${snapshot.formatPrice(selection.display.close)}'),
+                  key: Key('$prefix-close')),
+              Text(
+                  l('صفقة السوق #${selection.market.id}: ${snapshot.formatPrice(selection.market.priceUnits)}',
+                      'Market trade #${selection.market.id}: ${snapshot.formatPrice(selection.market.priceUnits)}'),
+                  key: Key('$prefix-trade')),
+              if (_renko)
+                Text(
+                    l('لبنة ${(address?.intraSourceOrdinal ?? 0) + 1} من الصفقة نفسها · ليست سعر تنفيذ',
+                        'Brick ${(address?.intraSourceOrdinal ?? 0) + 1} from this trade · not an execution price'),
+                    key: Key('$prefix-brick'),
+                    style: TextStyle(color: p.muted, fontSize: 12)),
+              Text(
+                  DateTime.fromMillisecondsSinceEpoch(selection.market.utcMs,
+                          isUtc: true)
+                      .toIso8601String(),
+                  textDirection: TextDirection.ltr,
+                  key: Key('$prefix-time'),
+                  style: TextStyle(color: p.muted, fontSize: 12)),
+            ],
+            const SizedBox(height: 8),
+            Text(
+                l('لقطة للعرض فقط. لا تتوفر أوامر التداول أو Pine أو Replay.',
+                    'Read-only snapshot. Orders, Pine and Replay are unavailable.'),
+                style: TextStyle(color: p.muted, fontSize: 12)),
+          ]),
+        ))),
+      ]);
+    })));
+  }
+}
+
+class _RangePainter extends CustomPainter {
+  const _RangePainter(this.bars, this.selected, this.step, this.y, this.accent,
+      this.grid, this.labels, this.first, this.end, this.renko);
+  final List<BinanceTradeRangeBar> bars;
+  final int selected, first, end;
+  final bool renko;
+  final double step;
+  final double Function(int) y;
+  final Color accent, grid, labels;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = grid;
+    for (final level in [15.0, (size.height - 20) / 2, size.height - 35]) {
+      canvas.drawLine(Offset(0, level), Offset(size.width, level), paint);
+    }
+    if (selected >= first && selected < end) {
+      final x = (selected + .5) * step;
+      final priceY = y(bars[selected].close);
+      paint.color = accent.withValues(alpha: .55);
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height - 20), paint);
+      canvas.drawLine(Offset(0, priceY), Offset(size.width, priceY), paint);
+    }
+    for (var i = first; i < end; i++) {
+      final bar = bars[i];
+      final x = (i + .5) * step;
+      final a = y(bar.open), b = y(bar.close);
+      final top = math.min(a, b), bottom = math.max(a, b);
+      final width = step * (renko ? .96 : .56);
+      paint.color = bar.close >= bar.open
+          ? const Color(0xff089981)
+          : const Color(0xfff23645);
+      canvas.drawLine(Offset(x, y(bar.high)), Offset(x, y(bar.low)), paint);
+      canvas.drawRect(
+          Rect.fromLTRB(
+              x - width / 2, top, x + width / 2, math.max(top + 1, bottom)),
+          paint);
+      if ((bars.length - i - 1) % (69 / step).ceil() == 0) {
+        final utc = DateTime.fromMillisecondsSinceEpoch(bar.utcMs, isUtc: true);
+        String two(int value) => value.toString().padLeft(2, '0');
+        final label = TextPainter(
+            textDirection: TextDirection.ltr,
+            text: TextSpan(
+                text: '${two(utc.hour)}:${two(utc.minute)}:${two(utc.second)}',
+                style: TextStyle(
+                    color: labels, fontSize: 10, fontFamily: 'sans-serif')))
+          ..layout();
+        label.paint(
+            canvas,
+            Offset(
+                (x - label.width / 2)
+                    .clamp(0.0, math.max(0, size.width - label.width)),
+                size.height - 17));
+        label.dispose();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RangePainter old) =>
+      bars != old.bars ||
+      renko != old.renko ||
+      first != old.first ||
+      end != old.end ||
+      selected != old.selected ||
+      step != old.step ||
+      y != old.y ||
+      accent != old.accent ||
+      grid != old.grid ||
+      labels != old.labels;
+}
