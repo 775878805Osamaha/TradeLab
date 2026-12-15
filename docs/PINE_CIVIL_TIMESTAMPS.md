@@ -23,3 +23,17 @@ ambiguity. This is not a TradingView capture, exchange calendar certification,
 or Android acceptance.
 
 Reference: [TradingView Pine Script time guide](https://www.tradingview.com/pine-script-docs/concepts/time/#timestamp).
+
+
+## Calendar fields
+
+`year`, `month`, `dayofmonth`, `dayofweek`, `hour`, `minute` and `second`
+resolve the source bar's opening timestamp by default. The function forms read
+an explicit Unix timestamp and optional timezone, and return `na` when that
+time is absent. Weekday constants are Sunday through Saturday (1–7). Historical
+field references reuse the existing raw timestamp buffer and limits. Requested
+secondary contexts do not borrow the primary chart's timezone; calendar
+functions in those expressions are supported only with a literal explicit timezone.
+The selected secondary candle's time, not the primary chart's clock, is used
+under the same confirmed/gaps/lookahead policy. No exchange-timezone inference
+or week-of-year is added by this slice.

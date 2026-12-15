@@ -1332,6 +1332,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
   int _page = 0;
   int? _expandedRow;
   int _filter = 0;
+  PineClosedLedgerDirection _direction = PineClosedLedgerDirection.all;
   final _orderSearch = TextEditingController();
   ({
     Map<String, Object?> trade,
@@ -1365,15 +1366,63 @@ class _LedgerPaneState extends State<_LedgerPane> {
         return false;
       }
     }
-    if (_filter == 0) return true;
-    if (!_closed) return row['side'] == (_filter == 1 ? 'buy' : 'sell');
-    final value = double.tryParse(row['net_profit'] as String);
-    return switch (_filter) {
-      1 => value != null && value > 0,
-      2 => value != null && value < 0,
-      3 => value == 0,
-      _ => false,
-    };
+    if (_closed) {
+      return matchesPineClosedLedgerRow(
+        row,
+        direction: _direction,
+        outcome: PineClosedLedgerOutcome.values[_filter],
+      );
+    }
+    return _filter == 0 || row['side'] == (_filter == 1 ? 'buy' : 'sell');
+  }
+
+  String _directionLabel(
+    BuildContext context,
+    PineClosedLedgerDirection direction,
+  ) => switch (direction) {
+    PineClosedLedgerDirection.all => _label(context, 'الكل', 'All'),
+    PineClosedLedgerDirection.long => _label(context, 'شراء', 'Long'),
+    PineClosedLedgerDirection.short => _label(context, 'بيع', 'Short'),
+  };
+
+  Future<void> _chooseDirection() async {
+    FocusScope.of(context).unfocus();
+    final report = widget.report;
+    final selected = await showPreviewPanel<PineClosedLedgerDirection>(
+      context,
+      _label(context, 'اتجاه الصفقات المغلقة', 'Closed trade direction'),
+      Builder(builder: (sheet) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final direction in PineClosedLedgerDirection.values)
+            _ResultControl(
+              key: ValueKey('strategy-ledger-side-${direction.name}'),
+              label: _directionLabel(sheet, direction),
+              selected: direction == _direction,
+              onPressed: () => Navigator.of(sheet).pop(direction),
+            ),
+        ],
+      )),
+      fitContent: true,
+    );
+    if (!mounted || !identical(widget.report, report) || !_closed ||
+        selected == null || selected == _direction) return;
+    setState(() {
+      _direction = selected;
+      _page = 0;
+      _expandedRow = null;
+    });
+  }
+
+  void _clearClosedFilters() {
+    if (!_closed) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _direction = PineClosedLedgerDirection.all;
+      _orderSearch.clear();
+      _filter = _page = 0;
+      _expandedRow = null;
+    });
   }
 
   void _select(bool closed) {
@@ -1480,15 +1529,58 @@ class _LedgerPaneState extends State<_LedgerPane> {
           _newestFirst ? rows.length - 1 - offset : offset,
     ];
     final count = indices.length;
+    final closedFiltersActive = _closed &&
+        (_direction != PineClosedLedgerDirection.all || _filter != 0 || query.isNotEmpty);
     final visiblePage = count == 0 ? 0 : math.min(_page, (count - 1) ~/ pageSize);
     final start = visiblePage * pageSize;
     final end = math.min(count, start + pageSize);
     return ListView(
       key: ValueKey(('strategy-ledger', _closed, _filter, _newestFirst,
-          _pageEpoch, trace?.row, trace != null && _allTraceCandles)),
+          _pageEpoch, _closed ? _direction : null,
+          trace?.row, trace != null && _allTraceCandles)),
       padding: const EdgeInsets.all(16),
       children: [
         _kindRail(context),
+        if (_closed && rows.isNotEmpty) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              tr('الصفقات المطابقة: $count من ${rows.length} مؤكدة',
+                  'Matching trades: $count of ${rows.length} confirmed'),
+              key: const ValueKey('strategy-ledger-closed-scope'),
+            ),
+          ),
+          if (widget.report.closedWithoutDirection > 0)
+            Text(tr(
+              'اتجاه غير مسجل: ${widget.report.closedWithoutDirection}. يظهر عند اختيار الكل.',
+              'Direction not recorded: ${widget.report.closedWithoutDirection}. Included in All.',
+            )),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PreviewAction(
+                  key: const ValueKey('strategy-ledger-direction'),
+                  label: tr('الاتجاه: ${_directionLabel(context, _direction)}',
+                      'Direction: ${_directionLabel(context, _direction)}'),
+                  showLabel: true,
+                  labelLines: 2,
+                  icon: Icons.tune,
+                  onPressed: _chooseDirection,
+                ),
+                if (closedFiltersActive)
+                  PreviewAction(
+                    key: const ValueKey('strategy-ledger-reset-filters'),
+                    label: tr('مسح الفلاتر', 'Clear filters'),
+                    showLabel: true,
+                    labelLines: 2,
+                    onPressed: _clearClosedFilters,
+                  ),
+              ],
+            ),
+          ),
+        ],
         if (trace != null) ...[
           _ResultControl(
             key: const ValueKey('strategy-ledger-return'),
@@ -1607,7 +1699,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
                     'لا توجد تنفيذات مرشحة في هذا السجل. يمكن عرض كل تنفيذات الشمعتين.',
                     'No candidate fills in this ledger. You can inspect all fills on both candles.',
                   )
-                : _filter != 0 || query.isNotEmpty || trace != null
+                : closedFiltersActive || _filter != 0 || query.isNotEmpty || trace != null
                 ? tr(
                     'لا توجد نتائج لهذا الفلتر.',
                     'No results match this filter.',

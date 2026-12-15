@@ -14,6 +14,14 @@ PineChartCandle row(int n, double price, {bool confirmed = true}) =>
     );
 
 void main() {
+  test('ruler grid prints all decimal digits beyond binary-double precision',
+      () {
+    final model = PineClosePointFigure.fromRevealed(const [], 0,
+        boxSize: 0.00000001, reversalBoxes: 3);
+    expect(model.exactPriceForBox(999999999999999999), '9999999999.99999999');
+    expect(model.exactPriceForBox(200000000), '2');
+    expect(model.exactPriceForBox(100000010), '1.0000001');
+  });
   test('ATR-seeded P&F grid uses only original closed calibration rows', () {
     PineChartCandle raw(int n, double high, double low, double close,
         {bool confirmed = true}) {

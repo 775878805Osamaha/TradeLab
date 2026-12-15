@@ -52,6 +52,20 @@ final class PineClosePointFigure {
 
   double priceForBox(int boxIndex) => (boxIndex * boxUnits) / unitScale;
 
+  /// Exact presentation of the display grid, independent of binary-double
+  /// conversion. BigInt also covers empty ruler rows above the source bounds.
+  String exactPriceForBox(int boxIndex) {
+    final units = BigInt.from(boxIndex) * BigInt.from(boxUnits);
+    final scale = BigInt.from(unitScale);
+    final digits = units.abs();
+    final whole = digits ~/ scale;
+    final remainder = digits.remainder(scale);
+    final sign = units.isNegative ? '-' : '';
+    if (remainder == BigInt.zero) return '$sign$whole';
+    final fraction = remainder.toString().padLeft(8, '0');
+    return '$sign$whole.${fraction.replaceFirst(RegExp(r'0+$'), '')}';
+  }
+
   /// Resolve one displayed box into its exact raw source close, without
   /// expanding the synthetic grid or seeking into hidden source rows.
   MarketEventAddress? addressForBox({

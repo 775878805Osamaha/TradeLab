@@ -269,7 +269,7 @@ function fixtureController({clientId='46509_fixture',browserPolicy=()=>true}={})
   const h=harness(),gate={admitted:true,qualified:true,attempts:0,redirects:0,options:0};
   const flow=createOwnerDataCallback({clientId,key:randomBytes(32),now:()=>h.clock,
     consumeOwnerInvitation:()=>assert.fail('manual invite never allowed'),passkeyAuthority:h.proof});
-  let pastFinish=null;
+  let pastFinish=null,pastIssue=null;
   const handler=createPrivateOwnerConnectFixture({
     proof:{
       ownerAvailable:signal=>h.proof.ownerAvailable(signal),
@@ -280,11 +280,17 @@ function fixtureController({clientId='46509_fixture',browserPolicy=()=>true}={})
         return checked;
       },
     },
-    flow:{issueFromPasskey:(...args)=>{gate.redirects++;return flow.issueFromPasskey(...args);}},
+    flow:{async issueFromPasskey(...args){
+      gate.redirects++;
+      const issued=await flow.issueFromPasskey(...args);
+      await pastIssue?.();
+      return issued;
+    }},
     qualifiedFixture:async()=>gate.qualified,
     authorizeBrowser:async(req,pins)=>{gate.attempts++;return gate.admitted&&await browserPolicy(req,pins)===true;},
   });
-  return {h,handler,flow,gate,onFinish:callback=>{pastFinish=callback;}};
+  return {h,handler,flow,gate,onFinish:callback=>{pastFinish=callback;},
+    onIssue:callback=>{pastIssue=callback;}};
 }
 async function start({handler},challenge){
   const result=await handler(post('/options',{challenge}));
@@ -363,6 +369,22 @@ test('unmounted owner-connect fixture fences app mismatch, revoked authorization
     assert.equal(response.status,404);
     assert.equal(response.headers.getSetCookie().length,0);
     assert.equal(f.gate.redirects,effect==='nonfixture-client'?1:0);
+  }
+});
+
+test('offline owner session does not deliver the issued response after late admission withdrawal',async()=>{
+  for(const revoke of ['admitted','qualified']){
+    const f=fixtureController(),challenge=appChallenge(),{options,cookie}=await start(f,challenge);
+    f.onIssue(()=>{f.gate[revoke]=false;});
+    const response=await f.handler(post('/verify',{
+      challenge,response:signed(options.challenge,{counter:3}),
+    },{Cookie:cookie}));
+    assert.equal(f.gate.redirects,1);
+    assert.equal(f.h.commits,1);
+    assert.equal(response.status,404);
+    assert.equal(response.headers.getSetCookie().length,0);
+    assert.equal(response.headers.get('location'),null);
+    assert.equal(await response.text(),'');
   }
 });
 

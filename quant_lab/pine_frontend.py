@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import re
 
+from pine_timezone import CALENDAR_PARTS, WEEKDAY_CONSTANTS
 from pine_ta import TA_NAMES
 from pine_ta_extended import TA_EXTENDED_NAMES
 from pine_ta_stage12 import TA_STAGE12_NAMES
@@ -135,10 +136,11 @@ VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
 NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10), "log.info": (1, 1),
           "timestamp": (1, 7), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "fixnan": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
           "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
+NATIVE.update({name: (1, 2) for name in CALENDAR_PARTS})
 VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt"})
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
-            "barstate.ishistory", "barstate.isrealtime"} | PRICE_AVERAGE_FIELDS | VOLUME_SERIES
+            "barstate.ishistory", "barstate.isrealtime"} | PRICE_AVERAGE_FIELDS | VOLUME_SERIES | set(WEEKDAY_CONSTANTS)
 
 BUILTINS = BUILTINS | set(MATH_CONSTANTS) | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory","chart.right_visible_bar_time"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
     "line.all","box.all","label.all",
@@ -697,7 +699,7 @@ def compile_pine(source):
     current_function=None
     current_function_parameters=frozenset()
     qualified={name:3 for name in BUILTINS}
-    qualified.update({name:0 for name in set(COLOR_CONSTANTS)|set(MODE_CONSTANTS)|set(DRAWING_CONSTANTS)|set(MATH_CONSTANTS)})
+    qualified.update({name:0 for name in set(COLOR_CONSTANTS)|set(MODE_CONSTANTS)|set(DRAWING_CONSTANTS)|set(MATH_CONSTANTS)|set(WEEKDAY_CONSTANTS)})
     qualified.update({name:2 for name in BUILTINS if name.startswith(("syminfo.","timeframe.","chart."))})
     def pure_scalar_math(expr):
         # A local receiver or user method named "math" must not inherit
@@ -801,7 +803,7 @@ def compile_pine(source):
 
     def _constant_in_scope(expr, allow_shadowed_global=False):
         return (expr.tag in {"lit", "number"}
-                or expr.tag == "name" and (expr.value in MATH_CONSTANTS
+                or expr.tag == "name" and (expr.value in MATH_CONSTANTS or expr.value in WEEKDAY_CONSTANTS
                     or expr.value in immutable_constants and (allow_shadowed_global or expr.value not in may_shadow))
                 or (expr.tag in {"binary", "unary", "choice", "kw"} or timestamp_date_constructor(expr))
                 and all(_constant_in_scope(a, allow_shadowed_global) for a in expr.args))
@@ -937,7 +939,7 @@ def compile_pine(source):
                 raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
             items=selection.args if selection.tag=="tuple" else (selection,)
             # Reuse general expression analysis, without inheriting chart-local values.
-            remote_visible=set(REMOTE_FIELDS)|VOLUME_SERIES|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid",
+            remote_visible=set(REMOTE_FIELDS)|VOLUME_SERIES|set(WEEKDAY_CONSTANTS)|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid",
                             "syminfo.ticker","syminfo.prefix","timeframe.period",
                             "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
             remote_visible.difference_update(current_function_parameters)
@@ -952,7 +954,7 @@ def compile_pine(source):
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value
             field = expr.tag == "name" and "." in name and name.split(".",1)[0] in visible
-            if name not in visible and not field:
+            if name not in visible and not field and (requested_expression or name not in CALENDAR_PARTS):
                 raise expr.token.error(f"unresolved identifier: {name}")
         if expr.tag == "call":
             bounds = NATIVE.get(expr.value)
@@ -995,7 +997,17 @@ def compile_pine(source):
                 raise expr.token.error(f"unsupported function: {expr.value}")
             if bounds is not None and not bounds[0] <= len(expr.args) <= bounds[1]:
                 raise expr.token.error(f"unsupported arity for {expr.value}")
-            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition","time","time_close","timestamp"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
+            if requested_expression and expr.value in CALENDAR_PARTS:
+                # Secondary contexts must not quietly borrow chart metadata.
+                # A literal, explicitly supplied timezone has no such dependency.
+                zone = next((a.args[0] for a in expr.args
+                             if a.tag == "kw" and a.value == "timezone"), None)
+                if zone is None and len(expr.args) == 2 and expr.args[1].tag != "kw":
+                    zone = expr.args[1]
+                if zone is None or zone.tag != "lit" or type(zone.value) is not str:
+                    raise expr.token.error(
+                        "calendar access in request expressions requires remote exchange timezone support or a literal timezone")
+            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | CALENDAR_PARTS | {"alert","alertcondition","time","time_close","timestamp"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
@@ -1030,7 +1042,7 @@ def compile_pine(source):
     def constant(expr):
         return (expr.tag in {"lit", "number"}
                 or expr.tag == "name" and (expr.value in constants or expr.value in COLOR_CONSTANTS
-                                           or expr.value in MATH_CONSTANTS)
+                                           or expr.value in MATH_CONSTANTS or expr.value in WEEKDAY_CONSTANTS)
                 or (pure_scalar_math(expr) or timestamp_date_constructor(expr)
                     or expr.tag == "call" and expr.value in {"color.new","color.rgb"})
                 and all(map(constant,expr.args))

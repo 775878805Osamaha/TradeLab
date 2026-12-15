@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 import math
 import operator
 
+from pine_timezone import CALENDAR_PARTS, WEEKDAY_CONSTANTS, calendar_part
 from pine_frontend import (MODE_CONSTANTS, VOLUME_SERIES, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
                            STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES,
                            INPUT_FORM_NAMES, INPUT_SOURCE_FIELDS, input_form_arguments, PineError, compile_pine)
@@ -87,7 +88,7 @@ def _expression_names(palette):
     return (DRAWING_CONSTANTS | MODE_CONSTANTS | palette | ALERT_FREQUENCIES |
             {"ta.tr": _NAME_TRUE_RANGE, "format.mintick": "format.mintick"} |
             TABLE_POINT_CONSTANTS | dict.fromkeys(STRATEGY_VALUES, _NAME_STRATEGY) |
-            VISUAL_CONSTANTS | STRATEGY_CONSTANTS | MATH_CONSTANTS)
+            VISUAL_CONSTANTS | STRATEGY_CONSTANTS | MATH_CONSTANTS | WEEKDAY_CONSTANTS)
 
 
 _EXPRESSION_NAMES_V5 = _expression_names(COLOR_CONSTANTS_V5)
@@ -511,9 +512,14 @@ class PineRuntime:
                 price_inputs.add(e.value)
             if e.tag=="call" and e.value=="max_bars_back":
                 series,length=e.args
-                self._depth[series.value]=max(self._depth.get(series.value,0),int(length.value))
+                name = series.value
+                self._depth[name] = max(self._depth.get(name, 0), int(length.value))
+                if name in CALENDAR_PARTS:
+                    self._depth["time"] = max(self._depth.get("time", 0), int(length.value))
             if e.tag == "history":
                 name, offset = e.value
+                if name in CALENDAR_PARTS:
+                    self._depth["time"] = max(self._depth.get("time", 0), offset)
                 if name in PRICE_AVERAGE_FIELDS:
                     price_inputs.add(name)
                 self._depth[name] = max(self._depth.get(name, 0), offset)
@@ -521,6 +527,8 @@ class PineRuntime:
                 if e.value in PRICE_AVERAGE_FIELDS:
                     price_inputs.add(e.value)
                 self._depth[e.value] = 5000
+                if e.value in CALENDAR_PARTS:
+                    self._depth["time"] = 5000
             for arg in e.args:
                 collect(arg)
 
@@ -1432,6 +1440,11 @@ class PineRuntime:
                     return current["ta.tr"] if "ta.tr" in current else chart_true_range()
                 if bound is not MISSING:
                     return bound
+                if name in CALENDAR_PARTS and name not in current:
+                    try:
+                        return calendar_part(name, bar.time, self.chart_meta.get("syminfo.timezone"))
+                    except ValueError as exc:
+                        raise t.error(str(exc)) from exc
                 if name in VOLUME_SERIES and "ta" in current:
                     return field_value(name,t)
                 value = current_value(name, MISSING)
@@ -1524,6 +1537,15 @@ class PineRuntime:
                     raise t.error("history of a shadowed volume-series member is not supported")
                 if name in MATH_CONSTANTS:
                     return MATH_CONSTANTS[name] if offset <= self.count else None
+                if name in WEEKDAY_CONSTANTS:
+                    return WEEKDAY_CONSTANTS[name] if offset <= self.count else None
+                if name in CALENDAR_PARTS and name not in current:
+                    source = self.history.get("time", ())
+                    stamp = bar.time if offset == 0 else source[-offset] if len(source) >= offset else None
+                    try:
+                        return calendar_part(name, stamp, self.chart_meta.get("syminfo.timezone"))
+                    except ValueError as exc:
+                        raise t.error(str(exc)) from exc
                 constants=palette if name in palette else MODE_CONSTANTS if name in MODE_CONSTANTS else DRAWING_CONSTANTS
                 if name in constants:
                     return constants[name] if offset<=self.count else None
@@ -1749,6 +1771,14 @@ class PineRuntime:
                     raise t.error(str(error)) from error
             if tag == "tuple":
                 return tuple(map(evaluate,e.args))
+            if tag == "call" and e.value in CALENDAR_PARTS:
+                try:
+                    args, kwargs = args_values(e.args, t)
+                    fields = bind_args(args, kwargs, ("time", "timezone"), required=1)
+                    return calendar_part(e.value, fields["time"],
+                                         fields.get("timezone", self.chart_meta.get("syminfo.timezone")))
+                except ValueError as exc:
+                    raise t.error(str(exc)) from exc
             if tag == "call" and e.value in REMOTE_NAMES:
                 return request(e)
             if tag == "call" and e.value in INPUT_FORM_NAMES:
@@ -2166,6 +2196,8 @@ class PineRuntime:
                 if values <= {"int","float"}:
                     return "float" if "float" in values or e.value=="/" else "int"
             if e.tag=="call":
+                if e.value in CALENDAR_PARTS or e.value == "timestamp":
+                    return "int"
                 if e.value == "fixnan" and len(e.args) == 1:
                     return inferred_expression(e.args[0], requested)
                 if e.value == "nz" and any(inferred_expression(a, requested) == "color" for a in e.args):

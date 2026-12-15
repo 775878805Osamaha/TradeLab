@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_point_figure_panel.dart';
@@ -151,7 +152,9 @@ void main() {
         findsOneWidget);
     expect(t.widget<Text>(level).data, 'Synthetic box level: 104');
     await t.enterText(size, '٢٫٥');
-    await t.enterText(reversal, '٢');
+    await t.enterText(reversal, '۲');
+    expect(t.widget<TextField>(size).controller!.text, '2.5');
+    expect(t.widget<TextField>(reversal).controller!.text, '2');
     await t.tap(apply);
     await t.pumpAndSettle();
     expect(
@@ -320,21 +323,30 @@ void main() {
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
     if (evidence != null) {
-      final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
-          .readAsBytesSync();
-      for (final font in ['PointFigureEvidence', 'sans-serif']) {
-        await (FontLoader(font)
+      for (final (family, path) in [
+        ('PointFigureEvidence', 'NotoSans-Regular.ttf'),
+        ('sans-serif', 'NotoSans-Regular.ttf'),
+        ('PointFigureArabic', 'NotoSansArabic-Regular.ttf'),
+      ]) {
+        final raw =
+            File('/usr/share/fonts/truetype/noto/$path').readAsBytesSync();
+        await (FontLoader(family)
               ..addFont(Future.value(ByteData.sublistView(raw))))
             .load();
       }
     }
     const root = Key('public-pnf-root');
-    await t.pumpWidget(RepaintBoundary(
+    Future<void> pump(String language) => t.pumpWidget(RepaintBoundary(
         key: root,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
+          locale: Locale(language),
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: ThemeData(
-              fontFamily: evidence == null ? null : 'PointFigureEvidence'),
+              fontFamily: evidence == null ? null : 'PointFigureEvidence',
+              fontFamilyFallback:
+                  evidence == null ? null : const ['PointFigureArabic']),
           home: Preview34HistoricalEventRoute(
             symbol: 'BINANCE:BTCUSDT',
             interval: '15m',
@@ -342,6 +354,8 @@ void main() {
             kind: Preview34HistoricalEventKind.pointAndFigure,
           ),
         )));
+    await pump('en');
+    await t.pumpAndSettle();
     final size = find.byKey(const Key('preview34-point-figure-size'));
     await t.enterText(size, '100');
     await t.tap(find.byKey(const Key('preview34-point-figure-apply')));
@@ -387,6 +401,7 @@ void main() {
     expect(t.widget<Text>(applied).data, 'Applied grid: Traditional · 100');
     expect(t.widget<Text>(p('source-time')).data, time);
     await t.enterText(p('atr-length'), '١٤');
+    expect(t.widget<TextField>(p('atr-length')).controller!.text, '14');
     await t.tap(p('apply'));
     await t.pumpAndSettle();
     expect(p('invalid'), findsNothing);
@@ -397,7 +412,27 @@ void main() {
     final exact = source.singleWhere((bar) => bar.closeUtcMs == atrStamp);
     expect(t.widget<Text>(p('market')).data,
         'Original market close: ${exact.candle.close}');
-    if (evidence != null) {
+    final plot = p('plot');
+    final painter = t.widget<CustomPaint>(plot).painter as dynamic;
+    final ruler = t.getSize(plot).width -
+        (painter.columns as int) * (painter.cell as double);
+    expect(ruler, greaterThan(75)); // Old 61dp gutter clipped 8-digit levels.
+    final exactAxisLevel =
+        painter.model.exactPriceForBox(painter.top) as String;
+    expect(exactAxisLevel.split('.').last, hasLength(8));
+
+    Future<void> record(String? file) async {
+      final scroll = t.state<ScrollableState>(find
+          .descendant(
+              of: find.byType(SingleChildScrollView),
+              matching: find.byType(Scrollable))
+          .first);
+      scroll.position.jumpTo(0);
+      await t.pumpAndSettle();
+      expect(scroll.position.pixels, 0);
+      expect(t.getTopLeft(p('mode')).dy,
+          lessThan(t.getTopLeft(p('atr-length')).dy));
+      if (file == null) return;
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {
         final image = await boundary.toImage();
@@ -408,7 +443,17 @@ void main() {
           image.dispose();
         }
       });
-      File(evidence).writeAsBytesSync(bytes!);
+      File(file).writeAsBytesSync(bytes!);
     }
+
+    await record(evidence);
+    await pump('ar');
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(p('mode')).data, 'النقطة والشكل · 15m');
+    expect(t.widget<Text>(p('market')).data,
+        'إغلاق السوق الأصلي: ${exact.candle.close}');
+    expect(t.widget<TextField>(p('atr-length')).controller!.text, '14');
+    await record(evidence?.replaceFirst(RegExp(r'\.png$'), '-AR.png'));
+    expect(t.takeException(), isNull);
   }, skip: receipt == null);
 }

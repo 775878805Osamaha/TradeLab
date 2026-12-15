@@ -49,3 +49,26 @@ def unambiguous_local_ms(local, zone):
     if len(choices) != 1:
         raise ValueError("civil timestamp is ambiguous or nonexistent")
     return choices.pop()
+
+
+CALENDAR_PARTS = frozenset({"year", "month", "dayofmonth", "dayofweek", "hour", "minute", "second"})
+WEEKDAY_CONSTANTS = {
+    f"dayofweek.{name}": index
+    for index, name in enumerate("sunday monday tuesday wednesday thursday friday saturday".split(), 1)
+}
+
+
+def calendar_part(field, stamp, zone):
+    if stamp is None:
+        return None
+    if type(stamp) is not int:
+        raise ValueError(f"{field} requires integer epoch milliseconds")
+    if zone is None:
+        raise ValueError(f"{field} requires an explicit or exchange timezone")
+    try:
+        civil = (EPOCH + timedelta(milliseconds=stamp)).astimezone(time_zone(zone))
+    except OverflowError as exc:
+        raise ValueError("calendar timestamp is outside the supported range") from exc
+    if field == "dayofweek":
+        return (civil.weekday() + 1) % 7 + 1
+    return civil.day if field == "dayofmonth" else getattr(civil, field)

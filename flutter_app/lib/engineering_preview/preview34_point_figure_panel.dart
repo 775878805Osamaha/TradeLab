@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
@@ -28,7 +29,25 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
   static const _cells = [14.0, 17.0, 20.0, 25.0, 31.0, 39.0];
   int _zoom = 2;
   double get _cell => _cells[_zoom];
-  static const _rulerWidth = 61.0;
+  static const _rulerInset = 5.0;
+  static const _minRulerWidth = 61.0;
+
+  // Reserve a stable ruler width even while panning or pinching. Every
+  // possible viewport row has at most this many integral and fractional
+  // digits. Measured tabular digits keep labels intact across Linux/Android.
+  double _rulerWidth(PineClosePointFigure model, double width) {
+    final widestPrice = model.exactPriceForBox(_maxBox + _maxRows);
+    final wholeDigits = widestPrice.split('.').first.length;
+    final fraction = model.exactPriceForBox(1).split('.').skip(1).firstOrNull;
+    final decimal = fraction == null ? '' : '.${'8' * fraction.length}';
+    final sample = '${'8' * wholeDigits}$decimal';
+    final text = _priceLabel(sample, Colors.transparent)..layout();
+    final reserved =
+        math.max(_minRulerWidth, text.width.ceilToDouble() + 2 * _rulerInset);
+    text.dispose();
+    return math.min(reserved, math.max(0.0, width - _cells.last));
+  }
+
   static const _axisHeight = 22.0;
   static const _maxColumns = 24, _maxRows = 24;
   final _boxInput = TextEditingController(text: '1');
@@ -76,8 +95,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     super.dispose();
   }
 
-  String _plain(String value) =>
-      String.fromCharCodes(value.trim().runes.map((rune) {
+  String _plain(String value) => String.fromCharCodes(value.runes.map((rune) {
         if (rune >= 0x0660 && rune <= 0x0669) return rune - 0x0660 + 48;
         if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
         return rune == 0x066b ? 46 : rune;
@@ -178,8 +196,8 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     _priceCenter = (_priceCenter + boxes).clamp(_minBox, _maxBox);
   }
 
-  int _columns(double width, double cell) =>
-      ((width - _rulerWidth) / cell).floor().clamp(1, _maxColumns);
+  int _columns(double width, double cell, double rulerWidth) =>
+      ((width - rulerWidth) / cell).floor().clamp(1, _maxColumns);
   int _rows(double height, double cell) =>
       ((height - _axisHeight) / cell).floor().clamp(1, _maxRows);
 
@@ -206,7 +224,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
       );
 
   void _scale(ScaleUpdateDetails event, Size size, int left, int top, int rows,
-      int count) {
+      int count, double rulerWidth) {
     if (event.pointerCount >= 2) {
       if (!event.scale.isFinite || event.scale <= 0) return;
       final focal = event.localFocalPoint;
@@ -224,7 +242,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
       }
       if (nearest == _zoom) return;
       final cell = _cells[nearest];
-      final targetColumns = _columns(size.width, cell);
+      final targetColumns = _columns(size.width, cell, rulerWidth);
       final targetRows = _rows(size.height, cell);
       final targetLeft = (anchor.column - focal.dx / cell).round();
       final targetTop = (anchor.row + focal.dy / cell).round();
@@ -298,10 +316,10 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         if (model != null)
           Text(
               model.calibrationBars == null
-                  ? l('الشبكة المطبّقة: تقليدية · ${_format(model.priceForBox(1))}',
-                      'Applied grid: Traditional · ${_format(model.priceForBox(1))}')
-                  : l('الشبكة المطبّقة: ATR ${model.calibrationBars} · ${_format(model.priceForBox(1))}',
-                      'Applied grid: ATR ${model.calibrationBars} · ${_format(model.priceForBox(1))}'),
+                  ? l('الشبكة المطبّقة: تقليدية · ${model.exactPriceForBox(1)}',
+                      'Applied grid: Traditional · ${model.exactPriceForBox(1)}')
+                  : l('الشبكة المطبّقة: ATR ${model.calibrationBars} · ${model.exactPriceForBox(1)}',
+                      'Applied grid: ATR ${model.calibrationBars} · ${model.exactPriceForBox(1)}'),
               key: const Key('preview34-point-figure-applied-grid'),
               style: TextStyle(color: palette.muted, fontSize: 12)),
         if (_wantAtr)
@@ -328,10 +346,11 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
             showLabel: true,
             horizontalPadding: 5,
             onPressed: () {
-              setState(() => _apply(double.tryParse(_plain(_boxInput.text)),
-                  int.tryParse(_plain(_reversalInput.text)),
+              setState(() => _apply(
+                  double.tryParse(_plain(_boxInput.text.trim())),
+                  int.tryParse(_plain(_reversalInput.text.trim())),
                   atr: _wantAtr,
-                  atrLength: int.tryParse(_plain(_atrInput.text))));
+                  atrLength: int.tryParse(_plain(_atrInput.text.trim()))));
               FocusScope.of(context).unfocus();
             },
           ),
@@ -381,7 +400,8 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
           SizedBox(
             height: widget.height,
             child: LayoutBuilder(builder: (context, bounds) {
-              final count = _columns(bounds.maxWidth, _cell);
+              final rulerWidth = _rulerWidth(model, bounds.maxWidth);
+              final count = _columns(bounds.maxWidth, _cell, rulerWidth);
               final rows = _rows(bounds.maxHeight, _cell);
               final left = math.max(0, _right - count + 1);
               final right = _right;
@@ -442,7 +462,8 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
                       left,
                       top,
                       rows,
-                      count),
+                      count,
+                      rulerWidth),
                   onScaleEnd: (_) {
                     _drag = Offset.zero;
                     _pinch = null;
@@ -478,8 +499,8 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         ],
         if (model != null && selection != null) ...[
           Text(
-              l('مستوى الصندوق المحسوب: ${_format(model.priceForBox(_box))}',
-                  'Synthetic box level: ${_format(model.priceForBox(_box))}'),
+              l('مستوى الصندوق المحسوب: ${model.exactPriceForBox(_box)}',
+                  'Synthetic box level: ${model.exactPriceForBox(_box)}'),
               key: const Key('preview34-point-figure-level')),
           Text(
               l('إغلاق السوق الأصلي: ${selection.market.candle.close}',
@@ -503,6 +524,14 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         key: key,
         controller: controller,
         textDirection: TextDirection.ltr,
+        inputFormatters: [
+          TextInputFormatter.withFunction((old, next) {
+            if (!next.composing.isCollapsed) return next;
+            // All substituted code points are single UTF-16 code units. Keep
+            // both the cursor/selection and any active IME composition intact.
+            return next.copyWith(text: _plain(next.text));
+          })
+        ],
         keyboardType: TextInputType.numberWithOptions(decimal: decimal),
         decoration: InputDecoration(isDense: true, labelText: label),
       );
@@ -521,10 +550,19 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
       );
 }
 
-String _format(double value) {
-  final raw = value.toStringAsFixed(8);
-  return raw.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
-}
+TextPainter _priceLabel(String value, Color color) => TextPainter(
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      text: TextSpan(
+        text: value,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontFamily: 'sans-serif',
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
 
 class _Board extends CustomPainter {
   const _Board(
@@ -557,13 +595,32 @@ class _Board extends CustomPainter {
     for (var i = 0; i <= rows; i++) {
       final y = i * cell;
       canvas.drawLine(Offset(0, y), Offset(width, y), paint);
-      if (i < rows && (i == 0 || i == rows - 1 || i % 3 == 0)) {
-        _text(
-            canvas,
-            _format(model.priceForBox(top - i)),
-            Offset(width + 5, (i + .5) * cell - 6),
-            math.max(0, size.width - width - 5));
+    }
+    final selectedRow = top - selectedBox;
+    final selectedVisible = selectedColumn >= left &&
+        selectedColumn < left + columns &&
+        selectedRow >= 0 &&
+        selectedRow < rows;
+    for (var i = 0; i < rows; i++) {
+      final selected = selectedVisible && i == selectedRow;
+      if (!selected && i != 0 && i != rows - 1 && i % 3 != 0) continue;
+      final label = _priceLabel(
+          model.exactPriceForBox(top - i), selected ? accent : labels)
+        ..layout();
+      final gutter =
+          size.width - width - 2 * _PointFigurePanelState._rulerInset;
+      if (gutter > 0) {
+        // Extreme constraints never silently replace the decimal suffix
+        // with an ellipsis; the original level readout remains full size.
+        final fit = math.min(1.0, gutter / label.width);
+        canvas.save();
+        canvas.translate(width + _PointFigurePanelState._rulerInset,
+            (i + .5) * cell - label.height * fit / 2);
+        canvas.scale(fit);
+        label.paint(canvas, Offset.zero);
+        canvas.restore();
       }
+      label.dispose();
     }
     if (selectedColumn >= left &&
         selectedColumn < left + columns &&

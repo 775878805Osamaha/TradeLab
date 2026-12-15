@@ -109,6 +109,48 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertIsNone(changed["checkpoint_cursor"])
             self.assertNotEqual(changed["frame_sha256"], first["frame_sha256"])
 
+    def test_exact_disk_resume_does_not_open_empty_lease_suffix(self):
+        source = self.history
+        reads = []
+
+        @contextmanager
+        def exact_lease(check):
+            with source.open_history(check) as lease:
+                original = lease.iter_rows
+                def rows(start, end):
+                    reads.append((start, end))
+                    if start >= end:
+                        raise ValueError("closed archive page requires a nonempty window")
+                    return original(start, end)
+                lease.iter_rows = rows
+                yield lease
+
+        history = replace(source, open_history=exact_lease)
+        span = lambda a, b: (FIRST + a * PERIOD, FIRST + b * PERIOD)
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            cold = self.result(ReplayProtocol(history_provider=history,
+                                              checkpoint_store=store), 220, persist=True)
+            self.assertTrue(cold["checkpoint_saved"])
+        self.assertEqual(reads, [span(0, 220)])
+
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as fresh:
+            worker = ReplayProtocol(history_provider=history, checkpoint_store=fresh)
+            reads.clear()
+            exact = self.result(worker, 220)
+            self.assertEqual(reads, [span(219, 220), span(92, 219)])
+            self.assertEqual(exact["processed"], 0)
+            self.assertEqual(exact["checkpoint_cursor"], 220)
+            self.assertEqual(exact["frame_sha256"], cold["frame_sha256"])
+
+            reads.clear()
+            advanced = self.result(worker, 241)
+            self.assertEqual(reads, [span(219, 220), span(220, 241), span(113, 219)])
+            self.assertEqual(advanced["processed"], 21)
+            cold_advanced = self.result(ReplayProtocol(history_provider=history), 241)
+            self.assertEqual(advanced["frame_sha256"], cold_advanced["frame_sha256"])
+
     def test_checkpoint_boundary_uses_the_authenticated_anchor_candle_once(self):
         with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
                 binary_payload=True, compact_binary_delta=True) as store:

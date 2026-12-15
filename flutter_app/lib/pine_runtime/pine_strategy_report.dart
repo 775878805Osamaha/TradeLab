@@ -79,6 +79,32 @@ _DirectionAmount? _decodeDirectionAmount(Object? raw) {
   return (units: units, scale: scale);
 }
 
+enum PineClosedLedgerDirection { all, long, short }
+
+enum PineClosedLedgerOutcome { all, win, loss, flat }
+
+/// Match only declared native receipt values. An absent direction is allowed
+/// in the unfiltered ledger but never recast as long or short.
+bool matchesPineClosedLedgerRow(
+  Map<String, Object?> row, {
+  PineClosedLedgerDirection direction = PineClosedLedgerDirection.all,
+  PineClosedLedgerOutcome outcome = PineClosedLedgerOutcome.all,
+}) {
+  if (direction != PineClosedLedgerDirection.all &&
+      row['direction'] != direction.name) {
+    return false;
+  }
+  if (outcome == PineClosedLedgerOutcome.all) return true;
+  final units = _decodeDirectionAmount(row['net_profit'])?.units;
+  if (units == null) return false;
+  return switch (outcome) {
+    PineClosedLedgerOutcome.win => units.sign > 0,
+    PineClosedLedgerOutcome.loss => units.sign < 0,
+    PineClosedLedgerOutcome.flat => units.sign == 0,
+    PineClosedLedgerOutcome.all => true,
+  };
+}
+
 BigInt _directionAtScale(_DirectionAmount x, int scale) =>
     x.units == BigInt.zero ? BigInt.zero : x.units * BigInt.from(10).pow(scale - x.scale);
 
@@ -170,6 +196,9 @@ final class PineStrategyReport {
 
   final List<PineEquityPoint> equity;
   final List<Map<String, Object?>> fills, closed;
+  late final int closedWithoutDirection = closed.where(
+    (row) => row['direction'] != 'long' && row['direction'] != 'short',
+  ).length;
 
   /// Retain the source decimal strings for both observed extremes.
   ({String low, String high}) get observedEquityRange {

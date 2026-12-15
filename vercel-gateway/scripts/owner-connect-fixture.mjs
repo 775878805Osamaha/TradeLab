@@ -109,7 +109,10 @@ export function createPrivateOwnerConnectFixture({proof,flow,qualifiedFixture,au
       const out=await flow.issueFromPasskey(verified,signal);
       signal.throwIfAborted();
       const location=fixtureLocation(out);
-      if(!location)return reject();
+      // Issuing may await durable proof consumption. Do not deliver its
+      // result if browser admission was withdrawn during that wait.
+      if(!location||!await admit())return reject();
+      signal.throwIfAborted();
       const headers=new Headers(common);
       headers.append('Set-Cookie',clear);headers.append('Set-Cookie',out.setCookie);
       return Response.json({location},{headers});

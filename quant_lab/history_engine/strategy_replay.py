@@ -48,6 +48,11 @@ def _commitment(history, first, end, series, timeframe, source, inputs, *, cance
 
 
 def _iter_bars(lease, first, end, period, check):
+    if first == end:
+        # An exact restored anchor already reached the target. Do not open
+        # an empty provider range; nonempty reads still prove EOF below.
+        check()
+        return
     opening = first
     # An anchor-only or short visual-prefix scan does not need a cache.
     probe_at = first + 128 * period

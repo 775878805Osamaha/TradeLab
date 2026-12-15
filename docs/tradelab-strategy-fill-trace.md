@@ -39,3 +39,15 @@ pixels, DPR 1, text scale 1.25 and Noto Latin/Arabic fonts in the before
 and after captures. The default test fonts independently exercise reachability,
 complete captions and full semantic labels at that size. These are Linux
 Flutter captures and not Android or TradingView pixel equivalence.
+
+## Closed-ledger filters
+
+The direction selector combines All/Long/Short with the existing outcome and
+literal order-ID text search. The matching count is separate from pagination
+and from the total number of confirmed closed trades. A missing legacy
+direction is not inferred from an unrelated fill and remains in the all-direction
+set. Outcome uses the exact sign of the bounded native receipt decimal; very
+small nonzero gains or losses do not become flat through floating-point
+rounding. Clearing filters returns to all closed receipts without resetting
+the ordering control. Strategy totals, fills, fees, and the verified candle
+prefix remain unchanged.

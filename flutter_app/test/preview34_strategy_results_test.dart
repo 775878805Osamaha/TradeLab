@@ -386,6 +386,29 @@ void main() {
     expect(stats([])!.all.count, 0);
   });
 
+  test('closed ledger uses exact direction and non-floating profit sign', () {
+    bool matches(String? side, Object? net, PineClosedLedgerDirection direction,
+        PineClosedLedgerOutcome outcome) => matchesPineClosedLedgerRow(
+      {'direction': side, 'net_profit': net},
+      direction: direction,
+      outcome: outcome,
+    );
+    const any = PineClosedLedgerDirection.all;
+    const ln = PineClosedLedgerDirection.long;
+    const sn = PineClosedLedgerDirection.short;
+    const win = PineClosedLedgerOutcome.win;
+    const loss = PineClosedLedgerOutcome.loss;
+    const flat = PineClosedLedgerOutcome.flat;
+    expect(matches('long', '1e-350', ln, win), isTrue);
+    expect(matches('long', '1e-350', ln, flat), isFalse);
+    expect(matches('short', '-1e-350', sn, loss), isTrue);
+    expect(matches('short', '-1e-350', ln, loss), isFalse);
+    expect(matches('short', '-0.000', sn, flat), isTrue);
+    expect(matches(null, '1', any, win), isTrue);
+    expect(matches(null, '1', sn, win), isFalse);
+    expect(matches('short', 'invalid', any, flat), isFalse);
+  });
+
   testWidgets('native direction breakdown isolates long and short and rewinds',
       (tester) async {
     tester.view.devicePixelRatio = 1;
@@ -480,8 +503,110 @@ if bar_index==3
     expect(hasNet('12'), findsOneWidget);
     await tester.tap(find.text('بيع'));
     await tester.pumpAndSettle();
-    expect(find.text('لا توجد صفقات مغلقة في هذه الفئة.'), findsOneWidget);
+    final emptyShort = find.text('لا توجد صفقات مغلقة في هذه الفئة.');
+    expect(emptyShort, findsOneWidget);
     expect(tester.takeException(), isNull);
+    Navigator.of(tester.element(emptyShort)).pop();
+    await tester.pumpAndSettle();
+    final filterLanes = await run();
+    final filterRun = filterLanes.single.run!;
+    verifyPreview34BrokerPrefix(filterRun.result, filterRun.revealed);
+    final original = PineStrategyReport.fromResult(filterRun.result)!;
+    expect(original.closed.map((row) => (row['direction'], row['net_profit'])),
+      [('long', '12.00'), ('short', '-3.00')]);
+
+    tester.view.physicalSize = const Size(240, 700);
+    final filterOutput = env['TRADELAB_LEDGER_FILTER_EVIDENCE'];
+    final filterFonts = env['TRADELAB_LEDGER_FILTER_FONTS'];
+    if (evidence == null && filterOutput != null && filterFonts != null) {
+      for (final (family, file) in [
+        ('DirectionArabic', 'NotoSansArabic-Regular.ttf'),
+        ('DirectionLatin', 'NotoSans-Regular.ttf'),
+      ]) {
+        final font = FontLoader(family)..addFont(Future.value(
+          ByteData.sublistView(File('$filterFonts/$file').readAsBytesSync()),
+        ));
+        await font.load();
+      }
+    }
+
+    Future<Finder> reveal(String key) async {
+      final target = find.byKey(ValueKey(key));
+      if (target.evaluate().isEmpty) {
+        final ledger = find.byType(ListView);
+        expect(ledger, findsOneWidget);
+        final vertical = find.descendant(of: ledger, matching: find.byWidgetPredicate(
+          (x) => x is Scrollable && x.axisDirection == AxisDirection.down));
+        final position = tester.state<ScrollableState>(vertical).position;
+        for (var i = 0; i < 20 && position.extentBefore > 1 && target.evaluate().isEmpty; i++) {
+          await tester.dragFrom(tester.getRect(ledger).topCenter + const Offset(0, 20),
+            const Offset(0, 180));
+          await tester.pumpAndSettle();
+        }
+        if (target.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(target, 140, scrollable: vertical);
+        }
+      }
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget, reason: key);
+      return target;
+    }
+    Future<void> tapFilter(String key) async {
+      await tester.tap(await reveal(key));
+      await tester.pumpAndSettle();
+    }
+    for (final locale in ['en', 'ar']) {
+      final ar = locale == 'ar';
+      Future<void> expectScope(int count) async {
+        final scope = await reveal('strategy-ledger-closed-scope');
+        expect(tester.widget<Text>(scope).data, ar
+            ? 'الصفقات المطابقة: $count من 2 مؤكدة'
+            : 'Matching trades: $count of 2 confirmed');
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(_subject(filterLanes, locale: locale, scale: 1.25,
+        font: filterOutput == null || filterFonts == null ? null
+            : ar ? 'DirectionArabic' : 'DirectionLatin',
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('9.00'), findsWidgets);
+      await tapFilter('strategy-view-2');
+      await expectScope(2);
+      await tapFilter('strategy-ledger-direction');
+      await tapFilter('strategy-ledger-side-short');
+      await expectScope(1);
+      await tapFilter('strategy-ledger-filter-2');
+      await expectScope(1);
+      if (filterOutput != null) {
+        final render = tester.renderObject<RenderRepaintBoundary>(find.byKey(_renderKey));
+        await tester.runAsync(() async {
+          final image = await render.toImage(pixelRatio: 1);
+          try {
+            final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            File('$filterOutput/TradeLab-LedgerFilter-$locale-Linux.png').writeAsBytesSync(
+              bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      await tapFilter('strategy-ledger-filter-1');
+      await expectScope(0);
+      await tapFilter('strategy-ledger-direction');
+      await tapFilter('strategy-ledger-side-long');
+      await expectScope(1);
+      await tester.enterText(await reveal('strategy-ledger-search'), 'No such order');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      await expectScope(0);
+      await tapFilter('strategy-ledger-reset-filters');
+      await expectScope(2);
+      await tapFilter('strategy-view-0');
+      expect(find.text('9.00'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    }
   }, skip: !hasNative);
 
   testWidgets('native confirmed receipts show monthly Sharpe and Sortino only for complete UTC months',
@@ -1052,6 +1177,8 @@ if bar_index == 2
 
     final drawdownMode = find.byKey(const ValueKey('strategy-curve-1'));
     await tester.ensureVisible(drawdownMode);
+    await tester.pumpAndSettle();
+    expect(drawdownMode.hitTestable(), findsOneWidget);
     await tester.tap(drawdownMode);
     await tester.pumpAndSettle();
     expect(find.text('Drawdown from observed peak'), findsOneWidget);
@@ -1081,6 +1208,8 @@ if bar_index == 2
       const ValueKey(('strategy-ledger-detail', true, 1)),
     );
     await tester.ensureVisible(tradeDetail);
+    await tester.pumpAndSettle();
+    expect(tradeDetail.hitTestable(), findsOneWidget);
     await tester.tap(tradeDetail);
     await tester.pumpAndSettle();
     expect(find.textContaining('Entry candle open UTC:'), findsOneWidget);
@@ -1088,6 +1217,8 @@ if bar_index == 2
     if (!baseline) {
       final trace = find.byKey(const ValueKey(('strategy-ledger-trace', 1)));
       await tester.ensureVisible(trace);
+      await tester.pumpAndSettle();
+      expect(trace.hitTestable(), findsOneWidget);
       await tester.tap(trace);
       await tester.pumpAndSettle();
       expect(find.textContaining('The ledger does not prove allocation.'), findsOneWidget);
@@ -1096,6 +1227,8 @@ if bar_index == 2
         const ValueKey('strategy-ledger-trace-scope-1'),
       );
       await tester.ensureVisible(allCandleFills);
+      await tester.pumpAndSettle();
+      expect(allCandleFills.hitTestable(), findsOneWidget);
       await tester.tap(allCandleFills);
       await tester.pumpAndSettle();
       expect(find.textContaining('Other orders may share those candles.'), findsOneWidget);
@@ -1104,6 +1237,8 @@ if bar_index == 2
         const ValueKey('strategy-ledger-trace-scope-0'),
       );
       await tester.ensureVisible(onlyCandidates);
+      await tester.pumpAndSettle();
+      expect(onlyCandidates.hitTestable(), findsOneWidget);
       await tester.tap(onlyCandidates);
       await tester.pumpAndSettle();
       expect(find.textContaining('The ledger does not prove allocation.'), findsOneWidget);
@@ -1147,12 +1282,16 @@ if bar_index == 2
       const ValueKey(('strategy-ledger-detail', false, 2)),
     );
     await tester.ensureVisible(fillDetail);
+    await tester.pumpAndSettle();
+    expect(fillDetail.hitTestable(), findsOneWidget);
     await tester.tap(fillDetail);
     await tester.pumpAndSettle();
     expect(find.textContaining('Recorded fill phase:'), findsOneWidget);
     if (!baseline) {
       final oldest = find.byKey(const ValueKey('strategy-ledger-order-1'));
       await tester.ensureVisible(oldest);
+      await tester.pumpAndSettle();
+      expect(oldest.hitTestable(), findsOneWidget);
       await tester.tap(oldest);
       await tester.pumpAndSettle();
       expect(find.textContaining('Recorded fill phase:'), findsNothing);
@@ -1166,6 +1305,8 @@ if bar_index == 2
     }
     final buyOnly = find.byKey(const ValueKey('strategy-ledger-filter-1'));
     await tester.ensureVisible(buyOnly);
+    await tester.pumpAndSettle();
+    expect(buyOnly.hitTestable(), findsOneWidget);
     await tester.tap(buyOnly);
     await tester.pumpAndSettle();
     expect(find.text('1–1 / 1'), findsOneWidget);
