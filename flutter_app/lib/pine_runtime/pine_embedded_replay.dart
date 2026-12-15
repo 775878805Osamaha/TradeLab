@@ -158,6 +158,14 @@ final class PineEmbeddedReplay
     Map<String, Object?> series,
   ) async => (await _submit('deep_backtest_coverage', {'scope': series})).reply;
 
+  Future<Map<String, Object?>> deepBacktestPreflight(
+    Map<String, Object?> series,
+    Map<String, Object?> selection,
+  ) async => (await _submit('deep_backtest_preflight', {
+    'scope': series,
+    'selection': selection,
+  })).reply;
+
   Future<Map<String, Object?>> deepBacktestRun(
     Map<String, Object?> series, {
     required String source,

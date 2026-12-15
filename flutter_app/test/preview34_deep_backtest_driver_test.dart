@@ -161,7 +161,82 @@ class _ProgressWorker extends _Worker
   }
 }
 
+class _PreflightWorker extends _Worker
+    implements PreviewDeepHistoryPreflightWorker {
+  _PreflightWorker(this.answer);
+  final Future<Map<String, Object?>> answer;
+  Map<String, Object?>? selection;
+
+  @override
+  Future<Map<String, Object?>> deepBacktestPreflight(
+    Map<String, Object?> scope,
+    Map<String, Object?> selection,
+  ) {
+    query = scope;
+    this.selection = selection;
+    return answer;
+  }
+}
+
+Map<String, Object?> _preflight({String? pin, int covered = 2}) =>
+    _ack('preflight', {
+      ..._scope,
+      'horizon': 'custom',
+      'start_ms': 60000,
+      'end_ms': 180000,
+      'bars': 2,
+      'covered_bars': covered,
+      'uncovered_bars': 0,
+      'max_run_bars': 100000,
+      'blocked_by': [],
+      'archive_sha256': pin ?? _pin,
+    });
+
 void main() {
+  test('preflight is additive and accepts only exact current archive answers', () async {
+    final stale = Completer<Map<String, Object?>>();
+    final valid = _PreflightWorker(Future.value(_preflight()));
+    final wrongPin = _PreflightWorker(Future.value(_preflight(pin: _digest)));
+    final wrongCount = _PreflightWorker(Future.value(_preflight(covered: 1)));
+    final legacyDispatch = _PreflightWorker(Future.value({
+      'version': 1,
+      'generation': 0,
+      'ok': false,
+      'error': {'type': 'ContractError', 'message': 'unknown Replay command'},
+    }));
+    final workers = <_Worker>[
+      _Worker(), _Worker(), legacyDispatch, valid, wrongPin, wrongCount,
+      _PreflightWorker(stale.future),
+    ];
+    var n = 0;
+    var current = true;
+    final driver = (await Preview34DeepBacktestDriver.discover(
+      spotSymbol: 'BTCUSDT', timeframeMs: _frame, script: _script,
+      worker: () async => workers[n++], cancellation: PreviewDeepCancellation(),
+      current: () => current,
+    ))!;
+    Future<PreviewDeepVerifiedPreflight?> query() => driver.preflight(
+      horizon: 'custom',
+      customStart: DateTime.fromMillisecondsSinceEpoch(60000, isUtc: true),
+      cancellation: PreviewDeepCancellation(),
+    );
+    expect(await query(), isNull); // Legacy client wrapper.
+    expect(await query(), isNull); // Existing ABI with an old Python worker.
+    final exact = (await query())!;
+    expect((exact.candles, exact.coveredCandles, exact.uncoveredCandles), (2, 2, 0));
+    expect(valid.selection, {'horizon': 'custom', 'start_ms': 60000});
+    expect(valid.query, _scope);
+    expect(await query(), isNull);
+    expect(await query(), isNull);
+    final pending = query();
+    await Future<void>.delayed(Duration.zero);
+    current = false;
+    stale.complete(_preflight());
+    expect(await pending, isNull);
+    expect(workers.map((worker) => worker.disposals), everyElement(1));
+    expect(workers.map((worker) => worker.submittedSource), everyElement(isNull));
+  });
+
   test('completed job never leaks partial progress during or after retirement', () async {
     const fullRows = 620;
     final completion = Completer<Map<String, Object?>>();

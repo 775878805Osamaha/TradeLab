@@ -169,11 +169,23 @@ void main() {
       });
     }
 
+    // Child exit is an actual OS event. Start the subprocess, including its
+    // stream and exit listeners, on the real clock before driving widget
+    // gestures with the fake frame clock. The chart still owns and retires it.
+    final playbackWorker = await tester.runAsync(
+      () => openWorker(witness: tapeBuild != null),
+    );
+    expect(playbackWorker, isNotNull);
+    var playbackOpens = 0;
     final binding = PineReplayPlaybackBinding(
       symbol: 'TEST:PAIR',
       timeframe: '1',
       length: candles.length,
-      openWorker: () => openWorker(witness: tapeBuild != null),
+      openWorker: () async {
+        playbackOpens++;
+        expect(playbackOpens, 1);
+        return playbackWorker!;
+      },
     );
     PineReplayPlaybackFrame? observed;
     Widget page({
@@ -314,14 +326,21 @@ void main() {
     await until(() => observed?.cursor == 0);
     await tester.pump();
     expect(find.byType(PineWorkspaceChart), findsNothing);
-    await tester.pumpWidget(
-      page(
-        mode: PineMode.replay,
-        replay: binding,
-        symbol: 'TEST:OTHER',
-        timeframe: '5',
-      ),
-    );
+    // This context change retires the real worker. Await the same idempotent
+    // drain while running the real clock: a fake timer or a scheduler race
+    // must not substitute for proof that the subprocess stopped.
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        page(
+          mode: PineMode.replay,
+          replay: binding,
+          symbol: 'TEST:OTHER',
+          timeframe: '5',
+        ),
+      );
+      expect(playbackOpens, 1);
+      await playbackWorker!.dispose();
+    });
     expect(find.text('TEST:OTHER · 5'), findsOneWidget);
     expect(find.byType(Slider), findsNothing);
     expect(find.byType(PineChartOverlay), findsNothing);

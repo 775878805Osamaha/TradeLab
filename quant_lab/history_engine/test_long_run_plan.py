@@ -134,3 +134,60 @@ class LongRunPlanTests(TestCase):
                            {"custom_start_utc": to_dt(end)}):
                 with self.subTest(change=change), self.assertRaises(ValueError):
                     plan_horizons(**(args | change))
+
+    def test_preview_preflight_resolves_authenticated_window_before_dispatch(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from history_engine.preview import PreviewHistory
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import SealedHistory, seal_rows
+        from runtime_probe.replay_worker import ReplayProtocol
+
+        step = 60_000
+        epoch = utc(1970)
+        start = (utc(2024, 2, 28) - epoch).days * 86_400_000
+        end = start + 620 * step
+        series = SeriesKey("binance", "BTCUSDT", step)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "history.tlh"
+            secret = b"s" * 32
+            archive = seal_rows(path, secret=secret, series=series,
+                                rows=((i, i+step, "10", "11", "9", "10", "1")
+                                      for i in range(start, end, step)),
+                                source_receipt_sha256="b" * 64)
+            provision = PreviewHistory.from_sealed(
+                path, secret=secret, series=series, manifest_sha256=archive.manifest_sha256,
+                closed_at_ms=end, symbol_mintick="0.01",
+            )
+            scope = dict(provider="binance", venue="spot", symbol="BTCUSDT", timeframe_ms=step)
+            worker = ReplayProtocol(history_provider=provision)
+            def ask(selection, identity=scope):
+                return worker.handle(dict(version=1, generation=0, command="deep_backtest_preflight",
+                                          scope=identity, selection=selection))
+
+            with patch.object(SealedHistory, "iter_rows",
+                              side_effect=AssertionError("preflight traversed candle rows")):
+                month = ask({"horizon": "1m"})
+                three = ask({"horizon": "3m"})
+                custom = ask({"horizon": "custom", "start_ms": start+10*step, "end_ms": end-step})
+                self.assertFalse(ask({"horizon": "custom", "start_ms": start+1})["ok"])
+                self.assertFalse(ask({"horizon": "all", "end_ms": end+step})["ok"])
+                self.assertFalse(ask({"horizon": "all"}, scope | {"symbol": "ETHUSDT"})["ok"])
+            self.assertTrue(month["ok"], month)
+            m = month["preflight"]
+            self.assertEqual((m["bars"], m["covered_bars"], m["uncovered_bars"]), (44640, 620, 44020))
+            self.assertEqual(m["blocked_by"], ["archive_coverage"])
+            self.assertTrue(three["ok"], three)
+            self.assertEqual(three["preflight"]["blocked_by"], ["bar_budget", "archive_coverage"])
+            self.assertTrue(custom["ok"], custom)
+            c = custom["preflight"]
+            self.assertEqual((c["bars"], c["covered_bars"], c["uncovered_bars"]), (609, 609, 0))
+            self.assertEqual(c["blocked_by"], [])
+            self.assertEqual(c["archive_sha256"], archive.manifest_sha256)
+            self.assertNotIn("receipt", custom)
+            reply = worker.handle(dict(version=1, generation=0, command="deep_backtest_run",
+                scope=scope | {"start_ms": c["start_ms"], "end_ms": c["end_ms"]},
+                source='//@version=6\nstrategy("Window witness")\nplot(close)\n', inputs={}))
+            self.assertTrue(reply["ok"], reply)
+            self.assertEqual(reply["receipt"]["processed"], c["bars"])

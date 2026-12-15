@@ -62,7 +62,7 @@ void main() {
   }
   for (final ar in [false, true]) {
     testWidgets(
-        'scoped chart time view survives recreation; the finger beats a late read (${ar ? 'ar' : 'en'})',
+        'scoped chart axes survive recreation; the finger beats a late read (${ar ? 'ar' : 'en'})',
         (tester) async {
       final storage = <String, String>{};
       var store = _Preferences(storage);
@@ -136,9 +136,12 @@ void main() {
         });
       }
 
-      ChartViewport view() => (tester.widget<CustomPaint>(canvas).painter!
-              as PineWorkspaceCandlePainter)
-          .viewport;
+      PineWorkspaceCandlePainter painter() =>
+          tester.widget<CustomPaint>(canvas).painter! as PineWorkspaceCandlePainter;
+      ChartViewport view() => painter().viewport;
+      ChartPriceScale price() => painter().scale;
+      (double, double, bool, bool) axis() => (
+          price().minimum, price().maximum, price().usesLogarithmic, price().inverted);
       Future<void> tap(Finder f) async {
         expect(f, findsOneWidget);
         await tester.ensureVisible(f);
@@ -147,6 +150,20 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      Future<void> priceOption(String arLabel, String enLabel) async {
+        await tap(find.byTooltip(ar ? 'مقياس السعر' : 'Price scale'));
+        await tap(find.text(ar ? arLabel : enLabel));
+      }
+      Future<void> rulerDrag() async {
+        final box = tester.getRect(canvas);
+        final grip = await tester.startGesture(box.centerRight.translate(13, 0));
+        for (var i = 0; i < 4; i++) {
+          await grip.moveBy(const Offset(0, 14));
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        await grip.up();
+        await tester.pumpAndSettle();
+      }
       final menu = find.byTooltip(ar ? 'العرض المحفوظ' : 'Saved chart view');
       Future<void> storageAction(String action) async {
         await tap(menu);
@@ -182,12 +199,26 @@ void main() {
       await left.up();
       await tester.pumpAndSettle();
       expect(view().barWidth, greaterThan(10));
+      await priceOption('لوغاريتمي', 'Logarithmic');
+      await priceOption('عكس مقياس السعر', 'Invert price scale');
+      expect(price().usesLogarithmic, isTrue);
+      expect(price().inverted, isTrue);
+      final autoBounds = axis();
+      await rulerDrag();
+      final manualBounds = axis();
+      expect(manualBounds, isNot(autoBounds));
+      final selectedPrice = painter().candles[shown.length - 1].close;
+      expect(selectedPrice, shown.last.candle.close);
+      final heightBefore = price().height;
+      await capture('axis-before-recreation');
       await tap(menu);
       await capture('menu');
       await tap(find.byKey(const Key('viewport-bookmark-save')));
       expect(store.writes, 1);
       final key = PineViewportBookmarkStore.key(_scope);
       final saved = PineViewportBookmark.decode(_scope, storage[key]!);
+      expect(saved.priceAxis?.manualScale(240)?.height, 240);
+      expect(saved.priceAxis?.manualScale(240)?.minimum, manualBounds.$1);
       final oldIndex =
           shown.indexWhere((candle) => candle.openUtcMs == saved.openUtcMs);
 
@@ -195,11 +226,16 @@ void main() {
       // but the device-local preference store (not the Flutter state) survives.
       shown = all.skip(7).toList();
       store = _Preferences(storage);
+      tester.view.physicalSize = const Size(390, 789);
       await mount();
       final newIndex =
           shown.indexWhere((candle) => candle.openUtcMs == saved.openUtcMs);
       expect(newIndex, oldIndex - 7);
       expect(view().barWidth, saved.spacing);
+      expect(axis(), manualBounds);
+      expect(price().height, isNot(heightBefore));
+      expect(price().price(price().y(104)), closeTo(104, 1e-9));
+      expect(painter().candles.last.close, shown.last.candle.close);
       final plotWidth = tester.getSize(canvas).width;
       expect(
           view().chartX(
@@ -218,6 +254,21 @@ void main() {
       store.delay = null;
       await tester.pumpAndSettle();
       expect(view(), user);
+      expect(price().usesLogarithmic, isFalse);
+
+      // Price-ruler input alone also supersedes a read, without relying on pan.
+      store = _Preferences(storage)..delay = Completer<String?>();
+      await mount();
+      final beforeAxisDrag = axis();
+      await rulerDrag();
+      final userAxis = axis();
+      expect(userAxis, isNot(beforeAxisDrag));
+      expect(view().scrollBars, 0);
+      store.delay!.complete(storage[key]);
+      store.delay = null;
+      await tester.pumpAndSettle();
+      expect(view().barWidth, 10);
+      expect(axis(), userAxis);
 
       // A user-initiated restore changes the view without disturbing a drawing.
       await tap(find.byTooltip(ar ? 'أدوات الرسم' : 'Drawing tools'));
@@ -230,8 +281,8 @@ void main() {
       final overlay = find.byWidgetPredicate((widget) =>
           widget is CustomPaint &&
           widget.painter.runtimeType.toString() == '_TrendPainter');
-      final dynamic painter = tester.widget<CustomPaint>(overlay).painter;
-      final lines = painter.lines as List<PineWitnessTrend>;
+      final dynamic drawingPainter = tester.widget<CustomPaint>(overlay).painter;
+      final lines = drawingPainter.lines as List<PineWitnessTrend>;
       expect(lines, hasLength(1));
       await storageAction('restore');
       final dynamic changedPainter =
@@ -239,6 +290,14 @@ void main() {
       expect((changedPainter.lines as List<PineWitnessTrend>).single,
           same(lines.single));
       expect(view().barWidth, saved.spacing);
+      expect(axis(), manualBounds);
+
+      // An absent saved UTC anchor cannot partially restore the price axis.
+      shown = shown.where((c) => c.openUtcMs != saved.openUtcMs).toList();
+      await mount();
+      expect(view().barWidth, 10);
+      expect(price().usesLogarithmic, isFalse);
+      expect(price().inverted, isFalse);
 
       await mount(interval: '15m');
       expect(view().barWidth, 10);

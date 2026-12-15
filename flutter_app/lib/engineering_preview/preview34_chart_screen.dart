@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import '../data/binance_trade_range.dart';
 import '../data/binance_trade_tpo_rest.dart';
 import 'preview34_tpo_pilot.dart';
+import 'preview34_paper_journal.dart';
 import 'preview34_binance_range.dart';
 import 'preview34_binance_footprint.dart';
 import 'preview34_volume_candles.dart';
@@ -2187,7 +2188,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           widget.paperQuoteProvider != null && widget.paperJournalStore != null) &&
       _hasMarketHistory(_fixture);
 
-  Future<void> _openLocalPaper() async {
+  Future<void> _openLocalPaper({bool showJournal = false}) async {
     if (_paperOpening || !_paperAvailable) return;
     _paperOpening = true;
     final stamp = _context;
@@ -2215,7 +2216,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         context: context,
         showDragHandle: true,
         isScrollControlled: true,
-        builder: (_) => PaperOrderSheet(symbol: symbol, service: service, arabic: arabic),
+        builder: (_) => showJournal
+            ? Preview34PaperJournal(symbol: symbol, service: service)
+            : PaperOrderSheet(symbol: symbol, service: service, arabic: arabic),
       );
     } finally {
       _paperOpening = false;
@@ -2261,6 +2264,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 subtitle: previewLabel(panel, 'دفتر الهاتف فقط، دون أوامر لدى الوسيط',
                   'Device journal only. No broker orders.'),
                 onTap: () => Navigator.pop(panel, 'paper_local'),
+              ),
+            if (_paperAvailable)
+              PreviewRow(
+                key: const Key('preview34-chart-paper-journal'),
+                title: previewLabel(panel, 'دفتر المحاكاة المحلي', 'Local paper journal'),
+                onTap: () => Navigator.pop(panel, 'paper_journal'),
               ),
             if (_canCompareMarkets)
               PreviewRow(
@@ -2377,7 +2386,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             : null,
       );
     }
-    if (action == 'paper_local') await _openLocalPaper();
+    if (action == 'paper_local' || action == 'paper_journal') {
+      await _openLocalPaper(showJournal: action == 'paper_journal');
+    }
     if (action == 'chart_type') await _chartType();
     if (action == 'symbol_details') await _showSymbolDetails();
     if (action == 'market_compare' && _current(stamp)) await _showMarketComparison();

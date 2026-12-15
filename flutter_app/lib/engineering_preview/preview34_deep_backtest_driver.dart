@@ -27,6 +27,14 @@ abstract interface class PreviewDeepHistoryWorker {
   Future<void> dispose();
 }
 
+/// Optional command. An ABI-1 worker may still have older Python dispatch.
+abstract interface class PreviewDeepHistoryPreflightWorker {
+  Future<Map<String, Object?>> deepBacktestPreflight(
+    Map<String, Object?> series,
+    Map<String, Object?> selection,
+  );
+}
+
 abstract interface class PreviewDeepHistoryProgressWorker {
   Future<Map<String, Object?>> deepBacktestRunWithProgress(
     Map<String, Object?> series, {
@@ -208,7 +216,7 @@ Map<String, Object?> _payload(Map<String, Object?> reply, String field) {
 /// not expose a storage mount, manufacture archive authority or connect to an
 /// exchange. The signed worker, not the visible chart, attests the archive.
 final class Preview34DeepBacktestDriver
-    implements PreviewDeepDriver, PreviewDeepArchiveReplaySource {
+    implements PreviewDeepDriver, PreviewDeepArchiveReplaySource, PreviewDeepPreflightSource {
   Preview34DeepBacktestDriver._(
     this.coverage,
     this._scope,
@@ -310,6 +318,137 @@ final class Preview34DeepBacktestDriver
       );
     } on Object {
       // An unavailable or rejected archive is not a demo price feed.
+      return null;
+    }
+  }
+
+  /// Read-only capability probe and window preflight. No run is authorized by
+  /// this answer. Older workers, stale mounts or malformed replies return null.
+  @override
+  Future<PreviewDeepVerifiedPreflight?> preflight({
+    required Object horizon,
+    DateTime? customStart,
+    DateTime? end,
+    required PreviewDeepCancellation cancellation,
+  }) async {
+    const presets = <Object>{1, 2, 5, 10, '1m', '3m', '6m', 'all', 'custom'};
+    if (_running ||
+        !_current() ||
+        cancellation.requested ||
+        (horizon is! int && horizon is! String) ||
+        !presets.contains(horizon) ||
+        (horizon == 'custom') != (customStart != null) ||
+        (customStart != null && (!customStart.isUtc || customStart.microsecond != 0)) ||
+        (end != null && (!end.isUtc || end.microsecond != 0))) {
+      return null;
+    }
+    final through = end ?? coverage.endUtc;
+    final months = switch (horizon) {
+      int years => years * 12,
+      '1m' => 1,
+      '3m' => 3,
+      '6m' => 6,
+      _ => 0,
+    };
+    final targetMonth = DateTime.utc(through.year, through.month - months);
+    final monthLastDay = DateTime.utc(
+      targetMonth.year, targetMonth.month + 1, 0,
+    ).day;
+    final expectedStart = customStart ??
+        (horizon == 'all' ? coverage.firstUtc : DateTime.utc(
+          targetMonth.year,
+          targetMonth.month,
+          through.day < monthLastDay ? through.day : monthLastDay,
+          through.hour,
+          through.minute,
+          through.second,
+          through.millisecond,
+        ));
+    final selection = Map<String, Object?>.unmodifiable({
+      'horizon': horizon,
+      if (customStart != null) 'start_ms': customStart.millisecondsSinceEpoch,
+      if (end != null) 'end_ms': end.millisecondsSinceEpoch,
+    });
+    try {
+      final reply = await runPreviewReplayWorker<
+        PreviewDeepHistoryWorker, Map<String, Object?>?
+      >(
+        acquire: (_) => _worker(),
+        use: (w, checkActive) async {
+          checkActive();
+          if (w is! PreviewDeepHistoryPreflightWorker) return null;
+          return (w as PreviewDeepHistoryPreflightWorker)
+              .deepBacktestPreflight(_scope, selection);
+        },
+        retire: (w) => w.dispose(),
+        cancelled: cancellation.signal,
+      );
+      if (reply == null || _running || !_current() || cancellation.requested) {
+        return null;
+      }
+      final payload = _payload(reply, 'preflight');
+      if (!_exact(payload, {
+            ..._identity,
+            'horizon',
+            'start_ms',
+            'end_ms',
+            'bars',
+            'covered_bars',
+            'uncovered_bars',
+            'max_run_bars',
+            'blocked_by',
+            'archive_sha256',
+          }) ||
+          _scope.entries.any((e) => payload[e.key] != e.value) ||
+          payload['timeframe_ms'] is! int ||
+          payload['horizon']?.runtimeType != horizon.runtimeType ||
+          payload['horizon'] != horizon ||
+          _digest(payload['archive_sha256']) != _archiveSha) {
+        return null;
+      }
+      final first = payload['start_ms'];
+      final last = payload['end_ms'];
+      final bars = payload['bars'];
+      final covered = payload['covered_bars'];
+      final missing = payload['uncovered_bars'];
+      final max = payload['max_run_bars'];
+      final blockers = payload['blocked_by'];
+      final archiveFirst = coverage.firstUtc.millisecondsSinceEpoch;
+      final archiveEnd = coverage.endUtc.millisecondsSinceEpoch;
+      final frame = coverage.interval.inMilliseconds;
+      if (first is! int ||
+          last is! int ||
+          bars is! int ||
+          covered is! int ||
+          missing is! int ||
+          max is! int ||
+          blockers is! List ||
+          first < 0 ||
+          first >= last ||
+          last > archiveEnd ||
+          last != (end?.millisecondsSinceEpoch ?? archiveEnd) ||
+          first % frame != 0 ||
+          last % frame != 0 ||
+          first != expectedStart.millisecondsSinceEpoch ||
+          bars != (last - first) ~/ frame ||
+          covered != (last - (first < archiveFirst ? archiveFirst : first)) ~/ frame ||
+          covered < 0 ||
+          missing != bars - covered ||
+          max != coverage.maxRunBars ||
+          !listEquals(blockers, [
+            if (bars > max) 'bar_budget',
+            if (missing > 0) 'archive_coverage',
+          ])) {
+        return null;
+      }
+      return PreviewDeepVerifiedPreflight(
+        start: DateTime.fromMillisecondsSinceEpoch(first, isUtc: true),
+        end: DateTime.fromMillisecondsSinceEpoch(last, isUtc: true),
+        candles: bars,
+        coveredCandles: covered,
+        exceedsBarBudget: bars > max,
+      );
+    } on Object {
       return null;
     }
   }

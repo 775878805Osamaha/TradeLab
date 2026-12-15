@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
@@ -55,9 +56,29 @@ class _Driver implements PreviewDeepDriver {
       );
 }
 
+class _PreflightDriver extends _Driver implements PreviewDeepPreflightSource {
+  _PreflightDriver(super.coverage);
+  final answer = Completer<PreviewDeepVerifiedPreflight?>();
+  Object? selected;
+  PreviewDeepCancellation? token;
+
+  @override
+  Future<PreviewDeepVerifiedPreflight?> preflight({
+    required Object horizon,
+    DateTime? customStart,
+    DateTime? end,
+    required PreviewDeepCancellation cancellation,
+  }) {
+    selected = horizon;
+    token = cancellation;
+    return answer.future;
+  }
+}
+
 Future<void> pump(
   WidgetTester tester, {
   PreviewDeepDriver? driver,
+  Locale locale = const Locale('en'),
   ValueChanged<PreviewDeepReceipt>? onVerified,
 }) async {
   tester.view.devicePixelRatio = 1;
@@ -76,6 +97,9 @@ Future<void> pump(
     key: const Key('deep-result-evidence'),
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
+      locale: locale,
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: theme,
       home: PreviewDeepBacktest(driver: driver, onVerified: onVerified),
     ),
@@ -101,6 +125,56 @@ Future<void> captureEvidence(WidgetTester tester, {
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('shows exact read-only window coverage in $language', (tester) async {
+      final driver = _PreflightDriver(mounted(budget: 200));
+      await pump(tester, driver: driver, locale: Locale(language));
+      expect(driver.selected, isNull);
+      await tester.ensureVisible(k('deep-preflight'));
+      await tester.tap(k('deep-preflight'));
+      await tester.pump();
+      expect(driver.selected, 1);
+      expect(driver.starts, 0);
+      driver.answer.complete(PreviewDeepVerifiedPreflight(
+        start: driver.coverage.firstUtc,
+        end: driver.coverage.endUtc,
+        candles: 365,
+        coveredCandles: 365,
+        exceedsBarBudget: true,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text(language == 'ar'
+          ? 'المطلوب: 365 · المتاح: 365 · الناقص: 0'
+          : 'Requested: 365 · Covered: 365 · Missing: 0'), findsOneWidget);
+      expect(find.text(language == 'ar'
+          ? 'تتجاوز الفترة سقف 200 شمعة.'
+          : 'Window exceeds the 200-candle limit.'), findsOneWidget);
+      expect(driver.starts, 0);
+    });
+  }
+
+  testWidgets('changing the selected window discards a late preflight', (tester) async {
+    final driver = _PreflightDriver(mounted());
+    await pump(tester, driver: driver);
+    await tester.ensureVisible(k('deep-preflight'));
+    await tester.tap(k('deep-preflight'));
+    await tester.pump();
+    await tester.ensureVisible(k('deep-period-oneMonth'));
+    await tester.tap(k('deep-period-oneMonth'));
+    await tester.pump();
+    expect(driver.token?.requested, isTrue);
+    driver.answer.complete(PreviewDeepVerifiedPreflight(
+      start: driver.coverage.firstUtc,
+      end: driver.coverage.endUtc,
+      candles: 365,
+      coveredCandles: 365,
+      exceedsBarBudget: false,
+    ));
+    await tester.pumpAndSettle();
+    expect(k('deep-preflight-result'), findsNothing);
+    expect(driver.starts, 0);
+  });
+
   test('UTC preserves month ends and rejects out-of-coverage or invalid dates',
       () {
     final c = mounted();

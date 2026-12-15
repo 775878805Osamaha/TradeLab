@@ -137,6 +137,77 @@ class NativeRuntimeTest(unittest.TestCase):
             self.assertEqual(self.run_job(self.job(), encode(req)), (3, None))
         self.assertTrue(self.run_job(self.job(), encode(example(2, "historical")))[1]["ok"])
 
+    def test_abi_one_routes_authenticated_preflight_and_rejects_legacy_or_stale(self):
+        from history_engine.preview import PreviewHistory
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import seal_rows
+        from .replay_worker import ReplayProtocol
+
+        class LegacyProtocol(ReplayProtocol):
+            _HISTORY_FIELDS = {
+                key: value for key, value in ReplayProtocol._HISTORY_FIELDS.items()
+                if key != "deep_backtest_preflight"
+            }
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "history.tlh"
+            frame = 60_000
+            key = SeriesKey("binance", "BTCUSDT", frame)
+            secret = b"p" * 32
+            verified = seal_rows(path, secret=secret, series=key, source_receipt_sha256="a"*64,
+                rows=((i*frame, (i+1)*frame, "10", "11", "9", "10", "1") for i in range(620)))
+            provision = PreviewHistory.from_sealed(
+                path, secret=secret, series=key, manifest_sha256=verified.manifest_sha256,
+                closed_at_ms=620*frame, symbol_mintick="0.01")
+            scope = dict(provider="binance", venue="spot", symbol="BTCUSDT", timeframe_ms=frame)
+            packet = dict(version=1, generation=0, command="deep_backtest_preflight", scope=scope,
+                          selection={"horizon": "custom", "start_ms": 20*frame, "end_ms": 600*frame})
+
+            def request(protocol, body, *, cancelled=False):
+                job = self.abi.tl_job_new()
+                replay = self.abi.tl_replay_new()
+                self.assertTrue(job and replay)
+                try:
+                    if cancelled:
+                        self.assertEqual(self.abi.tl_job_cancel(job), 0)
+                    wire = encode(body)
+                    out, size = c.c_void_p(), c.c_size_t()
+                    with patch.object(native_wire, "new_replay_checked", return_value=(protocol, 0)):
+                        status = self.abi.tl_replay_run(replay, job, wire, len(wire),
+                                                         c.byref(out), c.byref(size))
+                    self.assertEqual(self.abi.tl_job_processed(job), 0)
+                    if cancelled:
+                        self.assertEqual((status, out.value, size.value), (2, None, 0))
+                        return None
+                    self.assertEqual(status, 0)
+                    return json.loads(c.string_at(out, size.value))
+                finally:
+                    self.abi.tl_replay_free(replay)
+                    self.abi.tl_job_free(job)
+
+            self.assertEqual(self.abi.tl_runtime_abi(), 1)
+            active = ReplayProtocol(history_provider=provision)
+            report = request(active, packet)
+            self.assertEqual(report, active.handle(packet))
+            self.assertTrue(report["ok"], report)
+            preflight = report["preflight"]
+            self.assertEqual((preflight["bars"], preflight["covered_bars"],
+                              preflight["blocked_by"], preflight["max_run_bars"]),
+                             (580, 580, [], 100_000))
+            self.assertEqual(preflight["archive_sha256"], verified.manifest_sha256)
+            self.assertNotIn("receipt", report)
+            for protocol, body, failure in (
+                (LegacyProtocol(history_provider=provision), packet, "unknown Replay command"),
+                (ReplayProtocol(), packet, "trusted Android history is not mounted"),
+                (active, packet | {"generation": 1}, "stale Replay generation"),
+            ):
+                with self.subTest(failure=failure):
+                    denied = request(protocol, body)
+                    self.assertFalse(denied["ok"])
+                    self.assertEqual(denied["error"]["message"], failure)
+                    self.assertNotIn("preflight", denied)
+            self.assertIsNone(request(active, packet, cancelled=True))
+
     def test_authenticated_backtest_count_is_visible_before_cancel_without_receipt(self):
         from contextlib import contextmanager
         from types import SimpleNamespace

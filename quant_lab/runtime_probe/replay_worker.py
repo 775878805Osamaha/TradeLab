@@ -29,6 +29,7 @@ class ReplayProtocol:
 
     _HISTORY_FIELDS = {
         "deep_backtest_coverage": {"scope"},
+        "deep_backtest_preflight": {"scope", "selection"},
         "deep_backtest_run": {"scope", "source", "inputs"},
         "deep_replay_seek": {"scope", "source", "inputs", "persist"},
     }

@@ -108,14 +108,8 @@ final class PreviewDeepCoverage {
       end.millisecond,
       end.microsecond,
     );
-    // Do not silently clamp to the archive. For non-daily custom grids the
-    // requested calendar start is rounded up to its first admitted candle.
-    final stride = interval.inMilliseconds;
-    final mod = start.difference(firstUtc).inMilliseconds % stride;
-    final snapped = mod == 0
-        ? start
-        : start.add(Duration(milliseconds: stride - mod));
-    return (start: snapped, end: end);
+    // Preserve exact UTC calendar intent. An unaligned start is not runnable.
+    return (start: start, end: end);
   }
 }
 
@@ -242,6 +236,32 @@ abstract interface class PreviewDeepDriver {
   });
 }
 
+final class PreviewDeepVerifiedPreflight {
+  const PreviewDeepVerifiedPreflight({
+    required this.start,
+    required this.end,
+    required this.candles,
+    required this.coveredCandles,
+    required this.exceedsBarBudget,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final int candles;
+  final int coveredCandles;
+  final bool exceedsBarBudget;
+  int get uncoveredCandles => candles - coveredCandles;
+}
+
+abstract interface class PreviewDeepPreflightSource {
+  Future<PreviewDeepVerifiedPreflight?> preflight({
+    required Object horizon,
+    DateTime? customStart,
+    DateTime? end,
+    required PreviewDeepCancellation cancellation,
+  });
+}
+
 abstract interface class PreviewDeepArchiveReplaySource {
   Preview34DeepReplayDriver? createSealedReplay();
 }
@@ -313,6 +333,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   PreviewDeepCancellation? _mount;
   PreviewDeepDriver? _mountedDriver;
   PreviewDeepReceipt? _receipt;
+  PreviewDeepCancellation? _preflighting;
+  PreviewDeepVerifiedPreflight? _preflight;
+  bool _preflightUnavailable = false;
   PreviewDeepDriver? get _driver => widget.driver ?? _mountedDriver;
   bool get _busy => _cancellation != null;
 
@@ -347,6 +370,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.driver, widget.driver) ||
         !identical(oldWidget.discoverDriver, widget.discoverDriver)) {
+      _resetPreflight();
       _mount?.cancel();
       _mount = null;
       _mountedDriver = null;
@@ -365,11 +389,63 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   void dispose() {
     _epoch++;
     _cancellation?.cancel();
+    _preflighting?.cancel();
     _mount?.cancel();
     _stopTimer();
     _from.dispose();
     _until.dispose();
     super.dispose();
+  }
+
+  void _resetPreflight() {
+    _preflighting?.cancel();
+    _preflighting = null;
+    _preflight = null;
+    _preflightUnavailable = false;
+  }
+
+  Future<void> _checkWindow(PreviewDeepWindow window) async {
+    final driver = _driver;
+    if (driver is! PreviewDeepPreflightSource || _busy || _preflighting != null) {
+      return;
+    }
+    final token = PreviewDeepCancellation();
+    final selected = _period;
+    final Object horizon = switch (selected) {
+      PreviewDeepPeriod.oneMonth => '1m',
+      PreviewDeepPeriod.threeMonths => '3m',
+      PreviewDeepPeriod.sixMonths => '6m',
+      PreviewDeepPeriod.all => 'all',
+      PreviewDeepPeriod.custom => 'custom',
+      _ => selected.months! ~/ 12,
+    };
+    setState(() {
+      _preflighting = token;
+      _preflight = null;
+      _preflightUnavailable = false;
+    });
+    PreviewDeepVerifiedPreflight? report;
+    try {
+      report = await (driver as PreviewDeepPreflightSource).preflight(
+        horizon: horizon,
+        customStart: selected == PreviewDeepPeriod.custom ? window.start : null,
+        end: window.end,
+        cancellation: token,
+      );
+    } on Object {
+      // Preserve the explicit local-only fallback, never a verified label.
+    }
+    if (!mounted || !identical(_preflighting, token) || token.requested ||
+        !identical(driver, _driver) || selected != _period) {
+      return;
+    }
+    setState(() {
+      _preflighting = null;
+      _preflight = report?.start == window.start && report?.end == window.end
+          ? report
+          : null;
+      _preflightUnavailable = _preflight == null;
+    });
   }
 
   void _stopTimer() {
@@ -379,6 +455,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   }
 
   void _reset() {
+    _resetPreflight();
     _stopTimer();
     _clock.reset();
     _state = _Run.idle;
@@ -396,6 +473,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     final driver = _driver;
     if (driver == null ||
         _busy ||
+        _preflighting != null ||
         driver.coverage.barsIn(window) != count ||
         count > driver.coverage.maxRunBars) {
       return;
@@ -728,6 +806,42 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         ink: colors.muted,
                       ),
                     ],
+                    if (requested != null && coverage != null) ...[
+                      if (_driver is PreviewDeepPreflightSource)
+                        PreviewAction(
+                          key: const ValueKey('deep-preflight'),
+                          label: l('فحص الفترة', 'Check window'),
+                          showLabel: true,
+                          onPressed: _busy || _preflighting != null
+                              ? null
+                              : () => unawaited(_checkWindow(requested)),
+                        ),
+                      if (_preflight case final report?)
+                        PreviewRow(
+                          key: const ValueKey('deep-preflight-result'),
+                          title: l('تغطية الأرشيف للفترة', 'Archive window coverage'),
+                          subtitle: l(
+                            'المطلوب: ${report.candles} · المتاح: ${report.coveredCandles} · الناقص: ${report.uncoveredCandles}',
+                            'Requested: ${report.candles} · Covered: ${report.coveredCandles} · Missing: ${report.uncoveredCandles}',
+                          ),
+                        ),
+                      if (_preflight?.exceedsBarBudget == true)
+                        Text(l(
+                          'تتجاوز الفترة سقف ${coverage.maxRunBars} شمعة.',
+                          'Window exceeds the ${coverage.maxRunBars}-candle limit.',
+                        )),
+                      if (_preflight == null)
+                        Text(
+                          _preflighting != null
+                              ? l('جارٍ فحص الفترة…', 'Checking window…')
+                              : _preflightUnavailable || _driver is! PreviewDeepPreflightSource
+                              ? l('الفحص المسبق غير متاح؛ التقدير محلي فقط.',
+                                  'Preflight unavailable; local estimate only.')
+                              : l('التقدير محلي حتى تفحص الفترة.',
+                                  'Local estimate until you check the window.'),
+                          key: const ValueKey('deep-preflight-note'),
+                        ),
+                    ],
                     if (admission != null)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -827,7 +941,11 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                           labelLines: 2,
                           icon: Icons.play_arrow,
                           onPressed:
-                              admission == null &&
+                              _preflighting == null &&
+                                  (_preflight == null ||
+                                      (!_preflight!.exceedsBarBudget &&
+                                          _preflight!.uncoveredCandles == 0)) &&
+                                  admission == null &&
                                   requested != null &&
                                   count != null
                               ? () => unawaited(_run(requested, count))

@@ -468,7 +468,7 @@ class NativePreview34PineSession implements Preview34PineSession {
 }
 
 final class _PreviewEmbeddedHistoryWorker
-    implements PreviewDeepHistoryWorker, PreviewDeepHistoryProgressWorker, PreviewDeepReplayWorker, Preview34PublicHistoryWorker {
+    implements PreviewDeepHistoryWorker, PreviewDeepHistoryProgressWorker, PreviewDeepHistoryPreflightWorker, PreviewDeepReplayWorker, Preview34PublicHistoryWorker {
   _PreviewEmbeddedHistoryWorker(this._worker, this._afterRelease);
   final PineEmbeddedReplay _worker;
   final void Function() _afterRelease;
@@ -482,6 +482,12 @@ final class _PreviewEmbeddedHistoryWorker
   @override
   Future<Map<String, Object?>> deepBacktestCoverage(Map<String, Object?> series) =>
       _worker.deepBacktestCoverage(series);
+
+  @override
+  Future<Map<String, Object?>> deepBacktestPreflight(
+    Map<String, Object?> series,
+    Map<String, Object?> selection,
+  ) => _worker.deepBacktestPreflight(series, selection);
 
   @override
   Future<Map<String, Object?>> deepBacktestRun(

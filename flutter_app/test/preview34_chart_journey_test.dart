@@ -48,7 +48,17 @@ class _ChartPaperStore implements PaperJournalStore {
   Future<void> delete(String accountKey, int id) async => throw UnimplementedError();
   @override
   Future<void> closeTrade(String accountKey, int id,
-      {required double exitPrice, required int timestampMs}) async => throw UnimplementedError();
+      {required double exitPrice, required int timestampMs}) async {
+    expect(accountKey, 'local:guest');
+    final i = entries.indexWhere((row) =>
+        row.id == id && row.accountKey == accountKey && row.kind == LedgerKind.openTrade);
+    expect(i, isNonNegative);
+    final row = entries[i];
+    entries[i] = LedgerEntry(id: id, accountKey: accountKey,
+      kind: LedgerKind.closedTrade, timestampMs: timestampMs,
+      symbol: row.symbol, side: row.side, quantity: row.quantity,
+      openedAtMs: row.openedAtMs, entryPrice: row.entryPrice, exitPrice: exitPrice);
+  }
   @override
   Future<void> close() async {}
 }
@@ -223,7 +233,28 @@ void main() {
     await tester.pumpAndSettle();
 
     final more = find.byKey(const Key('preview34-chart-more'));
-    await tester.tap(more);
+    await tester.tap(more.hitTestable());
+    await tester.pumpAndSettle();
+    final journal = find.byKey(const Key('preview34-chart-paper-journal'));
+    await tester.ensureVisible(journal);
+    await tester.tap(journal.hitTestable());
+    await tester.pumpAndSettle();
+    final position = find.byKey(const Key('preview34-paper-position-0'));
+    expect(position, findsOneWidget);
+    expect(quotes.reads, 1, reason: 'readback needs no market quote');
+    await tester.tap(position.hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Device receipt time (UTC)'), findsOneWidget);
+    expect(find.textContaining('Simulated exit: 999.0'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('preview34-paper-confirm-close')));
+    await tester.pumpAndSettle();
+    expect(store.entries.single.kind, LedgerKind.closedTrade);
+    expect(store.entries.single.exitPrice, 999);
+    expect(find.textContaining('P/L: -2.0'), findsOneWidget);
+    expect(quotes.reads, 2);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(more.hitTestable());
     await tester.pumpAndSettle();
     final type = find.byKey(const Key('preview34-chart-type-row'));
     await tester.ensureVisible(type);
@@ -240,7 +271,8 @@ void main() {
     expect(find.byKey(const Key('preview34-chart-type-row')), findsOneWidget);
     expect(paper, findsNothing,
         reason: 'paper must not obtain a receipt while the trade chart is being admitted');
-    expect(quotes.reads, 1);
+    expect(journal, findsNothing);
+    expect(quotes.reads, 2);
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const Key('preview34-cancel-trade-snapshot')));
@@ -254,7 +286,8 @@ void main() {
     await tester.tap(find.byKey(const Key('preview34-chart-more')));
     await tester.pumpAndSettle();
     expect(paper, findsNothing);
-    expect(quotes.reads, 1);
+    expect(journal, findsNothing);
+    expect(quotes.reads, 2);
   });
 
   testWidgets('BTCUSDT 256 closed bars replay without a Pine runtime', (

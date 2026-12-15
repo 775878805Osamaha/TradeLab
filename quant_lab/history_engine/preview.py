@@ -115,6 +115,10 @@ class PreviewHistory:
             "provider": "binance", "venue": "spot", "symbol": self.symbol,
             "timeframe_ms": self.timeframe_ms,
         }, "history series not authorized")
+        if command == "deep_backtest_preflight":
+            selection = request["selection"]
+            require(type(selection) is dict and len(selection) <= 3, "invalid history horizon selection")
+            selection = selection.copy()
         if run:
             start, end = scope["start_ms"], scope["end_ms"]
             bound = BacktestScope("binance", self.symbol, self.timeframe_ms, start, end, self.closed_at_ms,
@@ -133,7 +137,16 @@ class PreviewHistory:
             first, last = lease.first_open_ms, lease.end_ms
             require(type(first) is int and type(last) is int and 0 <= first < last <= self.closed_at_ms
                     and first % self.timeframe_ms == last % self.timeframe_ms == 0, "invalid sealed history range")
-            if not run:
+            if command == "deep_backtest_preflight":
+                from .long_run_plan import preflight_mounted_horizon
+                window = preflight_mounted_horizon(
+                    first_ms=first, end_ms=last, timeframe_ms=self.timeframe_ms, selection=selection)
+                # Admit the Pine timeframe model as run() would, without opening a cursor.
+                BacktestScope("binance", self.symbol, self.timeframe_ms,
+                              window["start_ms"], window["end_ms"],
+                              self.closed_at_ms, MAX_ROWS).pine_timeframe()
+                result = {"preflight": identity | window | {"archive_sha256": self.archive_sha256}}
+            elif not run:
                 result = {"coverage": identity | {"first_open_ms": first, "end_ms": last,
                                                   "rows": (last-first)//self.timeframe_ms,
                                                   "max_run_bars": MAX_ROWS, "archive_sha256": self.archive_sha256}}

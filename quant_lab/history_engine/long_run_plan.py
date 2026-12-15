@@ -1,7 +1,7 @@
 """Non-executing horizon planner; its output never grants a runnable job."""
 from calendar import monthrange
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from runtime_probe.contract import MAX_ROWS
 
@@ -151,3 +151,47 @@ def plan_horizons(*, archive_first_utc, archive_end_utc, timeframe_ms,
             EMBEDDED_MAX_SECONDS, MAX_WALL_SECONDS,
         ))
     return tuple(output)
+
+def preflight_mounted_horizon(*, first_ms, end_ms, timeframe_ms, selection):
+    """Explain exact window blockers from the current authenticated archive envelope.
+
+    The caller must provide a contiguous authenticated lease. This metadata
+    check does not verify candle payloads or grant execution: run still
+    authenticates consumed data and enforces its own wall and bar limits.
+    """
+    if type(selection) is not dict or type(selection.get("horizon")) not in (str, int):
+        raise ValueError("invalid history horizon selection")
+    horizon = selection["horizon"]
+    fields = {"horizon", "end_ms"} | ({"start_ms"} if horizon == "custom" else set())
+    if (horizon not in _SUPPORTED_HORIZONS or not selection.keys() <= fields
+            or (horizon == "custom" and "start_ms" not in selection)):
+        raise ValueError("invalid history horizon selection")
+
+    def moment(ms):
+        if type(ms) is not int or not 0 <= ms < 2**53:
+            raise ValueError("invalid history horizon timestamp")
+        try:
+            return EPOCH + timedelta(milliseconds=ms)
+        except OverflowError as exc:
+            raise ValueError("invalid history horizon timestamp") from exc
+
+    first, last = moment(first_ms), moment(end_ms)
+    plan, = plan_horizons(
+        archive_first_utc=first, archive_end_utc=last, timeframe_ms=timeframe_ms,
+        selected_end_utc=moment(selection.get("end_ms", end_ms)), horizons=(horizon,),
+        custom_start_utc=moment(selection["start_ms"]) if horizon == "custom" else None,
+    )
+    # Attribute counts to the authenticated envelope, never to a candle-content scan.
+    blocked = []
+    if plan.exceeds_active_bar_limit:
+        blocked.append("bar_budget")
+    uncovered = plan.grid_bars - plan.rows_in_archive_envelope
+    if uncovered:
+        blocked.append("archive_coverage")
+    return {
+        "horizon": horizon,
+        "start_ms": _ticks(plan.start_utc), "end_ms": _ticks(plan.end_utc),
+        "bars": plan.grid_bars, "covered_bars": plan.rows_in_archive_envelope,
+        "uncovered_bars": uncovered, "max_run_bars": plan.active_bar_limit,
+        "blocked_by": blocked,
+    }

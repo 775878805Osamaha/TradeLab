@@ -758,7 +758,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (scope == null) return;
     final store = widget.viewportBookmarkStore;
     final request = ++_viewportBookmarkEpoch;
-    bool accepted() => mounted && request == _viewportBookmarkEpoch &&
+    bool accepted() => mounted && _appInteractive && _tickerVisible &&
+        request == _viewportBookmarkEpoch &&
         widget.viewportBookmarkScope == scope &&
         identical(widget.viewportBookmarkStore, store);
     try {
@@ -775,8 +776,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         return;
       }
       setState(() {
-        // Only navigation is restored. A repaint cannot alter saved drawings,
-        // selection, the price scale, source candles or Replay.
+        // Apply both axes together once the exact UTC anchor resolves in the
+        // current plot. This never changes drawings, candle data or Replay.
         _pendingViewportBookmark = saved;
       });
     } on Exception {
@@ -797,13 +798,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     bool scoped() => mounted && widget.viewportBookmarkScope == scope &&
         widget.seriesIdentity == identity && identical(widget.viewportBookmarkStore, store);
     final command = await showPreviewPanel<_ViewBookmarkCommand>(
-      context, previewLabel(context, 'العرض الزمني المحفوظ', 'Saved chart view'),
+      context, previewLabel(context, 'عرض الشارت المحفوظ', 'Saved chart view'),
       Builder(builder: (panel) => Column(children: [
         PreviewRow(
           key: const Key('viewport-bookmark-save'),
-          title: previewLabel(panel, 'حفظ العرض الزمني', 'Save time view'),
-          subtitle: previewLabel(panel, 'الشمعة المركزية والتكبير الأفقي لهذا الرمز والفاصل.',
-              'Center candle and horizontal zoom for this symbol and interval.'),
+          title: previewLabel(panel, 'حفظ عرض الشارت', 'Save chart view'),
+          subtitle: previewLabel(panel, 'احفظ موضع الوقت والتكبير ومقياس السعر لهذا الرمز والفاصل.',
+              'Save time position, zoom, and price scale for this symbol and interval.'),
           onTap: () => Navigator.pop(panel, _ViewBookmarkCommand.save),
         ),
         PreviewRow(
@@ -832,7 +833,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       } else {
         final plot = _previewGestureGeometry;
         final snapshot = plot == null ? null :
-            PineViewportBookmark.capture(_viewport, _axisTimes, plot.width);
+            PineViewportBookmark.capture(_viewport, _axisTimes, plot.width,
+              priceAxis: PineViewportPriceBookmark.capture(
+                logarithmic: _logarithmic, inverted: _inverted,
+                manual: _manualPrice,
+              ));
         if (snapshot == null) {
           _viewportBookmarkNotice('لا توجد شمعة ظاهرة لحفظها', 'No visible candle to save');
           return;
@@ -862,7 +867,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tickerVisible = TickerMode.of(context);
-    if (!_tickerVisible) _interruptInput(notify: false);
+    if (!_tickerVisible) {
+      _retireViewportBookmark();
+      _interruptInput(notify: false);
+    }
   }
 
   @override
@@ -2456,6 +2464,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   Future<void> _choosePriceScale() async {
+    _retireViewportBookmark();
     final series = widget.seriesIdentity;
     final scaleMode = (_logarithmic, _inverted);
     final automatic = _manualPrice == null;
@@ -2492,6 +2501,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         action == null ||
         widget.seriesIdentity != series ||
         widget.witnessStyle?.reserveCompactLegend != true) return;
+    _retireViewportBookmark();
     setState(() {
       switch (action) {
         case _PreviewScaleAction.auto:
@@ -2859,7 +2869,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           if (_pendingViewportBookmark case final saved?) {
             _pendingViewportBookmark = null;
             final resolved = saved.resolve(_viewport, _axisTimes, plotSize.width);
-            if (resolved != null) _viewport = resolved;
+            if (resolved != null) {
+              _viewport = resolved;
+              if (saved.priceAxis case final axis?) {
+                _logarithmic = axis.logarithmic;
+                _inverted = axis.inverted;
+                _manualPrice = axis.manualScale(plotSize.height);
+              }
+            }
           }
           if (_retainLeadingHistory) {
             _viewport = _viewport.retainHistoryAfterGeometryChange(
