@@ -20,7 +20,8 @@ from pine_runtime import PineRuntime
 
 _RUNTIME_FILE = PineRuntime.step.__code__.co_filename
 _READ_CALLERS = frozenset(("evaluate", "field_value", "assignment"))
-_COPY_CALLERS = frozenset(("invoke_postfix", "evaluate"))
+# Include the shared shallow-copy path; exclude graph/host snapshots.
+_COPY_CALLERS = frozenset(("invoke_postfix", "evaluate", "copy_udt"))
 
 
 class _ObjectWitness:

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/binance_trade_tpo.dart';
 import '../data/binance_trade_tpo_rest.dart';
+import 'preview34_history_jump.dart' show showPreview34UtcCalendar;
 import 'preview34_ui.dart';
 
 typedef Preview34TpoRequest = ({int startUtcMs, int rowTicks});
@@ -16,6 +17,8 @@ const preview34TpoBlockMinutes = 5;
 const preview34TpoPeriod = Duration(minutes: preview34TpoBlockMinutes * 2);
 const _seedStart = '2025-12-01 10:00';
 const _rowHeight = 40.0;
+final _firstPilotDate = DateTime.utc(2017);
+const _blockMs = preview34TpoBlockMinutes * Duration.millisecondsPerMinute;
 
 String _utc(int ms) =>
     DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
@@ -52,7 +55,7 @@ class Preview34TpoRequestPanel extends StatefulWidget {
 class _RequestState extends State<Preview34TpoRequestPanel> {
   final _date = TextEditingController(text: _seedStart);
   final _row = TextEditingController(text: '10');
-  bool _invalid = false;
+  bool _invalid = false, _submitting = false;
 
   @override
   void dispose() {
@@ -67,18 +70,125 @@ class _RequestState extends State<Preview34TpoRequestPanel> {
         return rune;
       }));
 
+  int get _now => (widget.clock ?? DateTime.now)().millisecondsSinceEpoch;
+  int? get _draft => preview34ParseTpoStart(_ascii(_date.text));
+  int get _latestClosedStart =>
+      _now ~/ _blockMs * _blockMs - preview34TpoPeriod.inMilliseconds;
+
+  void _writeUtc(int ms) {
+    final value = _utc(ms).substring(0, 16).replaceFirst('T', ' ');
+    _date.value = TextEditingValue(
+        text: value, selection: TextSelection.collapsed(offset: value.length));
+    setState(() => _invalid = false);
+  }
+
+  bool _canStart(int utc) =>
+      utc >= _firstPilotDate.millisecondsSinceEpoch &&
+      utc <= _latestClosedStart;
+
+  Future<void> _chooseDay() async {
+    final latest =
+        DateTime.fromMillisecondsSinceEpoch(_latestClosedStart, isUtc: true);
+    final selected = DateTime.fromMillisecondsSinceEpoch(
+        _draft ?? _latestClosedStart,
+        isUtc: true);
+    final day = await showPreview34UtcCalendar(context,
+        draft: selected, earliest: _firstPilotDate, latest: latest);
+    if (!mounted || day == null) return;
+    // Only replace the calendar day. A too-recent time remains visibly
+    // unqualified rather than being silently moved to another time.
+    _writeUtc(DateTime.utc(
+            day.year, day.month, day.day, selected.hour, selected.minute)
+        .millisecondsSinceEpoch);
+  }
+
+  Future<void> _chooseTime() async {
+    final selected = DateTime.fromMillisecondsSinceEpoch(
+        _draft ?? _latestClosedStart,
+        isUtc: true);
+    var hour = selected.hour, minute = selected.minute;
+    final utc = await showPreviewPanel<int>(
+        context,
+        previewLabel(
+            context, 'وقت بداية الفترة · UTC', 'Window start time · UTC'),
+        StatefulBuilder(builder: (panel, update) {
+      String l(String ar, String en) => previewLabel(panel, ar, en);
+      int pick(int h, int m) =>
+          DateTime.utc(selected.year, selected.month, selected.day, h, m)
+              .millisecondsSinceEpoch;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(_utc(selected.millisecondsSinceEpoch).substring(0, 10),
+              textDirection: TextDirection.ltr),
+          Text(l('الساعة', 'Hour')),
+          Directionality(
+              textDirection: TextDirection.ltr,
+              child: Wrap(children: [
+                for (var h = 0; h < 24; h++)
+                  SizedBox(
+                      width: 44,
+                      child: PreviewAction(
+                        key: Key('preview34-tpo-hour-$h'),
+                        showLabel: true,
+                        horizontalPadding: 3,
+                        label: h.toString().padLeft(2, '0'),
+                        selected: h == hour,
+                        onPressed: _canStart(pick(h, 0))
+                            ? () => update(() {
+                                  hour = h;
+                                  if (!_canStart(pick(hour, minute)))
+                                    minute = 0;
+                                })
+                            : null,
+                      )),
+              ])),
+          Text(l('الدقيقة', 'Minute')),
+          Directionality(
+              textDirection: TextDirection.ltr,
+              child: Wrap(children: [
+                for (var m = 0; m < 60; m += preview34TpoBlockMinutes)
+                  SizedBox(
+                      width: 44,
+                      child: PreviewAction(
+                        key: Key('preview34-tpo-minute-$m'),
+                        showLabel: true,
+                        horizontalPadding: 3,
+                        label: m.toString().padLeft(2, '0'),
+                        selected: m == minute,
+                        onPressed: _canStart(pick(hour, m))
+                            ? () => update(() => minute = m)
+                            : null,
+                      )),
+              ])),
+          PreviewAction(
+            key: const Key('preview34-tpo-time-use'),
+            label: l('استخدم هذا الوقت', 'Use this time'),
+            showLabel: true,
+            onPressed: _canStart(pick(hour, minute))
+                ? () => Navigator.pop(panel, pick(hour, minute))
+                : null,
+          ),
+        ]),
+      );
+    }), compact: true, fitContent: true);
+    if (mounted && utc != null) _writeUtc(utc);
+  }
+
   void _submit() {
+    if (_submitting || ModalRoute.of(context)?.isCurrent != true) return;
     final start = preview34ParseTpoStart(_ascii(_date.text));
     final row = int.tryParse(_ascii(_row.text).trim());
-    final now = (widget.clock ?? DateTime.now)().millisecondsSinceEpoch;
     if (start == null ||
         row == null ||
         row < 1 ||
         row > 100000 ||
-        start + preview34TpoPeriod.inMilliseconds > now) {
+        !_canStart(start)) {
       setState(() => _invalid = true);
       return;
     }
+    _submitting = true;
     Navigator.pop<Preview34TpoRequest>(
         context, (startUtcMs: start, rowTicks: row));
   }
@@ -87,6 +197,17 @@ class _RequestState extends State<Preview34TpoRequestPanel> {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
+    final draft = _draft;
+    final period = preview34TpoPeriod.inMilliseconds;
+    Widget quick(String key, String label, VoidCallback? action) => SizedBox(
+          width: 137,
+          child: PreviewAction(
+              key: Key('preview34-tpo-$key'),
+              label: label,
+              showLabel: true,
+              horizontalPadding: 4,
+              onPressed: action),
+        );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -102,7 +223,65 @@ class _RequestState extends State<Preview34TpoRequestPanel> {
             decoration: InputDecoration(
                 isDense: true,
                 labelText: l('بداية UTC', 'Start UTC'),
-                hintText: 'YYYY-MM-DD HH:MM')),
+                hintText: 'YYYY-MM-DD HH:MM'),
+            onChanged: (_) => setState(() => _invalid = false)),
+        Wrap(spacing: 4, children: [
+          quick('calendar', l('التقويم UTC', 'UTC calendar'), _chooseDay),
+          quick('choose-time', l('اختيار الوقت', 'Choose time'), _chooseTime),
+          quick(
+              'previous-window',
+              l('الفترة السابقة', 'Previous window'),
+              draft != null && _canStart(draft - period)
+                  ? () => _writeUtc(draft - period)
+                  : null),
+          quick(
+              'next-window',
+              l('الفترة التالية', 'Next window'),
+              draft != null && _canStart(draft + period)
+                  ? () => _writeUtc(draft + period)
+                  : null),
+          quick(
+              'latest-window',
+              l('آخر فترة مغلقة', 'Latest closed window'),
+              _canStart(_latestClosedStart)
+                  ? () => _writeUtc(_latestClosedStart)
+                  : null),
+          quick('example-window', l('المثال المتحقق', 'Verified example'),
+              () => _writeUtc(preview34ParseTpoStart(_seedStart)!)),
+        ]),
+        if (draft != null && _canStart(draft)) ...[
+          const SizedBox(height: 5),
+          Text(l('حدود الفترتين بالتوقيت العالمي', 'UTC window boundaries'),
+              style: TextStyle(color: p.muted, fontSize: 12)),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Column(
+              key: const Key('preview34-tpo-window-review'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (slot, label, utc) in [
+                  ('a', 'A', draft),
+                  ('b', 'B', draft + _blockMs),
+                  ('end', l('النهاية', 'End'), draft + period),
+                ])
+                  Row(children: [
+                    SizedBox(
+                        width: 62,
+                        child: Text(label,
+                            textDirection: slot == 'end'
+                                ? Directionality.of(context)
+                                : TextDirection.ltr,
+                            style: TextStyle(color: p.muted, fontSize: 12))),
+                    const SizedBox(width: 8),
+                    Text(_utc(utc).substring(0, 16).replaceFirst('T', ' '),
+                        key: Key('preview34-tpo-window-$slot'),
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(color: p.ink, fontSize: 12)),
+                  ]),
+              ],
+            ),
+          ),
+        ],
         TextField(
             key: const Key('preview34-tpo-row-ticks'),
             controller: _row,
@@ -189,6 +368,9 @@ class _TpoState extends State<Preview34TpoPilot> {
     final profile = _profile;
     final witness = profile.witness(_selected);
     final selectedLetter = profile.letter(_selected.block);
+    final selectedStart = profile.startUtcMs + _selected.block * _blockMs;
+    final selectedTime =
+        '${_shortUtc(selectedStart)}–${_shortUtc(selectedStart + _blockMs)} UTC';
     return Scaffold(
         body: SafeArea(child: LayoutBuilder(builder: (context, box) {
       final tableHeight = math.max(162.0, box.maxHeight - 360);
@@ -241,7 +423,8 @@ class _TpoState extends State<Preview34TpoPilot> {
                   for (var block = 0; block < profile.blockCount; block++)
                     Expanded(
                         child: Text(
-                            '${profile.letter(block)} · ${_shortUtc(profile.startUtcMs + block * preview34TpoBlockMinutes * 60000)}',
+                            '${profile.letter(block)} · ${_shortUtc(profile.startUtcMs + block * _blockMs)}',
+                            key: Key('preview34-tpo-heading-$block'),
                             textAlign: TextAlign.center,
                             style: TextStyle(color: p.muted, fontSize: 12))),
                 ])),
@@ -258,14 +441,15 @@ class _TpoState extends State<Preview34TpoPilot> {
                     itemBuilder: (context, i) {
                       final row = profile.lastRow - i;
                       final price = profile.rowFloorUnits(row);
+                      final band =
+                          '${_price(price)}–${_price(price + (profile.rowTicks - 1) * profile.tickUnits)}';
                       return DecoratedBox(
                         decoration: BoxDecoration(
                             color: i.isEven ? p.layer : null,
                             border: Border(bottom: BorderSide(color: p.line))),
                         child: Row(children: [
                           Expanded(
-                              child: Text(
-                                  '${_price(price)}–${_price(price + (profile.rowTicks - 1) * profile.tickUnits)}',
+                              child: Text(band,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style:
@@ -274,27 +458,37 @@ class _TpoState extends State<Preview34TpoPilot> {
                             Expanded(
                                 child: cell == null
                                     ? const SizedBox()
-                                    : InkWell(
-                                        key: Key(
-                                            'preview34-tpo-cell-$row-$block'),
+                                    : Semantics(
+                                        button: true,
+                                        selected: cell == _selected,
+                                        label: l(
+                                          'الفترة ${profile.letter(block)}، نطاق السعر $band',
+                                          'Block ${profile.letter(block)}, price band $band',
+                                        ),
                                         onTap: () =>
                                             setState(() => _selected = cell),
-                                        child: Container(
-                                            alignment: Alignment.center,
-                                            decoration: BoxDecoration(
-                                                color: p.accent.withValues(
-                                                    alpha: cell == _selected
-                                                        ? .22
-                                                        : .09),
-                                                border: Border(
-                                                    left: BorderSide(
-                                                        color: p.line))),
-                                            child: Text(profile.letter(block),
-                                                style: TextStyle(
-                                                    color: p.accent,
-                                                    fontWeight:
-                                                        FontWeight.w700))),
-                                      )),
+                                        child: ExcludeSemantics(
+                                            child: InkWell(
+                                          key: Key(
+                                              'preview34-tpo-cell-$row-$block'),
+                                          onTap: () =>
+                                              setState(() => _selected = cell),
+                                          child: Container(
+                                              alignment: Alignment.center,
+                                              decoration: BoxDecoration(
+                                                  color: p.accent.withValues(
+                                                      alpha: cell == _selected
+                                                          ? .22
+                                                          : .09),
+                                                  border: Border(
+                                                      left: BorderSide(
+                                                          color: p.line))),
+                                              child: Text(profile.letter(block),
+                                                  style: TextStyle(
+                                                      color: p.accent,
+                                                      fontWeight:
+                                                          FontWeight.w700))),
+                                        )))),
                         ]),
                       );
                     },
@@ -302,15 +496,20 @@ class _TpoState extends State<Preview34TpoPilot> {
                 )),
             const SizedBox(height: 8),
             Text(
-                l('الخلية $selectedLetter · سعر الصفقة: ${_price(witness.priceUnits)}',
+                l('الخلية \u2066$selectedLetter\u2069 · سعر الصفقة: \u2066${_price(witness.priceUnits)}\u2069',
                     'Cell $selectedLetter · observed trade price: ${_price(witness.priceUnits)}'),
                 key: const Key('preview34-tpo-selection')),
+            Text(selectedTime,
+                key: const Key('preview34-tpo-selected-block-time'),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: p.muted, fontSize: 11)),
             Text(
-                l('الصفقات #${witness.firstTradeId}–${witness.lastTradeId} · تجميع #${witness.aggregateId}',
+                l('الصفقات \u2066#${witness.firstTradeId}–${witness.lastTradeId}\u2069 · تجميع \u2066#${witness.aggregateId}\u2069',
                     'Trades #${witness.firstTradeId}–${witness.lastTradeId} · aggregate #${witness.aggregateId}'),
                 key: const Key('preview34-tpo-witness'),
                 style: TextStyle(color: p.muted, fontSize: 11)),
             Text(_utc(witness.utcMs),
+                key: const Key('preview34-tpo-witness-time'),
                 textDirection: TextDirection.ltr,
                 style: TextStyle(color: p.muted, fontSize: 11)),
             const SizedBox(height: 7),

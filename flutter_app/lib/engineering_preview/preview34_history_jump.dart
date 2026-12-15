@@ -31,6 +31,22 @@ Future<Preview34HistoryTarget?> showPreview34HistoryJump(
   );
 }
 
+/// Select a calendar day only. Callers apply their own time and cutoff
+/// policies after this shared Preview calendar closes.
+Future<DateTime?> showPreview34UtcCalendar(
+  BuildContext context, {
+  required DateTime draft,
+  required DateTime earliest,
+  required DateTime latest,
+}) =>
+    showPreviewPanel<DateTime>(
+      context,
+      previewLabel(context, 'اختيار التاريخ · UTC', 'Choose date · UTC'),
+      _Preview34DateCalendar(draft: draft, earliest: earliest, latest: latest),
+      compact: true,
+      fitContent: true,
+    );
+
 class _Preview34HistoryDateForm extends StatefulWidget {
   const _Preview34HistoryDateForm({
     required this.interval,
@@ -118,13 +134,8 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
         ? DateTime.utc(1971)
         : DateTime.fromMillisecondsSinceEpoch(first, isUtc: true);
     final draft = _draft() ?? latest;
-    final chosen = await showPreviewPanel<DateTime>(
-      context,
-      previewLabel(context, 'اختيار التاريخ · UTC', 'Choose date · UTC'),
-      _Preview34DateCalendar(draft: draft, earliest: earliest, latest: latest),
-      compact: true,
-      fitContent: true,
-    );
+    final chosen = await showPreview34UtcCalendar(context,
+        draft: draft, earliest: earliest, latest: latest);
     if (!mounted || chosen == null) return;
     final sameTime = DateTime.utc(
         chosen.year, chosen.month, chosen.day, draft.hour, draft.minute);

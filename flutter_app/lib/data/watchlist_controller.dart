@@ -7,7 +7,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'tradelab_data.dart';
 
 enum WatchlistSort { sourceOrder, alphabetical, favoritesFirst }
+
 enum PreviewMarketSort { listed, symbol, price, change }
+
+typedef WatchlistCollection = ({int id, String name, Set<String> symbols});
 
 /// One device-local watchlist shared by Markets and the chart symbol search.
 /// It persists preferences, never market data or broker credentials.
@@ -15,11 +18,18 @@ class WatchlistController extends ChangeNotifier {
   WatchlistController({
     FlutterSecureStorage storage = const FlutterSecureStorage(),
     String preferenceKey = storageKey,
-  }) : _storage = storage,
-       _preferenceKey = preferenceKey;
+  })  : _storage = storage,
+        _preferenceKey = preferenceKey;
 
   static const storageKey = 'tradelab-watchlist-v1';
   static const _defaults = {'XAUUSD', 'EURUSD'};
+  static const maxCollections = 8;
+  static const _maxCollectionId = 0x7fffffff;
+  static final _invalidName =
+      RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]');
+  final _collections = <WatchlistCollection>[];
+  int? _activeCollection;
+  int _nextCollectionId = 1;
   final FlutterSecureStorage _storage;
   final String _preferenceKey;
   final Set<String> _favorites = {..._defaults};
@@ -31,11 +41,36 @@ class WatchlistController extends ChangeNotifier {
   bool _disposed = false;
   Future<void> _writes = Future.value();
 
-  Set<String> get favorites => Set.unmodifiable(_favorites);
+  List<WatchlistCollection> get collections => [
+        for (final item in _collections)
+          (
+            id: item.id,
+            name: item.name,
+            symbols: Set.unmodifiable(item.symbols)
+          ),
+      ];
+  int? get activeCollectionId => _activeCollection;
+  String? get activeCollectionName {
+    final id = _activeCollection;
+    for (final group in _collections) {
+      if (group.id == id) return group.name;
+    }
+    return null;
+  }
+
+  Set<String> get _activeFavorites {
+    final id = _activeCollection;
+    for (final group in _collections) {
+      if (group.id == id) return group.symbols;
+    }
+    return _favorites;
+  }
+
+  Set<String> get favorites => Set.unmodifiable(_activeFavorites);
   WatchlistSort get sort => _sort;
   bool get compactQuotes => _compactQuotes;
   ({PreviewMarketSort field, bool descending}) get quoteOrder => _quoteOrder;
-  bool isFavorite(String code) => _favorites.contains(code);
+  bool isFavorite(String code) => _activeFavorites.contains(code);
   Future<void> get pendingWrites => _writes;
 
   Future<void> load() async {
@@ -52,14 +87,18 @@ class WatchlistController extends ChangeNotifier {
           ..clear()
           ..addAll(names.whereType<String>().where(allowed.contains));
       }
+      _restoreCollections(decoded['collections'], decoded['activeCollection'],
+          decoded['nextCollectionId']);
       _compactQuotes = decoded['compactQuotes'] == true;
       final marketField = PreviewMarketSort.values.firstWhere(
         (field) => field.name == decoded['quoteOrder'],
         orElse: () => PreviewMarketSort.listed,
       );
-      _quoteOrder = (field: marketField,
+      _quoteOrder = (
+        field: marketField,
         descending: marketField != PreviewMarketSort.listed &&
-            decoded['quoteDescending'] == true);
+            decoded['quoteDescending'] == true
+      );
       final savedSort = decoded['sort'];
       _sort = WatchlistSort.values.firstWhere(
         (s) => s.name == savedSort,
@@ -73,8 +112,108 @@ class WatchlistController extends ChangeNotifier {
 
   void toggleFavorite(String code) {
     if (_disposed || !tradeSymbols.any((s) => s.code == code)) return;
-    if (!_favorites.add(code)) _favorites.remove(code);
+    final members = _activeFavorites;
+    if (!members.add(code)) members.remove(code);
     _changed();
+  }
+
+  static String? _cleanName(Object? input) {
+    if (input is! String || input.length > 80 || _invalidName.hasMatch(input)) {
+      return null;
+    }
+    final value = input.trim().replaceAll(RegExp(r' +'), ' ');
+    return value.isEmpty || value.runes.length > 28 ? null : value;
+  }
+
+  void _restoreCollections(Object? raw, Object? selected, Object? next) {
+    if (raw is! List || raw.length > maxCollections) return;
+    final allowed = tradeSymbols.map((s) => s.code).toSet();
+    final nextGroups = <WatchlistCollection>[];
+    var highest = 0;
+    for (final item in raw) {
+      if (item is! Map) return;
+      final id = item['id'], name = _cleanName(item['name']);
+      final symbols = item['symbols'];
+      if (id is! int ||
+          id < 1 ||
+          id >= _maxCollectionId ||
+          name == null ||
+          symbols is! List ||
+          symbols.length > allowed.length ||
+          nextGroups.any((entry) =>
+              entry.id == id || entry.name.toLowerCase() == name.toLowerCase()))
+        return;
+      if (highest < id) highest = id;
+      nextGroups.add((
+        id: id,
+        name: name,
+        symbols: symbols.whereType<String>().where(allowed.contains).toSet()
+      ));
+    }
+    _collections
+      ..clear()
+      ..addAll(nextGroups);
+    if (selected is int && nextGroups.any((group) => group.id == selected)) {
+      _activeCollection = selected;
+    } else {
+      _activeCollection = null;
+    }
+    _nextCollectionId =
+        next is int && next > highest && next <= _maxCollectionId
+            ? next
+            : highest + 1;
+  }
+
+  bool canNameCollection(String raw, {int? exceptId}) {
+    final name = _cleanName(raw);
+    return name != null &&
+        !_collections.any((group) =>
+            group.id != exceptId &&
+            group.name.toLowerCase() == name.toLowerCase());
+  }
+
+  int? createCollection(String raw) {
+    if (_disposed ||
+        _collections.length >= maxCollections ||
+        _nextCollectionId >= _maxCollectionId ||
+        !canNameCollection(raw)) return null;
+    final id = _nextCollectionId++;
+    _collections.add((id: id, name: _cleanName(raw)!, symbols: <String>{}));
+    _activeCollection = id;
+    _changed();
+    return id;
+  }
+
+  bool renameCollection(int id, String raw) {
+    if (_disposed || !canNameCollection(raw, exceptId: id)) return false;
+    final index = _collections.indexWhere((group) => group.id == id);
+    if (index == -1) return false;
+    final before = _collections[index], updated = _cleanName(raw)!;
+    if (updated == before.name) return true;
+    _collections[index] = (id: id, name: updated, symbols: before.symbols);
+    _changed();
+    return true;
+  }
+
+  bool selectCollection(int? id) {
+    if (_disposed ||
+        (id != null && !_collections.any((group) => group.id == id))) {
+      return false;
+    }
+    if (_activeCollection == id) return true;
+    _activeCollection = id;
+    _changed();
+    return true;
+  }
+
+  bool removeCollection(int id) {
+    if (_disposed) return false;
+    final index = _collections.indexWhere((group) => group.id == id);
+    if (index == -1) return false;
+    _collections.removeAt(index);
+    if (_activeCollection == id) _activeCollection = null;
+    _changed();
+    return true;
   }
 
   void setSort(WatchlistSort value) {
@@ -90,8 +229,10 @@ class WatchlistController extends ChangeNotifier {
   }
 
   void setQuoteOrder(PreviewMarketSort field, {required bool descending}) {
-    final next = (field: field,
-      descending: field != PreviewMarketSort.listed && descending);
+    final next = (
+      field: field,
+      descending: field != PreviewMarketSort.listed && descending
+    );
     if (_disposed || next == _quoteOrder) return;
     _quoteOrder = next;
     _changed();
@@ -102,6 +243,16 @@ class WatchlistController extends ChangeNotifier {
     final snapshot = jsonEncode({
       'version': 1,
       'favorites': _favorites.toList(),
+      'collections': [
+        for (final group in _collections)
+          {
+            'id': group.id,
+            'name': group.name,
+            'symbols': group.symbols.toList()
+          },
+      ],
+      'activeCollection': _activeCollection,
+      'nextCollectionId': _nextCollectionId,
       'sort': _sort.name,
       'compactQuotes': _compactQuotes,
       'quoteOrder': _quoteOrder.field.name,

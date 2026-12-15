@@ -1,6 +1,6 @@
 part of 'pine_viewport_gesture_pane.dart';
 
-enum _DrawingObjectAction { select, visibility, delete }
+enum _DrawingObjectAction { select, visibility, duplicate, delete }
 
 String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
   String l(String ar, String en) => previewLabel(context, ar, en);
@@ -10,6 +10,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.vertical => l('خط عمودي', 'Vertical line'),
     PineWitnessDrawingKind.horizontalRay => l('شعاع أفقي', 'Horizontal ray'),
     PineWitnessDrawingKind.ray => l('شعاع', 'Ray'),
+    PineWitnessDrawingKind.arrow => l('سهم', 'Arrow'),
+    PineWitnessDrawingKind.trendAngle => l('زاوية الاتجاه', 'Trend angle'),
     PineWitnessDrawingKind.extendedLine => l('خط ممتد', 'Extended line'),
     PineWitnessDrawingKind.crossLine => l('خط متقاطع', 'Cross line'),
     PineWitnessDrawingKind.rectangle => l('مستطيل', 'Rectangle'),
@@ -44,6 +46,7 @@ final class _PineDrawingObjects extends StatelessWidget {
     required this.revision,
     required this.items,
     required this.canSelect,
+    required this.canDuplicate,
     required this.apply,
     required this.groupHidden,
     required this.dataStatus,
@@ -53,7 +56,7 @@ final class _PineDrawingObjects extends StatelessWidget {
   final List<PineWitnessTrend> Function() items;
   final bool Function(PineWitnessTrend) canSelect;
   final Future<bool> Function(PineWitnessTrend, _DrawingObjectAction) apply;
-  final bool Function() groupHidden;
+  final bool Function() groupHidden, canDuplicate;
   final String? Function(BuildContext, PineWitnessTrend) dataStatus;
 
   @override
@@ -149,6 +152,9 @@ final class _PineDrawingObjects extends StatelessWidget {
                     ? l('إظهار الرسم', 'Show drawing')
                     : l('إخفاء الرسم', 'Hide drawing'),
                 _DrawingObjectAction.visibility),
+            action('duplicate', l('نسخ', 'Duplicate'),
+                l('نسخ الرسم', 'Duplicate drawing'), _DrawingObjectAction.duplicate,
+                enabled: canDuplicate()),
             action('delete', l('حذف', 'Delete'),
                 l('حذف الرسم', 'Delete drawing'), _DrawingObjectAction.delete),
           ]),

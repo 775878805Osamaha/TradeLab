@@ -24,6 +24,7 @@ part 'pine_regression_trend.dart';
 part 'pine_fib_extension.dart';
 part 'pine_anchored_vwap.dart';
 part 'pine_position_drawing.dart';
+part 'pine_direction_drawings.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -1332,6 +1333,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         items: items,
         canSelect: (drawing) => fresh() && _canSelectObject(drawing),
         groupHidden: () => fresh() && _drawingsHidden,
+        canDuplicate: () => fresh() && _drawings.length < 64,
         dataStatus: (context, drawing) {
           if (!fresh() || drawing.kind != PineWitnessDrawingKind.anchoredVwap) return null;
           final fit = _vwapFit(drawing);
@@ -1353,6 +1355,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             });
             return true;
           }
+          if (action == _DrawingObjectAction.duplicate && _drawings.length >= 64) return false;
           if (action == _DrawingObjectAction.delete) {
             final approved = await showPreviewPanel<bool>(
               context,
@@ -1384,6 +1387,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             _interruptInput(notify: false);
             _recordDrawingChange();
             final selected = _selectedDrawing;
+            if (action == _DrawingObjectAction.duplicate) {
+              // Copy the exact coordinates; never invent a timestamp/price or
+              // advance Replay to offset the copy. The new row is independent.
+              _drawings = [..._drawings, drawing.copyWith()];
+              return;
+            }
             if (action == _DrawingObjectAction.delete) {
               _drawings = [..._drawings]..removeAt(index);
               if (selected != null && selected > index) {
@@ -1480,6 +1489,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.vertical, 'خط عمودي', 'Vertical line'),
             (PineWitnessDrawingKind.horizontalRay, 'شعاع أفقي', 'Horizontal ray'),
             (PineWitnessDrawingKind.ray, 'شعاع', 'Ray'),
+            (PineWitnessDrawingKind.arrow, 'سهم', 'Arrow'),
+            (PineWitnessDrawingKind.trendAngle, 'زاوية الاتجاه', 'Trend angle'),
             (PineWitnessDrawingKind.extendedLine, 'خط ممتد', 'Extended line'),
             (PineWitnessDrawingKind.crossLine, 'خط متقاطع', 'Cross line'),
             (PineWitnessDrawingKind.rectangle, 'مستطيل', 'Rectangle'),
@@ -1827,6 +1838,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.vertical =>
                             Icons.vertical_align_center,
                           PineWitnessDrawingKind.ray => Icons.north_east,
+                          PineWitnessDrawingKind.arrow => Icons.arrow_forward,
+                          PineWitnessDrawingKind.trendAngle => Icons.architecture,
                           PineWitnessDrawingKind.extendedLine => Icons.open_in_full,
                           PineWitnessDrawingKind.crossLine => Icons.add,
                           PineWitnessDrawingKind.horizontalRay =>
@@ -3394,7 +3407,9 @@ enum PineWitnessDrawingKind {
   fibExtension,
   anchoredVwap,
   longPosition,
-  shortPosition;
+  shortPosition,
+  arrow,
+  trendAngle;
 
   bool get isPosition => this == longPosition || this == shortPosition;
 
@@ -3719,6 +3734,8 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.fibonacci =>
           first.openUtcMs != last.openUtcMs && first.price != last.price,
         PineWitnessDrawingKind.trend ||
+        PineWitnessDrawingKind.arrow ||
+        PineWitnessDrawingKind.trendAngle ||
         PineWitnessDrawingKind.ray ||
         PineWitnessDrawingKind.triangle ||
         PineWitnessDrawingKind.extendedLine ||
@@ -3790,6 +3807,10 @@ final class PineWitnessTrend {
     if (kind == PineWitnessDrawingKind.channel && parallel == null)
       return false;
     if (distanceTo(p, a, b, scale: scale) <= 10) return true;
+    if (kind == PineWitnessDrawingKind.arrow &&
+        pineArrowWings(a, b, strokeWidth).any(
+          (wing) => distanceToSegment(p, wing.$1, wing.$2) <= 10,
+        )) return true;
     if (kind == PineWitnessDrawingKind.rectangle && fillEnabled) {
       final box = Rect.fromPoints(a, b);
       return p.dx >= box.left &&
@@ -4814,6 +4835,29 @@ final class _TrendPainter extends CustomPainter {
           }
         } else {
           _stroke(canvas, a, b, ink, lines[i].pattern);
+          if (line.kind == PineWitnessDrawingKind.arrow) {
+            for (final (from, to) in pineArrowWings(a, b, line.strokeWidth)) {
+              canvas.drawLine(from, to, ink);
+            }
+          } else if (line.kind == PineWitnessDrawingKind.trendAngle &&
+              (Offset.zero & plot).contains(a)) {
+            final angle = pineProjectedTrendAngle(a, b);
+            if (angle != null) {
+              final radius = math.min(27.0, (b - a).distance / 2);
+              if (radius >= 5) {
+                final guide = Paint()
+                  ..color = drawingColor.withAlpha(165)
+                  ..strokeWidth = 1
+                  ..style = PaintingStyle.stroke;
+                canvas.drawLine(a, a.translate(radius + 5, 0), guide);
+                canvas.drawArc(Rect.fromCircle(center: a, radius: radius),
+                    0, -angle * math.pi / 180, false, guide);
+              }
+              _label(canvas, _projectedAngleLabel(angle,
+                      arabic: noteDirection == TextDirection.rtl),
+                  a.translate(5, 6), direction: noteDirection, baseStyle: noteStyle);
+            }
+          }
           if (line.measurement(times) case final measure?
               when PineWitnessDrawingProjection.hasVisibleExtent(a, b, plot)) {
             final value = measure.delta.toStringAsPrecision(6);
@@ -4871,6 +4915,7 @@ final class _TrendPainter extends CustomPainter {
          lines[index].kind != PineWitnessDrawingKind.fibExtension &&
          lines[index].kind != PineWitnessDrawingKind.anchoredVwap &&
          !lines[index].kind.isPosition &&
+         lines[index].kind != PineWitnessDrawingKind.trendAngle &&
          lines[index].note.isEmpty)) {
       return const [];
     }
@@ -4898,7 +4943,19 @@ final class _TrendPainter extends CustomPainter {
     final vwapEnd = projected.anchoredVwap?.endPoint;
     final position = projected.position;
     final arabic = noteDirection == TextDirection.rtl;
+    final angle = line.kind == PineWitnessDrawingKind.trendAngle &&
+            bounds.contains(projected.first)
+        ? pineProjectedTrendAngle(projected.first, projected.last) : null;
     return [
+      if (angle != null)
+        CustomPainterSemantics(
+          rect: Rect.fromLTWH(projected.first.dx, projected.first.dy, 120, 26)
+              .intersect(bounds),
+          properties: SemanticsProperties(
+            label: _projectedAngleLabel(angle, arabic: arabic),
+            textDirection: noteDirection,
+          ),
+        ),
       if (position != null && position.bounds.overlaps(bounds))
         CustomPainterSemantics(
           rect: position.bounds.intersect(bounds),

@@ -7,12 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/binance_trade_tpo_rest.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_tpo_pilot.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
@@ -169,6 +171,32 @@ Future<void> _openForm(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
+Future<void> _snapArabic(WidgetTester t, String target) async {
+  final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(_root));
+  final png = await t.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1);
+    try {
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+    } finally {
+      image.dispose();
+    }
+  });
+  File(target).writeAsBytesSync(png!);
+}
+
+Widget _arabic(Widget child, {required bool evidence}) => RepaintBoundary(
+      key: _root,
+      child: MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(fontFamily: evidence ? 'TpoArabicEvidence' : null),
+        home: child,
+      ),
+    );
+
 void main() {
   test('pilot dates are exact UTC, never DateTime rollover or drifting minutes',
       () {
@@ -323,6 +351,163 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('preview34-tpo-mode')), findsNothing);
     expect(_ordinary, findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+  testWidgets(
+      '320dp Arabic UTC picker selects date and minute slot, reviews midnight, and cannot step past closed cutoff',
+      (t) async {
+    final evidence = Platform.environment['TRADELAB_TPO_ARABIC_FORM'];
+    t.view.physicalSize = const Size(320, 700);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    if (evidence != null) {
+      final raw = File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
+          .readAsBytesSync();
+      await (FontLoader('TpoArabicEvidence')
+            ..addFont(Future.value(ByteData.sublistView(raw))))
+          .load();
+    }
+    Preview34TpoRequest? chosen;
+    await t.pumpWidget(_arabic(
+        Scaffold(
+            body: Builder(
+                builder: (context) => TextButton(
+                      key: const Key('open-form'),
+                      onPressed: () async {
+                        chosen = await showPreviewPanel<Preview34TpoRequest>(
+                            context,
+                            'اختيار فترة TPO',
+                            Preview34TpoRequestPanel(
+                                clock: () => DateTime.utc(2025, 12, 3, 0, 7)),
+                            compact: true,
+                            fitContent: true);
+                      },
+                      child: const Text('فتح اختيار الوقت'),
+                    ))),
+        evidence: evidence != null));
+    await t.tap(find.byKey(const Key('open-form')));
+    await t.pumpAndSettle();
+    final calendar = find.byKey(const Key('preview34-tpo-calendar'));
+    await t.ensureVisible(calendar);
+    await t.tap(calendar);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('preview34-calendar-day-2025-12-2')));
+    await t.pumpAndSettle();
+
+    final time = find.byKey(const Key('preview34-tpo-choose-time'));
+    await t.ensureVisible(time);
+    await t.tap(time);
+    await t.pumpAndSettle();
+    final hour = find.byKey(const Key('preview34-tpo-hour-23'));
+    final minute = find.byKey(const Key('preview34-tpo-minute-55'));
+    final use = find.byKey(const Key('preview34-tpo-time-use'));
+    for (final item in [hour, minute, use]) {
+      await t.ensureVisible(item);
+      await t.tap(item);
+      await t.pumpAndSettle();
+    }
+
+    final first = find.byKey(const Key('preview34-tpo-window-a'));
+    final second = find.byKey(const Key('preview34-tpo-window-b'));
+    final close = find.byKey(const Key('preview34-tpo-window-end'));
+    expect(t.widget<Text>(first).data, '2025-12-02 23:55');
+    expect(t.widget<Text>(second).data, '2025-12-03 00:00');
+    expect(t.widget<Text>(close).data, '2025-12-03 00:05');
+    expect(t.widget<Text>(close).textDirection, TextDirection.ltr);
+    final next = find.byKey(const Key('preview34-tpo-next-window'));
+    final previous = find.byKey(const Key('preview34-tpo-previous-window'));
+    expect(t.widget<PreviewAction>(next).onPressed, isNull);
+    await t.ensureVisible(previous);
+    await t.tap(previous);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(first).data, '2025-12-02 23:45');
+    await t.tap(next);
+    await t.pumpAndSettle();
+    expect(t.widget<PreviewAction>(next).onPressed, isNull);
+    if (evidence != null) await _snapArabic(t, evidence);
+
+    final row = find.byKey(const Key('preview34-tpo-row-ticks'));
+    await t.ensureVisible(row);
+    await t.enterText(row, '٢٥');
+    final load = find.byKey(const Key('preview34-tpo-load'));
+    await t.ensureVisible(load);
+    await t.tap(load);
+    await t.pumpAndSettle();
+    expect(chosen, (
+      startUtcMs: DateTime.utc(2025, 12, 2, 23, 55).millisecondsSinceEpoch,
+      rowTicks: 25
+    ));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+      '320dp Arabic admitted profile keeps A before B and selects exact distinct market witnesses',
+      (t) async {
+    final evidence = Platform.environment['TRADELAB_TPO_ARABIC_CHART'];
+    final public = Platform.environment['TRADELAB_TPO_OFFICIAL_FIXTURE'];
+    t.view.physicalSize = const Size(320, 700);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    if (evidence != null) {
+      final raw = File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf')
+          .readAsBytesSync();
+      // One family per test bundle to avoid font-loader duplicate registration.
+      await (FontLoader('TpoArabicChartEvidence')
+            ..addFont(Future.value(ByteData.sublistView(raw))))
+          .load();
+    }
+    final receipt = (await t.runAsync(
+        () => _qualified((startUtcMs: _start, rowTicks: 10), path: public)))!;
+    await t.pumpWidget(RepaintBoundary(
+        key: _root,
+        child: MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+              fontFamily: evidence != null ? 'TpoArabicChartEvidence' : null),
+          home: Preview34TpoPilot(receipt: receipt),
+        )));
+    await t.pumpAndSettle();
+    expect(find.text('فرصة السعر الزمني'), findsOneWidget);
+    final a = find.byKey(const Key('preview34-tpo-heading-0'));
+    final b = find.byKey(const Key('preview34-tpo-heading-1'));
+    expect(Directionality.of(t.element(a)), TextDirection.ltr);
+    expect(t.getCenter(a).dx, lessThan(t.getCenter(b).dx));
+    final marks = receipt.profile.stamps;
+    final common = marks.firstWhere((x) =>
+        x.block == 0 && marks.any((y) => y.block == 1 && y.row == x.row));
+    final right = marks.firstWhere((x) => x.block == 1 && x.row == common.row);
+    final list = find.descendant(
+        of: find.byKey(const Key('preview34-tpo-rows')),
+        matching: find.byType(Scrollable));
+    final position = t.state<ScrollableState>(list).position;
+    position.jumpTo(((receipt.profile.lastRow - common.row) * 40.0)
+        .clamp(0.0, position.maxScrollExtent));
+    await t.pumpAndSettle();
+    for (final mark in [common, right]) {
+      final cell =
+          find.byKey(Key('preview34-tpo-cell-${mark.row}-${mark.block}'));
+      await t.ensureVisible(cell);
+      await t.tap(cell);
+      await t.pumpAndSettle();
+      final witness = receipt.profile.witness(mark);
+      final rendered = find.byKey(const Key('preview34-tpo-witness'));
+      expect(
+          t.widget<Text>(rendered).data, contains('#${witness.aggregateId}'));
+      final block = find.byKey(const Key('preview34-tpo-selected-block-time'));
+      expect(t.widget<Text>(block).data,
+          mark.block == 0 ? '10:00–10:05 UTC' : '10:05–10:10 UTC');
+      final time = find.byKey(const Key('preview34-tpo-witness-time'));
+      expect(
+          t.widget<Text>(time).data,
+          DateTime.fromMillisecondsSinceEpoch(witness.utcMs, isUtc: true)
+              .toIso8601String());
+    }
+    if (evidence != null) await _snapArabic(t, evidence);
     expect(t.takeException(), isNull);
   });
 }

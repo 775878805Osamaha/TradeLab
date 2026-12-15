@@ -222,6 +222,10 @@ def decode_graph(document, *, cancelled=None):
             if len(names) != len(node[2]):
                 raise CheckpointError("unexpected Replay checkpoint record fields")
             objects[i] = object.__new__(cls)
+            if cls is CompactFields:
+                # The graph hint is transient and intentionally absent from
+                # the wire. Both decoders need a valid empty slot on restore.
+                objects[i]._graph_hint = None
         else:
             raise CheckpointError("unsupported Replay checkpoint tag")
 

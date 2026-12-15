@@ -905,6 +905,10 @@ def compile_pine(source):
         if expr.tag == "call":
             bounds = NATIVE.get(expr.value)
             ctor = expr.value.endswith(".new") and expr.value[:-4] in types
+            udt_copy = (expr.value.endswith(".copy") and expr.value[:-5] in types
+                        and expr.value[:-5] not in visible)
+            if udt_copy and (len(expr.args) != 1 or expr.args[0].tag == "kw"):
+                raise expr.token.error("user-defined type copy requires one positional object")
             ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES|TA_STATISTICS_NAMES|SERIES_TA_NAMES|TA_STAGE12_NAMES)
             if (expr.value in STRATEGY_COMMANDS or expr.value in STRATEGY_GETTERS) and not is_strategy:
                 raise expr.token.error("strategy command outside strategy")
@@ -935,7 +939,7 @@ def compile_pine(source):
                 if len(expr.args) not in accepted:
                     raise expr.token.error("unsupported weighted TA arity; VWAP needs an explicit anchor")
             user=user_call(expr.value,visible)
-            if bounds is None and not user and not ctor and not ta and expr.value not in OPTIONAL_CALLS and not array_call(expr.value, visible):
+            if bounds is None and not user and not ctor and not udt_copy and not ta and expr.value not in OPTIONAL_CALLS and not array_call(expr.value, visible):
                 raise expr.token.error(f"unsupported function: {expr.value}")
             if bounds is not None and not bounds[0] <= len(expr.args) <= bounds[1]:
                 raise expr.token.error(f"unsupported arity for {expr.value}")
@@ -1018,8 +1022,9 @@ def compile_pine(source):
                 for field in stmt.body:
                     if field.name in names or not supported_type(field.dtype):
                         raise field.token.error("duplicate or unsupported field type")
-                    if not constant(field.expr):
-                        raise field.token.error("field default must be a constant expression")
+                    builtin_field = field.expr.tag == "name" and field.expr.value in REQUEST_BAR_FIELDS
+                    if not constant(field.expr) and not builtin_field:
+                        raise field.token.error("field default must be constant or an admitted built-in bar field")
                     names.add(field.name)
                 continue
             if stmt.mode in {"break", "continue"}:

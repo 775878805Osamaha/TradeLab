@@ -132,12 +132,14 @@ class PreviewChromeBar extends StatelessWidget {
     this.actions = const [],
     this.drawDivider = true,
     this.allowTwoTitleLines = false,
+    this.titleControl,
   });
 
   final String title;
   final List<Widget> actions;
   final bool drawDivider;
   final bool allowTwoTitleLines;
+  final Widget? titleControl;
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +156,7 @@ class PreviewChromeBar extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: PreviewHeading(
+                child: titleControl ?? PreviewHeading(
                   title: title,
                   size: allowTwoTitleLines
                       ? PreviewHeadingSize.panel

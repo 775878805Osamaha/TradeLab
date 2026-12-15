@@ -34,6 +34,7 @@ class PreviewGlyph extends StatelessWidget {
     Icons.dark_mode_outlined,
     Icons.light_mode_outlined,
     Icons.chevron_right,
+    Icons.expand_more,
     Icons.arrow_back,
     Icons.arrow_upward,
     Icons.arrow_downward,
@@ -168,6 +169,8 @@ class _GlyphPainter extends CustomPainter {
             12 + 9.5 * math.sin(a)
           ]);
         }
+      case Icons.expand_more:
+        p([6, 9, 12, 15, 18, 9]);
       case Icons.chevron_right:
         p([9, 6, 15, 12, 9, 18]);
       case Icons.arrow_back:

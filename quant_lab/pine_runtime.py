@@ -767,11 +767,22 @@ class PineRuntime:
                 if name not in names or name in result:
                     raise t.error(f"unknown or duplicate constructor field: {name}")
                 result[name]=evaluate(expr)
-            values={f.name:typed(result[f.name] if f.name in result else evaluate(f.expr),
+            def field_default(expr):
+                if expr.tag == "name" and expr.value in REMOTE_FIELDS:
+                    # A declaration's default belongs to the bar context.
+                    # A caller-local parameter named close must not replace it.
+                    return self.count if expr.value == "bar_index" else getattr(bar, expr.value)
+                return evaluate(expr)
+
+            values={f.name:typed(result[f.name] if f.name in result else field_default(f.expr),
                                  f.dtype,f.token) for f in fields}
             return PineObject(kind, CompactFields(
                 values, scalar_names=self._compact_scalar_names[kind]
             ) if self._compact_object_storage else values)
+
+        def copy_udt(obj):
+            # Keep nested UDT/collection identities, copy only the field map.
+            return PineObject(obj.kind, obj.fields.copy())
 
         def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security,*,
                               live_fixed_interval=None,live_lower_asof=None,tuple_arity=0):
@@ -1227,7 +1238,7 @@ class PineRuntime:
                 raise t.error("named built-in collection method arguments are not implemented")
             try:
                 if isinstance(obj,PineObject) and method=="copy" and not pos:
-                    return PineObject(obj.kind,obj.fields.copy())
+                    return copy_udt(obj)
                 if isinstance(obj,PineMap):
                     return dispatch_collection(dispatch_map, method,obj,*pos)
                 if isinstance(obj,PineMatrix):
@@ -1753,6 +1764,14 @@ class PineRuntime:
                     raise t.error(str(err)) from err
             if tag == "call" and e.value.endswith(".new") and e.value[:-4] in self.schema:
                 return instantiate(e.value[:-4],e.args,t)
+            if (tag == "call" and e.value.endswith(".copy") and e.value[:-5] in self.schema
+                    and e.value[:-5] not in current):
+                if len(e.args) != 1 or e.args[0].tag == "kw":
+                    raise t.error("user-defined type copy requires one positional object")
+                obj = typed(evaluate(e.args[0]), e.value[:-5], t)
+                if obj is None:
+                    raise t.error("cannot copy a missing user-defined object")
+                return copy_udt(obj)
             if tag=="call" and "." in e.value:
                 receiver,method=e.value.rsplit(".",1)
                 if receiver.split(".",1)[0] in current:
@@ -1825,7 +1844,7 @@ class PineRuntime:
                     if receiver.split(".",1)[0] in current:
                         obj=field_value(receiver,t)
                         if isinstance(obj,PineObject) and method=="copy" and not v:
-                            return PineObject(obj.kind,obj.fields.copy())
+                            return copy_udt(obj)
                         return dispatch_collection(dispatch_array, method, obj, *v)
             except PineCollectionError as error:
                 raise t.error(str(error)) from error

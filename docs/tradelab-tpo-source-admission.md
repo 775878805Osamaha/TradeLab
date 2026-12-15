@@ -146,3 +146,13 @@ A qualified profile shows A/B marks only for actually witnessed cells, distinct
 empty rows, and exact aggregate ID, contributing trade-ID bounds, print UTC,
 and original print price on selection. It is read-only: no real orders, Pine,
 Replay, quote inference, speculative historic prices, or broad TV parity.
+
+The pilot's UTC form also provides a calendar day picker, an explicit hour plus
+five-minute slot picker, adjacent ten-minute windows and a separate boundary
+review for A, B and the exclusive end before fetching. Choosing a date does not
+silently clamp the time; the user can see when a draft is not yet a closed
+window. The Arabic 320dp widget journey verifies date/time selection across
+midnight, disallows forward navigation through the cutoff, accepts Arabic
+numerals for price bands and keeps the older A column before B while presenting
+the actual witness for both. This is Flutter/Linux UI evidence, not Android
+or TradingView parity.

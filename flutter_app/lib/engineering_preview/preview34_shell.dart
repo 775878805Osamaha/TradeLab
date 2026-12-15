@@ -16,6 +16,7 @@ import 'preview34_ui.dart';
 import 'preview34_settings.dart';
 import 'preview34_session.dart' show NativePreview34PineSession;
 import 'preview34_market_table.dart';
+import 'preview34_watchlist_collections.dart';
 import 'preview34_symbol_picker.dart' show previewExplicitTicker, previewFindSymbols;
 
 class Preview34Shell extends StatefulWidget {
@@ -245,7 +246,9 @@ class Preview34Markets extends StatefulWidget {
 }
 
 class _Preview34MarketsState extends State<Preview34Markets> {
-  bool _only = false;
+  late bool _only = widget.watch.activeCollectionId != null;
+  late int? _activeListId = widget.watch.activeCollectionId;
+  late String? _activeListName = widget.watch.activeCollectionName;
   late bool _compactQuotes = widget.watch.compactQuotes;
   String _query = '';
   int _searchRevision = 0;
@@ -265,6 +268,9 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.watch, widget.watch)) {
       oldWidget.watch.removeListener(_syncQuotePreferences);
+      _activeListId = widget.watch.activeCollectionId;
+      _activeListName = widget.watch.activeCollectionName;
+      _only = _activeListId != null;
       _compactQuotes = widget.watch.compactQuotes;
       _quoteOrder = widget.watch.quoteOrder;
       widget.watch.addListener(_syncQuotePreferences);
@@ -274,8 +280,16 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   void _syncQuotePreferences() {
     final compact = widget.watch.compactQuotes;
     final order = widget.watch.quoteOrder;
-    if (compact != _compactQuotes || order != _quoteOrder) {
+    final active = widget.watch.activeCollectionId;
+    final name = widget.watch.activeCollectionName;
+    if (compact != _compactQuotes || order != _quoteOrder ||
+        active != _activeListId || name != _activeListName) {
       setState(() {
+        if (active != _activeListId) {
+          _activeListId = active;
+          _only = active != null;
+        }
+        _activeListName = name;
         _compactQuotes = compact;
         _quoteOrder = order;
       });
@@ -372,15 +386,17 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     final title = noFavorites
-        ? l('لا توجد رموز مفضلة', 'No favorites yet')
+        ? (_activeListName == null
+            ? l('لا توجد رموز مفضلة', 'No favorites yet')
+            : l('القائمة فارغة', 'This watchlist is empty'))
         : l('لا نتائج مطابقة', 'No matching symbols');
     final body = scopedSearch
         ? l('لا يوجد تطابق ضمن الفلاتر الحالية.',
             'No matches within the current filters.')
         : noFavorites
         ? l(
-            'اضغط على النجمة بجانب أي رمز لإضافته هنا.',
-            'Star a symbol to save it to your favorites.',
+            'اعرض كل الرموز واضغط على النجمة لإضافة رمز إلى القائمة.',
+            'Browse all symbols, then star one to add it to this list.',
           )
         : l(
             'جرّب اسمًا أو رمزًا أو مصدر بيانات مختلفًا.',
@@ -437,6 +453,17 @@ class _Preview34MarketsState extends State<Preview34Markets> {
         selected == _sort ? !_descending : selected != PreviewMarketSort.symbol,
   );
 
+  Future<void> _showLists() async {
+    final accepted = await showPreviewWatchlistCollections(context, widget.watch);
+    if (!mounted || !accepted) return;
+    setState(() {
+      _only = true;
+      _category = null;
+      _query = '';
+      _searchRevision++;
+    });
+  }
+
   Future<void> _menu({bool compact = false}) async {
     if (compact) FocusManager.instance.primaryFocus?.unfocus();
     final selection = await showPreviewPanel<VoidCallback>(
@@ -447,6 +474,13 @@ class _Preview34MarketsState extends State<Preview34Markets> {
       Builder(
         builder: (panel) => Column(
           children: [
+            PreviewRow(
+              key: const Key('preview34-market-watchlists'),
+              title: previewLabel(panel, 'قوائم المراقبة', 'Watchlists'),
+              subtitle: _activeListName ?? previewLabel(panel, 'المفضلة', 'Favorites'),
+              onTap: () => Navigator.pop<VoidCallback>(
+                panel, () => unawaited(_showLists())),
+            ),
             if (compact) ...[
               PreviewRow(
                 key: const Key('preview34-market-compact-refresh'),
@@ -570,7 +604,26 @@ class _Preview34MarketsState extends State<Preview34Markets> {
         if (!tightHeight)
           PreviewChromeBar(
             key: const ValueKey('preview34-watchlist-header'),
-            title: l('قائمة المراقبة', 'Watchlist'),
+            title: _activeListName ?? l('قائمة المراقبة', 'Watchlist'),
+            titleControl: PreviewTapRegion(
+              key: const Key('preview34-watchlist-switcher'),
+              label: l('تبديل قوائم المراقبة', 'Switch watchlists'),
+              value: _activeListName ?? l('المفضلة', 'Favorites'),
+              onTap: () => unawaited(_showLists()),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Row(
+                  children: [
+                    Flexible(child: PreviewHeading(
+                      title: _activeListName ?? l('قائمة المراقبة', 'Watchlist'),
+                      size: PreviewHeadingSize.compact,
+                    )),
+                    const SizedBox(width: 4),
+                    PreviewGlyph(Icons.expand_more, color: p.muted, size: 16),
+                  ],
+                ),
+              ),
+            ),
             drawDivider: false,
             actions: [
               PreviewAction(
@@ -627,7 +680,9 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                   ),
                   PreviewAction(
                     key: const Key('preview34-market-favorites-filter'),
-                    label: l('المفضلة', 'Favorites'),
+                    label: _activeListName == null
+                        ? l('المفضلة', 'Favorites')
+                        : l('رموز القائمة', 'Watchlist symbols'),
                     icon: _only ? Icons.star : Icons.star_border,
                     selected: _only,
                     onPressed: () => setState(() => _only = !_only),
@@ -996,7 +1051,11 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                     ),
                                     size: actionWidth,
                                     iconSize: 18,
-                                    label: favorite
+                                    label: _activeListName != null
+                                        ? (favorite
+                                            ? l('إزالة من القائمة', 'Remove from watchlist')
+                                            : l('إضافة إلى القائمة', 'Add to watchlist'))
+                                        : favorite
                                         ? l(
                                             'إزالة من المفضلة',
                                             'Remove favorite',
