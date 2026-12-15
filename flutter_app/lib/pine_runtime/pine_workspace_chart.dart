@@ -37,6 +37,7 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.onCancelOlderHistory,
     this.drawingShelfScope,
     this.viewportBookmarkStore = const PineViewportBookmarkStore(),
+    this.drawingRailStore = const PineDrawingRailStore(),
   })  : hiddenReplayPlotKeys = const {},
         playback = null,
         supplied = const [];
@@ -56,6 +57,7 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.confirmedBrokerFills = const [],
   })  : drawingShelfScope = null,
         viewportBookmarkStore = const PineViewportBookmarkStore(),
+        drawingRailStore = const PineDrawingRailStore(),
         confirmedLiveIntervalMs = null,
         onRequestOlderHistory = null,
         onCancelOlderHistory = null,
@@ -73,6 +75,7 @@ final class PineWorkspaceChart extends StatefulWidget {
   final bool verifiedTradedVolume;
   final PineDrawingShelfScope? drawingShelfScope;
   final PineViewportBookmarkStore viewportBookmarkStore;
+  final PineDrawingRailStore drawingRailStore;
   final ChartKind chartKind;
   final double baselineLevel;
   final ChartPriceInput priceInput;
@@ -297,14 +300,21 @@ final class PineWorkspaceChart extends StatefulWidget {
 
           if (navigationWitness) {
             final shelf = drawingShelfScope;
-            final allowViewportBookmark = replay == null && shelf != null &&
-                fillAvailableSpace && enhanced &&
+            final allowViewportBookmark = replay == null &&
+                shelf != null &&
+                fillAvailableSpace &&
+                enhanced &&
                 revealed.every((row) => row.confirmed);
             final pane = PineViewportGesturePane(
               viewportBookmarkStore: viewportBookmarkStore,
-              viewportBookmarkScope: !allowViewportBookmark ? null : (
-                provider: 'BINANCE_SPOT', symbol: shelf.symbol, timeframe: shelf.timeframe,
-              ),
+              drawingRailStore: drawingRailStore,
+              viewportBookmarkScope: !allowViewportBookmark
+                  ? null
+                  : (
+                      provider: 'BINANCE_SPOT',
+                      symbol: shelf.symbol,
+                      timeframe: shelf.timeframe,
+                    ),
               witnessStyle: style,
               seriesIdentity: enhanced ? fullWitnessLabel : null,
               confirmedLiveIntervalMs: confirmedLiveIntervalMs,
@@ -322,28 +332,28 @@ final class PineWorkspaceChart extends StatefulWidget {
               revealedOpenUtcMs: List<int>.unmodifiable(
                 revealed.map((row) => row.openUtcMs),
               ),
+              inspectionHeader: !showPair
+                  ? null
+                  : (_, inspected) {
+                      final index = inspected ?? prefix.length - 1;
+                      final source = prefix[index];
+                      return SizedBox(
+                        height: pairHeight,
+                        child: _HaClosePair(
+                          market: source.candle,
+                          derived: displayCandles[index],
+                          confirmed: source.confirmed,
+                          inspected: inspected != null,
+                          utcMs: source.closeUtcMs,
+                        ),
+                      );
+                    },
               plot: plot,
             );
             final chart = enhanced
                 ? ColoredBox(color: colors.surfaceContainerLowest, child: pane)
                 : pane;
-            return SizedBox(
-              height: height,
-              child: Column(children: [
-                SizedBox(
-                  height: showPair ? pairHeight : 0,
-                  child: showPair
-                      ? _HaClosePair(
-                          marketClose: candles.last.close,
-                          haClose: displayCandles.last.close,
-                          confirmed: prefix.last.confirmed,
-                          utcMs: prefix.last.closeUtcMs,
-                        )
-                      : null,
-                ),
-                Expanded(child: chart),
-              ]),
-            );
+            return SizedBox(height: height, child: chart);
           }
           return SizedBox(
             height: height,
@@ -365,48 +375,61 @@ class _PineWorkspaceChartState extends State<PineWorkspaceChart> {
 /// scale, market quotes, order fills, Pine execution or drawing coordinates.
 class _HaClosePair extends StatelessWidget {
   const _HaClosePair({
-    required this.marketClose,
-    required this.haClose,
+    required this.market,
+    required this.derived,
     required this.confirmed,
+    required this.inspected,
     required this.utcMs,
   });
 
-  final double marketClose, haClose;
-  final bool confirmed;
+  final TradeCandle market, derived;
+  final bool confirmed, inspected;
   final int utcMs;
 
   @override
   Widget build(BuildContext context) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final theme = Theme.of(context);
-    final market = confirmed
+    final marketLabel = confirmed
         ? (rtl ? 'إغلاق السوق' : 'Market close')
         : (rtl ? 'السوق الآن' : 'Market last');
-    final display = rtl ? 'HA محسوب' : 'HA synthetic';
+    final displayLabel = rtl ? 'HA محسوب' : 'HA synthetic';
+    final scope = inspected
+        ? (rtl ? 'الشمعة المحددة' : 'Inspected candle')
+        : (rtl ? 'أحدث شمعة ظاهرة' : 'Latest revealed candle');
     final closeTime = DateTime.fromMillisecondsSinceEpoch(utcMs, isUtc: true)
         .toIso8601String();
-    Widget readout(String label, double price, String key, Color ink) =>
+    final status =
+        confirmed ? closeTime : (rtl ? 'شمعة غير مؤكدة' : 'Unconfirmed candle');
+    String ohlc(TradeCandle bar) =>
+        'O ${bar.open} · H ${bar.high} · L ${bar.low} · C ${bar.close}';
+    Widget readout(String label, TradeCandle bar, String key, Color ink) =>
         Expanded(
+          child: Tooltip(
+            message: '$scope · $status\n$label · ${ohlc(bar)}',
+            excludeFromSemantics: true,
             child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(label,
-                  style: theme.textTheme.labelSmall?.copyWith(color: ink)),
-              const SizedBox(width: 5),
-              Text(price.toString(),
-                  textDirection: TextDirection.ltr,
-                  key: ValueKey(key),
-                  style: theme.textTheme.labelSmall
-                      ?.copyWith(color: ink, fontWeight: FontWeight.w700)),
-            ]),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(label,
+                      style: theme.textTheme.labelSmall?.copyWith(color: ink)),
+                  const SizedBox(width: 5),
+                  Text(bar.close.toString(),
+                      textDirection: TextDirection.ltr,
+                      key: ValueKey(key),
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(color: ink, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
           ),
-        ));
+        );
     return Semantics(
-      label: '$market $marketClose, $display $haClose. '
-          '${confirmed ? closeTime : (rtl ? 'شمعة غير مؤكدة' : 'Unconfirmed candle')}',
+      label: '$scope · $status. $marketLabel: ${ohlc(market)}. '
+          '$displayLabel: ${ohlc(derived)}.',
       excludeSemantics: true,
       child: DecoratedBox(
           decoration: BoxDecoration(
@@ -417,7 +440,7 @@ class _HaClosePair extends StatelessWidget {
           child: Row(
               key: const ValueKey('pine-workspace-ha-close-pair'),
               children: [
-                readout(market, marketClose, 'pine-workspace-ha-market-price',
+                readout(marketLabel, market, 'pine-workspace-ha-market-price',
                     theme.colorScheme.onSurface),
                 VerticalDivider(
                     width: 1,
@@ -425,7 +448,10 @@ class _HaClosePair extends StatelessWidget {
                     indent: 4,
                     endIndent: 4,
                     color: theme.colorScheme.outlineVariant),
-                readout(display, haClose, 'pine-workspace-ha-derived-price',
+                readout(
+                    displayLabel,
+                    derived,
+                    'pine-workspace-ha-derived-price',
                     theme.colorScheme.primary),
               ])),
     );

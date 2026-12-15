@@ -18,6 +18,7 @@ import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
 
 part 'pine_drawing_shelf.dart';
+part 'pine_drawing_rail_favorites.dart';
 part 'pine_viewport_bookmark.dart';
 part 'pine_drawing_appearance.dart';
 part 'pine_drawing_objects.dart';
@@ -96,9 +97,11 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.viewportBookmarkScope,
     this.viewportBookmarkStore = const PineViewportBookmarkStore(),
     this.drawingShelfStore = const PineDrawingShelfStore(),
+    this.drawingRailStore = const PineDrawingRailStore(),
     this.confirmedLiveIntervalMs,
     this.onRequestOlderHistory,
     this.onCancelOlderHistory,
+    this.inspectionHeader,
   });
 
   final List<TradeCandle> candles;
@@ -106,6 +109,10 @@ final class PineViewportGesturePane extends StatefulWidget {
   /// authoritative for the market legend and inspected price.
   final List<TradeCandle>? displayScaleCandles;
   final PineViewportPlot plot;
+
+  /// Optional readout of an index already admitted by the pane. A missing
+  /// inspection denotes the latest revealed candle, not a new market lookup.
+  final Widget Function(BuildContext, int?)? inspectionHeader;
   final bool drawingWitness;
   final bool regressionWitness;
   final bool anchoredVwapWitness;
@@ -117,6 +124,7 @@ final class PineViewportGesturePane extends StatefulWidget {
   final Object? seriesIdentity;
   final PineDrawingShelfScope? drawingShelfScope;
   final PineDrawingShelfStore drawingShelfStore;
+  final PineDrawingRailStore drawingRailStore;
   final PineViewportBookmarkScope? viewportBookmarkScope;
   final PineViewportBookmarkStore viewportBookmarkStore;
 
@@ -166,6 +174,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   bool _drawing = false;
   bool _mobileDrawingRailOpen = false;
+  bool _railPreferencesReady = false;
+  bool _railPreferencesBusy = false;
+  bool _railEditorOpen = false;
+  int _railPreferencesEpoch = 0;
+  List<PineWitnessDrawingKind> _railFavoriteTools = PineDrawingRailFavorites.defaults;
   PineWitnessDrawingKind _drawingKind = PineWitnessDrawingKind.trend;
   bool _logarithmic = false;
   bool _inverted = false;
@@ -987,10 +1000,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         oldWidget.seriesIdentity != widget.seriesIdentity ||
         !identical(oldWidget.viewportBookmarkStore, widget.viewportBookmarkStore);
     if (bookmarkScopeChanged) _retireViewportBookmark();
-    if (!_canShowMobileDrawingRail ||
-        oldWidget.seriesIdentity != widget.seriesIdentity ||
-        oldWidget.drawingShelfScope != widget.drawingShelfScope) {
+    if (!_canShowMobileDrawingRail || bookmarkScopeChanged ||
+        oldWidget.drawingShelfScope != widget.drawingShelfScope ||
+        !identical(oldWidget.drawingRailStore, widget.drawingRailStore)) {
       _mobileDrawingRailOpen = false;
+      _railPreferencesEpoch++;
+      _railPreferencesReady = _railPreferencesBusy = _railEditorOpen = false;
+      _railFavoriteTools = PineDrawingRailFavorites.defaults;
     }
 
     if (oldWidget.seriesIdentity != widget.seriesIdentity ||
@@ -2271,6 +2287,64 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       widget.drawingWitness &&
       widget.witnessStyle?.editDrawings == true;
 
+  Future<void> _readRailPreferences() async {
+    if (!_canShowMobileDrawingRail || _railPreferencesReady || _railPreferencesBusy) return;
+    final epoch = _railPreferencesEpoch;
+    final store = widget.drawingRailStore;
+    setState(() => _railPreferencesBusy = true);
+    var restored = PineDrawingRailFavorites.defaults;
+    try {
+      final raw = await store.read();
+      if (raw != null) restored = PineDrawingRailFavorites.decode(raw);
+    } catch (_) {
+      // The default stays usable; do not replace corrupt/failed storage on read.
+    }
+    if (!mounted || epoch != _railPreferencesEpoch) return;
+    setState(() {
+      _railFavoriteTools = restored;
+      _railPreferencesReady = true;
+      _railPreferencesBusy = false;
+    });
+  }
+
+  Future<void> _editRailFavorites() async {
+    if (!_canShowMobileDrawingRail || _railPreferencesBusy || _railEditorOpen) return;
+    final epoch = _railPreferencesEpoch;
+    final store = widget.drawingRailStore;
+    if (!_railPreferencesReady) await _readRailPreferences();
+    if (!mounted || epoch != _railPreferencesEpoch || !_appInteractive ||
+        !_tickerVisible || !_railPreferencesReady || _railEditorOpen) return;
+    _railEditorOpen = true;
+    final draft = await showPreviewPanel<List<PineWitnessDrawingKind>>(
+      context,
+      previewLabel(context, 'مفضلة أدوات الرسم', 'Drawing rail favorites'),
+      _RailFavoritesEditor(_railFavoriteTools),
+      fitContent: true,
+      bodyOwnsScroll: true,
+    );
+    if (!mounted || epoch != _railPreferencesEpoch) return;
+    _railEditorOpen = false;
+    if (draft == null || !_appInteractive || !_tickerVisible ||
+        listEquals(draft, _railFavoriteTools)) return;
+    setState(() => _railPreferencesBusy = true);
+    var saved = false;
+    try {
+      await store.write(PineDrawingRailFavorites.encode(draft));
+      saved = true;
+    } catch (_) {
+      // Keep the loaded list until a complete successful write.
+    }
+    if (!mounted || epoch != _railPreferencesEpoch) return;
+    setState(() {
+      _railPreferencesBusy = false;
+      if (saved) _railFavoriteTools = draft;
+    });
+    if (!saved && _appInteractive && _tickerVisible) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(
+          previewLabel(context, 'تعذّر حفظ مفضلة الرسم', 'Could not save drawing favorites'))));
+    }
+  }
+
   void _toggleMobileDrawingRail() {
     if (!_canShowMobileDrawingRail) return;
     _retireViewportBookmark();
@@ -2278,6 +2352,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _interruptInput(notify: false);
       _mobileDrawingRailOpen = !_mobileDrawingRailOpen;
     });
+    if (_mobileDrawingRailOpen) _readRailPreferences();
   }
 
   Widget _mobileDrawingRail() {
@@ -2309,6 +2384,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         children: [
           command('close', 'إغلاق شريط الرسم', 'Close drawing rail',
               Icons.chevron_left, _toggleMobileDrawingRail),
+          command('customize', 'تخصيص شريط الرسم', 'Customize drawing rail',
+              Icons.tune, _railPreferencesBusy ? null : _editRailFavorites),
           Expanded(
             child: ListView(
               padding: EdgeInsets.zero,
@@ -2318,27 +2395,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     () {
                   if (_drawing) setState(() => _armDrawing(_drawingKind));
                 }, selected: !_drawing),
-                for (final (kind, ar, en, icon) in const [
-                  (PineWitnessDrawingKind.vertical, 'خط عمودي', 'Vertical line',
-                    Icons.vertical_align_center),
-                  (PineWitnessDrawingKind.trend, 'خط الاتجاه', 'Trend line',
-                    Icons.show_chart),
-                  (PineWitnessDrawingKind.horizontalRay, 'شعاع أفقي', 'Horizontal ray',
-                    Icons.arrow_right_alt),
-                  (PineWitnessDrawingKind.horizontal, 'خط أفقي', 'Horizontal line',
-                    Icons.horizontal_rule),
-                  (PineWitnessDrawingKind.fibonacci, 'تصحيح فيبوناتشي', 'Fib retracement',
-                    Icons.stacked_line_chart),
-                  (PineWitnessDrawingKind.priceRange, 'نطاق السعر', 'Price range',
-                    Icons.height),
-                  (PineWitnessDrawingKind.timeRange, 'نطاق الوقت', 'Time range',
-                    Icons.straighten),
-                  (PineWitnessDrawingKind.rectangle, 'مستطيل', 'Rectangle',
-                    Icons.crop_landscape),
-                ])
-                  command(kind.name, ar, en, icon,
-                      canPlace ? () => setState(() => _armDrawing(kind)) : null,
-                      selected: _drawing && _drawingKind == kind),
+                for (final tool in _railFavoriteTools.map((kind) => _railToolByKind[kind]!))
+                  command(tool.kind.name, tool.ar, tool.en, tool.icon,
+                      canPlace ? () => setState(() => _armDrawing(tool.kind)) : null,
+                      selected: _drawing && _drawingKind == tool.kind),
               ],
             ),
           ),
@@ -2347,7 +2407,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     );
   }
 
-  Future<void> _chooseDrawing({required bool includeTrend}) async {
+  Future<void> _chooseDrawing({
+    required bool includeTrend,
+    required bool allowMobileRail,
+  }) async {
     if (_freehandContacts.isNotEmpty) setState(() => _resetFreehand());
     final series = widget.seriesIdentity;
     final drawingScope = widget.drawingShelfScope;
@@ -2361,13 +2424,19 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       previewLabel(context, 'أدوات الرسم', 'Drawing tools'),
       Builder(
         builder: (panel) => Column(children: [
-          if (_canShowMobileDrawingRail && MediaQuery.sizeOf(panel).width >= 280)
+          if (_canShowMobileDrawingRail && allowMobileRail)
             PreviewRow(
               key: const Key('drawing-toggle-mobile-rail'),
               title: _mobileDrawingRailOpen
                   ? previewLabel(panel, 'إخفاء شريط الرسم', 'Hide drawing rail')
                   : previewLabel(panel, 'إظهار شريط الرسم', 'Show drawing rail'),
               onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.rail),
+            ),
+          if (_canShowMobileDrawingRail && allowMobileRail)
+            PreviewRow(
+              key: const Key('drawing-customize-mobile-rail'),
+              title: previewLabel(panel, 'تخصيص شريط الرسم', 'Customize drawing rail'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.railSettings),
             ),
           if (_drawing)
             PreviewRow(
@@ -2511,6 +2580,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.seriesIdentity != series ||
         !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.railSettings) {
+      if (widget.drawingShelfScope == drawingScope) await _editRailFavorites();
+      return;
+    }
     if (choice == _PreviewDrawingCommand.rail) {
       if (widget.drawingShelfScope == drawingScope) _toggleMobileDrawingRail();
       return;
@@ -2818,6 +2891,25 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   @override
   Widget build(BuildContext context) {
+    final pane = _buildWithTools(context);
+    final header = widget.inspectionHeader;
+    if (header == null) return pane;
+    return Column(children: [
+      ValueListenableBuilder(
+        valueListenable: _inspection,
+        builder: (context, inspection, _) {
+          final index = inspection?.index;
+          return header(context,
+              index != null && index >= 0 && index < widget.candles.length
+                  ? index
+                  : null);
+        },
+      ),
+      Expanded(child: pane),
+    ]);
+  }
+
+  Widget _buildWithTools(BuildContext context) {
     final pane = _buildPane(context);
     if (!widget.drawingWitness) return pane;
     final selected = _selectedDrawing;
@@ -2929,7 +3021,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           _ => Icons.draw_outlined,
                         },
                         onPressed: _axisTimes.isNotEmpty
-                            ? () => _chooseDrawing(includeTrend: foldTrend)
+                            ? () => _chooseDrawing(includeTrend: foldTrend,
+                                allowMobileRail: constraints.maxWidth >= 280)
                             : null,
                       ),
                     if (ownedToolbar)
@@ -4574,7 +4667,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
 
-enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects, rail }
+enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects, rail, railSettings }
 
 enum PineWitnessDrawingKind {
   trend,

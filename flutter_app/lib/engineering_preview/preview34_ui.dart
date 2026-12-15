@@ -586,7 +586,10 @@ Future<T?> showPreviewPanel<T>(
   Widget child, {
   bool compact = false,
   bool fitContent = false,
+  // Some transactional editors own their scroller so actions stay visible.
+  bool bodyOwnsScroll = false,
 }) {
+  assert(!bodyOwnsScroll || fitContent);
   final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
   final barrier = MaterialLocalizations.of(context).modalBarrierDismissLabel;
   return Navigator.of(context).push<T>(
@@ -597,6 +600,7 @@ Future<T?> showPreviewPanel<T>(
       reducedMotion: reduced,
       compact: compact,
       fitContent: fitContent,
+      bodyOwnsScroll: bodyOwnsScroll,
     ),
   );
 }
@@ -609,10 +613,11 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
     required this.reducedMotion,
     required this.compact,
     required this.fitContent,
+    required this.bodyOwnsScroll,
   });
   final String title, barrier;
   final Widget child;
-  final bool reducedMotion, compact, fitContent;
+  final bool reducedMotion, compact, fitContent, bodyOwnsScroll;
 
   @override
   bool get barrierDismissible => true;
@@ -673,12 +678,14 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
                           children: [
                             _header(context),
                             Flexible(
-                              child: SingleChildScrollView(
-                                key: const ValueKey('preview-panel-content'),
-                                keyboardDismissBehavior:
-                                    ScrollViewKeyboardDismissBehavior.onDrag,
-                                child: child,
-                              ),
+                              child: bodyOwnsScroll
+                                  ? child
+                                  : SingleChildScrollView(
+                                      key: const ValueKey('preview-panel-content'),
+                                      keyboardDismissBehavior:
+                                          ScrollViewKeyboardDismissBehavior.onDrag,
+                                      child: child,
+                                    ),
                             ),
                           ],
                         ),

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -152,6 +153,41 @@ void main() {
             find.byKey(const ValueKey('pine-confirmed-broker-fills')))
         .painter as PineConfirmedFillOverlay;
     expect(overlay.fills.single.price, 120);
+    final plot = find.byWidgetPredicate((node) =>
+        node is CustomPaint && node.painter is PineWorkspaceCandlePainter);
+    final plotRect = t.getRect(plot);
+    final candles =
+        t.widget<CustomPaint>(plot).painter! as PineWorkspaceCandlePainter;
+    Future<void> inspect(int index) async {
+      final x = candles.viewport
+          .chartX(index: index, candleCount: 3, plotWidth: plotRect.width);
+      await t.tapAt(plotRect.topLeft + Offset(x, plotRect.height / 2));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+
+    final rawPrice =
+        find.byKey(const ValueKey('pine-workspace-ha-market-price'));
+    final haPrice =
+        find.byKey(const ValueKey('pine-workspace-ha-derived-price'));
+    await inspect(1);
+    expect(t.getRect(plot), plotRect, reason: 'inspection never reflows chart');
+    expect(t.widget<Text>(rawPrice).data, '117.0');
+    expect(t.widget<Text>(haPrice).data, '113.0');
+    expect(
+        find.byTooltip(
+            'Inspected candle · ${DateTime.fromMillisecondsSinceEpoch(_bars[1].closeUtcMs, isUtc: true).toIso8601String()}\nMarket close · O 109.0 · H 119.0 · L 107.0 · C 117.0'),
+        findsOneWidget);
+    expect(t.widget<CustomPaint>(plot).painter, same(candles),
+        reason: 'inspection repaint is isolated from candle painter');
+    expect(
+        t
+            .widget<CustomPaint>(
+                find.byKey(const ValueKey('pine-confirmed-broker-fills')))
+            .painter,
+        same(overlay));
+    await inspect(2);
+    expect(t.widget<Text>(rawPrice).data, '108.0');
     final pane = find.byType(PineViewportGesturePane);
     final priorState = t.state(pane);
     await show(2);
@@ -161,6 +197,10 @@ void main() {
     expect(widget.displayScaleCandles!.last.close, 113);
     expect(find.text('117.0'), findsOneWidget);
     expect(find.text('113.0'), findsOneWidget);
+    expect(
+        t.widgetList<Tooltip>(find.byType(Tooltip)).where((tip) =>
+            tip.message?.startsWith('Latest revealed candle') ?? false),
+        hasLength(2));
     expect(find.byKey(const ValueKey('pine-confirmed-broker-fills')),
         findsNothing);
     final plotted = t.widget<PineChartOverlay>(find.byType(PineChartOverlay));
@@ -208,6 +248,83 @@ void main() {
     expect(before.displayScaleCandles!.last.close, 109.25);
     expect(t.takeException(), isNull);
   });
+
+  final public = Platform.environment['TRADELAB_COMPARE_PUBLIC_15M_RECEIPT'];
+  testWidgets('inspect an earlier closed Binance BTCUSDT bar on Linux',
+      (t) async {
+    final evidence = Platform.environment['TRADELAB_HA_INSPECTION_EVIDENCE'];
+    if (evidence != null) {
+      final bytes = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+          .readAsBytesSync();
+      for (final family in ['HaInspection', 'sans-serif']) {
+        await (FontLoader(family)
+              ..addFont(Future.value(ByteData.sublistView(bytes))))
+            .load();
+      }
+    }
+    final archive = jsonDecode(File(public!).readAsStringSync()) as Map;
+    expect(archive['provider'], 'Binance Spot');
+    expect(archive['interval'], '15m');
+    final rows = (archive['series'] as Map)['BTCUSDT'] as List;
+    expect(rows, hasLength(80));
+    final source = [
+      for (final row in rows.cast<List>())
+        PineChartCandle(
+            TradeCandle(
+                double.parse(row[2] as String),
+                double.parse(row[3] as String),
+                double.parse(row[4] as String),
+                double.parse(row[5] as String),
+                sourceVolume: double.parse(row[6] as String)),
+            row[0] as int,
+            row[1] as int),
+    ];
+    t.view.physicalSize = const Size(390, 620);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(RepaintBoundary(
+      key: _root,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(fontFamily: evidence == null ? null : 'HaInspection'),
+        home: Scaffold(
+          body: PineWorkspaceChart(
+            lanes: const [],
+            historicalCandles: source,
+            chartKind: ChartKind.heikinAshi,
+            navigationWitness: true,
+            fullWitnessLabel: 'BINANCE:BTCUSDT · 15m',
+            fillAvailableSpace: true,
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    final plot = find.byWidgetPredicate((node) =>
+        node is CustomPaint && node.painter is PineWorkspaceCandlePainter);
+    final rect = t.getRect(plot);
+    final painter =
+        t.widget<CustomPaint>(plot).painter! as PineWorkspaceCandlePainter;
+    final index = source.length - 7;
+    final bar = source[index].candle;
+    final x = painter.viewport.chartX(
+        index: index, candleCount: source.length, plotWidth: rect.width);
+    expect(x, greaterThan(0));
+    await t.tapAt(rect.topLeft + Offset(x, rect.height * .48));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    final raw = find.byKey(const ValueKey('pine-workspace-ha-market-price'));
+    final ha = find.byKey(const ValueKey('pine-workspace-ha-derived-price'));
+    expect(t.widget<Text>(raw).data, bar.close.toString());
+    // Reference publishes (O+H+L+C)/4. Check independently with a
+    // tolerance for only the boundary conversion of real binary floats.
+    expect(double.parse(t.widget<Text>(ha).data!),
+        closeTo((bar.open + bar.high + bar.low + bar.close) / 4, 1e-9));
+    expect(t.getRect(plot), rect);
+    if (evidence != null) await _capture(t, evidence);
+    expect(t.takeException(), isNull);
+  }, skip: public == null);
 
   final env = Platform.environment;
   final hasNative = [
