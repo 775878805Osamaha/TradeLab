@@ -32,6 +32,12 @@ class LocalLab:
 
         return identify(self, revision, seed_job_id)
 
+    def phase1_capabilities(self, *, seed_job_id=None):
+        """Summarize existing read policy without granting or running anything."""
+        from phase1_capabilities import project
+
+        return project(self.queue, seed_job_id=seed_job_id)
+
     def put(self, blob):
         key=sha256(blob).hexdigest()
         target=self.root/key
