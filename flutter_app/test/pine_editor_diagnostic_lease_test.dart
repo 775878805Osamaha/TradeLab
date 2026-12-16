@@ -1,0 +1,190 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_code_editor.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_editor_diagnostic_lease.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
+
+void main() {
+  const jump = ValueKey('pine-jump-to-error');
+  const details = ValueKey('pine-diagnostic-details');
+
+  Widget host(
+    PineSourceController source, {
+    PineDiagnostic? diagnostic,
+    PineEditorDiagnosticLease? lease,
+    String language = 'en',
+  }) => MaterialApp(
+    locale: Locale(language),
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: const TextScaler.linear(1.25)),
+      child: child!,
+    ),
+    home: Scaffold(
+      body: PineCodeEditor(
+        controller: source,
+        diagnostic: diagnostic,
+        diagnosticLease: lease,
+        localizePreviewTools: true,
+      ),
+    ),
+  );
+
+  test('coordinates are code points with strict EOF and CRLF bounds', () {
+    final source = PineSourceController(text: 'abc\r\n"😀é"\r\n');
+    addTearDown(source.dispose);
+    expect(source.offsetForLocation(2, 3, strict: true), 8);
+    expect(source.offsetForLocation(2, 5, strict: true), 10);
+    expect(source.offsetForLocation(2, 6, strict: true), isNull);
+    expect(source.offsetForLocation(2, 0, strict: true), isNull);
+    expect(source.offsetForLocation(4, 1, strict: true), isNull);
+  });
+
+  testWidgets('invalid or absent column cannot guess a caret jump', (
+    tester,
+  ) async {
+    final source = PineSourceController(text: 'plot(close)\n');
+    addTearDown(source.dispose);
+    for (final column in [null, -1, 0, 900]) {
+      await tester.pumpWidget(
+        host(
+          source,
+          diagnostic: PineDiagnostic(
+            'execution',
+            'Witness position is unavailable',
+            line: 1,
+            column: column,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Witness position is unavailable'), findsOneWidget);
+      expect(find.byKey(jump), findsNothing);
+      expect(find.byKey(details), findsOneWidget);
+    }
+  });
+
+  final env = Platform.environment;
+  final hasNative = [
+    'TRADELAB_PINE_BRIDGE',
+    'TRADELAB_PY_HOME',
+    'TRADELAB_PINE_MODULES',
+  ].every(env.containsKey);
+  testWidgets(
+    'native runtime.error jumps exact AR/EN and retires stale details',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(240, 660);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final source =
+          '//@version=6\r\nindicator("Diagnostic witness")\r\n'
+          '${'// existing context\r\n' * 35}if barstate.isfirst\r\n'
+          '    log.info("😀"), runtime.error("Fixture deliberately rejected")\r\n'
+          'plot(close)\r\n';
+      final service = (await tester.runAsync(
+        () => PineRuntimeService.start(
+          bridgePath: env['TRADELAB_PINE_BRIDGE']!,
+          pythonHome: env['TRADELAB_PY_HOME']!,
+          modulesPath: env['TRADELAB_PINE_MODULES']!,
+          workerCount: 1,
+          directJsonWire: true,
+        ),
+      ))!;
+      addTearDown(service.close);
+      final diagnostic = (await tester.runAsync(() async {
+        try {
+          await service
+              .submit(
+                PineRequest(
+                  script: source,
+                  symbol: 'X:A',
+                  timeframe: '1',
+                  bars: const [
+                    PineBar(
+                      openUtcMs: 0,
+                      closeUtcMs: 60000,
+                      open: 2,
+                      high: 2,
+                      low: 2,
+                      close: 2,
+                      volume: 1,
+                    ),
+                  ],
+                ),
+              )
+              .result;
+        } on PineDiagnostic catch (error) {
+          return error;
+        }
+        throw StateError('Fixture failed to reject');
+      }))!;
+      expect(
+        (diagnostic.phase, diagnostic.line, diagnostic.column),
+        ('execution', 39, 20),
+      );
+      expect(diagnostic.message, contains('Fixture deliberately rejected'));
+
+      for (final language in ['en', 'ar']) {
+        final ar = language == 'ar';
+        final edit = PineSourceController(text: source);
+        final lease = PineEditorDiagnosticLease(() => diagnostic);
+        addTearDown(edit.dispose);
+        addTearDown(lease.dispose);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(host(edit, lease: lease, language: language));
+        await tester.pumpAndSettle();
+        final target = find.byKey(jump);
+        expect(target.hitTestable(), findsOneWidget);
+        expect(tester.getSize(target).height, greaterThanOrEqualTo(44));
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(edit.selection.extentOffset, source.indexOf('runtime.error'));
+        expect(edit.text, source);
+        await tester.tap(find.byKey(details));
+        await tester.pumpAndSettle();
+        expect(find.text(diagnostic.message), findsWidgets);
+        lease.retire();
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            ar
+                ? 'لم يعد التشخيص صالحًا لهذا السياق.'
+                : 'This diagnostic is no longer current.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(diagnostic.message), findsNothing);
+        await tester.tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
+        await tester.pumpAndSettle();
+        expect(target, findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          host(edit, diagnostic: diagnostic, language: language),
+        );
+        await tester.pumpAndSettle();
+        expect(target, findsOneWidget);
+        edit.text = '// revised\r\n$source';
+        await tester.pumpAndSettle();
+        expect(target, findsNothing);
+        edit.text = source;
+        await tester.pumpAndSettle();
+        expect(
+          target,
+          findsNothing,
+          reason: 'undo must not revive a prior failed run',
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+    skip: !hasNative,
+  );
+}

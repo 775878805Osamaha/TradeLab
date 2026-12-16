@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../engineering_preview/preview34_ui.dart';
 import 'pine_models.dart';
+import 'pine_editor_diagnostic_lease.dart';
 
 enum _TokenKind {
   code,
@@ -575,9 +576,9 @@ class PineSourceController extends TextEditingController {
     return _lineStarts.length;
   }
 
-  int? offsetForLocation(int line, int column) {
+  int? offsetForLocation(int line, int column, {bool strict = false}) {
     _lex();
-    if (line < 1 || line > _lineStarts.length) return null;
+    if (line < 1 || line > _lineStarts.length || strict && column < 1) return null;
     final start = _lineStarts[line - 1];
     var end = line == _lineStarts.length ? text.length : _lineStarts[line];
     while (end > start &&
@@ -586,7 +587,8 @@ class PineSourceController extends TextEditingController {
     }
     // The frontend's columns count Unicode code points, not UTF-16 units.
     var offset = start;
-    for (var n = 1; n < column && offset < end; n++) {
+    for (var n = 1; n < column; n++) {
+      if (offset >= end) return strict ? null : end;
       final ch = text.codeUnitAt(offset++);
       if (ch >= 0xd800 && ch <= 0xdbff && offset < end) {
         final low = text.codeUnitAt(offset);
@@ -1131,6 +1133,7 @@ class PineCodeEditor extends StatefulWidget {
     super.key,
     required this.controller,
     this.diagnostic,
+    this.diagnosticLease,
     this.enabled = true,
     this.localizePreviewTools = false,
     this.compactForKeyboard = false,
@@ -1138,6 +1141,7 @@ class PineCodeEditor extends StatefulWidget {
 
   final PineSourceController controller;
   final PineDiagnostic? diagnostic;
+  final PineEditorDiagnosticLease? diagnosticLease;
   final bool enabled;
 
   /// The opt-in bilingual preview uses its shell locale for editing chrome;
@@ -1165,6 +1169,43 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
   bool _searchWholeWord = false;
   bool _lineOpen = false;
   bool _invalidLine = false;
+
+  late PineSourceController _diagnosticController;
+  late int _diagnosticRevision;
+
+  @override
+  void initState() {
+    super.initState();
+    _pinDiagnosticSource();
+  }
+
+  void _pinDiagnosticSource() {
+    _diagnosticController = widget.controller;
+    _diagnosticRevision = widget.controller.sourceRevision;
+  }
+
+  @override
+  void didUpdateWidget(covariant PineCodeEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.diagnostic, widget.diagnostic) ||
+        !identical(oldWidget.diagnosticLease, widget.diagnosticLease)) {
+      _pinDiagnosticSource();
+    }
+  }
+
+  PineDiagnostic? _currentDiagnostic() {
+    if (!identical(_diagnosticController, widget.controller) ||
+        _diagnosticRevision != widget.controller.sourceRevision) return null;
+    final lease = widget.diagnosticLease;
+    return lease == null ? widget.diagnostic : lease.read();
+  }
+
+  int? _diagnosticOffset(PineDiagnostic? diagnostic) {
+    final line = diagnostic?.line;
+    final column = diagnostic?.column;
+    if (line == null || column == null) return null;
+    return widget.controller.offsetForLocation(line, column, strict: true);
+  }
 
   _PineCallSite? _callSite;
   int _returnScrollEpoch = 0;
@@ -1644,12 +1685,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     TextStyle style,
     TextScaler scaler,
   ) {
-    final line = diagnostic.line;
-    if (line == null) return;
-    final offset = widget.controller.offsetForLocation(
-      line,
-      diagnostic.column ?? 1,
-    );
+    if (!identical(_currentDiagnostic(), diagnostic)) return;
+    final offset = _diagnosticOffset(diagnostic);
     if (offset != null) {
       _reveal(TextRange.collapsed(offset), height, style, scaler);
     }
@@ -1686,13 +1723,14 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     );
     final scaler = MediaQuery.textScalerOf(context);
     final editor = ListenableBuilder(
-      listenable: Listenable.merge([widget.controller, _focus, _undo, _find]),
+      listenable: Listenable.merge([
+        widget.controller, widget.diagnosticLease, _focus, _undo, _find,
+      ]),
       builder: (context, _) {
         final measured = _measure(style, strut, scaler);
-        final diagnostic = widget.diagnostic;
+        final diagnostic = _currentDiagnostic();
         final line = diagnostic?.line;
-        final locationValid =
-            line != null && line > 0 && line <= widget.controller.lineCount;
+        final locationValid = _diagnosticOffset(diagnostic) != null;
         final suggestions = widget.enabled && _focus.hasFocus
             ? widget.controller.suggestions
             : const <String>[];
@@ -2236,7 +2274,9 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                           if (locationValid && widget.enabled)
                             PreviewAction(
                               key: const ValueKey('pine-jump-to-error'),
-                              label: l('السطر $line', 'Line $line'),
+                              label: l('انتقل إلى السطر $line، العمود ${diagnostic.column}',
+                                  'Go to line $line, column ${diagnostic.column}'),
+                              visibleLabel: l('سطر $line', 'Line $line'),
                               showLabel: true,
                               onPressed: () => _jump(
                                 diagnostic,
@@ -2269,9 +2309,17 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                             onPressed: () => showPreviewPanel<void>(
                               context,
                               l('تفاصيل التشخيص', 'Diagnostic details'),
-                              Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: SelectableText(diagnostic.message),
+                              ListenableBuilder(
+                                listenable: Listenable.merge([
+                                  widget.controller, widget.diagnosticLease,
+                                ]),
+                                builder: (context, _) => Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: identical(_currentDiagnostic(), diagnostic)
+                                      ? SelectableText(diagnostic.message)
+                                      : Text(l('لم يعد التشخيص صالحًا لهذا السياق.',
+                                          'This diagnostic is no longer current.')),
+                                ),
                               ),
                               fitContent: true,
                             ),

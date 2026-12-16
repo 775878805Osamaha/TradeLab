@@ -25,6 +25,7 @@ import '../data/market_api.dart' show MarketBar;
 import '../pine_runtime/pine_chart_adapter.dart' show PineChartCandle;
 import '../pine_runtime/pine_models.dart';
 import '../pine_runtime/pine_run_logs.dart';
+import '../pine_runtime/pine_editor_diagnostic_lease.dart';
 import '../pine_runtime/pine_embedded_index_report.dart';
 import '../pine_runtime/pine_preview_diagnostics.dart';
 import '../pine_runtime/pine_replay_playback.dart';
@@ -178,9 +179,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   PineWorkspaceSnapshot? _workspace;
   List<PineWorkspaceLane> _retainedLanes = const [];
   PineRunLogLease? _editorLogLease;
+  PineEditorDiagnosticLease? _editorDiagnosticLease;
+
+  void _retireEditorRunEvidence() {
+    _editorLogLease?.retire();
+    _editorDiagnosticLease?.retire();
+  }
   List<PineWorkspaceLane> get _lanes => _retainedLanes;
   set _lanes(List<PineWorkspaceLane> next) {
-    _editorLogLease?.retire();
+    _retireEditorRunEvidence();
     _retainedLanes = next;
   }
   PineReplayPlayback? _replay;
@@ -879,7 +886,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       return;
     final stamp = _context;
     final run = ++_calculation;
-    _editorLogLease?.retire();
+    _retireEditorRunEvidence();
     setState(() => _calculating = true);
     try {
       final lanes = await _metrics.measure(
@@ -929,9 +936,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   PineDiagnostic? _errorFor(PineWorkspaceScript script) {
+    if (!script.enabled || _calculating || _replay != null) return null;
     for (final lane in _lanes) {
       final error = lane.error;
-      if (lane.script.id == script.id && error is PineDiagnostic) return error;
+      if (identical(lane.script, script) && error is PineDiagnostic) return error;
     }
     return null;
   }
@@ -945,11 +953,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final fixture = _fixture;
     final lanes = _lanes;
     PineRunLogLease? logLease;
+    PineEditorDiagnosticLease? diagnosticLease;
+    bool ownsRun() => _current(stamp) && run == _calculation && !_calculating &&
+        _replay == null && identical(_fixture, fixture) && identical(_lanes, lanes);
     if (script != null && widget.editScript == null) {
       logLease = PineRunLogLease(() {
-        if (!_current(stamp) || run != _calculation || _calculating ||
-            _replay != null || !identical(_fixture, fixture) ||
-            !identical(_lanes, lanes)) return null;
+        if (!ownsRun()) return null;
         for (final lane in lanes) {
           if (!identical(lane.script, script)) continue;
           final evaluated = lane.run;
@@ -958,8 +967,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         }
         return null;
       });
-      _editorLogLease?.retire();
+      if (diagnostic != null) {
+        diagnosticLease = PineEditorDiagnosticLease(
+          () => ownsRun() && identical(_errorFor(script), diagnostic)
+              ? diagnostic
+              : null,
+        );
+      }
+      _retireEditorRunEvidence();
       _editorLogLease = logLease;
+      _editorDiagnosticLease = diagnosticLease;
     }
     try {
       final edited =
@@ -974,6 +991,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 workspace: workspace,
                 script: script,
                 diagnostic: diagnostic,
+                diagnosticLease: diagnosticLease,
                 logLease: logLease,
               ));
       if (!mounted || edited == null) return;
@@ -983,7 +1001,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         setState(() => _status = 'تعذّر إضافة السكربت. راجع الحد أو البيانات.');
     } finally {
       if (identical(_editorLogLease, logLease)) _editorLogLease = null;
+      if (identical(_editorDiagnosticLease, diagnosticLease)) {
+        _editorDiagnosticLease = null;
+      }
       logLease?.dispose();
+      diagnosticLease?.dispose();
     }
   }
 
@@ -1558,7 +1580,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _editorLogLease?.retire();
+    if (state != AppLifecycleState.resumed) _retireEditorRunEvidence();
     if (state != AppLifecycleState.resumed &&
         mounted &&
         (_playing || _privatePreview?.evaluating == true)) {
@@ -1571,7 +1593,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   void dispose() {
-    _editorLogLease?.retire();
+    _retireEditorRunEvidence();
     WidgetsBinding.instance.removeObserver(this);
     widget.symbols.removeListener(_chooseFromMarkets);
     widget.cTrader?.removeListener(_ctraderChanged);

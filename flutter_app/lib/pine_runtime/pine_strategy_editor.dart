@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'pine_code_editor.dart';
+import 'pine_editor_diagnostic_lease.dart';
 import '../engineering_preview/preview34_ui.dart';
 import 'pine_literal_inputs.dart';
 import 'pine_models.dart';
@@ -21,6 +22,7 @@ Future<PineWorkspaceScript?> showPineStrategyEditor(
   required PineWorkspaceSnapshot workspace,
   PineWorkspaceScript? script,
   PineDiagnostic? diagnostic,
+  PineEditorDiagnosticLease? diagnosticLease,
   PineRunLogLease? logLease,
 }) =>
     Navigator.of(context).push<PineWorkspaceScript>(
@@ -30,6 +32,7 @@ Future<PineWorkspaceScript?> showPineStrategyEditor(
           workspace: workspace,
           initial: script,
           diagnostic: diagnostic,
+          diagnosticLease: diagnosticLease,
           logLease: logLease,
         ),
       ),
@@ -102,12 +105,14 @@ class _PineStrategyEditorPage extends StatefulWidget {
     required this.workspace,
     this.initial,
     this.diagnostic,
+    this.diagnosticLease,
     this.logLease,
   });
 
   final PineWorkspaceSnapshot workspace;
   final PineWorkspaceScript? initial;
   final PineDiagnostic? diagnostic;
+  final PineEditorDiagnosticLease? diagnosticLease;
   final PineRunLogLease? logLease;
 
   @override
@@ -156,7 +161,10 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
 
   void _onDraftChanged() {
     final changedSource = _source.text != widget.initial?.source;
-    if (changedSource) widget.logLease?.retire();
+    if (changedSource) {
+      widget.logLease?.retire();
+      widget.diagnosticLease?.retire();
+    }
     final staleDiagnostic = _diagnostic != null && changedSource;
     // The editor owns repainting each keystroke. The exit guard reads
     // live controller values and never waits for a scheduled frame.
@@ -243,10 +251,14 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       ),
     );
     if (result != null && mounted && _source.text == source) {
-      if (!_sameInputs(_inputs, result.inputs) || _enabled != result.enabled) {
+      final changed = !_sameInputs(_inputs, result.inputs) ||
+          _enabled != result.enabled;
+      if (changed) {
         widget.logLease?.retire();
+        widget.diagnosticLease?.retire();
       }
       setState(() {
+        if (changed) _diagnostic = null;
         _enabled = result.enabled;
         _inputs = result.inputs;
         for (final input in definitions) {
@@ -352,6 +364,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         );
         if (!mounted || approved != true || _source.text != current) return;
       }
+      widget.diagnosticLease?.retire();
       setState(() {
         _inputs = {};
         _editedInputSites.clear();
@@ -617,6 +630,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
           _rangeBreakoutStarter,
         ),
     };
+    widget.diagnosticLease?.retire();
     setState(() {
       _inputs = {};
       _editedInputSites.clear();
@@ -648,7 +662,11 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     );
     if (mounted && kind != null && kind != _kind) {
       widget.logLease?.retire();
-      setState(() => _kind = kind);
+      widget.diagnosticLease?.retire();
+      setState(() {
+        _diagnostic = null;
+        _kind = kind;
+      });
     }
   }
 
@@ -921,6 +939,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                 child: PineCodeEditor(
                   controller: _source,
                   diagnostic: _diagnostic,
+                  diagnosticLease: widget.diagnosticLease,
                   localizePreviewTools: true,
                   // Scaffold consumes the bottom inset before building its body.
                   compactForKeyboard: media.viewInsets.bottom > 0 &&
