@@ -325,6 +325,71 @@ class HistoryJobsTest(unittest.TestCase):
         self.assertEqual(report.receipt.fills, 2)
         self.assertEqual(report.receipt, run_backtest(TEST, report.receipt.scope, (self.rows,)))
 
+    def test_indexed_backtest_exposes_first_local_gap_without_partial_receipt(self):
+        from history_engine.jobs import IndexedCoverageError
+
+        kept = self.rows[4:260] + self.rows[263:596]
+        self.store.ingest(self.key, kept, provenance_id="local-witness", sha256=PIN, allow_gaps=True)
+        cases = (
+            (0, 600, 0, 4, 0),
+            (4, 600, 260, 263, 256),
+            (263, 600, 596, 600, 333),
+            (596, 600, 596, 600, 0),
+        )
+        for start, end, first, stop, prefix in cases:
+            with self.subTest(start=start, end=end):
+                with self.assertRaises(IndexedCoverageError) as failure:
+                    backtest_indexed(self.store, self.key, TEST,
+                                     start_ms=START+start*FRAME, end_ms=START+end*FRAME,
+                                     closed_at_ms=START+end*FRAME)
+                report = failure.exception.diagnostic
+                self.assertEqual((report.requested_start_ms, report.requested_end_ms),
+                                 (START+start*FRAME, START+end*FRAME))
+                self.assertEqual((report.missing_start_ms, report.missing_end_ms,
+                                  report.missing_bars, report.contiguous_prefix_bars),
+                                 (START+first*FRAME, START+stop*FRAME, stop-first, prefix))
+
+    def test_invalid_index_cursor_row_is_not_mislabeled_as_missing_history(self):
+        from history_engine.jobs import IndexedCoverageError
+
+        for malformed in (
+            self.rows[2]._replace(open_ms=self.rows[2].open_ms+1),
+            self.rows[2]._replace(high="1"),
+            self.rows[0],
+        ):
+            with self.subTest(row=malformed):
+                cursor = SimpleNamespace(iter_rows=lambda *_args, **_kwargs:
+                                         iter((self.rows[0], malformed)))
+                with self.assertRaises(ValueError) as failure:
+                    backtest_indexed(cursor, self.key, TEST,
+                                     start_ms=START, end_ms=START+600*FRAME,
+                                     closed_at_ms=START+600*FRAME)
+                self.assertNotIsInstance(failure.exception, IndexedCoverageError)
+
+    def test_indexed_backtest_cli_emits_local_coverage_blocker_on_stderr(self):
+        import json
+        import subprocess
+        import sys
+
+        directory = Path(self.store._conn.execute("PRAGMA database_list").fetchone()[2]).parent
+        source = directory / "strategy.pine"
+        source.write_text(TEST, encoding="utf-8")
+        self.store.ingest(self.key, self.rows[:2], provenance_id="local", sha256=PIN)
+        child = subprocess.run([
+            sys.executable, "-m", "history_engine", "--db", str(directory / "history.sqlite"),
+            "backtest", "--first", "2025-01-01T00:00Z", "--end-exclusive", "2025-01-01T00:03Z",
+            "--script", str(source),
+        ], capture_output=True, text=True, check=False)
+        self.assertEqual(child.returncode, 1)
+        self.assertEqual(child.stdout, "")
+        error = json.loads(child.stderr)
+        self.assertEqual(error, {
+            "error": "indexed_backtest_coverage", "scope": "local_store_only",
+            "requested_start_ms": START, "requested_end_ms": START+3*FRAME,
+            "missing_start_ms": START+2*FRAME, "missing_end_ms": START+3*FRAME,
+            "missing_bars": 1, "contiguous_prefix_bars": 2,
+        })
+
     def test_indexed_backtest_never_pulls_past_cancel_or_first_missing_slot(self):
         end = START + 600 * FRAME
         for cancelled in (False, True):

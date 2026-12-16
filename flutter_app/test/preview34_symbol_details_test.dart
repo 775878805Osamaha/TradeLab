@@ -149,6 +149,8 @@ void main() {
       expect(find.text('Binance Spot'), findsOneWidget);
       expect(t.widget<Text>(find.byKey(_close)).data, '70074.25');
       expect(find.textContaining('Heikin Ashi'), findsOneWidget);
+      expect(find.byKey(const Key('preview34-symbol-details-locate')), findsNothing,
+          reason: 'raw candle focus must not imply a calculated-price match');
       expect(
           t.widget<Text>(find.byKey(_close)).textDirection, TextDirection.ltr);
       final display = find.byKey(const Key('preview34-symbol-range-value'));
@@ -257,8 +259,78 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('BTCUSDT').hitTestable(), findsOneWidget);
       await _capture(t, 'TradeLab-Symbol-Details-$locale-real-320-Linux');
+      final locate = find.byKey(const Key('preview34-symbol-details-locate'));
+      if (locate.evaluate().isEmpty) await t.scrollUntilVisible(locate, 80);
+      await t.ensureVisible(locate);
+      await t.pumpAndSettle();
+      await _capture(t, 'TradeLab-Symbol-Details-$locale-real-locate-Linux');
+      await t.tap(locate);
+      await t.pumpAndSettle();
+      expect(find.byKey(_route), findsNothing);
+      final dynamic painter = t.widget<CustomPaint>(
+        find.byKey(const Key('pine-witness-crosshair'))).painter;
+      expect(painter.inspection.value,
+        (index: actual.length - 1, price: actual.last.candle.close));
+      expect(requests, 1);
+      await _capture(t, 'TradeLab-Symbol-Details-$locale-real-original-candle-Linux');
       expect(t.takeException(), isNull);
     }, skip: actual == null);
+  }
+
+  for (final (locale, width) in [('ar', 240.0), ('en', 320.0)]) {
+    testWidgets('$locale details locate only the same currently loaded candle', (t) async {
+      t.view.physicalSize = Size(width, 680);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      addTearDown(symbols.dispose);
+      var requests = 0;
+      await t.pumpWidget(MaterialApp(
+          locale: Locale(locale),
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: Scaffold(body: Preview34ChartScreen(
+            active: true, symbols: symbols, onImmersive: (_) {},
+            onAccount: () => fail('No account read for a closed Spot candle'),
+            loadMarket: (symbol, interval) async {
+              requests++;
+              return PreviewFixture('Controlled closed Spot candles',
+                  'BINANCE:${symbol.code}', '5', _raw, const [], null);
+            },
+          ))));
+      await t.pumpAndSettle();
+      final canvas = find.byKey(const Key('preview34-canvas-area'));
+      final mountedChart = t.element(canvas);
+      final locate = find.byKey(const Key('preview34-symbol-details-locate'));
+      await _menu(t, 'preview34-symbol-details-option');
+      if (locate.evaluate().isEmpty) await t.scrollUntilVisible(locate, 80);
+      await t.ensureVisible(locate);
+      expect(locate.hitTestable(), findsOneWidget);
+      await t.tap(locate);
+      await t.pumpAndSettle();
+      expect(find.byKey(_route), findsNothing);
+      expect(t.element(canvas), same(mountedChart));
+      expect(requests, 1);
+      final dynamic painter = t.widget<CustomPaint>(
+        find.byKey(const Key('pine-witness-crosshair'))).painter;
+      expect(painter.inspection.value, (index: _raw.length - 1, price: _raw.last.candle.close));
+
+      await _menu(t, 'preview34-symbol-details-option');
+      symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
+      await t.pumpAndSettle();
+      expect(requests, 2);
+      if (locate.evaluate().isEmpty) await t.scrollUntilVisible(locate, 80);
+      await t.ensureVisible(locate);
+      await t.tap(locate);
+      await t.pumpAndSettle();
+      expect(find.byKey(_route), findsOneWidget);
+      expect(find.text(locale == 'ar'
+        ? 'تغيّر الشارت؛ لم تُحدّد أي شمعة أخرى.'
+        : 'The chart changed; no other candle was selected.'), findsOneWidget);
+      expect(requests, 2);
+      expect(t.takeException(), isNull);
+    });
   }
 
   testWidgets(

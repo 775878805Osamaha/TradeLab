@@ -13,6 +13,8 @@ typedef KagiEvent = ({
   double tip,
 });
 
+typedef KagiRetainedLeg = ({KagiEvent tip, int first, int last});
+
 /// Closed market receipt for reinspection across Kagi projections. No
 /// synthetic origin/tip or projection-specific ordinal is retained.
 typedef KagiRawWitness = ({
@@ -34,6 +36,25 @@ final class PineCloseKagi {
   final CausalMarketEventTape<PineChartCandle, KagiEvent> tape;
   final int gaps;
   final PineConfirmedGapLedger gapLedger;
+
+  static const retainedLegLimit = 480;
+
+  /// One x-axis slot per admitted leg. Return the source event span of every
+  /// retained leg, never a later extension beyond the supplied prefix.
+  List<KagiRetainedLeg> retainedLegs({required int revealedSourceCount}) {
+    final legs = <KagiRetainedLeg>[];
+    var last = tape.visibleCount(revealedSourceCount) - 1;
+    while (last >= 0 && legs.length < retainedLegLimit) {
+      final tip = tape.events[last];
+      var first = last;
+      while (first > 0 && tape.events[first - 1].leg == tip.leg) {
+        first--;
+      }
+      legs.add((tip: tip, first: first, last: last));
+      last = first - 1;
+    }
+    return List.unmodifiable(legs.reversed);
+  }
 
   static KagiRawWitness rawWitness(PineChartCandle bar) => (
         openUtcMs: bar.openUtcMs,

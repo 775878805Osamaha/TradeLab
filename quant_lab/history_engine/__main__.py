@@ -12,7 +12,7 @@ from .binance_archive import BinanceArchiveKey, INTERVAL_MS, download_binance_ar
 from .binance_keepalive import download_binance_keepalive
 from .deep_replay import DeepReplayTimeline
 from .exchange import export_part, import_part
-from .jobs import backtest_indexed, sync_binance_archives
+from .jobs import IndexedCoverageError, backtest_indexed, sync_binance_archives
 from .reconcile import audit_daily_replacement
 from .store import HistoryStore, INGEST_ROWS, SeriesKey
 
@@ -175,6 +175,10 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         print("Cancelled; verified archive parts remain resumable.", file=sys.stderr)
         raise SystemExit(130)
+    except IndexedCoverageError as exc:
+        print(json.dumps({"error": "indexed_backtest_coverage", "scope": "local_store_only",
+                          **asdict(exc.diagnostic)}), file=sys.stderr)
+        raise SystemExit(1)
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         raise SystemExit(1)

@@ -1,3 +1,4 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_event_axis_pinch.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -729,6 +730,49 @@ void main() {
         Preview34KagiPresets.defaultZoom);
     expect(t.takeException(), isNull);
   });
+  testWidgets('leg navigation lands on exact adjacent witnesses across a gap',
+      (t) async {
+    final source = [
+      bar(0, 100), bar(1, 105), bar(2, 107),
+      bar(5, 200), bar(6, 207), bar(7, 211),
+    ];
+    final pins = <KagiRawWitness>[];
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Preview34KagiPanel(
+            symbol: 'BINANCE:BTCUSDT',
+            source: source,
+            height: 275,
+            onWitnessCommitted: pins.add,
+          ),
+        ),
+      ),
+    ));
+    await t.pumpAndSettle();
+    Finder k(String suffix) => find.byKey(Key('preview34-kagi-$suffix'));
+    Future<void> step(String direction) async {
+      final button = k('step-leg-$direction');
+      await t.ensureVisible(button);
+      await t.tap(button);
+      await t.pumpAndSettle();
+    }
+    expect(t.widget<Text>(k('market')).data, 'Original market close: 211.0');
+    expect(t.widget<PreviewAction>(k('step-leg-1')).onPressed, isNull);
+    await step('-1');
+    expect(t.widget<Text>(k('leg-position')).data, 'Leg 1 of 2');
+    expect(t.widget<Text>(k('market')).data, 'Original market close: 107.0');
+    expect(t.widget<PreviewAction>(k('step-leg--1')).onPressed, isNull);
+    await step('1');
+    expect(t.widget<Text>(k('leg-position')).data, 'Leg 2 of 2');
+    expect(t.widget<Text>(k('market')).data, 'Original market close: 207.0');
+    expect(t.widget<Text>(k('source-time')).data,
+        DateTime.fromMillisecondsSinceEpoch(source[4].closeUtcMs, isUtc: true)
+            .toIso8601String());
+    expect(pins, [source[2], source[4]].map(PineCloseKagi.rawWitness).toList());
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('Arabic 320dp Kagi fits only the visible price band on pan',
       (t) async {
     t.view.physicalSize = const Size(320, 680);

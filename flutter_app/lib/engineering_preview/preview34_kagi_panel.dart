@@ -44,8 +44,6 @@ class Preview34KagiPanel extends StatefulWidget {
 
 enum _KagiMethod { traditional, atr, percentage }
 
-typedef _Leg = ({KagiEvent tip, int first, int last});
-
 class _KagiState extends State<Preview34KagiPanel> {
   static const _steps = Preview34KagiPresets.zoomSteps;
   final _scroll = ScrollController();
@@ -82,7 +80,7 @@ class _KagiState extends State<Preview34KagiPanel> {
   PineCloseKagi? _projection;
   MarketEventAddress? _selected;
   KagiRawWitness? _inspected;
-  List<_Leg> _legs = const [];
+  List<KagiRetainedLeg> _legs = const [];
   bool _invalid = false;
 
   @override
@@ -154,20 +152,7 @@ class _KagiState extends State<Preview34KagiPanel> {
               : PineCloseKagi.fromCausalAtr(widget.source, widget.source.length,
                   length: atrLength);
       final tape = view.tape;
-      final legs = <_Leg>[];
-      // Only one x-axis slot per directional leg; the selectable tip retains
-      // the exact market identity of the last causal extension.
-      var last = tape.events.length - 1;
-      while (last >= 0 && legs.length < 480) {
-        final tip = tape.events[last];
-        var first = last;
-        while (first > 0 && tape.events[first - 1].leg == tip.leg) {
-          first--;
-        }
-        legs.add((tip: tip, first: first, last: last));
-        last = first - 1;
-      }
-      _legs = legs.reversed.toList(growable: false);
+      _legs = view.retainedLegs(revealedSourceCount: tape.source.length);
       final pinned = _inspected;
       _selected = pinned == null
           ? tape.addressAt(tape.events.length - 1,
@@ -227,6 +212,17 @@ class _KagiState extends State<Preview34KagiPanel> {
     widget.onWitnessCommitted?.call(witness);
   }
 
+  void _moveLeg(List<KagiRetainedLeg> observed, int current, int next) {
+    if (!identical(observed, _legs) || next < 0 || next >= observed.length) {
+      return;
+    }
+    final leg = observed[next];
+    // Arrive at the nearest chronological boundary, not the moving tip of a
+    // future portion of that leg. Source resolution remains _inspect's job.
+    _inspect(next < current ? leg.last : leg.first);
+    _center(next);
+  }
+
   void _center(int selected) {
     final zoom = _zoom, legs = _legs;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -264,6 +260,7 @@ class _KagiState extends State<Preview34KagiPanel> {
         : data.tape
             .resolve(address, revealedSourceCount: data.tape.source.length);
     final selected = selection == null ? -1 : _legFor(selection.eventIndex);
+    final retainedLegs = _legs;
     final original = selection?.market;
     final height =
         math.max(210.0, widget.height - (_atrLength == null ? 83 : 107));
@@ -582,6 +579,35 @@ class _KagiState extends State<Preview34KagiPanel> {
         if (selection != null && selected >= 0) ...[
           Row(
             children: [
+              for (final (delta, ar, en, icon) in const [
+                (-1, 'آخر إغلاق في الضلع السابق', 'Last close in previous leg',
+                    Icons.skip_previous),
+                (1, 'أول إغلاق في الضلع التالي', 'First close in next leg',
+                    Icons.skip_next),
+              ])
+                SizedBox(
+                  width: 44,
+                  child: PreviewAction(
+                    key: Key('preview34-kagi-step-leg-$delta'),
+                    label: l(ar, en),
+                    icon: icon,
+                    onPressed: selected + delta >= 0 &&
+                            selected + delta < retainedLegs.length
+                        ? () => _moveLeg(retainedLegs, selected, selected + delta)
+                        : null,
+                  ),
+                ),
+              Expanded(
+                child: Text(
+                  l('ضلع ${selected + 1} من ${retainedLegs.length}',
+                      'Leg ${selected + 1} of ${retainedLegs.length}'),
+                  key: const Key('preview34-kagi-leg-position'),
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
               for (final (delta, ar, en, glyph) in const [
                 (-1, 'الإغلاق السابق في الضلع', 'Previous close in leg', '‹'),
                 (1, 'الإغلاق التالي في الضلع', 'Next close in leg', '›'),
@@ -666,7 +692,7 @@ class _KagiPainter extends CustomPainter {
       this.first,
       this.end,
       this.connectorAhead);
-  final List<_Leg> legs;
+  final List<KagiRetainedLeg> legs;
   final int selected, first, end;
   final bool connectorAhead;
   final double? inspectedPrice;

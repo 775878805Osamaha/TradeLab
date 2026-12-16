@@ -5270,7 +5270,7 @@ enum PineWitnessDrawingKind {
       this == horizontalRay || this == crossLine;
 
   bool get hasExactMarketCoordinates =>
-      hasExactSinglePoint || hasExactLeaderPoints ||
+      hasExactSinglePoint || hasExactLeaderPoints || this == signpost ||
       this == trend || this == ray || this == extendedLine ||
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||

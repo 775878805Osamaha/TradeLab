@@ -243,6 +243,47 @@ void main() {
       await tap(key('drawing-appearance-apply'));
       expect(lines().last.pattern, PineWitnessLinePattern.dashed);
       expect(lines().first, same(simple));
+      final before = lines().last;
+      await select(1);
+      await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+      await tap(key('drawing-exact-coordinates'));
+      final sharedTime = key('drawing-coordinate-time-0');
+      final source = tester.widget<PineViewportGesturePane>(pane).revealedOpenUtcMs;
+      final oldIndex = source.indexOf(before.first.openUtcMs);
+      expect(oldIndex, greaterThanOrEqualTo(0));
+      final utc = source[oldIndex == source.length - 1 ? oldIndex - 1 : oldIndex + 1];
+      Future<void> exact(Finder field, String text) async {
+        await tester.enterText(field, text);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+      final newTime = PineDrawingMarketCoordinates.utcLabel(utc);
+      await exact(sharedTime, newTime);
+      await tap(key('drawing-coordinate-last'));
+      expect(key('drawing-coordinate-time-1'), findsNothing);
+      expect(tester.widget<TextField>(sharedTime).controller!.text, newTime);
+      final labelPrice = key('drawing-coordinate-price-1');
+      await exact(labelPrice, before.first.price.toString());
+      await tap(key('drawing-coordinate-apply'));
+      expect(labelPrice, findsOneWidget);
+      expect(lines().last, same(before));
+      final price = before.first.price == 108.125 ? 109.125 : 108.125;
+      await exact(labelPrice, ar
+          ? (price == 108.125 ? '١٠٨٫١٢٥' : '١٠٩٫١٢٥') : price.toString());
+      await _capture(tester, figure, '$language-390-shared-signpost-time');
+      await tap(key('drawing-coordinate-apply'));
+      final changed = lines().last;
+      expect(changed.first, (openUtcMs: utc, price: before.first.price));
+      expect(changed.last, (openUtcMs: utc, price: price));
+      expect(changed.note, before.note);
+      expect(changed.pattern, before.pattern);
+      const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+      final saved = PineDrawingShelfCodec.decode(scope,
+          PineDrawingShelfCodec.encode(scope, [changed], source), source).single;
+      expect((saved.first, saved.last, saved.note),
+          (changed.first, changed.last, changed.note));
+      await tap(undo);
+      expect(lines().last, same(before));
       await _capture(tester, figure, '$language-390-annotations');
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);

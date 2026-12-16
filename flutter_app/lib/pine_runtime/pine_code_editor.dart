@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -1627,38 +1628,169 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     _reveal(matches[next], height, style, scaler, focusCode: focusCode);
   }
 
-  void _replace(List<TextRange> matches, {required bool all}) {
-    if (!widget.enabled || matches.isEmpty) return;
-    final current = widget.controller.value;
-    if (!current.composing.isCollapsed) return;
-    final index = _matchIndex(matches);
-    final selected = all ? matches : [matches[index < 0 ? 0 : index]];
-    final replacement = _replacement.text;
+  bool _replacementFits(
+    TextEditingValue before, List<TextRange> selected, String replacement,
+  ) {
     final projected = selected.fold<int>(
-      current.text.length,
+      before.text.length,
       (length, match) => length + replacement.length - (match.end - match.start),
     );
-    if (projected > PineSourceController.maxSourceLength) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('الاستبدال يتجاوز حد طول السكربت.')),
-      );
-      return;
-    }
+    if (projected <= PineSourceController.maxSourceLength) return true;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(
+      widget.localizePreviewTools
+          ? previewLabel(context, 'الاستبدال يتجاوز حد طول السكربت.',
+              'Replacement would exceed the script size limit.')
+          : 'الاستبدال يتجاوز حد طول السكربت.',
+    )));
+    return false;
+  }
+
+  void _applyReplacement(TextEditingValue before, List<TextRange> selected,
+      String replacement) {
     final result = StringBuffer();
     var cursor = 0;
     for (final match in selected) {
       result
-        ..write(current.text.substring(cursor, match.start))
+        ..write(before.text.substring(cursor, match.start))
         ..write(replacement);
       cursor = match.end;
     }
-    result.write(current.text.substring(cursor));
+    result.write(before.text.substring(cursor));
     widget.controller.value = TextEditingValue(
       text: result.toString(),
       selection: TextSelection.collapsed(
         offset: selected.first.start + replacement.length,
       ),
     );
+  }
+
+  void _replaceOne() {
+    if (!widget.enabled) return;
+    final matches = _searchMatches();
+    final current = widget.controller.value;
+    if (matches.isEmpty || !current.composing.isCollapsed ||
+        !_find.value.composing.isCollapsed ||
+        !_replacement.value.composing.isCollapsed) return;
+    final index = _matchIndex(matches);
+    final selected = [matches[index < 0 ? 0 : index]];
+    final replacement = _replacement.text;
+    if (_replacementFits(current, selected, replacement)) {
+      _applyReplacement(current, selected, replacement);
+    }
+  }
+
+  bool _replaceReviewOpen = false;
+
+  Future<void> _reviewReplaceAll() async {
+    if (_replaceReviewOpen || !widget.enabled || !_searchOpen ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    final controller = widget.controller;
+    final revision = controller.sourceRevision;
+    final before = controller.value;
+    final query = _find.text;
+    final replacement = _replacement.text;
+    final matchCase = _searchMatchCase;
+    final wholeWord = _searchWholeWord;
+    final matches = _searchMatches();
+    bool composingFinished() => controller.value.composing.isCollapsed &&
+        _find.value.composing.isCollapsed &&
+        _replacement.value.composing.isCollapsed;
+    if (matches.isEmpty || !composingFinished() ||
+        !_replacementFits(before, matches, replacement)) return;
+    bool currentPlan() => mounted && widget.enabled && _searchOpen &&
+        identical(widget.controller, controller) &&
+        controller.sourceRevision == revision && query == _find.text &&
+        replacement == _replacement.text && matchCase == _searchMatchCase &&
+        wholeWord == _searchWholeWord && composingFinished();
+    final localize = widget.localizePreviewTools;
+    String label(BuildContext panel, String ar, String en) =>
+        localize ? previewLabel(panel, ar, en) : ar;
+    String literal(String input) {
+      final sample = input.runes.take(97).toList(growable: false);
+      final encoded = jsonEncode(String.fromCharCodes(sample.take(96)));
+      return encoded + (sample.length > 96 ? ' …' : '');
+    }
+    _replaceReviewOpen = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      final accepted = await showPreviewPanel<bool>(
+        context,
+        label(context, 'مراجعة استبدال الكل', 'Review replace all'),
+        Builder(builder: (panel) => ListenableBuilder(
+          listenable: Listenable.merge([controller, _find, _replacement]),
+          builder: (context, _) {
+            final valid = currentPlan();
+            String l(String ar, String en) => label(context, ar, en);
+            return Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!valid)
+                    Text(
+                      l('تغيّرت المسودة أو إعدادات البحث. أعد فتح المعاينة.',
+                          'The draft or search changed. Open a new preview.'),
+                      key: const ValueKey('pine-replace-review-stale'),
+                    )
+                  else ...[
+                    Text(
+                      l('عدد التطابقات: ${matches.length}',
+                          'Matches: ${matches.length}'),
+                      key: const ValueKey('pine-replace-review-count'),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(l('البحث', 'Find')),
+                    Text(literal(query), textDirection: TextDirection.ltr,
+                      key: const ValueKey('pine-replace-review-query')),
+                    const SizedBox(height: 6),
+                    Text(l('الاستبدال بـ', 'Replace with')),
+                    Text(literal(replacement), textDirection: TextDirection.ltr,
+                      key: const ValueKey('pine-replace-review-value')),
+                    const SizedBox(height: 6),
+                    Text([
+                      matchCase ? l('حالة أحرف مطابقة', 'Match case')
+                          : l('تجاهل حالة الأحرف اللاتينية', 'Ignore ASCII case'),
+                      wholeWord ? l('كلمة كاملة', 'Whole word')
+                          : l('كل التطابقات الحرفية', 'All literal matches'),
+                    ].join(' · ')),
+                    const SizedBox(height: 6),
+                    Text(l('يعدّل المسودة فقط، دون تشغيلها أو حفظها.',
+                        'Only edits this draft; nothing runs or saves.')),
+                  ],
+                  PreviewAction(
+                    key: const ValueKey('pine-replace-review-apply'),
+                    label: l('تطبيق الاستبدال', 'Apply replacement'),
+                    showLabel: true,
+                    onPressed: !valid ? null : () {
+                      if (currentPlan() && ModalRoute.of(panel)?.isCurrent == true) {
+                        Navigator.of(panel).pop(true);
+                      }
+                    },
+                  ),
+                  PreviewAction(
+                    key: const ValueKey('pine-replace-review-cancel'),
+                    label: l('إلغاء', 'Cancel'),
+                    showLabel: true,
+                    onPressed: () {
+                      if (ModalRoute.of(panel)?.isCurrent == true) {
+                        Navigator.of(panel).pop(false);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
+        )),
+        fitContent: true,
+      );
+      if (accepted == true && currentPlan() &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        _applyReplacement(before, matches, replacement);
+      }
+    } finally {
+      _replaceReviewOpen = false;
+    }
   }
 
   (String, TextStyle, TextScaler)? _measureKey;
@@ -2062,13 +2194,14 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                               TextButton(
                                 onPressed: matches.isEmpty
                                     ? null
-                                    : () => _replace(matches, all: false),
+                                    : _replaceOne,
                                 child: Text(l('استبدال', 'Replace')),
                               ),
                               TextButton(
+                                key: const ValueKey('pine-replace-all'),
                                 onPressed: matches.isEmpty
                                     ? null
-                                    : () => _replace(matches, all: true),
+                                    : _reviewReplaceAll,
                                 child: Text(l('الكل', 'All')),
                               ),
                             ],

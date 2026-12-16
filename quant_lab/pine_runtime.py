@@ -2558,7 +2558,7 @@ class PineRuntime:
                     return STRATEGY_GETTER_TYPES[e.value]
                 if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap","ta.correlation","ta.linreg","ta.cci","ta.wpr","ta.stoch","ta.sar","ta.alma","ta.swma","ta.tsi","ta.cmo","ta.cog","ta.percentile_nearest_rank","ta.percentile_linear_interpolation"}:
                     return "float"
-                if (e.value in {"ta.min","ta.max","ta.rci"} and "ta" not in current
+                if (e.value in {"ta.min","ta.max","ta.rci","ta.percentrank"} and "ta" not in current
                         and ("function",e.value) not in self.functions):
                     return "float"
                 if e.value in {"ta.highestbars","ta.lowestbars"}:

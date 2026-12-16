@@ -2419,25 +2419,48 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (_playing) setState(_stopPlaying);
     final syntheticDisplay = _priceStyle == ChartKind.heikinAshi;
     final stamp = _context;
+    final witness = closed;
+    bool canLocate() =>
+        _current(stamp) && symbol.source == TradeSource.binance &&
+        !_fullSynthetic && replay == null && _replay == null &&
+        _deepReplay == null && _privatePreview == null &&
+        _binanceTradeView == null && _historicalEventView == null &&
+        !_loading && _marketIssue == null && _priceStyle == ChartKind.candles &&
+        identical(_symbol, symbol) && _interval == interval &&
+        identical(_fixture, fixture) && _canKeepRawSpot(fixture) &&
+        fixture != null && witness != null &&
+        fixture.ownsConfirmedPreviewCandle(witness);
+    final offerLocate = canLocate();
     Widget snapshot(bool valid) => Preview34SymbolDetails(
       symbol: symbol,
       interval: interval,
       closed: valid ? closed : null,
       replay: replay != null,
       syntheticDisplay: syntheticDisplay,
+      canLocate: valid && offerLocate ? canLocate : null,
     );
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) {
-        if (connection == null) return snapshot(true);
-        return ListenableBuilder(
-          listenable: connection,
-          builder: (_, child) => snapshot(
-            _current(stamp) && connection.canRead &&
-                connection.generation == generation,
-          ),
-        );
-      }),
-    );
+    final route = MaterialPageRoute<bool>(builder: (_) {
+      if (connection == null) return snapshot(true);
+      return ListenableBuilder(
+        listenable: connection,
+        builder: (_, child) => snapshot(
+          _current(stamp) && connection.canRead &&
+              connection.generation == generation,
+        ),
+      );
+    });
+    final locate = await Navigator.of(context).push<bool>(route);
+    if (locate != true || !canLocate()) return;
+    // Popping returns a value before the reverse animation retires the
+    // details route. The drawing pane rejects focus while offstage.
+    await route.completed;
+    if (!canLocate()) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!canLocate() || ModalRoute.of(context)?.isCurrent != true) return;
+      _strategyCandleFocus.value = witness;
+      _strategyCandleFocus.value = null;
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   bool get _canCompareMarkets =>

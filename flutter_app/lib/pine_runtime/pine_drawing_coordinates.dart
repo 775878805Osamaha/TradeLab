@@ -196,6 +196,8 @@ final class _DrawingCoordinateEditorState
       TextEditingController(text: p.price.toString()),
   ];
   int anchor = 0;
+  bool get _sharedTime => widget.kind == PineWitnessDrawingKind.signpost;
+  int get _timeSlot => _sharedTime ? 0 : anchor;
   bool invalid = false;
 
   @override
@@ -208,7 +210,7 @@ final class _DrawingCoordinateEditorState
 
   void step(int target) {
     setState(() {
-      times[anchor].text =
+      times[_timeSlot].text =
           PineDrawingMarketCoordinates.utcLabel(widget.times[target]);
       invalid = false;
     });
@@ -218,7 +220,7 @@ final class _DrawingCoordinateEditorState
     final points = <PineWitnessAnchor>[];
     for (var i = 0; i < times.length; i++) {
       final value = PineDrawingMarketCoordinates.parse(
-          times[i].text, prices[i].text, widget.times);
+          times[_sharedTime ? 0 : i].text, prices[i].text, widget.times);
       if (value == null) {
         setState(() => invalid = true);
         return;
@@ -250,7 +252,7 @@ final class _DrawingCoordinateEditorState
     String l(String ar, String en) => previewLabel(context, ar, en);
     int? admittedIndex(int i) => PineDrawingMarketCoordinates.candleIndex(
         times[i].text, widget.times);
-    final index = admittedIndex(anchor);
+    final index = admittedIndex(_timeSlot);
     final ordered = widget.kind.isWave || widget.kind.isHarmonic;
     final lower = ordered && anchor > 0 ? admittedIndex(anchor - 1) : null;
     final upper = ordered && anchor + 1 < times.length
@@ -268,8 +270,11 @@ final class _DrawingCoordinateEditorState
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(l('عدّل سعر النقطة ووقت افتتاح شمعة معروضة فقط.',
-            'Edit the raw price and open time of an already revealed candle.')),
+        Text(_sharedTime
+            ? l('وقت واحد للنقطتين، ولكل نقطة سعرها الخاص.',
+                'Both points share one candle open and have separate prices.')
+            : l('عدّل سعر النقطة ووقت افتتاح شمعة معروضة فقط.',
+                'Edit the raw price and open time of an already revealed candle.')),
         if (times.length > 1) Wrap(spacing: 8, children: [
           for (final (i, id, ar, en) in widget.kind.isHarmonic
               ? [
@@ -284,7 +289,7 @@ final class _DrawingCoordinateEditorState
                         'Point ${_wavePointLabel(i)}'),
                 ]
               : [
-                  if (widget.kind.hasExactLeaderPoints) ...[
+                  if (widget.kind.hasExactLeaderPoints || _sharedTime) ...[
                     (0, 'first', 'نقطة الإشارة', 'Annotation point'),
                     (1, 'last', 'موضع النص', 'Text box position'),
                   ] else ...[
@@ -320,8 +325,8 @@ final class _DrawingCoordinateEditorState
             )),
         ]),
         TextField(
-          key: ValueKey('drawing-coordinate-time-$anchor'),
-          controller: times[anchor],
+          key: ValueKey('drawing-coordinate-time-$_timeSlot'),
+          controller: times[_timeSlot],
           textDirection: TextDirection.ltr,
           maxLength: 24,
           keyboardType: TextInputType.datetime,
@@ -364,8 +369,11 @@ final class _DrawingCoordinateEditorState
           Text(widget.kind.isWave
               ? l('استخدم أسعارًا صالحة وأوقات شموع معروضة بترتيب زمني دون تكرار.',
                   'Use valid prices and strictly ordered revealed candle opens.')
-              : l('أدخل وقت افتتاح مطابقًا لشمعة معروضة وسعرًا صالحًا لكل نقطة.',
-                  'Enter an exact revealed candle open and a valid price for each point.')),
+              : _sharedTime
+                  ? l('اختر افتتاح شمعة معروضة وسعرين مختلفين.',
+                      'Choose a revealed candle open and two different prices.')
+                  : l('أدخل وقت افتتاح مطابقًا لشمعة معروضة وسعرًا صالحًا لكل نقطة.',
+                      'Enter an exact revealed candle open and a valid price for each point.')),
         Wrap(spacing: 8, children: [
           IntrinsicWidth(
               child: PreviewAction(

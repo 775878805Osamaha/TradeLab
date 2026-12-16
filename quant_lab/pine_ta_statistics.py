@@ -18,7 +18,7 @@ from pine_ta_window import TAScalarWindow
 # Registered dispersion functions always yield one float or a missing sample,
 # unlike the tuple-returning bands and the source-typed mode/range overloads.
 TA_DISPERSION_ARITIES = {"stdev": (2, 3), "variance": (2, 3), "dev": (2,), "bbw": (3,)}
-TA_STATISTICS_NAMES = frozenset(TA_DISPERSION_ARITIES) | frozenset({"dmi", "bb", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode", "stoch", "rci"})
+TA_STATISTICS_NAMES = frozenset(TA_DISPERSION_ARITIES) | frozenset({"dmi", "bb", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode", "stoch", "rci", "percentrank"})
 _MAX_LENGTH = 10_000
 _MAX_DYNAMIC_MODE_LENGTH = 5_000
 
@@ -407,7 +407,8 @@ class TAStatisticsCall:
         name = self.name
         arity = {**TA_DISPERSION_ARITIES, "dmi": (5,), "bb": (3,),
                  "linreg": (3,), "wma": (2,), "roc": (2,), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,),
-                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,), "mode": (2,), "stoch": (4,), "rci": (2,)}
+                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,), "mode": (2,), "stoch": (4,), "rci": (2,),
+                 "percentrank": (2,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
         if name == "mode":
@@ -447,6 +448,19 @@ class TAStatisticsCall:
                 highest, lowest, close = highest / scale, lowest / scale, close / scale
                 span = highest - lowest
             return -100 * ((highest - close) / span)
+        if name == "percentrank":
+            current, length = _number(args[0]), args[1]
+            self._lengths((length,))
+            if self._window is None:
+                self._window = deque(maxlen=length)
+            previous = self._window
+            result = None
+            # The rank compares against the preceding window, not a sample
+            # of itself. Missing values occupy their real bar positions.
+            if current is not None and len(previous) == length and None not in previous:
+                result = sum(other <= current for other in previous) * 100.0 / length
+            previous.append(current)
+            return result
         if name == "rci":
             value, length = _number(args[0]), args[1]
             self._lengths((length,))

@@ -9,10 +9,10 @@ from itertools import islice
 
 from runtime_probe.contract import MAX_ROWS
 
-from .backtest import (BacktestCancelled, BacktestScope, _owned_history_iterator,
+from .backtest import (BacktestCancelled, BacktestError, BacktestScope, _owned_history_iterator,
                        bounded_history_pages, run_backtest)
 from .binance_archive import BinanceArchiveKey, INTERVAL_MS, download_binance_archive
-from .schema import SHA, Candle, SeriesKey, update_row_digest
+from .schema import SHA, Candle, SeriesKey, _row, update_row_digest
 
 # Small transfer pages aren't an increase to the Preview or native limits.
 WRITE_BATCH = 256
@@ -158,6 +158,48 @@ class IndexedBacktestResult:
     receipt: object
 
 
+@dataclass(frozen=True, slots=True)
+class IndexedCoverageDiagnostic:
+    requested_start_ms: int
+    requested_end_ms: int
+    missing_start_ms: int
+    missing_end_ms: int
+    missing_bars: int
+    contiguous_prefix_bars: int
+
+
+class IndexedCoverageError(BacktestError):
+    """First missing interval in the local cursor, not an exchange diagnosis."""
+
+    def __init__(self, diagnostic: IndexedCoverageDiagnostic):
+        self.diagnostic = diagnostic
+        super().__init__("local history lacks exact closed coverage")
+
+
+def _indexed_rows(rows, scope, check):
+    frame = scope.timeframe_ms
+    expected = scope.start_ms
+
+    def reject_missing(until):
+        check()
+        raise IndexedCoverageError(IndexedCoverageDiagnostic(
+            scope.start_ms, scope.end_ms, expected, until,
+            (until - expected) // frame, (expected - scope.start_ms) // frame,
+        ))
+
+    for row in rows:
+        if (isinstance(row, tuple) and len(row) == 7 and type(row[0]) is int
+                and expected < row[0] < scope.end_ms and row[0] % frame == 0):
+            # Only a valid, in-range successor proves an interior gap.
+            # Let ordinary parsing report overlapping/off-grid/malformed rows.
+            _row(row, frame)
+            reject_missing(row[0])
+        yield row
+        expected += frame
+    if expected < scope.end_ms:
+        reject_missing(scope.end_ms)
+
+
 def backtest_indexed(store, key, source, *, start_ms, end_ms, closed_at_ms,
                      inputs=None, symbol_mintick=None, cancelled=None):
     """One Pine and broker state, one pinned input stream, no visible-chart dependency.
@@ -180,6 +222,7 @@ def backtest_indexed(store, key, source, *, start_ms, end_ms, closed_at_ms,
     stream = (checked(key, **bounds, check_cancelled=check)
               if callable(checked) and cancelled is not None else store.iter_rows(key, **bounds))
     with _owned_history_iterator(iter(stream)) as rows:
-        receipt = run_backtest(source, scope, bounded_history_pages(rows, WRITE_BATCH),
+        timeline = _indexed_rows(rows, scope, check)
+        receipt = run_backtest(source, scope, bounded_history_pages(timeline, WRITE_BATCH),
                                inputs=inputs, cancelled=cancelled)
     return IndexedBacktestResult(key, receipt)

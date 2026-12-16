@@ -50,9 +50,9 @@ void main() {
   }
 
   Future<PineSourceController> mount(WidgetTester tester, String locale,
-      Brightness brightness) async {
+      Brightness brightness, {double width = 320}) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(320, 252);
+    tester.view.physicalSize = Size(width, 252);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
     final source = PineSourceController(text: sourceText);
@@ -113,6 +113,58 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(key('pine-find')).controller!.text, 'close');
       expect(tester.getSize(viewport).height, height);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('compact bulk replace reviews, cancels, and rejects stale edits: $id',
+        (tester) async {
+      final ar = locale == 'ar';
+      final source = await mount(tester, locale, brightness, width: ar ? 300 : 320);
+      await tester.tap(find.byTooltip(ar ? 'بحث واستبدال' : 'Find and replace'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('pine-find'), 'close');
+      await tester.pumpAndSettle();
+      await tester.tap(key('pine-replace-disclosure'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('pine-replacement'), 'open');
+      await tester.pumpAndSettle();
+      Future<void> action(String name) async {
+        final target = key(name);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget, reason: name);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      Future<void> review() => action('pine-replace-all');
+      await review();
+      expect(source.text, sourceText);
+      expect(tester.widget<Text>(key('pine-replace-review-count')).data,
+          ar ? 'عدد التطابقات: 120' : 'Matches: 120');
+      expect(tester.widget<Text>(key('pine-replace-review-value')).data, '"open"');
+      await capture(tester, '$id-replace-review');
+      await action('pine-replace-review-cancel');
+      expect(source.text, sourceText);
+      expect(key('pine-replace-review-count'), findsNothing);
+
+      await review();
+      source.text = '// external draft edit\n$sourceText';
+      await tester.pumpAndSettle();
+      expect(key('pine-replace-review-stale'), findsOneWidget);
+      expect(tester.widget<PreviewAction>(key('pine-replace-review-apply')).onPressed, isNull);
+      source.text = sourceText; // Neither reverting nor undo revives the plan.
+      await tester.pumpAndSettle();
+      expect(key('pine-replace-review-stale'), findsOneWidget);
+      await action('pine-replace-review-cancel');
+      expect(source.text, sourceText);
+
+      await review();
+      final apply = key('pine-replace-review-apply');
+      await tester.ensureVisible(apply);
+      expect(tester.getSize(apply).height, greaterThanOrEqualTo(44));
+      await action('pine-replace-review-apply');
+      expect(source.text, sourceText.replaceAll('close', 'open'));
+      expect(source.selection.extentOffset, sourceText.indexOf('close') + 4);
       expect(tester.takeException(), isNull);
     });
 

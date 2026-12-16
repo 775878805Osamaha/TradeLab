@@ -14,6 +14,7 @@ class Preview34SymbolDetails extends StatelessWidget {
     required this.closed,
     required this.replay,
     required this.syntheticDisplay,
+    this.canLocate,
   });
 
   final TradeSymbol symbol;
@@ -21,6 +22,7 @@ class Preview34SymbolDetails extends StatelessWidget {
   final PineChartCandle? closed;
   final bool replay;
   final bool syntheticDisplay;
+  final bool Function()? canLocate;
 
   static String _number(double value) {
     final text = value.toString();
@@ -155,6 +157,25 @@ class Preview34SymbolDetails extends StatelessWidget {
                   if (symbol.brokerCategory case final category?)
                     row(l('فئة الوسيط', 'Broker category'), category,
                         ltr: false),
+                    if (canLocate != null)
+                      PreviewRow(
+                        key: const Key('preview34-symbol-details-locate'),
+                        title: l('حدّد هذه الشمعة على الشارت',
+                            'Locate this candle on chart'),
+                        subtitle: l('موضع الشمعة المغلقة نفسها، دون طلب بيانات.',
+                            'This exact closed candle, with no data request.'),
+                        onTap: () {
+                          if (canLocate?.call() != true) {
+                            ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                              SnackBar(content: Text(l(
+                                'تغيّر الشارت؛ لم تُحدّد أي شمعة أخرى.',
+                                'The chart changed; no other candle was selected.'))),
+                            );
+                            return;
+                          }
+                          Navigator.of(context).pop(true);
+                        },
+                      ),
                   const SizedBox(height: 18),
                   PreviewHeading(
                       title: replay

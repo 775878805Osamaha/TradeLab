@@ -377,7 +377,11 @@ void main() {
       find.byKey(const ValueKey('pine-replacement')),
       'open',
     );
-    await tester.tap(find.text('الكل'));
+    await tester.tap(find.byKey(const ValueKey('pine-replace-all')));
+    await tester.pumpAndSettle();
+    final apply = find.byKey(const ValueKey('pine-replace-review-apply'));
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
     await tester.pump(const Duration(milliseconds: 600));
     expect(source.text, 'plot(open)\nplot(open)');
     await tester.tap(find.byTooltip('تراجع'));
@@ -416,7 +420,11 @@ void main() {
     await tester.pump();
     expect(source.selection, const TextSelection(baseOffset: 0, extentOffset: 5));
     await tester.enterText(find.byKey(const ValueKey('pine-replacement')), 'high');
-    await tester.tap(find.text('الكل'));
+    await tester.tap(find.byKey(const ValueKey('pine-replace-all')));
+    await tester.pumpAndSettle();
+    final apply = find.byKey(const ValueKey('pine-replace-review-apply'));
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
     await tester.pump(const Duration(milliseconds: 600));
     expect(source.text, 'high high close_2 disclose');
     await tester.tap(find.byTooltip('تراجع'));
