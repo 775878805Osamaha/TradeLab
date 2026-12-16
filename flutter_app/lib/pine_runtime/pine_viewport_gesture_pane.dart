@@ -2309,8 +2309,36 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
          PineWitnessDrawingProjection.hasVisibleExtent(last, third, plot));
   }
 
+  /// Locate only a genuine, already revealed market anchor that is off the
+  /// horizontal viewport. Hidden/plot-fixed drawings never become visible by
+  /// navigation, and a manual price range is not silently changed.
+  ChartViewport? _locateDrawingViewport(PineWitnessTrend drawing) {
+    final plot = _previewGestureGeometry;
+    if (plot == null || drawing.hidden || _drawingsHidden ||
+        drawing.plotTextAnchor != null || !_drawingRevealed(drawing)) return null;
+    final index = PineWitnessTrend._indexOfTime(_axisTimes, drawing.first.openUtcMs);
+    if (index == null) return null;
+    final options = (
+      index: index, plotWidth: plot.width, candleCount: _axisTimes.length);
+    final oldX = _viewport.chartX(index: options.index,
+        plotWidth: options.plotWidth, candleCount: options.candleCount);
+    if (!oldX.isFinite || (oldX >= 0 && oldX < plot.width)) return null;
+    final result = _viewport.focusBar(index: options.index,
+        plotWidth: options.plotWidth, candleCount: options.candleCount);
+    final nextX = result.chartX(index: options.index,
+        plotWidth: options.plotWidth, candleCount: options.candleCount);
+    return result != _viewport && nextX.isFinite && nextX >= 0 &&
+        nextX < plot.width ? result : null;
+  }
+
   Future<void> _manageDrawingObjects() async {
+    _stopFling();
     final scope = _drawingObjectScopes;
+    final locationEpoch = _visibleInspectorEpoch;
+    final times = _axisTimes;
+    bool canLocate(PineWitnessTrend drawing) =>
+        _tickerVisible && locationEpoch == _visibleInspectorEpoch &&
+        identical(times, _axisTimes) && _locateDrawingViewport(drawing) != null;
     bool fresh() => mounted && _drawingObjectScopes == scope &&
         widget.drawingWitness && widget.witnessStyle?.editDrawings == true &&
         _appInteractive;
@@ -2324,6 +2352,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         revision: _drawingObjectsRevision,
         items: items,
         canSelect: (drawing) => fresh() && _canSelectObject(drawing),
+        canLocate: (drawing) => fresh() && canLocate(drawing),
         groupHidden: () => fresh() && _drawingsHidden,
         canDuplicate: () => fresh() && _drawings.length < 64,
         dataStatus: (context, drawing) {
@@ -2342,6 +2371,20 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             setState(() {
               _interruptInput(notify: false);
               _drawing = false;
+              _selectedDrawing = index;
+              _inspection.value = null;
+            });
+            return true;
+          }
+          if (action == _DrawingObjectAction.locate) {
+            if (!canLocate(drawing)) return false;
+            final next = _locateDrawingViewport(drawing);
+            if (next == null) return false;
+            _retireViewportBookmark();
+            setState(() {
+              _interruptInput(notify: false);
+              _drawing = false;
+              _viewport = next;
               _selectedDrawing = index;
               _inspection.value = null;
             });

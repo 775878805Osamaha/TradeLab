@@ -302,10 +302,10 @@ class _RequestState extends State<Preview34TpoRequestPanel> {
 }
 
 String _ascii(String input) => String.fromCharCodes(input.runes.map((rune) {
-        if (rune >= 0x0660 && rune <= 0x0669) return rune - 0x0660 + 48;
-        if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
-        return rune;
-      }));
+      if (rune >= 0x0660 && rune <= 0x0669) return rune - 0x0660 + 48;
+      if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
+      return rune;
+    }));
 
 class Preview34TpoPilot extends StatefulWidget {
   const Preview34TpoPilot({super.key, required this.receipt});
@@ -423,6 +423,12 @@ class _TpoState extends State<Preview34TpoPilot> {
     );
   }
 
+  String _band(BinanceTradeTpo profile, int row) {
+    final floor = profile.rowFloorUnits(row);
+    final ceiling = profile.rowCeilingUnits(row);
+    return '${_price(floor)}–${_price(ceiling)}';
+  }
+
   String _price(int units) {
     const scale = BinanceTpoSpotAdmission.priceScale;
     final main = units ~/ scale;
@@ -438,6 +444,11 @@ class _TpoState extends State<Preview34TpoPilot> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final profile = _profile;
+    final poc = profile.pointOfControl;
+    final pocBand = _band(profile, poc.firstCell.row);
+    final va = profile.defaultValueArea;
+    final val = _price(profile.rowFloorUnits(va.lowRow));
+    final vah = _price(profile.rowCeilingUnits(va.highRow));
     final witness = _inspected;
     final first = profile.witness(_selected);
     final selectedLetter = profile.letter(_selected.block);
@@ -448,8 +459,8 @@ class _TpoState extends State<Preview34TpoPilot> {
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, box) {
-            final tableHeight = math.min(
-              math.max(162.0, box.maxHeight - 430), _rows.length * _rowHeight);
+            final tableHeight = math.min(math.max(162.0, box.maxHeight - 430),
+                _rows.length * _rowHeight);
             return Column(
               children: [
                 Row(
@@ -539,6 +550,39 @@ class _TpoState extends State<Preview34TpoPilot> {
                               ),
                             ],
                           ),
+                          Row(children: [
+                            Expanded(
+                              child: Text(
+                                l('أعلى تكرار زمني (POC): $pocBand · ${poc.count} فترات',
+                                    'Time POC: $pocBand · ${poc.count} blocks'),
+                                key: const Key('preview34-tpo-poc'),
+                                style: TextStyle(color: p.accent, fontSize: 12),
+                              ),
+                            ),
+                            PreviewAction(
+                              key: const Key('preview34-tpo-focus-poc'),
+                              icon: Icons.my_location,
+                              label: l(
+                                  'انتقل إلى الصف الأكثر تكرارًا. عند التعادل يُفضّل الأقرب للمنتصف ثم السعر الأدنى.',
+                                  'Go to most occupied time row. Ties favor the midpoint, then the lower price.'),
+                              onPressed: () {
+                                _inspect(poc.firstCell);
+                                _centerAfterLayout();
+                              },
+                            ),
+                          ]),
+                          Text(
+                            l('منطقة القيمة الزمنية ${va.percent}٪ · ${va.occupied}/${va.total} خلية مثبتة',
+                                'Time value area ${va.percent}% · ${va.occupied}/${va.total} occupied cells'),
+                            key: const Key('preview34-tpo-value-area-coverage'),
+                            style: TextStyle(color: p.muted, fontSize: 12),
+                          ),
+                          Text(
+                            'VAL $val · VAH $vah',
+                            key: const Key('preview34-tpo-value-area-bounds'),
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(color: p.accent, fontSize: 12),
+                          ),
                           if (_invalidRow)
                             Text(
                               l(
@@ -561,11 +605,9 @@ class _TpoState extends State<Preview34TpoPilot> {
                                     ),
                                   ),
                                 ),
-                                for (
-                                  var block = 0;
-                                  block < profile.blockCount;
-                                  block++
-                                )
+                                for (var block = 0;
+                                    block < profile.blockCount;
+                                    block++)
                                   Expanded(
                                     child: Text(
                                       '${profile.letter(block)} · ${_shortUtc(profile.startUtcMs + block * _blockMs)}',
@@ -592,12 +634,20 @@ class _TpoState extends State<Preview34TpoPilot> {
                                 itemExtent: _rowHeight,
                                 itemBuilder: (context, i) {
                                   final row = profile.lastRow - i;
-                                  final price = profile.rowFloorUnits(row);
-                                  final band =
-                                      '${_price(price)}–${_price(price + (profile.rowTicks - 1) * profile.tickUnits)}';
+                                  final band = _band(profile, row);
+                                  final control = row == poc.firstCell.row;
+                                  final withinVa =
+                                      row >= va.lowRow && row <= va.highRow;
                                   return DecoratedBox(
+                                    key: control
+                                        ? const Key('preview34-tpo-poc-row')
+                                        : null,
                                     decoration: BoxDecoration(
-                                      color: i.isEven ? p.layer : null,
+                                      color: control
+                                          ? p.accent.withValues(alpha: .10)
+                                          : i.isEven
+                                              ? p.layer
+                                              : null,
                                       border: Border(
                                         bottom: BorderSide(color: p.line),
                                       ),
@@ -638,15 +688,17 @@ class _TpoState extends State<Preview34TpoPilot> {
                                                         child: Container(
                                                           alignment:
                                                               Alignment.center,
-                                                          decoration: BoxDecoration(
+                                                          decoration:
+                                                              BoxDecoration(
                                                             color: p.accent
                                                                 .withValues(
-                                                                  alpha:
-                                                                      cell ==
-                                                                          _selected
-                                                                      ? .22
-                                                                      : .09,
-                                                                ),
+                                                              alpha: cell ==
+                                                                      _selected
+                                                                  ? .22
+                                                                  : withinVa
+                                                                      ? .12
+                                                                      : .035,
+                                                            ),
                                                             border: Border(
                                                               left: BorderSide(
                                                                 color: p.line,

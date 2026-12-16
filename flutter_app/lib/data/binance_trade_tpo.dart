@@ -260,6 +260,88 @@ final class BinanceTradeTpo {
   int get underlyingTrades =>
       tape.last.lastTradeId - tape.first.firstTradeId + 1;
 
+  /// The occupied row with most distinct witnessed blocks, not trades or
+  /// volume. Highest block count is the documented TPO POC definition:
+  /// https://www.tradingview.com/support/solutions/43000713306-time-price-opportunity-tpo-indicator/
+  /// Explicit local tie-break: closest to the occupied midrange,
+  /// then the lower row. [stamps] are ordered by descending row and
+  /// ascending block, so firstCell is the earliest observed block there.
+  late final ({BinanceTpoCell firstCell, int count}) pointOfControl =
+      _pointOfControl();
+
+  ({BinanceTpoCell firstCell, int count}) _pointOfControl() {
+    int distance(int row) =>
+        (2 * (row - firstRow) - (lastRow - firstRow)).abs();
+    var best = stamps.first, bestCount = 0;
+    for (var i = 0; i < stamps.length;) {
+      final first = stamps[i];
+      var end = i + 1;
+      while (end < stamps.length && stamps[end].row == first.row) {
+        end++;
+      }
+      final count = end - i;
+      final gap = distance(first.row), bestGap = distance(best.row);
+      if (count > bestCount ||
+          (count == bestCount &&
+              (gap < bestGap || (gap == bestGap && first.row < best.row)))) {
+        best = first;
+        bestCount = count;
+      }
+      i = end;
+    }
+    return (firstCell: best, count: bestCount);
+  }
+
+  /// Time value area, based only on occupied row/block pairs.
+  ///
+  /// Expansion follows TradingView's documented one-row comparison: higher
+  /// count; closest to POC on a tie; higher row if still tied. The starting
+  /// POC uses this project's explicitly disclosed tie-break above.
+  /// Traversed empty bands contribute zero and never become witnesses.
+  ({int lowRow, int highRow, int occupied, int total, int percent}) valueArea(
+      {int percent = 70}) {
+    RangeError.checkValueInInterval(percent, 1, 100, 'percent');
+    final counts = List<int>.filled(lastRow - firstRow + 1, 0);
+    for (final stamp in stamps) {
+      counts[stamp.row - firstRow]++;
+    }
+    final middle = pointOfControl.firstCell.row - firstRow;
+    var low = middle, high = middle, occupied = counts[middle];
+    var lowOccupied = middle, highOccupied = middle;
+    final target = stamps.length * percent;
+    while (occupied * 100 < target) {
+      final below = low - 1, above = high + 1;
+      final leftCount = below < 0 ? -1 : counts[below];
+      final rightCount = above >= counts.length ? -1 : counts[above];
+      if (rightCount > leftCount ||
+          (rightCount == leftCount && above - middle <= middle - below)) {
+        high = above;
+        if (rightCount > 0) highOccupied = high;
+        occupied += rightCount;
+      } else {
+        low = below;
+        if (leftCount > 0) lowOccupied = low;
+        occupied += leftCount;
+      }
+    }
+    return (
+      lowRow: firstRow + lowOccupied,
+      highRow: firstRow + highOccupied,
+      occupied: occupied,
+      total: stamps.length,
+      percent: percent,
+    );
+  }
+
+  late final defaultValueArea = valueArea();
+
+  int rowCeilingUnits(int row) {
+    final floor = rowFloorUnits(row);
+    final largestTick =
+        BinanceTpoSpotAdmission.maxExact ~/ tickUnits * tickUnits;
+    return floor + math.min(largestTick - floor, (rowTicks - 1) * tickUnits);
+  }
+
   String letter(int block) {
     RangeError.checkValueInInterval(block, 0, blockCount - 1);
     return String.fromCharCode(block < 26 ? 65 + block : 97 + block - 26);

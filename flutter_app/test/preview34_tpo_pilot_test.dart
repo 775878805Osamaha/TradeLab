@@ -559,6 +559,30 @@ void main() {
     await apply('10');
     expect(t.widget<Text>(coverage).data, coverageBefore);
     expect(t.widget<Text>(witnessKey).data, sourceBefore);
+    final timeControl = find.byKey(const Key('preview34-tpo-focus-poc'));
+    final poc = receipt.profile.pointOfControl;
+    await t.ensureVisible(timeControl);
+    await t.tap(timeControl);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-tpo-poc-row')).hitTestable(),
+        findsOneWidget);
+    expect(t.widget<Text>(witnessKey).data,
+        contains('#${receipt.profile.witness(poc.firstCell).aggregateId}'));
+    expect(t.widget<Text>(find.byKey(const Key('preview34-tpo-poc'))).data,
+        contains('${poc.count}'));
+    final areaBounds = find.byKey(const Key('preview34-tpo-value-area-bounds'));
+    final areaCoverage =
+        find.byKey(const Key('preview34-tpo-value-area-coverage'));
+    final va = receipt.profile.defaultValueArea;
+    expect(t.widget<Text>(areaCoverage).data,
+        contains('${va.occupied}/${va.total}'));
+    if (public != null) {
+      expect(t.widget<Text>(areaBounds).data, 'VAL 2841.5 · VAH 2845.59');
+    }
+    final evidenceVa = Platform.environment['TRADELAB_TPO_VALUE_AREA_EVIDENCE'];
+    if (evidenceVa != null && public != null) {
+      await _snapArabic(t, evidenceVa);
+    }
     expect(t.takeException(), isNull);
   });
 }

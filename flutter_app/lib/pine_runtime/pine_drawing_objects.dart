@@ -1,6 +1,6 @@
 part of 'pine_viewport_gesture_pane.dart';
 
-enum _DrawingObjectAction { select, visibility, duplicate, delete }
+enum _DrawingObjectAction { select, locate, visibility, duplicate, delete }
 
 String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
   String l(String ar, String en) => previewLabel(context, ar, en);
@@ -78,6 +78,7 @@ final class _PineDrawingObjects extends StatelessWidget {
     required this.revision,
     required this.items,
     required this.canSelect,
+    required this.canLocate,
     required this.canDuplicate,
     required this.apply,
     required this.groupHidden,
@@ -86,7 +87,7 @@ final class _PineDrawingObjects extends StatelessWidget {
 
   final Listenable revision;
   final List<PineWitnessTrend> Function() items;
-  final bool Function(PineWitnessTrend) canSelect;
+  final bool Function(PineWitnessTrend) canSelect, canLocate;
   final Future<bool> Function(PineWitnessTrend, _DrawingObjectAction) apply;
   final bool Function() groupHidden, canDuplicate;
   final String? Function(BuildContext, PineWitnessTrend) dataStatus;
@@ -130,6 +131,8 @@ final class _PineDrawingObjects extends StatelessWidget {
     final label = '${_drawingObjectLabel(context, drawing.kind)} ${index + 1}';
     final sourceStatus = dataStatus(context, drawing);
     final status = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
+    final selectable = canSelect(drawing);
+    final locate = !selectable && canLocate(drawing);
     Widget action(String id, String caption, String role,
             _DrawingObjectAction command,
             {bool enabled = true}) =>
@@ -144,8 +147,9 @@ final class _PineDrawingObjects extends StatelessWidget {
               : () async {
                   final done = await apply(drawing, command);
                   if (done &&
-                      command == _DrawingObjectAction.select &&
-                      context.mounted) {
+                      (command == _DrawingObjectAction.select ||
+                          command == _DrawingObjectAction.locate) &&
+                      context.mounted && ModalRoute.of(context)?.isCurrent == true) {
                     Navigator.pop(context);
                   }
                 },
@@ -171,12 +175,14 @@ final class _PineDrawingObjects extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: p.muted, fontSize: 12)),
           Wrap(spacing: 4, children: [
-            action(
-                'select',
-                l('تحديد', 'Select'),
-                l('تحديد الرسم', 'Select on chart'),
-                _DrawingObjectAction.select,
-                enabled: canSelect(drawing)),
+            if (locate)
+              action('locate', l('انتقل', 'Locate'),
+                  l('انتقل إلى وقت الرسم', 'Locate drawing on time axis'),
+                  _DrawingObjectAction.locate)
+            else
+              action('select', l('تحديد', 'Select'),
+                  l('تحديد الرسم', 'Select on chart'),
+                  _DrawingObjectAction.select, enabled: selectable),
             action(
                 'visibility',
                 drawing.hidden ? l('إظهار', 'Show') : l('إخفاء', 'Hide'),

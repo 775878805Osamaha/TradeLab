@@ -83,6 +83,52 @@ void main() {
         throwsArgumentError);
   });
 
+  test('time POC counts unique occupied blocks and breaks midpoint ties lower',
+      () {
+    final profile = analyze([
+      [
+        trade(0, start - 1, 9900),
+        trade(1, start, 10000),
+        trade(2, start + 1, 10010),
+        trade(3, start + 2, 10030),
+        for (var i = 0; i < 5; i++) trade(4 + i, start + 3 + i, 10020),
+        trade(9, start + 8, 10040),
+        trade(10, start + block, 10010),
+        trade(11, start + block + 1, 10030),
+        trade(12, end, 10000),
+      ],
+    ]);
+    final poc = profile.pointOfControl;
+    // Lower of equally central two-block rows; the midpoint row had more
+    // trades, but only one occupied time block.
+    expect((poc.firstCell.row, poc.firstCell.block, poc.count), (1001, 0, 2));
+    expect(profile.witness(poc.firstCell).aggregateId, 2002);
+    final va = profile.defaultValueArea;
+    expect((va.lowRow, va.highRow, va.occupied, va.total), (1001, 1003, 5, 7));
+    final tight = profile.valueArea(percent: 40);
+    expect((tight.lowRow, tight.highRow, tight.occupied), (1001, 1002, 3),
+        reason: 'equally close adjacent rows expand upward first');
+    expect(() => profile.valueArea(percent: 0), throwsRangeError);
+    expect(() => profile.valueArea(percent: 101), throwsRangeError);
+  });
+
+  test('sparse value area traverses empty rows without assigning witnesses',
+      () {
+    final profile = analyze([
+      [
+        trade(0, start - 1, 9900),
+        trade(1, start, 10000),
+        trade(2, start + 1, 10010),
+        trade(3, start + 2, 10070),
+        trade(4, start + block, 10010),
+        trade(5, end, 10000),
+      ],
+    ]);
+    final va = profile.valueArea(percent: 100);
+    expect((va.lowRow, va.highRow, va.occupied, va.total), (1000, 1007, 4, 4));
+    expect(profile.stamps.any((stamp) => stamp.row == 1004), isFalse);
+  });
+
   test(
       'requires exact page seam/raw IDs and two enclosing witnesses under bounded rows',
       () {
