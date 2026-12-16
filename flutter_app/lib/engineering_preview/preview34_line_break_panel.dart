@@ -41,17 +41,17 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     final p = PreviewPalette.of(context);
     final (id, title) = switch (kind) {
       Preview34HistoricalEventKind.lineBreak => (
-        'line-break',
-        l('كسر الخط · $interval', 'Line Break · $interval'),
-      ),
+          'line-break',
+          l('كسر الخط · $interval', 'Line Break · $interval'),
+        ),
       Preview34HistoricalEventKind.kagi => (
-        'kagi',
-        l('كاغي · $interval', 'Kagi · $interval'),
-      ),
+          'kagi',
+          l('كاغي · $interval', 'Kagi · $interval'),
+        ),
       Preview34HistoricalEventKind.pointAndFigure => (
-        'point-figure',
-        l('النقطة والشكل · $interval', 'Point & Figure · $interval'),
-      ),
+          'point-figure',
+          l('النقطة والشكل · $interval', 'Point & Figure · $interval'),
+        ),
     };
     final layout = LayoutBuilder(
       builder: (context, box) {
@@ -155,12 +155,12 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   final _scroll = ScrollController();
   int _zoom = 1;
   double _pixels = 0;
+  bool _showGaps = false;
 
   void _moved() {
     if (!mounted ||
         !_scroll.hasClients ||
-        (_pixels - _scroll.offset).abs() < .5)
-      return;
+        (_pixels - _scroll.offset).abs() < .5) return;
     setState(() => _pixels = _scroll.offset);
   }
 
@@ -183,8 +183,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
           !_scroll.hasClients ||
           _zoom != next ||
           _lookback != lookback ||
-          !identical(_shown, shown))
-        return;
+          !identical(_shown, shown)) return;
       final pos = _scroll.position;
       if (_shown.isEmpty) return;
       final step = math.max(
@@ -221,6 +220,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
       if (!identical(oldWidget.source, widget.source) ||
           oldWidget.symbol != widget.symbol) {
         _inspected = _selected = null;
+        _showGaps = false;
       }
       _project();
     }
@@ -294,9 +294,8 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
         : tape.resolve(address, revealedSourceCount: tape.source.length);
     final selection = resolved?.display;
     final source = resolved?.market;
-    final selectedIndex = resolved == null
-        ? -1
-        : resolved.eventIndex - _firstEvent;
+    final selectedIndex =
+        resolved == null ? -1 : resolved.eventIndex - _firstEvent;
     final height = widget.plotHeight;
 
     return Padding(
@@ -320,6 +319,42 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
             ),
             style: TextStyle(color: p.muted, fontSize: 13),
           ),
+          if (model != null && model.gapCount > 0) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: PreviewAction(
+                key: const Key('preview34-line-break-gaps'),
+                label: l('الانقطاعات الزمنية: ${model.gapCount}',
+                    'Time gaps: ${model.gapCount}'),
+                showLabel: true,
+                icon: _showGaps ? Icons.expand_less : Icons.expand_more,
+                selected: _showGaps,
+                onPressed: () => setState(() => _showGaps = !_showGaps),
+              ),
+            ),
+            if (_showGaps) ...[
+              Text(
+                l('توقيت الإغلاق السابق وبداية الشمعة التالية (UTC). لا يُفترض سبب الانقطاع.',
+                    'Previous close and next candle open (UTC). The cause is not inferred.'),
+                style: TextStyle(color: p.muted, fontSize: 12),
+              ),
+              if (model.gapCount > model.recentGaps.length)
+                Text(l('تظهر أحدث ${model.recentGaps.length} فجوة فقط.',
+                    'Only the latest ${model.recentGaps.length} gaps are shown.')),
+              for (final gap in model.recentGaps.reversed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(
+                    '${DateTime.fromMillisecondsSinceEpoch(gap.priorCloseUtcMs, isUtc: true).toIso8601String()}'
+                    '  →  ${DateTime.fromMillisecondsSinceEpoch(gap.nextOpenUtcMs, isUtc: true).toIso8601String()}',
+                    key: ValueKey(
+                        'preview34-line-break-gap-${gap.nextOpenUtcMs}'),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(color: p.ink, fontSize: 12),
+                  ),
+                ),
+            ],
+          ],
           const SizedBox(height: 5),
           Wrap(
             spacing: 4,
@@ -376,15 +411,14 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                       visibleLabel: glyph,
                       showLabel: true,
                       label: l(ar, en),
-                      onPressed:
-                          _zoom + delta >= 0 &&
+                      onPressed: _zoom + delta >= 0 &&
                               _zoom + delta < _zoomSteps.length
                           ? () => _setZoom(
-                              _zoom + delta,
-                              selectedIndex >= 0
-                                  ? selectedIndex
-                                  : _shown.length - 1,
-                            )
+                                _zoom + delta,
+                                selectedIndex >= 0
+                                    ? selectedIndex
+                                    : _shown.length - 1,
+                              )
                           : null,
                     ),
                   ),
@@ -420,13 +454,13 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                     math.max(0.0, total - viewport),
                   );
                   final first = (left / step).floor().clamp(
-                    0,
-                    _shown.length - 1,
-                  );
+                        0,
+                        _shown.length - 1,
+                      );
                   final end = ((left + viewport) / step).ceil().clamp(
-                    first + 1,
-                    _shown.length,
-                  );
+                        first + 1,
+                        _shown.length,
+                      );
                   var low = _shown[first].low, high = _shown[first].high;
                   for (var i = first + 1; i < end; i++) {
                     low = math.min(low, _shown[i].low);
@@ -449,40 +483,39 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                             onZoom: (value) => setState(() => _zoom = value),
                             builder: (_, physics, suppressTap) =>
                                 SingleChildScrollView(
-                                  physics: physics,
+                              physics: physics,
+                              key: const Key(
+                                'preview34-line-break-event-scroll',
+                              ),
+                              controller: _scroll,
+                              scrollDirection: Axis.horizontal,
+                              reverse: true,
+                              child: GestureDetector(
+                                onTapUp: (event) {
+                                  if (suppressTap()) return;
+                                  final offset =
+                                      (event.localPosition.dx / step).floor();
+                                  _inspect(offset);
+                                },
+                                child: CustomPaint(
                                   key: const Key(
-                                    'preview34-line-break-event-scroll',
+                                    'preview34-line-break-event-plot',
                                   ),
-                                  controller: _scroll,
-                                  scrollDirection: Axis.horizontal,
-                                  reverse: true,
-                                  child: GestureDetector(
-                                    onTapUp: (event) {
-                                      if (suppressTap()) return;
-                                      final offset =
-                                          (event.localPosition.dx / step)
-                                              .floor();
-                                      _inspect(offset);
-                                    },
-                                    child: CustomPaint(
-                                      key: const Key(
-                                        'preview34-line-break-event-plot',
-                                      ),
-                                      size: Size(total, height),
-                                      painter: _Lines(
-                                        _shown,
-                                        selectedIndex,
-                                        step,
-                                        y,
-                                        p.accent,
-                                        p.line,
-                                        p.muted,
-                                        first,
-                                        end,
-                                      ),
-                                    ),
+                                  size: Size(total, height),
+                                  painter: _Lines(
+                                    _shown,
+                                    selectedIndex,
+                                    step,
+                                    y,
+                                    p.accent,
+                                    p.line,
+                                    p.muted,
+                                    first,
+                                    end,
                                   ),
                                 ),
+                              ),
+                            ),
                           ),
                         ),
                         SizedBox(
@@ -638,9 +671,8 @@ class _Lines extends CustomPainter {
           math.max(y(line.high) + 1, y(line.low)),
         ),
         Paint()
-          ..color = line.rising
-              ? const Color(0xff089981)
-              : const Color(0xfff23645),
+          ..color =
+              line.rising ? const Color(0xff089981) : const Color(0xfff23645),
       );
       if ((lines.length - i - 1) % (60 / step).ceil() == 0) {
         final date = DateTime.fromMillisecondsSinceEpoch(

@@ -1,5 +1,6 @@
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -7,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/confirmed_line_break.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -162,6 +164,135 @@ void main() {
     },
   );
 
+  test('gap metadata is bounded to recent revealed UTC intervals', () {
+    final source = [for (var i = 0; i < 35; i++) row(i * 2, 100)];
+    final model = PineCloseLineBreak.fromRevealed(source, 34,
+        linesToCompare: 3, maxLines: 34);
+    expect(model.gapCount, 33);
+    expect(model.recentGaps, hasLength(PineCloseLineBreak.gapDisplayLimit));
+    expect(model.recentGaps.first, (
+      priorCloseUtcMs: source[9].closeUtcMs,
+      nextOpenUtcMs: source[10].openUtcMs,
+    ));
+    expect(model.recentGaps.last.nextOpenUtcMs, source[33].openUtcMs);
+    expect(model.lines, isEmpty);
+  });
+
+  testWidgets(
+      'Line Break explains exact revealed gaps and retires them on rewind',
+      (tester) async {
+    final fixture = Platform.environment['TRADELAB_GAPS_PUBLIC_LEDGER'];
+    final rendering = Platform.environment['TRADELAB_GAPS_RENDER'];
+    if (rendering != null) {
+      final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+          .readAsBytesSync();
+      await (FontLoader('NotoSans-Regular')
+            ..addFont(Future.value(ByteData.sublistView(raw))))
+          .load();
+      final arabic =
+          File('/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf')
+              .readAsBytesSync();
+      await (FontLoader('NotoSansArabic-Regular')
+            ..addFont(Future.value(ByteData.sublistView(arabic))))
+          .load();
+    }
+    final List<PineChartCandle> candles;
+    if (fixture == null) {
+      candles = [
+        row(0, 100),
+        row(1, 110),
+        row(4, 300),
+        row(5, 298),
+        row(6, 250),
+      ];
+    } else {
+      final receipt = jsonDecode(File(fixture).readAsStringSync()) as Map;
+      final raw =
+          ((receipt['public_window'] as Map)['rows'] as List).cast<List>();
+      expect(raw, hasLength(128));
+      candles = [
+        for (final (i, v) in raw.indexed)
+          if (i != 16 && i != 81 && i != 82)
+            PineChartCandle(
+              TradeCandle(double.parse(v[2]), double.parse(v[3]),
+                  double.parse(v[4]), double.parse(v[5]),
+                  sourceVolume: double.parse(v[6])),
+              v[0],
+              v[1],
+            ),
+      ];
+    }
+    final prefix = ValueNotifier(candles.length);
+    addTearDown(prefix.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const surface = Key('line-break-gap-evidence');
+    await tester.pumpWidget(RepaintBoundary(
+      key: surface,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(Brightness.light,
+            fontFamily: rendering == null ? null : 'NotoSans-Regular',
+            fontFamilyFallback:
+                rendering == null ? null : const ['NotoSansArabic-Regular']),
+        home: Scaffold(
+            body: SingleChildScrollView(
+          child: ValueListenableBuilder<int>(
+            valueListenable: prefix,
+            builder: (_, revealed, __) => Preview34LineBreakPanel(
+              symbol: fixture == null
+                  ? 'Synthetic gap test'
+                  : 'BINANCE:BTCUSDT · 1m · Test omissions',
+              source: candles,
+              revealedSourceCount: revealed,
+            ),
+          ),
+        )),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final gaps = find.byKey(const Key('preview34-line-break-gaps'));
+    await tester.tap(gaps);
+    await tester.pumpAndSettle();
+    final beforeGap = fixture == null ? 1 : 15;
+    final next = candles[beforeGap + 1].openUtcMs;
+    final gap = find.byKey(ValueKey('preview34-line-break-gap-$next'));
+    expect(gap, findsOneWidget);
+    final prior = DateTime.fromMillisecondsSinceEpoch(
+            candles[beforeGap].closeUtcMs,
+            isUtc: true)
+        .toIso8601String();
+    final nextIso = DateTime.fromMillisecondsSinceEpoch(next, isUtc: true)
+        .toIso8601String();
+    expect(tester.widget<Text>(gap).data, '$prior  →  $nextIso');
+    if (rendering != null) {
+      final boundary =
+          tester.renderObject<RenderRepaintBoundary>(find.byKey(surface));
+      final bytes = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final data =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          return data.buffer
+              .asUint8List(data.offsetInBytes, data.lengthInBytes);
+        } finally {
+          image.dispose();
+        }
+      });
+      File(rendering).writeAsBytesSync(bytes!);
+    }
+    prefix.value = beforeGap + 1;
+    await tester.pumpAndSettle();
+    expect(gaps, findsNothing);
+    expect(gap, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'real chart action opens event renderer and settings preserve source close',
     (t) async {
@@ -175,10 +306,12 @@ void main() {
             .readAsBytesSync();
         await (FontLoader(
           'LineBreakEvidence',
-        )..addFont(Future.value(ByteData.sublistView(raw)))).load();
+        )..addFont(Future.value(ByteData.sublistView(raw))))
+            .load();
         await (FontLoader(
           'sans-serif',
-        )..addFont(Future.value(ByteData.sublistView(raw)))).load();
+        )..addFont(Future.value(ByteData.sublistView(raw))))
+            .load();
       }
       const root = Key('line-break-evidence-root');
       final symbols = ValueNotifier<TradeSymbol?>(null);
@@ -222,13 +355,13 @@ void main() {
                 ),
                 loadOlderMarket: (symbol, interval, before) async =>
                     PreviewFixture(
-                      'test',
-                      'BINANCE:${symbol.code}',
-                      interval,
-                      [],
-                      const [],
-                      null,
-                    ),
+                  'test',
+                  'BINANCE:${symbol.code}',
+                  interval,
+                  [],
+                  const [],
+                  null,
+                ),
               ),
             ),
           ),
@@ -395,10 +528,11 @@ void main() {
       );
       await t.pumpAndSettle();
       double axis(String name) => double.parse(
-        t
-            .widget<Text>(find.byKey(Key('preview34-line-break-axis-$name')))
-            .data!,
-      );
+            t
+                .widget<Text>(
+                    find.byKey(Key('preview34-line-break-axis-$name')))
+                .data!,
+          );
       final latest = axis('high'), floor = axis('low');
       expect(latest, 619);
       expect(floor, greaterThan(590));
@@ -413,7 +547,8 @@ void main() {
       expect(
         find.text('Original market close: 619.0'),
         findsOneWidget,
-        reason: 'panning rescales the paint but does not invent a different inspection',
+        reason:
+            'panning rescales the paint but does not invent a different inspection',
       );
       Future<void> inspect(String action) async {
         final target = find.byKey(Key('preview34-line-break-witness-$action'));
