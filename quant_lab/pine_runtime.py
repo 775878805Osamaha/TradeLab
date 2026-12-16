@@ -790,12 +790,14 @@ class PineRuntime:
                 raise t.error(f"value does not match supported type {dtype}")
             return float(value) if value is not None and dtype == "float" else value
 
-        def field_value(path,t):
+        def field_value(path,t, *, history=False):
             bits = path.split(".")
             obj = current[bits[0]]
-            for part in bits[1:]:
+            for index, part in enumerate(bits[1:], 1):
                 if not isinstance(obj,(PineObject,PineChartPoint)):
                     raise t.error(f"unknown field or invalid receiver: {path}")
+                if history and not v5 and index == len(bits)-1 and isinstance(obj, PineObject):
+                    raise t.error("Pine v6 cannot history-reference UDT fields directly; assign the field to a variable first")
                 obj = obj.fields.get(part, MISSING)
                 if obj is MISSING:
                     raise t.error(f"unknown field or invalid receiver: {path}")
@@ -1442,6 +1444,15 @@ class PineRuntime:
         current_value = current.get
         native_scalar = _native_scalar
 
+        def sampled_history(e, value, offset, dynamic):
+            if value is not None and infer(value) not in {"int","float","bool","string","color"}:
+                raise e.token.error("only scalar expression history is implemented")
+            key=(tuple(callsites),e.token.line,e.token.column)
+            expression_samples[key]=(value,5000 if dynamic else offset)
+            history=self.expression_history.get(key,())
+            return (value if offset==0 else history[-offset] if len(history)>=offset
+                    else False if not v5 and type(value) is bool else None)
+
         def evaluate(e):
             nonlocal visual_count
             t=e.token
@@ -1554,9 +1565,16 @@ class PineRuntime:
                 pos,kws=args_values(e.args[1:],t)
                 return invoke_postfix(obj,e.value,pos,kws,t)
             if tag=="expr_history":
-                value=evaluate(e.args[0])
-                if value is not None and infer(value) not in {"int","float","bool","string","color"}:
-                    raise t.error("only scalar expression history is implemented")
+                expression=e.args[0]
+                if not v5 and expression.tag=="field":
+                    receiver=evaluate(expression.args[0])
+                    if isinstance(receiver,PineObject):
+                        raise t.error("Pine v6 cannot history-reference UDT fields directly; assign the field to a variable first")
+                    if not isinstance(receiver,PineChartPoint) or expression.value not in receiver.fields:
+                        raise expression.token.error(f"unknown field: {expression.value}")
+                    value=receiver.fields[expression.value]
+                else:
+                    value=evaluate(expression)
                 offset=e.value if e.value is not None else evaluate(e.args[1])
                 if type(offset) is not int or not 0<=offset<=5000:
                     raise t.error("history offset must be an int in [0, 5000]")
@@ -1564,10 +1582,7 @@ class PineRuntime:
                     # Literal values are invariant. Availability comes from
                     # committed bars, not how often this lexical arm ran.
                     return value if offset <= self.count else None
-                key=(tuple(callsites),t.line,t.column)
-                expression_samples[key]=(value,5000 if e.value is None else offset)
-                history=self.expression_history.get(key,())
-                return value if offset==0 else history[-offset] if len(history)>=offset else False if not v5 and type(value) is bool else None
+                return sampled_history(e, value, offset, e.value is None)
             if tag in _HISTORY_TAGS:
                 if measured is not None:
                     measured["named_history_reads"]=measured.get("named_history_reads",0)+1
@@ -1594,6 +1609,10 @@ class PineRuntime:
                 if name in constants:
                     return constants[name] if offset<=self.count else None
                 if name not in current:
+                    if "." in name and name.split(".",1)[0] in current:
+                        value=field_value(name,t,history=True)
+                        if v5:
+                            return sampled_history(e, value, offset, tag=="dynamic_history")
                     raise t.error(f"context history unavailable: {name}")
                 if isinstance(current[name], (PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)) or types.get(name,"").startswith("array<") or types.get(name) in self.schema:
                     raise t.error("history of collection IDs is not implemented")
@@ -2320,6 +2339,9 @@ class PineRuntime:
                         return "int"
                     if key in palette:
                         return "color"
+                if v5 and "." in key and key.split(".",1)[0] in current and key not in current:
+                    # Match name inference for supported scalar UDT fields.
+                    return inferred_expression(replace(e, tag="name", value=key, args=()), requested)
                 return (fields.get(key) or ("float" if key in VOLUME_SERIES else None)
                         or types.get(key) or infer(current.get(key)))
             if e.tag=="expr_history":

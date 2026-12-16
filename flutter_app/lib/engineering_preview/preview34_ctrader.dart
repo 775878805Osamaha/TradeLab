@@ -20,6 +20,8 @@ import 'preview34_closed_candles.dart'
 import 'preview_fixture.dart';
 import 'preview_owner_chart_cache.dart';
 
+enum PreviewCTraderConnectionBlock { appLinkUnverified, ownerGateUnavailable }
+
 enum Preview34CTraderPhase {
   unavailable,
   disconnected,
@@ -157,7 +159,9 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
       await response.stream.listen((_) {}).cancel();
       throw const FormatException('Unexpected Preview cTrader response');
     }
-    const limit = 1024 * 1024;
+    // Readiness is a five-field discovery record, not broker data. Enforce
+    // the smaller bound while streaming, before buffering or JSON decoding.
+    final limit = url.path == _ownerConnectReadiness ? 1024 : 1024 * 1024;
     if ((response.contentLength ?? 0) > limit) {
       await response.stream.listen((_) {}).cancel();
       throw const FormatException('Preview cTrader response too large');
@@ -293,6 +297,9 @@ final class Preview34CTrader extends ChangeNotifier {
   List<CTraderAccount> _accounts = const [];
   int? _selected;
   var _phase = Preview34CTraderPhase.unavailable;
+
+  PreviewCTraderConnectionBlock? _connectionBlock;
+  PreviewCTraderConnectionBlock? get connectionBlock => _connectionBlock;
 
   Preview34CTraderPhase get phase => _phase;
   PreviewCTraderSync get sync => _sync;
@@ -474,6 +481,7 @@ final class Preview34CTrader extends ChangeNotifier {
   }
 
   void _clear({bool retirePending = true}) {
+    _connectionBlock = null;
     _pendingCancellation = PreviewCTraderPendingCancellation.idle;
     _generation++;
     final store = _pendingStore;
@@ -551,7 +559,7 @@ final class Preview34CTrader extends ChangeNotifier {
     return retired;
   }
 
-  void _reject(int stamp) {
+  void _reject(int stamp, {PreviewCTraderConnectionBlock? block}) {
     if (!_current(stamp)) return;
     if (_ownerData && _ownerFlowOpened && _pendingStore != null) {
       // A failed or expired launch can have left a verifier on the device.
@@ -560,6 +568,7 @@ final class Preview34CTrader extends ChangeNotifier {
       return;
     }
     _clear();
+    _connectionBlock = block;
     _phase = Preview34CTraderPhase.rejected;
     notifyListeners();
   }
@@ -598,7 +607,7 @@ final class Preview34CTrader extends ChangeNotifier {
     try {
       // A user-selected (unverified) Android association does not qualify.
       if (!await _verifiedLink(origin.host) || !_current(stamp)) {
-        _reject(stamp);
+        _reject(stamp, block: PreviewCTraderConnectionBlock.appLinkUnverified);
         return;
       }
       if (_ownerData) {
@@ -609,13 +618,32 @@ final class Preview34CTrader extends ChangeNotifier {
             _reject(stamp);
             return;
           }
-          final response = await _client.get(
-            _route(_ownerConnectReadiness),
-            headers: {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
-          ).timeout(const Duration(seconds: 8));
+          Object? ready;
+          final abort = Completer<void>();
+          try {
+            final request = http.AbortableRequest(
+              'GET', _route(_ownerConnectReadiness), abortTrigger: abort.future,
+            )..headers.addAll({
+                'Accept': 'application/json',
+                'Cache-Control': 'no-cache',
+              });
+            final response = await _client.send(request)
+                .then(http.Response.fromStream)
+                .timeout(const Duration(seconds: 8));
+            if (!_current(stamp)) return;
+            if (response.statusCode == 200) {
+              ready = jsonDecode(utf8.decode(response.bodyBytes));
+            }
+          } on TimeoutException {
+            // The protected endpoint is not ready within the existing budget.
+          } on FormatException {
+            // No malformed, redirected or over-budget document may qualify.
+          } on http.ClientException {
+            // This failure is specific to discovery, before any auth flow.
+          } finally {
+            abort.complete();
+          }
           if (!_current(stamp)) return;
-          final ready = response.statusCode == 200
-              ? jsonDecode(response.body) : null;
           if (ready is! Map<String, Object?> ||
               ready.length != 5 ||
               ready['enabled'] != true ||
@@ -623,7 +651,7 @@ final class Preview34CTrader extends ChangeNotifier {
               ready['scope'] != 'accounts' ||
               ready['ownerVerification'] != 'passkey_uv_required' ||
               ready['demoOnly'] != true) {
-            _reject(stamp);
+            _reject(stamp, block: PreviewCTraderConnectionBlock.ownerGateUnavailable);
             return;
           }
         }

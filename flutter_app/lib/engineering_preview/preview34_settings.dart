@@ -317,10 +317,18 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
                 'الربط المعزول غير مهيأ. القراءة فقط بعد موافقة منفصلة.',
                 'Isolated authorization is not configured. Read-only after separate approval.',
               ),
-            Preview34CTraderPhase.rejected => l(
-                'تعذر التحقق من الربط المعزول أو صلاحية القراءة.',
-                'The isolated link or read-only permission could not be verified.',
+            Preview34CTraderPhase.rejected => switch (client?.connectionBlock) {
+              PreviewCTraderConnectionBlock.appLinkUnverified => l(
+                'لم يتحقق Android من رابط العودة إلى التطبيق. لم يُفتح المتصفح.',
+                'Android has not verified the app return link. The browser was not opened.',
               ),
+              PreviewCTraderConnectionBlock.ownerGateUnavailable => l(
+                'بوابة ربط المالك غير متاحة حاليًا. لم يبدأ التفويض.',
+                'The owner connection gate is unavailable. Authorization did not start.',
+              ),
+              null => l('تعذر التحقق من الربط المعزول أو صلاحية القراءة.',
+                'The isolated link or read-only permission could not be verified.'),
+            },
             _ => l(
                 'يعرض التطبيق بيانات الأسواق المؤهلة للحساب. لا أوامر تداول.',
                 'Shows qualified market data for the account. No broker orders.',

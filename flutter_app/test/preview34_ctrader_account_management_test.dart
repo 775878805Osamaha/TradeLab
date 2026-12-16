@@ -54,6 +54,74 @@ void main() {
   for (final (lang, brightness) in const [
     ('en', Brightness.light), ('ar', Brightness.dark),
   ]) {
+    for (final verified in [false, true]) {
+      testWidgets('visible owner readiness failure has no launch ($lang, verified=$verified)', (t) async {
+        var requests = 0;
+        var launches = 0;
+        final store = _PendingFixture();
+        final locale = Locale(lang);
+        final broker = Preview34CTrader(
+          ownerData: true, ownerSelfService: true, pendingReturnStore: store,
+          dedicatedOrigin: _root, verifiedAppLink: (_) async => verified,
+          clock: () => _now, launch: (_) async { launches++; return true; },
+          client: MockClient((request) async {
+            requests++;
+            expect(request.url.path, '$_prefix/owner-connect/readiness');
+            return http.Response('unavailable', 503);
+          }),
+        );
+        addTearDown(broker.dispose);
+        for (final (family, key) in const [
+          ('AccountLatin','TRADELAB_ACCOUNT_FONT_EN'),
+          ('AccountArabic','TRADELAB_ACCOUNT_FONT_AR'),
+        ]) {
+          final path = Platform.environment[key];
+          if (path != null) {
+            final bytes = File(path).readAsBytesSync();
+            await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+          }
+        }
+        t.view.physicalSize = const Size(360, 720);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+        await t.pumpWidget(RepaintBoundary(
+          key: const Key('account-evidence'),
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            locale: locale, supportedLocales: const [Locale('ar'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: ThemeData(
+              fontFamily: Platform.environment['TRADELAB_ACCOUNT_FONT_EN'] == null
+                  ? null : 'AccountLatin',
+              fontFamilyFallback: const ['AccountArabic'],
+            ),
+            home: Scaffold(body: Preview34Settings(dark: false, locale: locale,
+              onDark: (_) {}, onLocale: (_) {}, cTrader: broker)),
+          ),
+        ));
+        for (final id in ['preview34-ctrader-settings', 'preview34-ctrader-connect']) {
+          final action = find.byKey(ValueKey(id));
+          await t.ensureVisible(action);
+          await t.tap(action);
+          await t.pumpAndSettle();
+        }
+        final message = switch ((lang, verified)) {
+          ('ar', false) => 'لم يتحقق Android من رابط العودة إلى التطبيق. لم يُفتح المتصفح.',
+          ('ar', true) => 'بوابة ربط المالك غير متاحة حاليًا. لم يبدأ التفويض.',
+          (_, false) => 'Android has not verified the app return link. The browser was not opened.',
+          (_, true) => 'The owner connection gate is unavailable. Authorization did not start.',
+        };
+        expect(find.text(message), findsOneWidget);
+        expect(find.byKey(const Key('preview34-ctrader-connect')), findsOneWidget);
+        expect(requests, verified ? 1 : 0);
+        expect(launches, 0);
+        expect(store.hasPending, isFalse);
+        expect(t.takeException(), isNull);
+        await _capture(t, 'TradeLab-OwnerReadiness-$lang-${verified ? 'gate' : 'app-link'}-Linux');
+      });
+    }
+
     testWidgets('pending connection cancellation is honest and retryable ($lang)', (t) async {
       t.view.physicalSize = const Size(360, 720);
       t.view.devicePixelRatio = 1;

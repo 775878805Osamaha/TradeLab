@@ -38,10 +38,11 @@ Preview34CTrader _client(_Store store, {
   Future<bool> Function(Uri)? launch,
   DateTime Function()? time,
   bool selfService = false,
+  http.Client? rawClient,
 }) => Preview34CTrader(ownerData:true,ownerSelfService:selfService,dedicatedOrigin:_origin,
     pendingReturnStore:store,verifiedAppLink:verified??((_)async=>true),
     launch:launch??((_)async=>true),clock:time??(()=>_initial),
-    client:MockClient(request??((_)async=>throw StateError('unexpected request'))));
+    client:rawClient??MockClient(request??((_)async=>throw StateError('unexpected request'))));
 
 Future<bool> _open(Preview34CTrader broker) async {
   await broker.connect();
@@ -179,12 +180,49 @@ void main() {
         launch:(_) async { launches++; return true; });
       await broker.connect();
       expect(broker.phase,Preview34CTraderPhase.rejected);
+      expect(broker.connectionBlock, verified
+        ? PreviewCTraderConnectionBlock.ownerGateUnavailable
+        : PreviewCTraderConnectionBlock.appLinkUnverified);
       expect(broker.ownerChallenge,isNull);
       expect(store.value,isNull);
       expect(requests,expectRequests);
       expect(launches,0);
       broker.dispose();
     }
+  });
+
+  test('owner discovery stops an oversized unannounced stream without authorization', () async {
+    final store = _Store();
+    var read = 0;
+    var retired = false;
+    var launches = 0;
+    Stream<List<int>> chunks() async* {
+      try {
+        for (var i = 0; i < 8; i++) {
+          read++;
+          yield List<int>.filled(576, 32);
+        }
+      } finally {
+        retired = true;
+      }
+    }
+    final broker = _client(store, selfService: true, rawClient: MockClient.streaming(
+      (request, body) async {
+        expect(request.url.path, '$_selfPath/readiness');
+        expect(request.followRedirects, isFalse);
+        expect(request.headers['authorization'], isNull);
+        return http.StreamedResponse(chunks(), 200);
+      },
+    ), launch: (_) async { launches++; return true; });
+    addTearDown(broker.dispose);
+    await broker.connect();
+    await Future<void>.delayed(Duration.zero);
+    expect(read, 2);
+    expect(retired, isTrue);
+    expect(broker.phase, Preview34CTraderPhase.rejected);
+    expect(broker.connectionBlock, PreviewCTraderConnectionBlock.ownerGateUnavailable);
+    expect(store.value, isNull);
+    expect(launches, 0);
   });
 
   test('self-service cannot adopt a pending manual invitation after a rebuild', () async {

@@ -712,6 +712,7 @@ def compile_pine(source):
     current_function=None
     current_function_parameters=frozenset()
     qualified={name:3 for name in BUILTINS}
+    global_udt_types = {}
     qualified.update({name:0 for name in set(COLOR_CONSTANTS)|set(MODE_CONSTANTS)|set(DRAWING_CONSTANTS)|set(MATH_CONSTANTS)|set(WEEKDAY_CONSTANTS)})
     qualified.update({name:2 for name in BUILTINS if name.startswith(("syminfo.","timeframe.","chart."))})
     def pure_scalar_math(expr):
@@ -871,6 +872,18 @@ def compile_pine(source):
                 raise selected.token.error("entry size limit is outside the offline profile")
             entry_risk_max_qty = raw
 
+    def known_udt_receiver(path):
+        # Uncertain function-local or shadowed receivers are checked by the
+        # runtime against the actual reference, not guessed from field names.
+        root, *parts = path.split(".")
+        kind = global_udt_types.get(root) if root not in may_shadow else None
+        for part in parts:
+            if kind not in types:
+                return False
+            declaration = types[kind]
+            kind = next((field.dtype for field in declaration.body if field.name == part), None)
+        return kind in types
+
     def check(expr, visible, root=False, regular=True, in_function=False, local=False,
               nested_leg=0, requested_expression=False):
         if (expr.tag=="call" and expr.value in {"ta.pivothigh","ta.pivotlow"} and len(expr.args) in (2,3)
@@ -1011,9 +1024,16 @@ def compile_pine(source):
                      or base in TABLE_POINT_CONSTANTS or base in VISUAL_CONSTANTS))
             if direct_constant:
                 raise expr.token.error("Pine v6 cannot history-reference literals or built-in constants; assign to a variable first")
+            if expr.tag == "expr_history" and expr.args[0].tag == "field":
+                receiver = expr.args[0].args[0]
+                if receiver.tag == "name" and known_udt_receiver(receiver.value):
+                    raise expr.token.error("Pine v6 cannot history-reference UDT fields directly; assign the field to a variable first")
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value
-            field = expr.tag == "name" and "." in name and name.split(".",1)[0] in visible
+            field = "." in name and name.split(".",1)[0] in visible
+            if (version == 6 and field and name not in visible and expr.tag != "name"
+                    and known_udt_receiver(name.rsplit(".",1)[0])):
+                raise expr.token.error("Pine v6 cannot history-reference UDT fields directly; assign the field to a variable first")
             if version == 5 and not field and name == "timeframe.main_period":
                 raise expr.token.error("timeframe.main_period requires Pine v6")
             if name not in visible and not field and (requested_expression or name not in CALENDAR_PARTS):
@@ -1221,6 +1241,11 @@ def compile_pine(source):
                     raise stmt.token.error(f"{stmt.qualifier} declaration cannot consume a stronger qualifier")
                 if not local:
                     qualified[stmt.name]=3 if stmt.mode in {"var","varip"} else want if want is not None else grade
+                    if stmt.dtype in types:
+                        global_udt_types[stmt.name] = stmt.dtype
+                    elif (stmt.mode == "=" and stmt.name not in rebound and stmt.expr.tag == "call"
+                            and stmt.expr.value.endswith(".new") and stmt.expr.value[:-4] in types):
+                        global_udt_types[stmt.name] = stmt.expr.value[:-4]
                     if (version == 5 and stmt.mode in {"=", "const"}
                             and stmt.name not in rebound and qualified[stmt.name] == 0
                             and _constant_in_scope(stmt.expr, True)):
