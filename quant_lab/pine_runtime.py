@@ -2009,6 +2009,18 @@ class PineRuntime:
                     e.value[6:] in ARRAY_OPTION_SIGNATURES):
                 pos,kws=args_values(e.args,t)
                 return dispatch_array_options(e.value[6:],pos,kws,t)
+            if tag == "call" and e.value == "runtime.error":
+                pos, kws = args_values(e.args, t)
+                try:
+                    message = bind_args(pos, kws, ("message",), required=1)["message"]
+                except ValueError as error:
+                    raise t.error(str(error)) from error
+                if type(message) is not str:
+                    raise t.error("runtime.error requires a string message")
+                # Use the existing positioned failure/rollback and diagnostic
+                # route, bounded to one line rather than emitting a log/result.
+                detail = "".join(c if c.isprintable() else " " for c in message[:480])
+                raise t.error(f"runtime.error: {detail}")
             if tag == "call" and e.value == "math.round":
                 pos, kws = args_values(e.args, t)
                 try:

@@ -72,9 +72,23 @@ void main() {
 
         t.view.physicalSize = const Size(390, 760);
         await mount(1);
-        expect(t.getSize(find.byKey(pair)).height, 28);
+        expect(t.getSize(find.byKey(pair)).height, 44);
         expect(t.widget<Text>(raw).data, '85393.1');
         expect(t.widget<Text>(ha).data, '85071.96');
+        final toggle = find.byKey(const ValueKey('pine-workspace-ha-toggle-ohlc'));
+        expect(t.getSize(toggle), const Size(44, 44));
+        await t.tap(toggle);
+        await t.pumpAndSettle();
+        final marketOhlc = find.byKey(const ValueKey('pine-workspace-ha-market-ohlc'));
+        final haOhlc = find.byKey(const ValueKey('pine-workspace-ha-derived-ohlc'));
+        expect(find.descendant(of: marketOhlc, matching: find.text('O 84795.38')),
+            findsOneWidget);
+        expect(find.descendant(of: haOhlc, matching: find.text('C 85071.96')),
+            findsOneWidget);
+        await t.tap(toggle);
+        await t.pumpAndSettle();
+        expect(marketOhlc, findsNothing);
+        expect(t.getSize(find.byKey(pair)).height, 44);
         expect(t.takeException(), isNull);
       } finally {
         semantics.dispose();

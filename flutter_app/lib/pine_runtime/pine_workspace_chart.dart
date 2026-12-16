@@ -102,7 +102,8 @@ final class PineWorkspaceChart extends StatefulWidget {
   @override
   State<PineWorkspaceChart> createState() => _PineWorkspaceChartState();
 
-  Widget _build(BuildContext context, PineWorkspaceHeikinAshi projection) {
+  Widget _build(BuildContext context, PineWorkspaceHeikinAshi projection,
+      bool showOhlc, VoidCallback toggleOhlc) {
     final runs = [
       for (final lane in lanes)
         if (lane.run != null) lane.run!,
@@ -221,7 +222,10 @@ final class PineWorkspaceChart extends StatefulWidget {
               synthetic && enhanced && height >= 150 && width >= 160;
           final stackPair =
               width < 360 || MediaQuery.textScalerOf(context).scale(11) > 14;
-          final pairHeight = stackPair ? 44.0 : 28.0;
+          final canExpand = height >= 208 && width >= 240;
+          final expanded = canExpand && showOhlc;
+          final summaryHeight = stackPair || canExpand ? 44.0 : 28.0;
+          final pairHeight = summaryHeight + (expanded ? 88.0 : 0.0);
           final chartHeight = showPair ? height - pairHeight : height;
           final viewport = ChartViewport(
             barWidth: (width / (candles.length + 1)).clamp(6.0, 18.0),
@@ -354,7 +358,10 @@ final class PineWorkspaceChart extends StatefulWidget {
                           confirmed: source.confirmed,
                           inspected: inspected != null,
                           stacked: stackPair,
-                          utcMs: source.closeUtcMs,
+                          summaryHeight: summaryHeight,
+                          expanded: expanded,
+                          toggle: canExpand ? toggleOhlc : null,
+                          utcMs: source.confirmed ? source.closeUtcMs : source.openUtcMs,
                         ),
                       );
                     },
@@ -377,8 +384,22 @@ final class PineWorkspaceChart extends StatefulWidget {
 
 class _PineWorkspaceChartState extends State<PineWorkspaceChart> {
   final _heikinAshi = PineWorkspaceHeikinAshi();
+  bool _showOhlc = false;
+
   @override
-  Widget build(BuildContext context) => widget._build(context, _heikinAshi);
+  void didUpdateWidget(covariant PineWorkspaceChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chartKind != widget.chartKind ||
+        oldWidget.fullWitnessLabel != widget.fullWitnessLabel ||
+        (oldWidget.playback == null) != (widget.playback == null)) {
+      _showOhlc = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget._build(
+      context, _heikinAshi, _showOhlc,
+      () => setState(() => _showOhlc = !_showOhlc));
 }
 
 /// Presentation readout for the selected or latest revealed candle; it never feeds
@@ -390,12 +411,18 @@ class _HaClosePair extends StatelessWidget {
     required this.confirmed,
     required this.inspected,
     required this.stacked,
+    required this.summaryHeight,
+    required this.expanded,
+    required this.toggle,
     required this.utcMs,
   });
 
   final TradeCandle market, derived;
   final bool confirmed, inspected, stacked;
   final int utcMs;
+  final double summaryHeight;
+  final bool expanded;
+  final VoidCallback? toggle;
 
   @override
   Widget build(BuildContext context) {
@@ -410,8 +437,11 @@ class _HaClosePair extends StatelessWidget {
         : (rtl ? 'أحدث شمعة ظاهرة' : 'Latest revealed candle');
     final closeTime = DateTime.fromMillisecondsSinceEpoch(utcMs, isUtc: true)
         .toIso8601String();
-    final status =
-        confirmed ? closeTime : (rtl ? 'شمعة غير مؤكدة' : 'Unconfirmed candle');
+    final status = confirmed
+        ? closeTime
+        : (rtl
+            ? 'شمعة غير مؤكدة · افتتاح $closeTime'
+            : 'Unconfirmed candle · opened $closeTime');
     // Preview does not carry verified exchange tick digits alongside these
     // raw candles. Do not infer tick precision from chart-ruler formatting.
     String format(double value, bool synthetic) => synthetic
@@ -432,46 +462,78 @@ class _HaClosePair extends StatelessWidget {
         style: theme.textTheme.labelSmall
             ?.copyWith(color: ink, fontWeight: FontWeight.w700));
       return Expanded(
-        child: Tooltip(
-          message: '$scope · $status\n$label · ${ohlc(bar, synthetic)}',
-          excludeFromSemantics: true,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: stacked
-                ? Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: caption)),
-                      Expanded(child: FittedBox(
+        child: Semantics(
+          label: '$scope · $status. $label: ${ohlc(bar, synthetic)}.',
+          excludeSemantics: true,
+          child: Tooltip(
+            message: '$scope · $status\n$label · ${ohlc(bar, synthetic)}',
+            excludeFromSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: stacked
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: caption)),
+                        Expanded(child: FittedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          fit: BoxFit.scaleDown, child: value)),
+                      ],
+                    )
+                  : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                      Flexible(child: caption),
+                      const SizedBox(width: 5),
+                      Flexible(child: FittedBox(
                         alignment: AlignmentDirectional.centerStart,
                         fit: BoxFit.scaleDown, child: value)),
-                    ],
-                  )
-                : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                    Flexible(child: caption),
-                    const SizedBox(width: 5),
-                    Flexible(child: FittedBox(
-                      alignment: AlignmentDirectional.centerStart,
-                      fit: BoxFit.scaleDown, child: value)),
-                  ]),
+                    ]),
+            ),
           ),
         ),
       );
     }
-    return Semantics(
-      label: '$scope · $status. $marketLabel: ${ohlc(market, false)}. '
-          '$displayLabel: ${ohlc(derived, true)}.',
-      excludeSemantics: true,
-      child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
-            border: Border(
-                bottom: BorderSide(color: theme.colorScheme.outlineVariant)),
-          ),
-          child: Row(
+    Widget candleRow(String key, TradeCandle bar, bool synthetic) {
+      final values = [bar.open, bar.high, bar.low, bar.close];
+      return Row(
+        key: ValueKey(key),
+        textDirection: TextDirection.ltr,
+        children: [
+          for (var i = 0; i < values.length; i++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '${const ['O', 'H', 'L', 'C'][i]} ${format(values[i], synthetic)}',
+                    textDirection: TextDirection.ltr,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: synthetic
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(
+            bottom: BorderSide(color: theme.colorScheme.outlineVariant)),
+      ),
+      child: Column(
+        children: [
+          SizedBox(
+            height: summaryHeight,
+            child: Row(
               key: const ValueKey('pine-workspace-ha-close-pair'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -483,12 +545,49 @@ class _HaClosePair extends StatelessWidget {
                     indent: 4,
                     endIndent: 4,
                     color: theme.colorScheme.outlineVariant),
-                readout(
-                    displayLabel,
-                    derived,
-                    'pine-workspace-ha-derived-price',
+                readout(displayLabel, derived, 'pine-workspace-ha-derived-price',
                     theme.colorScheme.primary, synthetic: true),
-              ])),
+                if (toggle != null)
+                  SizedBox(
+                    width: 44,
+                    child: IconButton(
+                      key: const ValueKey('pine-workspace-ha-toggle-ohlc'),
+                      constraints: const BoxConstraints.tightFor(
+                          width: 44, height: 44),
+                      tooltip: expanded
+                          ? (rtl ? 'طي مقارنة الشمعة' : 'Collapse OHLC comparison')
+                          : (rtl ? 'عرض مقارنة الشمعة' : 'Show OHLC comparison'),
+                      icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                      onPressed: toggle,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (expanded)
+            Expanded(
+              child: Semantics(
+                label: '$scope · $status. $marketLabel: ${ohlc(market, false)}. '
+                    '$displayLabel: ${ohlc(derived, true)}.',
+                excludeSemantics: true,
+                child: Column(
+                  children: [
+                    Flexible(child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('$scope · $status'),
+                    )),
+                    Flexible(child: Text(rtl ? 'شمعة السوق الأصلية' : 'Raw market candle',
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    Flexible(child: candleRow('pine-workspace-ha-market-ohlc', market, false)),
+                    Flexible(child: Text(rtl ? 'شمعة HA المحسوبة' : 'Calculated HA candle',
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    Flexible(child: candleRow('pine-workspace-ha-derived-ohlc', derived, true)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

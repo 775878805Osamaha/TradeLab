@@ -7,6 +7,7 @@ enum Preview34HistoryInputIssue {
   format,
   calendar,
   openOrFuture,
+  misaligned,
   unsupported
 }
 
@@ -56,6 +57,7 @@ final class Preview34HistoryTarget {
     String input, {
     required String interval,
     required DateTime nowUtc,
+    bool exactOpening = false,
   }) {
     final duration = (preview34Timeframes[interval] ?? 0) * 60000;
     if (duration == 0) {
@@ -97,6 +99,9 @@ final class Preview34HistoryTarget {
     final requested = timestamp.millisecondsSinceEpoch;
     if (requested <= 0) {
       return (target: null, issue: Preview34HistoryInputIssue.calendar);
+    }
+    if (exactOpening && requested % duration != 0) {
+      return (target: null, issue: Preview34HistoryInputIssue.misaligned);
     }
     final open = requested ~/ duration * duration;
     final close = open + duration;

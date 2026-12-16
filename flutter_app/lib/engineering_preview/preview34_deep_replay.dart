@@ -131,7 +131,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     if (!_foreground || _busy || _retiring) return;
     final driver = widget.driver;
     final previous = _visible ? _rows.last.closeUtcMs : null;
-    if (reopen && (previous != closeUtcMs ||
+    if (reopen && (previous == null || closeUtcMs > previous ||
         driver is! Preview34CheckpointReopenDriver ||
         !(driver as Preview34CheckpointReopenDriver).canReopenCheckpoint)) return;
     final stamp = ++_generation;
@@ -198,6 +198,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           _saveFailed = preserveSave;
           _failed = !preserveSave && !reopen;
           _reopenFailed = reopen;
+          if (reopen) _target = previous;
         });
       }
     } finally {
@@ -225,22 +226,27 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     });
   }
 
-  Future<void> _pickDate() async {
+  Future<void> _pickDate({bool reopen = false}) async {
     if (!_foreground || _choosing || _busy || _retiring) return;
     final driver = widget.driver;
     final generation = _generation;
+    final visibleClose = _visible ? _rows.last.closeUtcMs : null;
+    if (reopen && (visibleClose == null || driver is! Preview34CheckpointReopenDriver ||
+        !(driver as Preview34CheckpointReopenDriver).canReopenCheckpoint)) return;
+
     if (_playing) setState(_stopPlayback);
     _choosing = true;
     try {
       final target = await showPreview34HistoryJump(
         context,
         interval: driver.interval,
+        checkpointCeiling: reopen,
         initialOpenUtcMs: _visible ? _rows.last.openUtcMs : null,
         firstOpenUtcMs: driver is Preview34BoundedDeepReplayDriver
             ? driver.firstOpenUtcMs
             : null,
         clock: () => DateTime.fromMillisecondsSinceEpoch(
-          driver.sealedThroughMs,
+          reopen ? visibleClose! : driver.sealedThroughMs,
           isUtc: true,
         ),
       );
@@ -248,7 +254,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           generation == _generation &&
           identical(driver, widget.driver) &&
           target != null) {
-        unawaited(_seek(target.closeUtcMs));
+        unawaited(_seek(target.closeUtcMs, reopen: reopen));
       }
     } finally {
       _choosing = false;
@@ -545,7 +551,21 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                 ],
               ),
               if (narrow) Center(child: extra),
-              if (reopenAction != null) Center(child: reopenAction),
+              if (reopenAction != null)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 6,
+                  children: [
+                    reopenAction,
+                    PreviewAction(
+                      key: const Key('preview34-strategy-replay-reopen-date'),
+                      icon: Icons.event,
+                      label: l('افتح نقطة سابقة حسب التاريخ', 'Reopen an earlier point by date'),
+                      showLabel: true,
+                      onPressed: () => unawaited(_pickDate(reopen: true)),
+                    ),
+                  ],
+                ),
             ]);
           }),
         ],

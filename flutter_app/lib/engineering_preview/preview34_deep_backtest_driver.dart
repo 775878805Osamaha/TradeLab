@@ -733,7 +733,7 @@ final class _VerifiedArchiveReplayDriver
 
   @override
   Future<List<PineChartCandle>> reopenLatestCheckpoint(int ceilingCloseUtcMs) async {
-    if (!canReopenCheckpoint || ceilingCloseUtcMs != _lastVerifiedClose) {
+    if (!canReopenCheckpoint || ceilingCloseUtcMs > _lastVerifiedClose!) {
       throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
     }
     return _readVerified(ceilingCloseUtcMs, persist: false, reopening: true);

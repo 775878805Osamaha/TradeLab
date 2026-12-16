@@ -137,6 +137,32 @@ void main() {
       await tap(key('drawing-open-objects'));
       await capture('objects');
 
+      final search = key('drawing-object-search');
+      Future<void> filter(String text) async {
+        await tester.ensureVisible(search);
+        await tester.enterText(search, text);
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+      }
+      await filter(ar ? 'خَط متقاطع' : 'CrOsS LiNe');
+      expect(key('drawing-object-visibility-0'), findsNothing);
+      expect(key('drawing-object-visibility-1'), findsOneWidget);
+      await capture('search');
+      await tap(key('drawing-object-visibility-1'));
+      expect(lines()[0], same(original[0]));
+      expect(lines()[1].hidden, isTrue);
+      expect(tester.widget<TextField>(search).controller!.text,
+          ar ? 'خَط متقاطع' : 'CrOsS LiNe');
+      await tap(key('drawing-object-visibility-1'));
+      expect(lines()[1].hidden, isFalse);
+      final restoredVisibleCrossLine = lines()[1];
+      await filter('xyz no such drawing');
+      expect(key('drawing-object-search-empty'), findsOneWidget);
+      await tap(key('drawing-object-clear-search'));
+      expect(key('drawing-object-search-empty'), findsNothing);
+      expect(key('drawing-object-visibility-0'), findsOneWidget);
+      expect(key('drawing-object-visibility-1'), findsOneWidget);
+
       await tap(key('drawing-object-visibility-0'));
       expect((lines().first as dynamic).hidden, isTrue);
       expect(painter().selected, isNull);
@@ -186,7 +212,7 @@ void main() {
       expect(lines(), hasLength(2));
       await tap(key('drawing-object-delete-0'));
       await tap(key('drawing-object-confirm-delete'));
-      expect(lines().single, same(original.last));
+      expect(lines().single, same(restoredVisibleCrossLine));
       await tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
       await tester.pumpAndSettle();
       await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
@@ -195,6 +221,9 @@ void main() {
       expect((lines().first as dynamic).hidden, isFalse);
 
       await manager();
+      expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+      await filter(ar ? 'مستطيل' : 'rectangle');
+      expect(key('drawing-object-visibility-0'), findsOneWidget);
       shown.value = 10;
       await tester.pumpAndSettle();
       expect(key('drawing-object-visibility-0'), findsNothing);

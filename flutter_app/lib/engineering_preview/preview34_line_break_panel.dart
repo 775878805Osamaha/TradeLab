@@ -586,7 +586,8 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
             else ...[
               Text(
                 l(
-                  'الخط المحسوب: ${selection.open} ← ${selection.close}',
+                  'الخط المحسوب: من \u2066${selection.open}\u2069 '
+                  'إلى \u2066${selection.close}\u2069',
                   'Synthetic line: ${selection.open} to ${selection.close}',
                 ),
                 key: const Key('preview34-line-break-selection'),

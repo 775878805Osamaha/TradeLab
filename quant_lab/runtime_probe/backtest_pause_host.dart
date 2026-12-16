@@ -553,6 +553,19 @@ plot(close)
           (reopenCapability['checkpoint_reopen'] as Map)['schema'] == 1,
       'reopen capability not authenticated',
     );
+    final displayedLater = await checkpointHost.deepReplaySeek(
+      {...identity, 'close_ms': 240000},
+      source: script,
+      inputs: const {},
+      persist: false,
+    );
+    require(
+      displayedLater['ok'] == true &&
+          (displayedLater['sealed_frame'] as Map)['close_ms'] == 240000,
+      'later displayed close did not verify',
+    );
+    // The chosen date ceiling (180000) is older than the displayed close.
+    // It is not executed as a separate direct seek.
     final reopened = await checkpointHost.deepReplayReopenLatest(
       {...identity, 'close_ms': 180000},
       source: script,

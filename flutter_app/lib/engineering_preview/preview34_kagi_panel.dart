@@ -591,9 +591,13 @@ class _KagiState extends State<Preview34KagiPanel> {
               ),
             ],
           ),
-          Text(l(
-              'مسار الضلع حتى النقطة: ${selection.display.origin} ← ${selection.display.tip}',
-              'Synthetic leg through this point: ${selection.display.origin} to ${selection.display.tip}')),
+          Text(
+              l(
+                'الضلع المحسوب: من \u2066${selection.display.origin}\u2069 '
+                'إلى \u2066${selection.display.tip}\u2069',
+                'Synthetic leg through this point: ${selection.display.origin} to ${selection.display.tip}',
+              ),
+              key: const Key('preview34-kagi-synthetic-leg')),
           Text(
               l('إغلاق السوق الأصلي: ${selection.market.candle.close}',
                   'Original market close: ${selection.market.candle.close}'),

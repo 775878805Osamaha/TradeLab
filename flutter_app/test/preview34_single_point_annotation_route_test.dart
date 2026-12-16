@@ -206,6 +206,14 @@ void main() {
       final copy = PineDrawingShelfCodec.decode(scope, raw, times);
       expect(copy.last.first, copy.last.last);
       expect(copy.last.note, memo);
+      await tools();
+      await tap(key('drawing-open-objects'));
+      await tester.enterText(key('drawing-object-search'), ar ? 'مَحَلِيَّة' : 'PRIVATE marker');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(key('drawing-object-select-0'), findsNothing);
+      expect(key('drawing-object-select-1'), findsOneWidget);
+      await tap(key('drawing-object-select-1'));
 
       for (var i = 0; i < 2; i++) {
         final before = lines()[i];

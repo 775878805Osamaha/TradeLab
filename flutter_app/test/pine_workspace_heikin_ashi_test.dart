@@ -186,6 +186,20 @@ void main() {
                 find.byKey(const ValueKey('pine-confirmed-broker-fills')))
             .painter,
         same(overlay));
+    final toggle = find.byKey(const ValueKey('pine-workspace-ha-toggle-ohlc'));
+    await t.tap(toggle);
+    await t.pump();
+    final rawOhlc = find.byKey(const ValueKey('pine-workspace-ha-market-ohlc'));
+    final haOhlc = find.byKey(const ValueKey('pine-workspace-ha-derived-ohlc'));
+    expect(find.descendant(of: rawOhlc, matching: find.text('H 119.0')),
+        findsOneWidget);
+    expect(find.descendant(of: rawOhlc, matching: find.text('C 117.0')),
+        findsOneWidget);
+    expect(find.descendant(of: haOhlc, matching: find.text('C ${t.widget<Text>(haPrice).data}')),
+        findsOneWidget);
+    await t.tap(toggle);
+    await t.pump();
+    expect(rawOhlc, findsNothing);
     await inspect(2);
     expect(t.widget<Text>(rawPrice).data, '108.0');
     final pane = find.byType(PineViewportGesturePane);
@@ -322,6 +336,19 @@ void main() {
     expect(double.parse(t.widget<Text>(ha).data!),
         closeTo((bar.open + bar.high + bar.low + bar.close) / 4, 1e-9));
     expect(t.getRect(plot), rect);
+    final toggle = find.byKey(const ValueKey('pine-workspace-ha-toggle-ohlc'));
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    final original = find.byKey(const ValueKey('pine-workspace-ha-market-ohlc'));
+    final synthetic = find.byKey(const ValueKey('pine-workspace-ha-derived-ohlc'));
+    for (final (label, value) in [('O', bar.open), ('H', bar.high), ('L', bar.low), ('C', bar.close)]) {
+      expect(find.descendant(of: original, matching: find.text('$label $value')),
+          findsOneWidget);
+    }
+    final projectedClose = find.descendant(of: synthetic, matching: find.textContaining('C '));
+    expect(double.parse(t.widget<Text>(projectedClose).data!.substring(2)),
+        closeTo((bar.open + bar.high + bar.low + bar.close) / 4, 1e-9));
+    expect(t.widget<Text>(raw).data, bar.close.toString());
     if (evidence != null) await _capture(t, evidence);
     expect(t.takeException(), isNull);
   }, skip: public == null);

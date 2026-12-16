@@ -469,6 +469,9 @@ void main() {
       locale.value = const Locale('ar');
       await tester.pumpAndSettle();
       expect(read('preview34-kagi-applied-setting'), 'فترة ATR المعتمدة: 6');
+      expect(read('preview34-kagi-synthetic-leg'),
+          matches(r'^الضلع المحسوب: من \u2066-?[0-9.]+\u2069 إلى \u2066-?[0-9.]+\u2069$'));
+      expect(read('preview34-kagi-market'), startsWith('إغلاق السوق الأصلي:'));
       expect(tester.getTopLeft(byKey(methods[0])).dy,
           tester.getTopLeft(byKey(methods[1])).dy);
       await capture(arEvidence);

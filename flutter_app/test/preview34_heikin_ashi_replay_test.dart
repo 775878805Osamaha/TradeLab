@@ -40,7 +40,21 @@ void main() {
 
     final full = await reveal(3);
     expect(full.displayScaleCandles!.last.high, 950);
+    const toggle = ValueKey('pine-workspace-ha-toggle-ohlc');
+    const market = ValueKey('pine-workspace-ha-market-ohlc');
+    const derived = ValueKey('pine-workspace-ha-derived-ohlc');
+    Finder price(Key row, String text) => find.descendant(
+        of: find.byKey(row), matching: find.text(text));
+    await tester.tap(find.byKey(toggle));
+    await tester.pump();
+    expect(price(market, 'C 900.0'), findsOneWidget);
     final rewind = await reveal(2);
+    expect(price(market, 'C 900.0'), findsNothing);
+    expect(price(market, 'C 30.0'), findsOneWidget);
+    expect(price(derived, 'C 25.5'), findsOneWidget);
+    await tester.tap(find.byKey(toggle));
+    await tester.pump();
+    expect(find.byKey(market), findsNothing);
     expect(rewind.candles, [a, b]);
     expect(rewind.displayScaleCandles, hasLength(2));
     final synthetic = rewind.displayScaleCandles!;

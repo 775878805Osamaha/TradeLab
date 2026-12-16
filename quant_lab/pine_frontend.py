@@ -148,7 +148,7 @@ VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
 
 LOG_CALLS = frozenset({"log.info", "log.warning", "log.error"})
 
-NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10),
+NATIVE = {"runtime.error": (1, 1), "indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10),
           "timestamp": (1, 7), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.round": (1,2), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "fixnan": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
           "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
 NATIVE.update({name: (1, 2) for name in CALENDAR_PARTS})
@@ -887,7 +887,7 @@ def compile_pine(source):
         return kind in types
 
     def check(expr, visible, root=False, regular=True, in_function=False, local=False,
-              nested_leg=0, requested_expression=False):
+              nested_leg=0, requested_expression=False, statement_call=False):
         if (expr.tag=="call" and expr.value in {"ta.pivothigh","ta.pivotlow"} and len(expr.args) in (2,3)
                 and all(leg.tag!="kw" for leg in expr.args)
                 and any(non_dynamic_strength(leg)>2 or
@@ -1040,6 +1040,15 @@ def compile_pine(source):
                 raise expr.token.error("timeframe.main_period requires Pine v6")
             if name not in visible and not field and (requested_expression or name not in CALENDAR_PARTS):
                 raise expr.token.error(f"unresolved identifier: {name}")
+        if (expr.tag == "call" and expr.value == "runtime.error"
+                and not user_call(expr.value, visible)):
+            if not statement_call:
+                raise expr.token.error("runtime.error must be a standalone statement")
+            if len(expr.args) != 1:
+                raise expr.token.error("unsupported arity for runtime.error")
+            param = expr.args[0]
+            if param.tag == "kw" and param.value != "message":
+                raise param.token.error("runtime.error expects a message argument")
         if expr.tag == "call":
             bounds = NATIVE.get(expr.value)
             ctor = expr.value.endswith(".new") and expr.value[:-4] in types
@@ -1093,7 +1102,7 @@ def compile_pine(source):
                 if zone is None or zone.tag != "lit" or type(zone.value) is not str:
                     raise expr.token.error(
                         "calendar access in request expressions requires remote exchange timezone support or a literal timezone")
-            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | CALENDAR_PARTS | ENTRY_RISK_DIRECTIVES | {"alert","alertcondition","time","time_close","timestamp","math.round"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
+            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | CALENDAR_PARTS | ENTRY_RISK_DIRECTIVES | {"alert","alertcondition","time","time_close","timestamp","math.round","runtime.error"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
@@ -1157,7 +1166,8 @@ def compile_pine(source):
                 current_function=(stmt.mode,stmt.name)
                 current_function_parameters=frozenset(names)
                 try:
-                    check(stmt.expr,scope,regular=False,in_function=True)
+                    check(stmt.expr,scope,regular=False,in_function=True,
+                          statement_call=stmt.expr.tag=="call" and stmt.expr.value=="runtime.error")
                     validate(stmt.alternative,set(scope),local=True,read_only=frozenset(scope),in_function=True)
                 finally:
                     current_function=None
@@ -1207,7 +1217,8 @@ def compile_pine(source):
                     local_declared.update(seen)
                 continue
             check(stmt.expr, visible, root=not local and (stmt.name is None or stmt.expr.tag=="call" and stmt.expr.value=="plot"),
-                  regular=not local and stmt.mode not in {"while","for","var","varip","const"},in_function=in_function,local=local or stmt.mode in {"while","for"})
+                  regular=not local and stmt.mode not in {"while","for","var","varip","const"},in_function=in_function,local=local or stmt.mode in {"while","for"},
+                  statement_call=stmt.name is None and stmt.mode=="")
             if stmt.mode in {"if", "while", "for"}:
                 child = set(visible)
                 readonly = read_only
@@ -1220,7 +1231,7 @@ def compile_pine(source):
                 validate(stmt.body, child, True, loop or stmt.mode in {"while", "for"}, readonly,in_function,values)
                 validate(stmt.alternative, set(visible), True, loop, read_only,in_function,values)
             elif stmt.name is None:
-                if (not in_function and not values and stmt.expr.tag!="invoke" and (stmt.expr.tag != "call" or stmt.expr.value not in {"indicator","strategy", "plot","alert","alertcondition","max_bars_back"} | LOG_CALLS | STRATEGY_COMMANDS | OUTPUT_CALLS
+                if (not in_function and not values and stmt.expr.tag!="invoke" and (stmt.expr.tag != "call" or stmt.expr.value not in {"indicator","strategy", "plot","alert","alertcondition","max_bars_back"} | LOG_CALLS | STRATEGY_COMMANDS | OUTPUT_CALLS | {"runtime.error"}
                         and not array_call(stmt.expr.value, visible) and not user_call(stmt.expr.value,visible))):
                     raise stmt.token.error("expected an indicator, plot, log, collection call, or assignment")
                 if i and stmt.expr.value in {"indicator","strategy"}:

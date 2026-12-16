@@ -73,7 +73,7 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
 
 /// This surface uses only a live list of already-revealed objects. Closing or
 /// invalidating the chart scope retires any sheet callbacks.
-final class _PineDrawingObjects extends StatelessWidget {
+final class _PineDrawingObjects extends StatefulWidget {
   const _PineDrawingObjects({
     required this.revision,
     required this.items,
@@ -95,18 +95,72 @@ final class _PineDrawingObjects extends StatelessWidget {
   final String? Function(BuildContext, PineWitnessTrend) dataStatus;
 
   @override
+  State<_PineDrawingObjects> createState() => _PineDrawingObjectsState();
+}
+
+final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
+  final _search = TextEditingController();
+  static final _space = RegExp(r'\s+');
+  static final _marks = RegExp(r'[ؐ-ؚـً-ٰٟ]');
+  static final _alef = RegExp(r'[أإآٱ]');
+
+  static String _normalize(String text) => text.toLowerCase()
+      .replaceAll(_marks, '').replaceAll(_alef, 'ا').replaceAll('ى', 'ي').trim();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: revision,
+        listenable: widget.revision,
         builder: (context, _) {
           String l(String ar, String en) => previewLabel(context, ar, en);
           final p = PreviewPalette.of(context);
-          final drawings = items();
+          final drawings = widget.items();
+          final query = _normalize(_search.text);
+          final terms = query.isEmpty ? const <String>[] : query.split(_space);
+          bool matchesSearch(PineWitnessTrend drawing) {
+            if (terms.isEmpty) return true;
+            final text = _normalize(
+                '${_drawingObjectLabel(context, drawing.kind)} ${drawing.note}');
+            return terms.every((term) => text.contains(term));
+          }
+          final matches = [
+            for (final (index, drawing) in drawings.indexed)
+              if (matchesSearch(drawing)) (index, drawing),
+          ];
           return Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 12),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (groupHidden())
+                  if (drawings.isNotEmpty) TextField(
+                    key: const Key('drawing-object-search'),
+                    controller: _search,
+                    maxLength: 100,
+                    textInputAction: TextInputAction.search,
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                    decoration: InputDecoration(
+                      counterText: '',
+                      labelText: l('ابحث بالاسم أو الملاحظة', 'Search by name or note'),
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _search.text.isEmpty ? null : IconButton(
+                        key: const Key('drawing-object-clear-search'),
+                        tooltip: l('مسح البحث', 'Clear search'),
+                        icon: const Icon(Icons.close),
+                        onPressed: () {
+                          _search.clear();
+                          FocusScope.of(context).unfocus();
+                          setState(() {});
+                        },
+                      ),
+                    ),
+                  ),
+                  if (widget.groupHidden())
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       child: Text(
@@ -124,11 +178,21 @@ final class _PineDrawingObjects extends StatelessWidget {
                     PreviewRow(
                       key: const Key('drawing-object-open-batch'),
                       title: l('تحديد عدة رسومات', 'Select multiple drawings'),
-                      subtitle: l('تعديل الظهور أو قفل الموضع دفعة واحدة',
-                          'Change visibility or position lock together'),
-                      onTap: openBatch,
+                      subtitle: terms.isEmpty
+                          ? l('تعديل الظهور أو قفل الموضع دفعة واحدة',
+                              'Change visibility or position lock together')
+                          : l('يفتح قائمة مستقلة لكل الرسومات المعروضة',
+                              'Opens a separate list of all revealed drawings'),
+                      onTap: widget.openBatch,
                     ),
-                  for (final (index, drawing) in drawings.indexed)
+                  if (drawings.isNotEmpty && matches.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Semantics(liveRegion: true, child: Text(
+                          l('لا توجد رسومات مطابقة', 'No matching drawings'),
+                          key: const Key('drawing-object-search-empty'))),
+                    ),
+                  for (final (index, drawing) in matches)
                     _row(context, drawing, index),
                 ]),
           );
@@ -139,10 +203,10 @@ final class _PineDrawingObjects extends StatelessWidget {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final label = '${_drawingObjectLabel(context, drawing.kind)} ${index + 1}';
-    final sourceStatus = dataStatus(context, drawing);
+    final sourceStatus = widget.dataStatus(context, drawing);
     final status = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
-    final selectable = canSelect(drawing);
-    final locate = !selectable && canLocate(drawing);
+    final selectable = widget.canSelect(drawing);
+    final locate = !selectable && widget.canLocate(drawing);
     Widget action(String id, String caption, String role,
             _DrawingObjectAction command,
             {bool enabled = true}) =>
@@ -155,7 +219,7 @@ final class _PineDrawingObjects extends StatelessWidget {
           onPressed: !enabled
               ? null
               : () async {
-                  final done = await apply(drawing, command);
+                  final done = await widget.apply(drawing, command);
                   if (done &&
                       (command == _DrawingObjectAction.select ||
                           command == _DrawingObjectAction.locate) &&
@@ -202,7 +266,7 @@ final class _PineDrawingObjects extends StatelessWidget {
                 _DrawingObjectAction.visibility),
             action('duplicate', l('نسخ', 'Duplicate'),
                 l('نسخ الرسم', 'Duplicate drawing'), _DrawingObjectAction.duplicate,
-                enabled: canDuplicate()),
+                enabled: widget.canDuplicate()),
             action('delete', l('حذف', 'Delete'),
                 l('حذف الرسم', 'Delete drawing'), _DrawingObjectAction.delete),
           ]),

@@ -334,7 +334,7 @@ class _ReopenWorker extends _CheckpointWorker implements PreviewDeepCheckpointRe
 }
 
 void main() {
-  test('saved Replay reopen uses the displayed ceiling and refuses a future frame', () async {
+  test('saved Replay reopen accepts an earlier exact ceiling and refuses a future frame', () async {
     final seen = _ReopenWorker(), reopen = _ReopenWorker(), future = _ReopenWorker(future: true);
     final pool = [_Worker(), seen, reopen, future].iterator;
     final backtest = (await Preview34DeepBacktestDriver.discover(
@@ -347,12 +347,12 @@ void main() {
     expect(capability.canReopenCheckpoint, isFalse);
     await archive.read(2 * _frame);
     expect(capability.canReopenCheckpoint, isTrue);
-    final restored = await capability.reopenLatestCheckpoint(2 * _frame);
+    final restored = await capability.reopenLatestCheckpoint(_frame);
     expect(restored.last.closeUtcMs, _frame);
-    expect(reopen.query, {..._scope, 'close_ms': 2 * _frame});
+    expect(reopen.query, {..._scope, 'close_ms': _frame});
     await expectLater(capability.reopenLatestCheckpoint(_frame), throwsA(isA<PreviewDeepFailure>()));
     expect(future.query, {..._scope, 'close_ms': _frame});
-    expect(reopen.query, {..._scope, 'close_ms': 2 * _frame});
+    expect(reopen.query, {..._scope, 'close_ms': _frame});
     expect(capability.canReopenCheckpoint, isTrue);
   });
 

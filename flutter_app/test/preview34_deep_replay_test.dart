@@ -97,6 +97,47 @@ final class StrategyDriver extends Driver
 }
 
 void main() {
+  testWidgets('date reopen uses an earlier exact ceiling without an ordinary seek',
+      (tester) async {
+    final driver = StrategyDriver()..canReopenCheckpoint = true;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+    ));
+    Finder by(String value) => find.byKey(ValueKey(value));
+    await tester.tap(by('preview34-deep-replay-date'));
+    await tester.pumpAndSettle();
+    final input = by('preview34-history-date-input');
+    final submit = by('preview34-history-date-submit');
+    await tester.enterText(input, '2026-12-13 13:35');
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    driver.outcome = (cursor: 3, anchor: null, checkpointSaved: false, equity: '100.50');
+    driver.requests.single.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    await tester.tap(by('preview34-strategy-replay-reopen-date'));
+    await tester.pumpAndSettle();
+    expect(driver.reopenings, isEmpty);
+    await tester.enterText(input, '2026-12-13 13:31');
+    await tester.pumpAndSettle();
+    expect(tester.widget<PreviewRow>(submit).onTap, isNull);
+    await tester.enterText(input, '2026-12-13 13:30');
+    await tester.pumpAndSettle();
+    expect(tester.widget<PreviewRow>(submit).subtitle,
+        'Close: 2026-12-13 13:35 UTC');
+    expect(driver.reopenings, isEmpty);
+    await tester.tap(submit);
+    await tester.pump();
+    expect(driver.reopenings, [stop - step]);
+    expect(driver.persistence, [false]);
+    driver.outcome = (cursor: 2, anchor: 2, checkpointSaved: true, equity: '100.20');
+    driver.requests.last.$2.complete([bar(stop - step)]);
+    await tester.pumpAndSettle();
+    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+        .historicalCandles.single.closeUtcMs, stop - step);
+  });
+
+
   for (final reopen in [false, true]) {
     testWidgets('background retires protected checkpoint action (reopen=$reopen)',
         (tester) async {
