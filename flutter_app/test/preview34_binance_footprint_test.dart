@@ -7,11 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/data/binance_trade_footprint.dart';
 import 'package:tradelab_flutter/data/binance_trade_range.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_binance_footprint.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
@@ -267,6 +269,131 @@ void main() {
       }
     }
   });
+
+  var registeredTimelineFonts = false;
+  for (final code in ['en', 'ar']) {
+    testWidgets(
+        '$code Footprint goes to newest time without replacing an older witness',
+        (t) async {
+      final source = Platform.environment['TRADELAB_RANGE_PUBLIC'];
+      final actual = source == null
+          ? null
+          : jsonDecode(File('$source/trades.json').readAsStringSync()) as List;
+      final snapshot = actual == null
+          ? _admit([
+              for (var i = 0; i < 10; i++)
+                _trade(
+                    i, 200 + 1000 * i, 10000 + 20 * i, '${i + 1}.5', i.isEven),
+            ])
+          : BinanceTradeRange.admit(
+              symbol: 'BTCUSDT',
+              exchangeInfo:
+                  jsonDecode(File('$source/exchange.json').readAsStringSync()),
+              individualTrades: actual,
+              cutoffUtcMs: actual.last['time'] as int);
+      t.view.physicalSize = const Size(320, 760);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final captureDir = actual == null
+          ? null
+          : Platform.environment['TRADELAB_FOOTPRINT_TIMELINE_EVIDENCE'];
+      if (captureDir != null && !registeredTimelineFonts) {
+        final sdk = Platform.environment['FLUTTER_ROOT'];
+        final paths = {
+          'FootprintTimelineLatin':
+              '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+          'FootprintTimelineArabic':
+              '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
+          'sans-serif': '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+          'MaterialIcons':
+              '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+        };
+        for (final entry in paths.entries) {
+          final bytes = File(entry.value).readAsBytesSync();
+          await (FontLoader(entry.key)
+                ..addFont(Future.value(ByteData.sublistView(bytes))))
+              .load();
+        }
+        registeredTimelineFonts = true;
+      }
+      const root = Key('footprint-timeline-evidence');
+      await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(code),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: captureDir == null
+              ? null
+              : ThemeData(
+                  fontFamily: 'FootprintTimelineLatin',
+                  fontFamilyFallback: const ['FootprintTimelineArabic'],
+                ),
+          home: Preview34BinanceFootprint(snapshot: snapshot),
+        ),
+      ));
+      Future<void> capture(String state) async {
+        if (captureDir == null) return;
+        final boundary =
+            t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+        final bytes = await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final png =
+                (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+          } finally {
+            image.dispose();
+          }
+        });
+        Directory(captureDir).createSync(recursive: true);
+        File('$captureDir/TradeLab-Footprint-Timeline-$code-$state-Linux.png')
+            .writeAsBytesSync(bytes!);
+      }
+
+      await t.pumpAndSettle();
+      Finder key(String suffix) =>
+          find.byKey(Key('preview34-binance-footprint-$suffix'));
+      for (final duration in [250, 500, 1000]) {
+        final label = find.descendant(of: key('duration-$duration'),
+            matching: find.byType(RichText));
+        expect(t.renderObject<RenderParagraph>(label.first).didExceedMaxLines,
+            isFalse, reason: 'Duration must remain readable at 320 dp ($code)');
+      }
+      final timeline = key('timeline');
+      final view = t.widget<ListView>(timeline);
+      final scroll = view.controller!;
+      final last =
+          key('interval-${view.childrenDelegate.estimatedChildCount! - 1}');
+      final latest = key('latest');
+      expect(last.hitTestable(), findsOneWidget);
+      expect(t.widget<PreviewAction>(latest).onPressed, isNull);
+      await t.drag(timeline, const Offset(550, 0));
+      await t.pumpAndSettle();
+      expect(scroll.offset, greaterThan(300));
+      final old = key('interval-0');
+      expect(old.hitTestable(), findsOneWidget);
+      await t.tap(old);
+      await t.pumpAndSettle();
+      final witness = t.widget<Text>(key('witness')).data;
+      final total = t.widget<Text>(key('total')).data;
+      expect(t.widget<PreviewAction>(old).selected, isTrue);
+      expect(t.widget<PreviewAction>(latest).onPressed, isNotNull);
+      await capture('older');
+      await t.tap(latest);
+      await t.pumpAndSettle();
+      expect(scroll.offset, 0);
+      expect(last.hitTestable(), findsOneWidget);
+      expect(t.widget<PreviewAction>(last).selected, isFalse);
+      expect(t.widget<Text>(key('witness')).data, witness);
+      expect(t.widget<Text>(key('total')).data, total);
+      expect(t.widget<PreviewAction>(latest).onPressed, isNull);
+      await capture('latest');
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('locate an unmounted exact POC row and inspect only its prints',
       (t) async {

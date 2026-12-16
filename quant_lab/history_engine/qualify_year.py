@@ -188,8 +188,14 @@ def qualify(db, db_sha, receipt, receipt_sha, *, cancelled, progress):
     doc = _read_manifest(receipt,receipt_sha)
     snapshot = _pin(db,db_sha,DB_BYTES)
     start, cpu = monotonic(), process_time()
+    def nonterminal(event):
+        # The final data digest alone is not a completed qualification:
+        # the persisted snapshot and execution receipt still need validation.
+        if event["verified_rows"] < YEAR_ROWS:
+            progress(event)
+
     with closing(_store(db)) as store:
-        result = run_backtest(SOURCE,scope,_pages(store,doc,cancelled,progress),cancelled=cancelled)
+        result = run_backtest(SOURCE,scope,_pages(store,doc,cancelled,nonterminal),cancelled=cancelled)
     replay_snapshot = _pin(db,db_sha,DB_BYTES)
     _require(os.path.samestat(snapshot,replay_snapshot) and snapshot.st_mtime_ns == replay_snapshot.st_mtime_ns,
              "database changed during qualification")
@@ -199,7 +205,7 @@ def qualify(db, db_sha, receipt, receipt_sha, *, cancelled, progress):
         raise BacktestCancelled("offline resource deadline; nothing published")
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     _require(peak*1024 <= PROFILE.worker_rss_bytes, "host profile memory bound exceeded")
-    return {"status":"passed_linux_only_non_private_witness_strategy", "scope":"one Pine/Broker, fixed official 2025 BTCUSDT 1m fixture",
+    receipt = {"status":"passed_linux_only_non_private_witness_strategy", "scope":"one Pine/Broker, fixed official 2025 BTCUSDT 1m fixture",
             "db_sha256":db_sha,"verified_archive_receipt_sha256":receipt_sha,
             "official_months":12,"venue_market_rows_sha256":doc["rows_sha256"],
             "request_max_rows_unchanged":MAX_ROWS,"host_fixture_rows":YEAR_ROWS,"page_rows":PAGE,
@@ -208,6 +214,10 @@ def qualify(db, db_sha, receipt, receipt_sha, *, cancelled, progress):
                            "checkpoint_bytes_used":0},
             "wall_seconds":monotonic()-start,"cpu_seconds":process_time()-cpu,
             "peak_rss_kib":peak,"receipt":to_wire(asdict(result))}
+    if cancelled():
+        raise BacktestCancelled("offline resource deadline; nothing published")
+    progress({"period":doc["verified_partitions"][-1]["period"],"verified_rows":YEAR_ROWS})
+    return receipt
 
 
 def main():

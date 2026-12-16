@@ -69,7 +69,8 @@ plot(math.rphi)
             with self.subTest(version=version):
                 runtime = PineRuntime(f"""//@version={version}
 indicator("Constant history")
-plot(math.pi[1])
+turn = math.pi
+plot(turn[1])
 plot(math.todegrees(math.atan(close))[1])
 """)
                 self.assertEqual([v for _, v in runtime.step(candle(0, 1)).plots], [None, None])

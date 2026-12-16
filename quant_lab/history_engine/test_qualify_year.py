@@ -126,6 +126,69 @@ class OfflineYearFixtureTest(unittest.TestCase):
                 self.assertEqual([row for page in pages for row in page], rows)
                 self.assertEqual([event["verified_rows"] for event in progress], [300, 600])
 
+    def test_whole_run_progress_waits_for_post_run_database_pin(self):
+        from history_engine import qualify_year as year
+        from contextlib import ExitStack
+        frame = KEY.timeframe_ms
+        source = """//@version=6
+strategy("Scaled fixed witness", process_orders_on_close=true)
+if bar_index <= 496 and bar_index % 4 == 0
+    strategy.entry("L", strategy.long)
+if bar_index < 496 and bar_index % 4 == 2
+    strategy.close("L")
+"""
+        total = sha256()
+        with TemporaryDirectory() as work:
+            path = Path(work) / "months.sqlite"
+            parts = []
+            with HistoryStore(path) as db:
+                for month, start in enumerate((0, 310), 1):
+                    period = f"2025-{month:02d}"
+                    label = f"binance-spot-klines/monthly/BTCUSDT-1m-{period}"
+                    pin = str(month) * 64
+                    digest = sha256()
+                    band = [(i*frame, (i+1)*frame, "4", "5", "3", "4", "10")
+                            for i in range(start, start+310)]
+                    for row in band:
+                        update_row_digest(digest, row)
+                        update_row_digest(total, row)
+                    db.ingest(KEY, band, provenance_id=label, sha256=pin)
+                    db.complete_part(KEY, label, pin, first_open_ms=start*frame,
+                                     end_ms=(start+310)*frame, row_count=310,
+                                     row_sha256=digest.hexdigest())
+                    parts.append(dict(period=period, rows=310, rows_sha256=digest.hexdigest(),
+                                      archive_sha256=pin))
+            db_pin = sha256(path.read_bytes()).hexdigest()
+            manifest = {"verified_partitions": parts, "rows_sha256": total.hexdigest()}
+            real_pin = year._pin
+            with ExitStack() as fixtures:
+                for name, value in {"FIRST": 0, "LAST": 620*frame, "YEAR_ROWS": 620,
+                                    "MAX_ROWS": 256, "SOURCE": source}.items():
+                    fixtures.enter_context(patch.object(year, name, value))
+                fixtures.enter_context(patch.object(year, "utc", side_effect=lambda m: (m-1)*310*frame))
+                fixtures.enter_context(patch.object(year, "_read_manifest", return_value=manifest))
+                for fail_final in (True, False):
+                    reads, events = [], []
+                    def pin(*args):
+                        reads.append(True)
+                        if fail_final and len(reads) == 2:
+                            raise ValueError("test final database pin failed")
+                        return real_pin(*args)
+                    with patch.object(year, "_pin", side_effect=pin):
+                        def execute():
+                            return year.qualify(path, db_pin, path, "a"*64,
+                                                cancelled=lambda: False, progress=events.append)
+                        if fail_final:
+                            with self.assertRaisesRegex(ValueError, "test final database pin"):
+                                execute()
+                            self.assertEqual([e["verified_rows"] for e in events], [310])
+                        else:
+                            result = execute()
+                            self.assertEqual(result["receipt"]["bars"], 620)
+                            self.assertEqual(result["receipt"]["closed_trades"], 124)
+                            self.assertEqual([e["verified_rows"] for e in events], [310, 620])
+                    self.assertEqual(len(reads), 2)
+
     def test_real_sqlite_readonly_and_partition_digest_before_completion(self):
         with TemporaryDirectory() as work:
             path = Path(work)/"month.sqlite"

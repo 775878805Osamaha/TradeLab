@@ -1546,6 +1546,10 @@ class PineRuntime:
                 offset=e.value if e.value is not None else evaluate(e.args[1])
                 if type(offset) is not int or not 0<=offset<=5000:
                     raise t.error("history offset must be an int in [0, 5000]")
+                if v5 and e.args[0].tag in ("lit", "number"):
+                    # Literal values are invariant. Availability comes from
+                    # committed bars, not how often this lexical arm ran.
+                    return value if offset <= self.count else None
                 key=(tuple(callsites),t.line,t.column)
                 expression_samples[key]=(value,5000 if e.value is None else offset)
                 history=self.expression_history.get(key,())
@@ -2293,6 +2297,13 @@ class PineRuntime:
                     return "float"
             if e.tag in {"history","dynamic_history"}:
                 key=e.value[0] if e.tag=="history" else e.value
+                if v5:
+                    if key in MATH_CONSTANTS:
+                        return "float"
+                    if key in WEEKDAY_CONSTANTS:
+                        return "int"
+                    if key in palette:
+                        return "color"
                 return (fields.get(key) or ("float" if key in VOLUME_SERIES else None)
                         or types.get(key) or infer(current.get(key)))
             if e.tag=="expr_history":

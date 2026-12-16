@@ -1000,6 +1000,16 @@ def compile_pine(source):
                 check(child,arg_visible,regular=regular,local=local,in_function=in_function,
                       requested_expression=requested_expression)
             return
+        if version == 6:
+            direct_constant = (expr.tag == "expr_history" and expr.args[0].tag in ("lit", "number"))
+            if expr.tag in ("history", "dynamic_history"):
+                base = expr.value[0] if expr.tag == "history" else expr.value
+                direct_constant = (base.split(".", 1)[0] not in visible and
+                    (base in COLOR_CONSTANTS or base in MATH_CONSTANTS or base in WEEKDAY_CONSTANTS
+                     or base in MODE_CONSTANTS or base in DRAWING_CONSTANTS or base in STRATEGY_CONSTANTS
+                     or base in TABLE_POINT_CONSTANTS or base in VISUAL_CONSTANTS))
+            if direct_constant:
+                raise expr.token.error("Pine v6 cannot history-reference literals or built-in constants; assign to a variable first")
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value
             field = expr.tag == "name" and "." in name and name.split(".",1)[0] in visible

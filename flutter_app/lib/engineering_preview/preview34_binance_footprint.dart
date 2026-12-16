@@ -29,6 +29,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   final _bands = TextEditingController(text: '20');
   final _rows = ScrollController();
   final _times = ScrollController();
+  final _awayFromLatest = ValueNotifier(false);
   int _width = 20, _duration = 1000, _selected = 0;
   bool _invalid = false;
   _FootprintCells _cells = _FootprintCells.sides;
@@ -48,14 +49,28 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
       if (_model.tape.events.isNotEmpty) break;
       _selectProjection(shorter, _width);
     }
+    _times.addListener(_timeScrollChanged);
   }
 
   @override
   void dispose() {
     _bands.dispose();
     _rows.dispose();
+    _times.removeListener(_timeScrollChanged);
     _times.dispose();
+    _awayFromLatest.dispose();
     super.dispose();
+  }
+
+  void _timeScrollChanged() {
+    _awayFromLatest.value = _times.hasClients && _times.offset > .5;
+  }
+
+  void _returnToLatestInterval() {
+    if (!_times.hasClients || _times.offset <= .5) return;
+    // Reversed timeline: this moves only the viewport. The exact selected
+    // bucket and its Price Ladder must not be replaced by the newest bucket.
+    _times.jumpTo(0);
   }
 
   bool _selectProjection(int interval, int ticks) {
@@ -223,8 +238,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                   style: TextStyle(color: palette.muted, fontSize: 12)),
             Wrap(children: [
               for (final duration in BinanceTradeFootprint.supportedIntervals)
-                SizedBox(
-                    width: 52,
+                IntrinsicWidth(
                     child: PreviewAction(
                       key:
                           Key('preview34-binance-footprint-duration-$duration'),
@@ -289,32 +303,48 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
               const SizedBox(height: 4),
               Directionality(
                 textDirection: TextDirection.ltr,
-                child: SizedBox(
-                    height: 46,
-                    child: ListView.builder(
-                      controller: _times,
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      itemCount: events.length,
-                      itemBuilder: (context, reverseIndex) {
-                        final i = events.length - 1 - reverseIndex;
-                        final event = events[i];
-                        return SizedBox(
-                            width: _duration < 1000 ? 99 : 80,
-                            child: PreviewAction(
-                              key: Key(
-                                  'preview34-binance-footprint-interval-$i'),
-                              label: '${_time(event.startUtcMs)} UTC',
-                              visibleLabel: _time(event.startUtcMs),
-                              showLabel: true,
-                              selected: i == _selected,
-                              onPressed: () => setState(() {
-                                _selected = i;
-                                if (_rows.hasClients) _rows.jumpTo(0);
-                              }),
-                            ));
-                      },
-                    )),
+                child: Row(children: [
+                  Expanded(
+                      child: SizedBox(
+                          height: 46,
+                          child: ListView.builder(
+                            key: const Key(
+                                'preview34-binance-footprint-timeline'),
+                            controller: _times,
+                            scrollDirection: Axis.horizontal,
+                            reverse: true,
+                            itemCount: events.length,
+                            itemBuilder: (context, reverseIndex) {
+                              final i = events.length - 1 - reverseIndex;
+                              final event = events[i];
+                              return SizedBox(
+                                  width: _duration < 1000 ? 99 : 80,
+                                  child: PreviewAction(
+                                    key: Key(
+                                        'preview34-binance-footprint-interval-$i'),
+                                    label: '${_time(event.startUtcMs)} UTC',
+                                    visibleLabel: _time(event.startUtcMs),
+                                    showLabel: true,
+                                    selected: i == _selected,
+                                    onPressed: () => setState(() {
+                                      _selected = i;
+                                      if (_rows.hasClients) _rows.jumpTo(0);
+                                    }),
+                                  ));
+                            },
+                          ))),
+                  ValueListenableBuilder(
+                    valueListenable: _awayFromLatest,
+                    builder: (context, away, _) => PreviewAction(
+                      key: const Key('preview34-binance-footprint-latest'),
+                      label: l(
+                          'العودة لأحدث فترة مثبتة دون تغيير الفترة المحددة',
+                          'Return to latest witnessed interval without changing selection'),
+                      icon: Icons.last_page,
+                      onPressed: away ? _returnToLatestInterval : null,
+                    ),
+                  ),
+                ]),
               ),
               Row(children: [
                 for (final (mode, ar, en) in const [
