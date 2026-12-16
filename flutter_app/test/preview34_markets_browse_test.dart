@@ -685,8 +685,12 @@ void main() {
       await tap('preview34-quote-move-symbol');
       expect(find.text(ar ? 'من: مراقبة فورية · Binance Spot'
           : 'From: Spot watch · Binance Spot'), findsOneWidget);
-      final destination = find.byKey(const ValueKey(('preview34-watchlist-move-destination', null)));
+      final destination = find.byKey(const ValueKey<(String, int?)>(
+        ('preview34-watchlist-move-destination', null),
+      ));
+      expect(destination, findsOneWidget, reason: 'Favorites is a real destination');
       await t.ensureVisible(destination);
+      await t.pumpAndSettle();
       expect(destination.hitTestable(), findsOneWidget);
       await t.tap(destination);
       await t.pumpAndSettle();

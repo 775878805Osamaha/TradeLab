@@ -38,7 +38,12 @@ Future<PreviewWatchlistMoveResult> showPreviewWatchlistMove(
           ),
           for (final target in move.targets)
             PreviewRow(
-              key: ValueKey(('preview34-watchlist-move-destination', target.id)),
+              // Key equality includes its runtime generic type. In
+              // particular, Favorites uses an int? slot, not a Null slot.
+              key: ValueKey<(String, int?)>((
+                'preview34-watchlist-move-destination',
+                target.id,
+              )),
               title: target.name ?? l(panel, 'المفضلة', 'Favorites'),
               onTap: () => Navigator.of(panel).pop((id: target.id,)),
             ),
