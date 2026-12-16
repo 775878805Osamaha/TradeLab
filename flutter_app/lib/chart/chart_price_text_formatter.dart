@@ -14,4 +14,17 @@ abstract final class ChartPriceTextFormatter {
       _thousands, (_) => ',');
     return digits == 0 ? integer : '$integer.${parts.last}';
   }
+
+  /// HA values are calculated doubles, not exchange quotes. Round only this
+  /// readout to normal double significant precision, never to quote ticks.
+  /// Using significant (not fixed decimal) precision keeps tiny nonzero prices.
+  static String syntheticPrice(double value) {
+    if (!value.isFinite) return '—';
+    if (value == 0) return '0.0';
+    final rounded = double.tryParse(value.toStringAsPrecision(15));
+    return rounded != null && rounded.isFinite && rounded != 0
+        ? rounded.toString()
+        : value.toString();
+  }
+
 }

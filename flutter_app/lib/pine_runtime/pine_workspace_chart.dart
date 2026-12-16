@@ -6,6 +6,7 @@ import '../chart/chart_viewport.dart';
 import 'pine_workspace_heikin_ashi.dart';
 import '../chart/chart_type_sheet.dart' show ChartKind;
 import '../chart/chart_series_renderer.dart';
+import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_symbol_settings.dart';
 import '../data/tradelab_data.dart';
 import 'pine_chart_adapter.dart';
@@ -214,7 +215,9 @@ final class PineWorkspaceChart extends StatefulWidget {
           }
           final showPair =
               synthetic && enhanced && height >= 150 && width >= 160;
-          const pairHeight = 28.0;
+          final stackPair =
+              width < 360 || MediaQuery.textScalerOf(context).scale(11) > 14;
+          final pairHeight = stackPair ? 44.0 : 28.0;
           final chartHeight = showPair ? height - pairHeight : height;
           final viewport = ChartViewport(
             barWidth: (width / (candles.length + 1)).clamp(6.0, 18.0),
@@ -345,6 +348,7 @@ final class PineWorkspaceChart extends StatefulWidget {
                           derived: displayCandles[index],
                           confirmed: source.confirmed,
                           inspected: inspected != null,
+                          stacked: stackPair,
                           utcMs: source.closeUtcMs,
                         ),
                       );
@@ -372,7 +376,7 @@ class _PineWorkspaceChartState extends State<PineWorkspaceChart> {
   Widget build(BuildContext context) => widget._build(context, _heikinAshi);
 }
 
-/// Presentation readout for the latest revealed candle only; it never feeds
+/// Presentation readout for the selected or latest revealed candle; it never feeds
 /// scale, market quotes, order fills, Pine execution or drawing coordinates.
 class _HaClosePair extends StatelessWidget {
   const _HaClosePair({
@@ -380,11 +384,12 @@ class _HaClosePair extends StatelessWidget {
     required this.derived,
     required this.confirmed,
     required this.inspected,
+    required this.stacked,
     required this.utcMs,
   });
 
   final TradeCandle market, derived;
-  final bool confirmed, inspected;
+  final bool confirmed, inspected, stacked;
   final int utcMs;
 
   @override
@@ -402,35 +407,58 @@ class _HaClosePair extends StatelessWidget {
         .toIso8601String();
     final status =
         confirmed ? closeTime : (rtl ? 'شمعة غير مؤكدة' : 'Unconfirmed candle');
-    String ohlc(TradeCandle bar) =>
-        'O ${bar.open} · H ${bar.high} · L ${bar.low} · C ${bar.close}';
-    Widget readout(String label, TradeCandle bar, String key, Color ink) =>
-        Expanded(
-          child: Tooltip(
-            message: '$scope · $status\n$label · ${ohlc(bar)}',
-            excludeFromSemantics: true,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(label,
-                      style: theme.textTheme.labelSmall?.copyWith(color: ink)),
-                  const SizedBox(width: 5),
-                  Text(bar.close.toString(),
-                      textDirection: TextDirection.ltr,
-                      key: ValueKey(key),
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: ink, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-            ),
+    // Preview does not carry verified exchange tick digits alongside these
+    // raw candles. Do not infer tick precision from chart-ruler formatting.
+    String format(double value, bool synthetic) => synthetic
+        ? ChartPriceTextFormatter.syntheticPrice(value)
+        : value.isFinite ? value.toString() : '—';
+    String ohlc(TradeCandle bar, bool synthetic) =>
+        'O ${format(bar.open, synthetic)} · H ${format(bar.high, synthetic)} · '
+        'L ${format(bar.low, synthetic)} · C ${format(bar.close, synthetic)}';
+    Widget readout(String label, TradeCandle bar, String key, Color ink,
+        {required bool synthetic}) {
+      final caption = Text(label,
+        maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.labelSmall?.copyWith(color: ink));
+      final value = Text(format(bar.close, synthetic),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+        key: ValueKey(key),
+        style: theme.textTheme.labelSmall
+            ?.copyWith(color: ink, fontWeight: FontWeight.w700));
+      return Expanded(
+        child: Tooltip(
+          message: '$scope · $status\n$label · ${ohlc(bar, synthetic)}',
+          excludeFromSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: stacked
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: caption)),
+                      Expanded(child: FittedBox(
+                        alignment: AlignmentDirectional.centerStart,
+                        fit: BoxFit.scaleDown, child: value)),
+                    ],
+                  )
+                : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    Flexible(child: caption),
+                    const SizedBox(width: 5),
+                    Flexible(child: FittedBox(
+                      alignment: AlignmentDirectional.centerStart,
+                      fit: BoxFit.scaleDown, child: value)),
+                  ]),
           ),
-        );
+        ),
+      );
+    }
     return Semantics(
-      label: '$scope · $status. $marketLabel: ${ohlc(market)}. '
-          '$displayLabel: ${ohlc(derived)}.',
+      label: '$scope · $status. $marketLabel: ${ohlc(market, false)}. '
+          '$displayLabel: ${ohlc(derived, true)}.',
       excludeSemantics: true,
       child: DecoratedBox(
           decoration: BoxDecoration(
@@ -440,9 +468,10 @@ class _HaClosePair extends StatelessWidget {
           ),
           child: Row(
               key: const ValueKey('pine-workspace-ha-close-pair'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 readout(marketLabel, market, 'pine-workspace-ha-market-price',
-                    theme.colorScheme.onSurface),
+                    theme.colorScheme.onSurface, synthetic: false),
                 VerticalDivider(
                     width: 1,
                     thickness: 1,
@@ -453,7 +482,7 @@ class _HaClosePair extends StatelessWidget {
                     displayLabel,
                     derived,
                     'pine-workspace-ha-derived-price',
-                    theme.colorScheme.primary),
+                    theme.colorScheme.primary, synthetic: true),
               ])),
     );
   }

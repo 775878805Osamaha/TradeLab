@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
 import {createServer} from 'node:net';
 import {execFile,spawn} from 'node:child_process';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,readdirSync,readFileSync,writeFileSync,chmodSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {packagePrivateOwnerOperator,verifyPrivateOwnerOperator} from './package-private-owner-operator.mjs';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -126,6 +128,35 @@ async function withRedis(witness){
 
 test('isolated Redis fences a revoked authority and existing enrollment atomically',
   {skip:!redisServer,timeout:15000},()=>withRedis(async command=>{
+    const folder=mkdtempSync(join(tmpdir(),'tl-operator-closure-'));
+    try {
+    const out=join(folder,'operator');
+    packagePrivateOwnerOperator(out);
+    verifyPrivateOwnerOperator(out);
+    chmodSync(out,0o755);
+    assert.throws(()=>verifyPrivateOwnerOperator(out),/private_operator_output_permissions/);
+    chmodSync(out,0o700);
+    const extra=join(out,'config.json');
+    writeFileSync(extra,'{}');
+    assert.throws(()=>verifyPrivateOwnerOperator(out),/private_passkey_output_mismatch/);
+    rmSync(extra);
+    const custodyFile=join(out,'scripts','owner-passkey-custody.mjs');
+    const original=readFileSync(custodyFile);
+    writeFileSync(custodyFile,Buffer.concat([original,Buffer.from(' ')]));
+    assert.throws(()=>verifyPrivateOwnerOperator(out),/private_passkey_output_mismatch/);
+    writeFileSync(custodyFile,original);
+    verifyPrivateOwnerOperator(out);
+    assert.deepEqual(readdirSync(out).sort(),['node_modules','preview-ctrader-host','scripts']);
+    assert.deepEqual(readdirSync(join(out,'scripts')).sort(),[
+      'owner-passkey-custody.mjs','owner-passkey-enroll-store.mjs','owner-passkey-enroll.mjs',
+    ]);
+    assert.throws(()=>packagePrivateOwnerOperator(out),{code:'EEXIST'});
+    async function load(name){
+      return import(pathToFileURL(join(out,'scripts',name+'.mjs')));
+    }
+    const {createPrivatePasskeyCustody}=await load('owner-passkey-custody');
+    const {createPrivatePasskeyEnrollmentStore}=await load('owner-passkey-enroll-store');
+    const {createPrivatePasskeyRegistrar}=await load('owner-passkey-enroll');
     const pins=fixturePins(),op={},base='tl-preview:{owner-data-v1}:passkey:'+pins.installation;
     const authority=base+':registration-authority';
     const store=createPrivatePasskeyEnrollmentStore({...pins,command});
@@ -175,6 +206,7 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
     assert.equal(await runtime.readOwner(),null);
     assert.equal(JSON.parse(await command(['GET',base+':enrollment'])).retired,true);
     assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([base+':enrollment',base+':custody']));
+    }finally{rmSync(folder,{recursive:true,force:true});}
 }));
 
 test('private custody pins origin/operator, bounds initial enrollment, and retires permanently',

@@ -62,7 +62,11 @@ function checkOutput(parent,files){
   const top=opendirSync(base);
   try{if(top.readSync()?.name!==name||top.readSync()!==null)fail();}
   finally{top.closeSync();}
-  const target=join(base,name);
+  verifySealedOutput(join(base,name),files);
+}
+export function verifySealedOutput(target,files){
+  target=resolve(target);
+  const fail=()=>{throw Error('private_passkey_output_mismatch');};
   if(!lstatSync(target).isDirectory()||realpathSync(target)!==target)fail();
   const expected=new Map(files.map(([path,bytes])=>[path,sha(bytes)]));
   const directories=new Set();
