@@ -154,6 +154,20 @@ const preview34Indicators = [
           'plot(ta.percentile_nearest_rank(close, n, 25.0), "Q1", color=color.green)\n'
           'plot(ta.percentile_nearest_rank(close, n, 50.0), "Q2", color=color.blue)\n'
           'plot(ta.percentile_nearest_rank(close, n, 75.0), "Q3", color=color.orange)\n'),
+  Preview34Indicator(
+      'linear-quartile-channel', 'Linear Quartile Channel', 'قناة الأرباع بالاستيفاء الخطي',
+      Preview34IndicatorCategory.volatility,
+      inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'plot(ta.percentile_linear_interpolation(close, n, 25.0), "Linear Q1", color=color.green)\n'
+          'plot(ta.percentile_linear_interpolation(close, n, 50.0), "Linear Q2", color=color.blue)\n'
+          'plot(ta.percentile_linear_interpolation(close, n, 75.0), "Linear Q3", color=color.orange)\n'),
+  Preview34Indicator(
+      'rolling-close-mode', 'Rolling Close Mode', 'الإغلاق الأكثر تكرارًا',
+      Preview34IndicatorCategory.trend,
+      inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'plot(ta.mode(close, n), "Close Mode", color=color.purple)\n'),
   Preview34Indicator('kc', 'Keltner Channels', 'قنوات كيلتنر',
       Preview34IndicatorCategory.volatility,
       inputs: [

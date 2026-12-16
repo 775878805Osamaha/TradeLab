@@ -628,7 +628,7 @@ plot(close)
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
   }, skip: !hasNative);
 
-  testWidgets('catalog applies real Keltner overlay and an independent width panel',
+  testWidgets('catalog renders native Keltner, quartiles and rolling close mode',
       (tester) async {
     final workspace =
         Directory.systemTemp.createTempSync('trade-keltner-chart-real-');
@@ -769,6 +769,72 @@ plot(close)
     expect(plots.map((pair) => pair.last), [market[4], market[9], market[14]]);
     final rankPng = env['TRADELAB_QUARTILE_CHART_EVIDENCE'];
     if (rankPng != null) await capture(rankPng);
+    await tester.pump(const Duration(milliseconds: 320));
+    Future<void> waitForOverlay(String id) => _waitFor(tester, () {
+      if (chart.evaluate().length != 1) return false;
+      for (final lane in tester.widget<PineWorkspaceChart>(chart).lanes) {
+        if (lane.script.id != 'preview_builtin_$id') continue;
+        if (lane.error != null) fail('$id did not execute: ${lane.error}');
+        return lane.run?.result.events.length == 80;
+      }
+      return false;
+    });
+    await add('linear-quartile-channel', 'Linear Quartile Channel');
+    await waitForOverlay('linear-quartile-channel');
+    await tester.pump(const Duration(milliseconds: 320));
+    // All four lanes executed on the real one-worker/two-queue service.
+    // Hide one existing lane before adding the fifth; do not grow that limit.
+    expect(tester.widget<PineWorkspaceChart>(chart).lanes
+        .where((lane) => lane.error != null), isEmpty);
+    await tester.tap(find.byKey(const Key('preview34-pine')));
+    final manage = find.byKey(const Key('preview34-manage-indicators'));
+    await _waitFor(tester, () => manage.evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.tap(manage);
+    final hide = find.byKey(const ValueKey('preview34-indicator-hide-preview_builtin_kc'));
+    await _waitFor(tester, () => hide.evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 320));
+    await tester.tap(hide);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('preview34-apply-indicator-changes')));
+    await _waitFor(tester, () {
+      if (chart.evaluate().length != 1) return false;
+      final lanes = tester.widget<PineWorkspaceChart>(chart).lanes;
+      return lanes.length == 2 &&
+          lanes.every((lane) => lane.run?.result.events.length == 80 &&
+              lane.script.id != 'preview_builtin_kc');
+    });
+    await tester.pump(const Duration(milliseconds: 320));
+    await add('rolling-close-mode', 'Rolling Close Mode');
+    await waitForOverlay('rolling-close-mode');
+    List<List<Object?>> plotAt(String id, int index) {
+      final lane = tester.widget<PineWorkspaceChart>(chart).lanes
+          .singleWhere((item) => item.script.id == 'preview_builtin_$id');
+      final tick = lane.run!.result.events[index]['tick'] as Map<String, Object?>;
+      return (tick['plots'] as List<Object?>).cast<List<Object?>>();
+    }
+
+    double interpolatedAt(double ratio) {
+      final index = (market.length - 1) * ratio;
+      final lower = index.floor();
+      final weight = index - lower;
+      return market[lower] * (1 - weight) + market[lower + 1] * weight;
+    }
+
+    final linear = plotAt('linear-quartile-channel', 79);
+    expect(linear.map((item) => item.first), ['Linear Q1', 'Linear Q2', 'Linear Q3']);
+    for (final (i, ratio) in [(.25), (.5), (.75)].indexed) {
+      expect(linear[i].last, closeTo(interpolatedAt(ratio), 1e-10));
+    }
+    expect(plotAt('linear-quartile-channel', 18).every((item) => item.last == null), isTrue);
+    final counts = <double, int>{};
+    for (final close in market) {
+      counts.update(close, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final peak = counts.values.reduce((a, b) => a > b ? a : b);
+    final tied = counts.keys.where((close) => counts[close] == peak).toList()..sort();
+    expect(plotAt('rolling-close-mode', 79).single, ['Close Mode', tied.first]);
+    expect(plotAt('rolling-close-mode', 18).single, ['Close Mode', null]);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() =>

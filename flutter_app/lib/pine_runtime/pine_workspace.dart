@@ -213,20 +213,28 @@ final class PineWorkspaceManager {
     ];
     _running.addAll(lanes.map((lane) => lane.session));
     try {
-      final result = await Future.wait([
-        for (final lane in lanes)
-          _run(
-            lane.session,
-            lane.script,
-            symbol: symbol,
-            timeframe: timeframe,
-            owned: owned,
-            mode: mode,
-            cursorExclusive: cursorExclusive,
-            feeds: ownedFeeds,
-            ownerCoverage: ownerCoverage,
-          ),
-      ]);
+      final result = <PineWorkspaceLane>[];
+      final slots = _service.workerSlots;
+      // The workspace can allow four visible scripts while the production
+      // pool has one worker and only two queued requests. Start at most one
+      // wave per installed slot; publish all results atomically as before.
+      for (var offset = 0; offset < lanes.length; offset += slots) {
+        if (_closed || generation != _generation) throw const PineCancelled();
+        result.addAll(await Future.wait([
+          for (final lane in lanes.skip(offset).take(slots))
+            _run(
+              lane.session,
+              lane.script,
+              symbol: symbol,
+              timeframe: timeframe,
+              owned: owned,
+              mode: mode,
+              cursorExclusive: cursorExclusive,
+              feeds: ownedFeeds,
+              ownerCoverage: ownerCoverage,
+            ),
+        ]));
+      }
       if (_closed || generation != _generation) throw const PineCancelled();
       return List.unmodifiable(result);
     } finally {

@@ -179,6 +179,10 @@ final class PineRuntimeService {
   final Native _native;
   final List<_Worker> _workers;
   final int maxQueued;
+
+  /// Number of installed execution slots, excluding the bounded queue.
+  int get workerSlots => _workers.length;
+
   final Queue<_Pending> _queued = Queue<_Pending>();
   final Set<_Pending> _running = <_Pending>{};
   bool _closing = false;
