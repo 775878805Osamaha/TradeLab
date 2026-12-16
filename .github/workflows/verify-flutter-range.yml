@@ -240,6 +240,22 @@ jobs:
           path: ${{ runner.temp }}/preview-responsive-shell-stage51/
           if-no-files-found: error
           retention-days: 14
+  verify-flutter-historical-chart:
+    # Keep the same time cap and suites. This baseline + archive suite owns an
+    # independent checkout and needs no artifacts from the earlier verification.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Fetch dependencies
+        run: flutter pub get
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression
