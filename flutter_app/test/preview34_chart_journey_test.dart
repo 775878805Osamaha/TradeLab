@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,12 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/binance_trade_range.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/main_preview33.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ctrader.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
@@ -444,6 +447,90 @@ void main() {
     await tester.tap(find.text('Account'));
     expect(accountActions, 1);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('replacing equal-generation broker controllers retires pending old chart bars', (tester) async {
+    const origin = 'https://tradelab-ctrader-preview-ro.vercel.app';
+    const prefix = '/auth/ctrader/preview34';
+    final clock = DateTime.utc(2026, 1, 12, 12);
+    final now = clock.millisecondsSinceEpoch;
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    final oldHistory = Completer<http.Response>();
+    final oldStarted = Completer<void>();
+    var newHistory = 0;
+    http.Response json(Object row) => http.Response(jsonEncode(row), 200);
+    http.Response bars(int price) => json({
+      'status':'range_lower_edge_reached','nextTo':null,'uncertainGaps':[],
+      'candles':[{'timestamp':now-300000,'open':price,'high':price+2,
+        'low':price-1,'close':price+1,'volume':8}],
+    });
+    Preview34CTrader broker(bool first) => Preview34CTrader(
+      dedicatedOrigin: origin, ownerData: true, clock: () => clock,
+      verifiedAppLink: (_) async => true, launch: (_) async => true,
+      client: MockClient((request) async {
+        switch (request.url.path) {
+          case '$prefix/data-redeem':
+            return json({'sessionToken':'fixture.app.readOnly','permission':'read_only',
+              'accountId':first ? '42' : '43','expiresUtcMs':now+600000});
+          case '/v1/owner-read/symbols':
+            return json({'symbols':[{'id':12,'name':'XAUUSD'}]});
+          case '/v1/owner-read/ticket':
+            return json({'symbol':12,'ticket':'R'*43,'expiresUtcMs':now+45000});
+          case '/v1/owner-read/history':
+            if (first) {
+              oldStarted.complete();
+              return oldHistory.future;
+            }
+            newHistory++;
+            return bars(2400+(newHistory-1)*100);
+          default:
+            throw StateError('Unexpected mock route: ${request.url.path}');
+        }
+      }),
+    );
+    final first=broker(true), second=broker(false);
+    addTearDown(symbols.dispose);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    for (final item in [first, second]) {
+      await item.connect();
+      expect(await item.openOwnerInvitation(
+        '$origin$prefix/data-start#invite=${'B'*43}&challenge=${item.ownerChallenge}'),isTrue);
+      await item.acceptReturn(Uri.parse(
+        '$origin/tradelab-preview34/ctrader-return#data_ticket=${'A'*43}'));
+      item.selectAccount(0);
+      expect(item.canRead,isTrue);
+    }
+    expect(first.generation,second.generation);
+    Widget chart(Preview34CTrader connection) => MaterialApp(home:Scaffold(
+      body:Preview34ChartScreen(active:true,symbols:symbols,onAccount:(){},
+        onImmersive:(_){},cTrader:connection,openPine:() async => throw StateError('No runtime'),
+        loadMarket:(symbol,interval) async => _fixture(symbol,interval)),
+    ));
+    await tester.pumpWidget(chart(first));
+    await tester.pumpAndSettle();
+    symbols.value=tradeSymbols.firstWhere((symbol)=>symbol.code=='XAUUSD');
+    await tester.pump();
+    await tester.pump();
+    expect(oldStarted.isCompleted,isTrue);
+    await tester.pumpWidget(chart(second));
+    await tester.pumpAndSettle();
+    expect(newHistory,1);
+    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+      .supplied.single.candle.close,2401);
+    oldHistory.complete(bars(2100));
+    await tester.pumpAndSettle();
+    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+      .supplied.single.candle.close,2401);
+    await tester.tap(find.byKey(const Key('preview34-chart-more')));
+    await tester.pumpAndSettle();
+    final reload = find.text('Reload candles');
+    await tester.ensureVisible(reload);
+    await tester.tap(reload.hitTestable());
+    await tester.pumpAndSettle();
+    expect(newHistory,2);
+    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+      .supplied.single.candle.close,2501);
   });
 
   testWidgets('delayed first symbol cannot overwrite the current chart', (

@@ -220,13 +220,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   bool get _rangeLoading => _rangeRequest != null;
   _PreviewMarketIssue? _marketIssue;
 
-  (int, bool)? _ctraderReadState;
+  (Preview34CTrader, int, bool)? _ctraderReadState;
 
   void _ctraderChanged() {
     final connection = widget.cTrader;
     final next = connection == null
         ? null
-        : (connection.generation, connection.canRead);
+        : (connection, connection.generation, connection.canRead);
     if (next == _ctraderReadState) return;
     _ctraderReadState = next;
     if (!mounted ||
@@ -255,7 +255,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.symbols.addListener(_chooseFromMarkets);
-    widget.cTrader?.addListener(_ctraderChanged);
+    if (widget.cTrader case final connection?) {
+      _ctraderReadState = (connection, connection.generation, connection.canRead);
+      connection.addListener(_ctraderChanged);
+    }
     if (widget.active) unawaited(_market(restoreInterval: true));
   }
 
@@ -270,6 +273,19 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (oldWidget.cTrader != widget.cTrader) {
       oldWidget.cTrader?.removeListener(_ctraderChanged);
       widget.cTrader?.addListener(_ctraderChanged);
+      if (_symbol.source == TradeSource.ctrader &&
+          _fixture?.script == null && !_fullSynthetic) {
+        // Retire the preceding account's visible and pending bars before
+        // painting the replacement controller's first frame.
+        _context++;
+        _invalidate();
+        _fixture = null;
+        _historyRequest = null;
+        _historicalPage = false;
+        _olderHistoryAttempted = null;
+        _loading = widget.active && widget.cTrader?.canRead == true;
+        _marketIssue = _loading ? null : _PreviewMarketIssue.ctraderDisabled;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _ctraderChanged();
       });

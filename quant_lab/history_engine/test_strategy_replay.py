@@ -114,6 +114,8 @@ class SealedStrategyReplayTests(unittest.TestCase):
                     self.assertEqual(got["processed"], target - 220)
                     self.assertEqual(got["checkpoint_cursor"], 220)
                     self.assertTrue(reads)
+                    if direction == "backward":
+                        self.assertEqual(reads.pop(0), (FIRST + target*PERIOD, FIRST + current*PERIOD))
                     self.assertTrue(all(a < b <= FIRST + target*PERIOD for a,b in reads))
 
             for current, direction, message in (
@@ -129,6 +131,80 @@ class SealedStrategyReplayTests(unittest.TestCase):
                     self.assertEqual(denied["error"]["message"], message)
                     self.assertNotIn("sealed_frame", denied)
                     self.assertEqual(reads, [])
+
+    def test_backward_step_requires_current_block_while_exact_predecessor_stays_available(self):
+        path = self.directory / "prices"
+        current, previous = 129, 128
+        request = self.command(current) | {
+            "command": "deep_replay_step", "direction": "backward",
+            "archive_sha256": self.history.archive_sha256,
+        }
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=store)
+            frame = self.result(worker, previous, persist=True)
+            healthy = worker.handle(request)["sealed_frame"]
+            self.assertEqual((healthy["checkpoint_cursor"], healthy["processed"]), (previous, 0))
+            self.assertEqual(healthy["frame_sha256"], frame["frame_sha256"])
+
+            with SealedHistory(path, secret=SECRET, series=SERIES,
+                               expected_manifest_sha256=self.history.archive_sha256) as mounted:
+                offset = mounted._offsets[1][2]
+            # Only the block containing the alleged current close is unreadable.
+            with path.open("r+b") as fixture:
+                fixture.seek(offset)
+                byte = fixture.read(1)
+                fixture.seek(offset)
+                fixture.write(bytes((byte[0] ^ 1,)))
+            denied = worker.handle(request)
+            self.assertFalse(denied["ok"], denied.get("error"))
+            self.assertNotIn("sealed_frame", denied)
+            self.assertIn("history_seal_corrupt_data", denied["error"]["message"])
+            exact = self.result(worker, previous)
+            self.assertEqual((exact["checkpoint_cursor"], exact["processed"]), (previous, 0))
+            self.assertEqual(exact["frame_sha256"], frame["frame_sha256"])
+
+    def test_backward_current_probe_gap_cancellation_and_deadline_retire_lease(self):
+        from types import SimpleNamespace
+
+        for mode in ("gap", "cancel", "deadline"):
+            with self.subTest(mode=mode):
+                retired = False
+                events = []
+                start = FIRST + 128*PERIOD
+                end = start + PERIOD
+
+                @contextmanager
+                def tracked(check):
+                    def current_rows(a, b):
+                        nonlocal retired
+                        self.assertEqual((a,b), (start,end))
+                        try:
+                            if mode != "gap":
+                                retired = True
+                                yield self.rows[128]
+                        finally:
+                            events.append("cursor")
+
+                    try:
+                        yield SimpleNamespace(first_open_ms=FIRST, end_ms=FIRST+N*PERIOD,
+                                              iter_rows=current_rows)
+                    finally:
+                        events.append("lease")
+
+                provider = replace(self.history, open_history=tracked)
+                request = self.command(129) | {
+                    "command": "deep_replay_step", "direction": "backward",
+                    "archive_sha256": provider.archive_sha256,
+                }
+                with patch.object(strategy_replay, "monotonic",
+                                  side_effect=lambda: 121 if retired and mode == "deadline" else 0):
+                    worker = ReplayProtocol(history_provider=provider)
+                    reply = worker.handle(request, cancelled=lambda: retired and mode == "cancel")
+                self.assertFalse(reply["ok"], reply)
+                self.assertNotIn("sealed_frame", reply)
+                self.assertIn("incomplete" if mode == "gap" else "cancelled", reply["error"]["message"])
+                self.assertEqual(events, ["cursor", "lease"])
 
     def test_step_rejects_stale_archive_before_opening_and_cannot_cross_job_cap(self):
         opens = []
