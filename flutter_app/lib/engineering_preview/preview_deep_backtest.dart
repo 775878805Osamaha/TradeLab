@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../pine_runtime/preview_host_backtest_control.dart';
 import '../pine_runtime/pine_strategy_report.dart' show PineMonthlyRisk;
 import 'preview_monthly_risk.dart';
 import 'preview34_ui.dart';
@@ -270,7 +271,22 @@ final class PreviewDeepCancellation {
   final _requested = Completer<void>();
   bool get requested => _requested.isCompleted;
   Future<void> get signal => _requested.future;
+  PreviewHostBacktestControl? _pause;
+  PreviewHostPause get pause => requested ? PreviewHostPause.unavailable
+      : _pause?.pause ?? PreviewHostPause.unavailable;
+
+  void bindPause(PreviewHostBacktestControl control) {
+    if (!requested) _pause = control;
+  }
+
+  void unbindPause(PreviewHostBacktestControl control) {
+    if (identical(_pause, control)) _pause = null;
+  }
+
+  bool requestPause(bool paused) => !requested && (_pause?.requestPause(paused) ?? false);
+
   void cancel() {
+    _pause = null;
     if (!requested) _requested.complete();
   }
 }
@@ -649,6 +665,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     String iso(DateTime value) =>
         value.toIso8601String().replaceFirst('T', ' ');
+    final pause = _cancellation?.pause ?? PreviewHostPause.unavailable;
     final coverage = _driver?.coverage;
     final receipt = _receipt;
     final summary = coverage != null && receipt != null && _state == _Run.complete
@@ -684,7 +701,18 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     };
     final status = switch (_state) {
       _Run.idle => null,
-      _Run.running => l('تشغيل', 'Running'),
+      _Run.running => switch (pause) {
+        PreviewHostPause.requestingPause => l(
+          'طلب الإيقاف المؤقت؛ بانتظار العامل', 'Pause requested; awaiting worker',
+        ),
+        PreviewHostPause.paused => l(
+          'متوقف مؤقتًا عند نقطة معالجة مؤكدة', 'Paused at a confirmed boundary',
+        ),
+        PreviewHostPause.requestingResume => l(
+          'طلب الاستئناف؛ بانتظار العامل', 'Resume requested; awaiting worker',
+        ),
+        _ => l('تشغيل', 'Running'),
+      },
       _Run.cancelling => l(
         'طلب الإلغاء؛ بانتظار المحرك',
         'Cancellation requested; waiting for engine',
@@ -1008,12 +1036,36 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                 child: Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: _busy
-                      ? PreviewAction(
-                          key: const ValueKey('deep-cancel'),
-                          label: l('إلغاء التشغيل', 'Cancel run'),
-                          showLabel: true,
-                          labelLines: 2,
-                          onPressed: _state == _Run.cancelling ? null : _cancel,
+                      ? Wrap(
+                          spacing: 8,
+                          children: [
+                            if (pause != PreviewHostPause.unavailable)
+                              PreviewAction(
+                                key: const ValueKey('deep-pause'),
+                                label: switch (pause) {
+                                  PreviewHostPause.paused => l('استئناف', 'Resume'),
+                                  PreviewHostPause.requestingPause => l('طلب الإيقاف المؤقت…', 'Pausing…'),
+                                  PreviewHostPause.requestingResume => l('طلب الاستئناف…', 'Resuming…'),
+                                  _ => l('إيقاف مؤقت', 'Pause'),
+                                },
+                                showLabel: true,
+                                labelLines: 2,
+                                onPressed: pause == PreviewHostPause.running || pause == PreviewHostPause.paused
+                                    ? () {
+                                        if (_cancellation?.requestPause(pause == PreviewHostPause.running) == true) {
+                                          setState(() {});
+                                        }
+                                      }
+                                    : null,
+                              ),
+                            PreviewAction(
+                              key: const ValueKey('deep-cancel'),
+                              label: l('إلغاء التشغيل', 'Cancel run'),
+                              showLabel: true,
+                              labelLines: 2,
+                              onPressed: _state == _Run.cancelling ? null : _cancel,
+                            ),
+                          ],
                         )
                       : PreviewAction(
                           key: const ValueKey('deep-run'),

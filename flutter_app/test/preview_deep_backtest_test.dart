@@ -11,6 +11,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
+import 'package:tradelab_flutter/pine_runtime/preview_host_backtest_control.dart';
 
 Finder k(String value) => find.byKey(ValueKey(value));
 
@@ -55,6 +56,18 @@ class _Driver implements PreviewDeepDriver {
           broker: broker,
         ),
       );
+}
+
+class _PauseControl implements PreviewHostBacktestControl {
+  @override
+  var pause = PreviewHostPause.running;
+  @override
+  final result = Completer<Map<String, Object?>>().future;
+  @override
+  bool requestPause(bool paused) {
+    pause = paused ? PreviewHostPause.requestingPause : PreviewHostPause.requestingResume;
+    return true;
+  }
 }
 
 class _PreflightDriver extends _Driver implements PreviewDeepPreflightSource {
@@ -175,6 +188,48 @@ void main() {
     expect(k('deep-preflight-result'), findsNothing);
     expect(driver.starts, 0);
   });
+
+  for (final ar in [false, true]) {
+    testWidgets('Preview observes each attached pause and resume state ar=$ar', (tester) async {
+    final driver = _Driver(mounted());
+    await pump(tester, driver: driver, locale: Locale(ar ? 'ar' : 'en'));
+    await tester.tap(k('deep-run'));
+    await tester.pump();
+    expect(k('deep-pause'), findsNothing);
+    final control = _PauseControl();
+    driver.cancellation.bindPause(control);
+    driver.processed(256);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(ar ? 'إيقاف مؤقت' : 'Pause'), findsOneWidget);
+    await tester.tap(k('deep-pause'));
+    await tester.pump();
+    expect(find.text(ar ? 'طلب الإيقاف المؤقت…' : 'Pausing…'), findsOneWidget);
+    await tester.ensureVisible(k('deep-run-status'));
+    expect(find.text(ar ? 'طلب الإيقاف المؤقت؛ بانتظار العامل'
+        : 'Pause requested; awaiting worker'), findsOneWidget);
+    expect(tester.widget<PreviewAction>(k('deep-pause')).onPressed, isNull);
+    control.pause = PreviewHostPause.paused;
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(ar ? 'استئناف' : 'Resume'), findsOneWidget);
+    expect(find.text(ar ? 'متوقف مؤقتًا عند نقطة معالجة مؤكدة'
+        : 'Paused at a confirmed boundary'), findsOneWidget);
+    if (ar) await captureEvidence(tester, variable: 'TRADELAB_DEEP_PAUSED_EVIDENCE');
+    await tester.tap(k('deep-pause'));
+    await tester.pump();
+    expect(find.text(ar ? 'طلب الاستئناف…' : 'Resuming…'), findsOneWidget);
+    expect(tester.widget<PreviewAction>(k('deep-pause')).onPressed, isNull);
+    control.pause = PreviewHostPause.running;
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(ar ? 'إيقاف مؤقت' : 'Pause'), findsOneWidget);
+    await tester.tap(k('deep-cancel'));
+    await tester.pump();
+    expect(k('deep-pause'), findsNothing);
+    expect(driver.cancellation.requestPause(false), isFalse);
+    driver.finish();
+    await tester.pumpAndSettle();
+    expect(k('deep-pause'), findsNothing);
+    });
+  }
 
   test('UTC preserves month ends and rejects out-of-coverage or invalid dates',
       () {

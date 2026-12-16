@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/preview_host_backtest_control.dart';
 import '../pine_runtime/pine_workspace.dart';
 import '../pine_runtime/pine_strategy_report.dart' show PineMonthlyRisk;
 import 'preview34_closed_candles.dart';
@@ -33,6 +34,15 @@ abstract interface class PreviewDeepHistoryPreflightWorker {
     Map<String, Object?> series,
     Map<String, Object?> selection,
   );
+}
+
+abstract interface class PreviewDeepHistoryControlledWorker {
+  PreviewHostBacktestControl? startControlledBacktest(
+    Map<String, Object?> scope, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required void Function(int) onProcessed,
+  });
 }
 
 abstract interface class PreviewDeepHistoryProgressWorker {
@@ -523,35 +533,35 @@ final class Preview34DeepBacktestDriver
         acquire: (_) => _worker(),
         use: (w, checkActive) async {
           checkActive();
-          if (w is PreviewDeepHistoryProgressWorker) {
-            var acceptingProgress = true;
-            try {
-              return await (w as PreviewDeepHistoryProgressWorker)
-                  .deepBacktestRunWithProgress(
-                scope,
-                source: _script.source,
-                inputs: _script.inputs,
-                onProcessed: (value) {
-                  if (!acceptingProgress || !_current() || cancellation.requested) {
-                    return;
-                  }
-                  if (value <= 0 || value >= count || value % 256 != 0) {
-                    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
-                  }
-                  onProcessed(value);
-                },
-              );
-            } finally {
-              // Retirement and receipt validation may still be in flight,
-              // but the worker no longer owns partial progress delivery.
-              acceptingProgress = false;
+          var acceptingProgress = true;
+          PreviewHostBacktestControl? control;
+          void report(int value) {
+            if (!acceptingProgress || !_current() || cancellation.requested) return;
+            if (value <= 0 || value >= count || value % 256 != 0) {
+              throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
             }
+            onProcessed(value);
           }
-          return w.deepBacktestRun(
-            scope,
-            source: _script.source,
-            inputs: _script.inputs,
-          );
+          try {
+            if (w is PreviewDeepHistoryControlledWorker) {
+              control = (w as PreviewDeepHistoryControlledWorker).startControlledBacktest(
+                scope, source: _script.source, inputs: _script.inputs, onProcessed: report,
+              );
+              if (control != null) {
+                cancellation.bindPause(control);
+                return await control.result;
+              }
+            }
+            if (w is PreviewDeepHistoryProgressWorker) {
+              return await (w as PreviewDeepHistoryProgressWorker).deepBacktestRunWithProgress(
+                scope, source: _script.source, inputs: _script.inputs, onProcessed: report,
+              );
+            }
+            return await w.deepBacktestRun(scope, source: _script.source, inputs: _script.inputs);
+          } finally {
+            acceptingProgress = false;
+            if (control != null) cancellation.unbindPause(control);
+          }
         },
         retire: (w) => w.dispose(),
         cancelled: cancellation.signal,

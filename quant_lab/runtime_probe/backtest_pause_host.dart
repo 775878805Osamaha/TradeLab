@@ -5,6 +5,7 @@ import 'dart:io';
 
 import '../../flutter_app/lib/pine_runtime/src/native_backtest_control.dart';
 import '../../flutter_app/lib/pine_runtime/pine_embedded_replay.dart';
+import '../../flutter_app/lib/pine_runtime/preview_host_backtest_control.dart';
 import '../../flutter_app/lib/pine_runtime/src/native_ffi.dart';
 
 void require(bool value, String message) {
@@ -448,6 +449,51 @@ plot(close)
   } finally {
     if (!releaseBoundary.existsSync()) releaseBoundary.writeAsStringSync('go');
     await mixed.dispose();
+    releaseBoundary.deleteSync();
+  }
+  final typed = await launch();
+  try {
+    final progress = <int>[];
+    final control = startPreviewHostBacktest(
+      typed,
+      archive,
+      source: script,
+      inputs: const {},
+      onProcessed: progress.add,
+    )!;
+    require(
+      !control.requestPause(true),
+      'Preview accepted control before job acknowledgment',
+    );
+    await waitFor(() => control.pause == PreviewHostPause.running);
+    require(
+      control.requestPause(true) &&
+          control.pause == PreviewHostPause.requestingPause &&
+          !control.requestPause(false),
+      'Preview displayed a request as an actual pause',
+    );
+    releaseBoundary.writeAsStringSync('go');
+    await waitFor(() => control.pause == PreviewHostPause.paused);
+    require(
+      progress.isNotEmpty && progress.first == 256,
+      'Preview did not get committed progress',
+    );
+    require(control.requestPause(false), 'Preview resume refused');
+    final signed = await control.result;
+    final reference = await typed.deepBacktestRun(
+      archive,
+      source: script,
+      inputs: const {},
+    );
+    require(
+      jsonEncode(signed) == jsonEncode(reference) &&
+          control.pause == PreviewHostPause.unavailable &&
+          !control.requestPause(true),
+      'Preview adapter receipt or retirement mismatch',
+    );
+  } finally {
+    if (!releaseBoundary.existsSync()) releaseBoundary.writeAsStringSync('go');
+    await typed.dispose();
     releaseBoundary.deleteSync();
   }
   final timed = await PineEmbeddedReplay.start(

@@ -113,3 +113,11 @@ This is a fresh run, not checkpoint resume after cancellation. A host timeout,
 disposal, progress callback error or other transport fault does not use this
 recovery. Failed replacement still preserves the cancellation and leaves the
 launcher faulted.
+
+The Preview driver binds the optional host control only to the current run's
+cancellation token. This uses the same launch, progress and receipt checks
+as the ordinary path. Android/default ABI returns no capability and keeps
+the existing run/cancel UI. An opted-in Linux host exposes Pause only after
+a nonterminal worker acknowledgment, distinguishes a pending request from an
+acknowledged pause, and detaches on cancellation or retirement. Pause is
+in-process only; it does not persist a job or extend its deadlines.

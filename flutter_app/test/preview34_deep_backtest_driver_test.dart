@@ -7,6 +7,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_deep_backtest_dri
 import 'package:tradelab_flutter/engineering_preview/preview34_deep_replay_driver.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+import 'package:tradelab_flutter/pine_runtime/preview_host_backtest_control.dart';
 
 final _pin = 'a' * 64;
 final _digest = 'b' * 64;
@@ -161,6 +162,48 @@ class _ProgressWorker extends _Worker
   }
 }
 
+class _ControlledFixture implements PreviewHostBacktestControl {
+  final completion = Completer<Map<String, Object?>>();
+  @override
+  Future<Map<String, Object?>> get result => completion.future;
+  @override
+  var pause = PreviewHostPause.running;
+  @override
+  bool requestPause(bool paused) {
+    pause = paused ? PreviewHostPause.requestingPause : PreviewHostPause.requestingResume;
+    return true;
+  }
+}
+
+class _ControlledWorker extends _Worker implements PreviewDeepHistoryControlledWorker {
+  _ControlledWorker(this.control);
+  final _ControlledFixture? control;
+  final started = Completer<void>();
+  var fallback = 0;
+  @override
+  PreviewHostBacktestControl? startControlledBacktest(
+    Map<String, Object?> scope, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required void Function(int) onProcessed,
+  }) {
+    query = scope;
+    submittedSource = source;
+    started.complete();
+    return control;
+  }
+
+  @override
+  Future<Map<String, Object?>> deepBacktestRun(
+    Map<String, Object?> scope, {
+    required String source,
+    required Map<String, Object?> inputs,
+  }) {
+    fallback++;
+    return super.deepBacktestRun(scope, source: source, inputs: inputs);
+  }
+}
+
 class _PreflightWorker extends _Worker
     implements PreviewDeepHistoryPreflightWorker {
   _PreflightWorker(this.answer);
@@ -246,6 +289,45 @@ class _AdjacentWorker extends _Worker implements PreviewDeepAdjacentReplayWorker
 }
 
 void main() {
+  for (final mode in ['qualified', 'wrong archive', 'unsupported']) {
+    test('controlled driver only publishes the verified receipt: $mode', () async {
+      final control = mode == 'unsupported' ? null : _ControlledFixture();
+      final worker = _ControlledWorker(control);
+      final mounts = [_Worker(), worker];
+      var n = 0;
+      final driver = (await Preview34DeepBacktestDriver.discover(
+        spotSymbol: 'BTCUSDT', timeframeMs: _frame, script: _script,
+        worker: () async => mounts[n++], cancellation: PreviewDeepCancellation(),
+        current: () => true,
+      ))!;
+      final token = PreviewDeepCancellation();
+      final published = <int>[];
+      final pending = driver.run(_window, cancellation: token, onProcessed: published.add);
+      await worker.started.future;
+      expect(worker.submittedSource, _source);
+      expect(worker.query, {..._scope, 'start_ms': _first, 'end_ms': _end});
+      if (control != null) {
+        expect(token.pause, PreviewHostPause.running);
+        expect(token.requestPause(true), isTrue);
+        expect(token.pause, PreviewHostPause.requestingPause);
+        control.completion.complete(_receipt(
+          archiveSha: mode == 'wrong archive' ? _digest : null,
+        ));
+      }
+      if (mode == 'wrong archive') {
+        await expectLater(pending, throwsA(isA<PreviewDeepFailure>()));
+        expect(published, isEmpty);
+      } else {
+        expect((await pending).processed, 3);
+        expect(published, [3]);
+      }
+      expect(token.pause, PreviewHostPause.unavailable);
+      expect(token.requestPause(false), isFalse);
+      expect(worker.fallback, control == null ? 1 : 0);
+      expect(mounts.map((item) => item.disposals), everyElement(1));
+    });
+  }
+
   for (final mode in ['verified', 'legacy', 'stale', 'wrong archive', 'wrong close']) {
     test('adjacent archive Replay checks exact frame and uses fallback only for legacy: $mode', () async {
       final reply = switch (mode) {
