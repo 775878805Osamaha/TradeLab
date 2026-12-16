@@ -96,6 +96,7 @@ typedef _VerifiedReport = ({
   String timeframe,
   PineRunCoverage? ownerCoverage,
   int companionRows,
+  bool compareHistoricalCloses,
 });
 
 String _label(BuildContext context, String ar, String en) =>
@@ -213,6 +214,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
         timeframe: run.timeframe,
         ownerCoverage: run.ownerCoverage,
         companionRows: run.companionRows,
+        compareHistoricalCloses: run.result.cursor['mode'] == 'historical',
       );
     } on FormatException {
       return null;
@@ -413,7 +415,8 @@ class _ResultPagesState extends State<_ResultPages> {
 
   Widget _page(int index) => switch (index) {
     0 => _Summary(widget.report),
-    1 => _Equity(widget.report.report),
+    1 => _Equity(widget.report.report,
+        compareHistoricalCloses: widget.report.compareHistoricalCloses),
     _ => _LedgerPane(
       report: widget.report.report,
       candles: widget.report.candles,
@@ -997,8 +1000,9 @@ class _MetricCell extends StatelessWidget {
 const _equityPlotInset = 8.0;
 
 class _Equity extends StatefulWidget {
-  const _Equity(this.report);
+  const _Equity(this.report, {required this.compareHistoricalCloses});
   final PineStrategyReport report;
+  final bool compareHistoricalCloses;
   List<PineEquityPoint> get points => report.equity;
 
   @override
@@ -1007,6 +1011,7 @@ class _Equity extends StatefulWidget {
 
 class _EquityState extends State<_Equity> {
   int? _selected;
+  int? _reference;
   bool _drawdown = false;
   late _EquityGeometry _equityGeometry = _EquityGeometry.from(points);
   _EquityGeometry? _drawdownGeometry;
@@ -1026,6 +1031,7 @@ class _EquityState extends State<_Equity> {
     // Do not keep a selection when Replay changes the confirmed prefix.
     if (!identical(oldWidget.points, points)) {
       _selected = null;
+      _reference = null;
       _drawdown = false;
       _equityGeometry = _EquityGeometry.from(points);
       _drawdownGeometry = null;
@@ -1075,6 +1081,10 @@ class _EquityState extends State<_Equity> {
     final p = PreviewPalette.of(context);
     final index = _selected;
     final selected = index == null ? null : points[index];
+    final pin = widget.compareHistoricalCloses ? _reference : null;
+    final reference = pin == null ? null : points[pin];
+    final comparison = index == null || pin == null
+        ? null : widget.report.compareObservedCloses(pin, index);
     final geometry = _geometry;
     final traceColor = _drawdown ? _pnlColor(context, '-1') : p.accent;
     return ListView(
@@ -1148,7 +1158,9 @@ class _EquityState extends State<_Equity> {
                         child: RepaintBoundary(
                           child: CustomPaint(
                             key: const ValueKey('strategy-equity-marker'),
-                            painter: _EquityMarker(geometry, traceColor, index),
+                            painter: _EquityMarker(
+                              geometry, traceColor, p.ink, index, pin,
+                            ),
                           ),
                         ),
                       ),
@@ -1205,6 +1217,68 @@ class _EquityState extends State<_Equity> {
                     ? _metric(geometry.values[index!].abs())
                     : selected.equity,
               ),
+            ),
+          ),
+        if (selected != null && widget.compareHistoricalCloses && points.length > 1)
+          Wrap(
+            spacing: 8,
+            children: [
+              _ResultControl(
+                key: const ValueKey('strategy-equity-set-reference'),
+                label: tr('تثبيت الإغلاق مرجعًا للمقارنة', 'Pin close as comparison reference'),
+                visibleLabel: tr('تثبيت مرجع', 'Pin reference'),
+                onPressed: pin == index ? null : () => setState(() {
+                  _reference = index;
+                }),
+              ),
+              if (reference != null)
+                _ResultControl(
+                  key: const ValueKey('strategy-equity-clear-reference'),
+                  label: tr('إزالة مرجع المقارنة', 'Clear comparison reference'),
+                  visibleLabel: tr('إزالة المرجع', 'Clear reference'),
+                  onPressed: () => setState(() => _reference = null),
+                ),
+            ],
+          ),
+        if (reference != null)
+          _ResultTile(
+            key: const ValueKey('strategy-equity-close-comparison'),
+            title: Text(tr('مقارنة إغلاقين مرصودين', 'Compare observed closes')),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('إغلاق المرجع', 'Reference close')),
+                _sourceText(_utc(reference.timeUtcMs)),
+                _sourceText(reference.equity),
+                if (selected != null && pin != index) ...[
+                  Text(tr('الإغلاق المحدد', 'Selected close')),
+                  _sourceText(_utc(selected.timeUtcMs)),
+                  _sourceText(selected.equity),
+                ],
+                if (pin == index)
+                  Text(tr('اختر إغلاقًا آخر للمقارنة.', 'Select another close to compare.'))
+                else if (comparison == null)
+                  Text(tr('تعذّر مقارنة القيم المؤكدة.', 'The confirmed values cannot be compared.'))
+                else ...[
+                  Text(tr('المحدد ناقص المرجع · فرق القيم فقط',
+                          'Selected minus reference · value differences only')),
+                  for (final (id, title, amount) in [
+                    ('equity', tr('فرق حقوق الحساب', 'Equity difference'), comparison.equity),
+                    ('net', tr('فرق الربح المحقق', 'Realized profit difference'), comparison.netProfit),
+                    ('open', tr('فرق الربح المفتوح', 'Open profit difference'), comparison.openProfit),
+                  ])
+                    KeyedSubtree(
+                      key: ValueKey('strategy-equity-close-delta-$id'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title),
+                          _sourceText(amount),
+                        ],
+                      ),
+                    ),
+                ],
+              ],
             ),
           ),
         _ResultTile(
@@ -2077,18 +2151,26 @@ int preview34EquityPathBuildCount(CustomPainter? painter) =>
     painter is _EquityTrace ? painter.geometry._pathBuilds : -1;
 
 class _EquityMarker extends CustomPainter {
-  const _EquityMarker(this.geometry, this.color, this.selected);
+  const _EquityMarker(
+    this.geometry, this.color, this.referenceColor, this.selected, this.reference,
+  );
   final _EquityGeometry geometry;
-  final Color color;
-  final int? selected;
+  final Color color, referenceColor;
+  final int? selected, reference;
 
   @override
   void paint(Canvas canvas, Size size) {
     const inset = _equityPlotInset;
-    final index = selected;
-    if (index == null || size.width <= 2 * inset || size.height <= 2 * inset) {
-      return;
+    if (size.width <= 2 * inset || size.height <= 2 * inset) return;
+    if (reference case final int i) {
+      final marker = geometry.point(i, size);
+      canvas.drawCircle(marker, 7, Paint()
+        ..color = referenceColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2);
     }
+    final index = selected;
+    if (index == null) return;
     final marker = geometry.point(index, size);
     canvas.drawLine(
       Offset(marker.dx, inset),
@@ -2104,5 +2186,7 @@ class _EquityMarker extends CustomPainter {
   bool shouldRepaint(covariant _EquityMarker old) =>
       !identical(old.geometry, geometry) ||
       old.color != color ||
+      old.referenceColor != referenceColor ||
+      old.reference != reference ||
       old.selected != selected;
 }

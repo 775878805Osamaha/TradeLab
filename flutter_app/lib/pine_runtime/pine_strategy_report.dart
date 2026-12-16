@@ -10,6 +10,12 @@ typedef PineEquityPoint = ({
   String openProfit,
 });
 
+typedef PineObservedCloseDelta = ({
+  String equity,
+  String netProfit,
+  String openProfit,
+});
+
 /// Statistics from the observed confirmed candle prefix.
 typedef PineCloseMetrics = ({
   double amount,
@@ -216,6 +222,31 @@ final class PineStrategyReport {
       }
     }
     return (low: low.equity, high: high.equity);
+  }
+
+  /// Selected minus reference, using only the native decimal receipt fields.
+  /// No return/risk/exposure inference is made about unobserved intervals.
+  PineObservedCloseDelta? compareObservedCloses(int reference, int selected) {
+    if (reference < 0 || reference >= equity.length ||
+        selected < 0 || selected >= equity.length || reference == selected) {
+      return null;
+    }
+    String? difference(String from, String to) {
+      final a = _decodeDirectionAmount(from);
+      final b = _decodeDirectionAmount(to);
+      if (a == null || b == null) return null;
+      final scale = math.max(0, math.max(a.scale, b.scale));
+      return _directionText(
+        _directionAtScale(b, scale) - _directionAtScale(a, scale), scale,
+      );
+    }
+
+    final a = equity[reference], b = equity[selected];
+    final delta = difference(a.equity, b.equity);
+    final net = difference(a.netProfit, b.netProfit);
+    final open = difference(a.openProfit, b.openProfit);
+    if (delta == null || net == null || open == null) return null;
+    return (equity: delta, netProfit: net, openProfit: open);
   }
 
   /// Drawdown amount at each committed close, not an intrabar estimate.

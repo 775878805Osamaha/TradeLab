@@ -61,6 +61,40 @@ if bar_index==2
 );
 
 void main() {
+  test('receipt differences preserve decimal precision and direction', () {
+    final report = PineStrategyReport.fromResult(PineResult.fromWire({
+      'version': 1,
+      'ok': true,
+      'output_sha256': '0' * 64,
+      'source_sha256': '1' * 64,
+      'timing': <String, Object?>{},
+      'cursor': {'mode': 'historical'},
+      'events': [
+        for (final (i, equity, realized, open) in [
+          (1, '9007199254740992.010', '1e-15', '-0.50'),
+          (2, '9007199254740992.020', '2e-15', '0.001'),
+        ])
+          {'strategy': {
+            'time_close': i * 60000,
+            'post_fill': {
+              'equity': equity,
+              'netprofit': realized,
+              'openprofit': open,
+              'closed_count': 0,
+              'fills': [],
+              'new_closed': [],
+            },
+          }},
+      ],
+    }, expectedMode: PineMode.historical))!;
+    expect(report.compareObservedCloses(0, 1),
+        (equity: '0.01', netProfit: '0.000000000000001', openProfit: '0.501'));
+    expect(report.compareObservedCloses(1, 0),
+        (equity: '-0.01', netProfit: '-0.000000000000001', openProfit: '-0.501'));
+    expect(report.compareObservedCloses(0, 0), isNull);
+    expect(report.compareObservedCloses(0, 2), isNull);
+  });
+
   test('trace candidates require literal identity, role, side and witnessed bar', () {
     final trade = <String, Object?>{
       'entry_id': 'L', 'exit_id': 'X', 'direction': 'long',
@@ -1211,9 +1245,119 @@ if bar_index == 2
         expect(tester.takeException(), isNull);
       }
     }
+    const paneKey = ValueKey('strategy-equity-close-comparison');
+    const pinKey = ValueKey('strategy-equity-set-reference');
+    final equityGraph = find.byKey(const ValueKey('strategy-equity-gesture'));
+    final referenceMarker = find.byKey(const ValueKey('strategy-equity-marker'));
+    final comparisonPng = env['TRADELAB_EQUITY_CLOSE_COMPARE_EVIDENCE'];
+    final compareFonts = env['TRADELAB_EQUITY_CLOSE_COMPARE_FONTS'];
+    if (comparisonPng != null && compareFonts != null) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      for (final (family, file) in [
+        ('DirectionArabic', 'NotoSansArabic-Regular.ttf'),
+        ('DirectionLatin', 'NotoSans-Regular.ttf'),
+      ]) {
+        final bytes = File('$compareFonts/$file').readAsBytesSync();
+        await (FontLoader(family)
+              ..addFont(Future.value(ByteData.sublistView(bytes))))
+            .load();
+      }
+    }
+    for (final language in ['en', 'ar']) {
+      final ar = language == 'ar';
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(_subject(lanes, locale: language, scale: 1.25,
+          font: comparisonPng == null || compareFonts == null
+              ? null : ar ? 'DirectionArabic' : 'DirectionLatin'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('strategy-view-1')));
+      await tester.pumpAndSettle();
+
+      Future<void> show(Finder item) async {
+        if (item.evaluate().isEmpty) {
+          final scroll = find.descendant(
+            of: find.byType(Preview34StrategyResults),
+            matching: find.byWidgetPredicate((widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down),
+          );
+          expect(scroll, findsOneWidget);
+          tester.state<ScrollableState>(scroll).position.jumpTo(0);
+          await tester.pumpAndSettle();
+          await tester.scrollUntilVisible(item, 100, scrollable: scroll);
+        }
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+      }
+
+      expect(nativeRun.result.cursor['mode'], 'historical');
+      await show(equityGraph);
+      expect(equityGraph.hitTestable(), findsOneWidget);
+      final firstMarker = tester.getRect(equityGraph);
+      final firstX = firstMarker.left + 10;
+      await tester.tapAt(Offset(firstX, firstMarker.center.dy));
+      await tester.pumpAndSettle();
+      expect((tester.widget<CustomPaint>(referenceMarker).painter as dynamic).selected, 0);
+      final pin = find.byKey(pinKey);
+      await show(pin);
+      expect(tester.getSize(pin).height, greaterThanOrEqualTo(44));
+      await tester.tap(pin);
+      await tester.pumpAndSettle();
+      final compare = find.byKey(paneKey);
+      await show(compare);
+      expect(find.text(ar ? 'اختر إغلاقًا آخر للمقارنة.' : 'Select another close to compare.'),
+          findsOneWidget);
+
+      // The graph may be unmounted above this long compact report.
+      final vertical = find.descendant(
+        of: find.byType(Preview34StrategyResults),
+        matching: find.byWidgetPredicate((widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down),
+      );
+      tester.state<ScrollableState>(vertical).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await show(equityGraph);
+      final visible = tester.getRect(equityGraph);
+      await tester.tapAt(Offset(visible.right - 10, visible.center.dy));
+      await tester.pumpAndSettle();
+      expect((tester.widget<CustomPaint>(referenceMarker).painter as dynamic).reference, 0);
+      expect((tester.widget<CustomPaint>(referenceMarker).painter as dynamic).selected, 3);
+      final delta = find.byKey(const ValueKey('strategy-equity-close-delta-equity'));
+      await show(delta);
+      expect(find.descendant(of: delta, matching: find.text('2')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      if (comparisonPng != null) {
+        final render = tester.renderObject<RenderRepaintBoundary>(find.byKey(_renderKey));
+        await tester.runAsync(() async {
+          final image = await render.toImage(pixelRatio: 1);
+          try {
+            final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            File('$comparisonPng/Strategy-Equity-Compare-$language-Linux.png')
+                .writeAsBytesSync(png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+
+      final clear = find.byKey(const ValueKey('strategy-equity-clear-reference'));
+      await show(clear);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(compare, findsNothing);
+      expect(clear, findsNothing);
+      tester.state<ScrollableState>(vertical).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await show(equityGraph);
+      expect((tester.widget<CustomPaint>(referenceMarker).painter as dynamic).reference, isNull);
+    }
     tester.view.physicalSize = initialSize;
     tester.view.devicePixelRatio = initialRatio;
     await tester.pumpWidget(_subject(lanes));
+    await tester.pumpAndSettle();
+    final summaryTab = find.byKey(const ValueKey('strategy-view-0'));
+    await tester.ensureVisible(summaryTab);
+    await tester.tap(summaryTab);
     await tester.pumpAndSettle();
     expect(find.text('Realized net profit'), findsOneWidget);
     final replacedScript = PineWorkspaceScript(
@@ -1546,6 +1690,8 @@ if bar_index == 2
       find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
       findsNothing,
     );
+    expect(find.byKey(pinKey), findsNothing);
+    expect(find.byKey(paneKey), findsNothing);
     expect(tester.takeException(), isNull);
   }, skip: !hasNative);
 
