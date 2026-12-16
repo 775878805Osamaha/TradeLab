@@ -89,6 +89,64 @@ void main() {
     forward.dispose();
   });
 
+  test('newly supported average and ranks are offered as source completions', () {
+    for (final (prefix, completion) in [
+      ('math.av', 'math.avg'),
+      ('ta.rc', 'ta.rci'),
+      ('ta.percentr', 'ta.percentrank'),
+    ]) {
+      final code = 'value = $prefix';
+      final c = PineSourceController(text: code);
+      c.selection = TextSelection.collapsed(offset: code.length);
+      expect(c.suggestions, contains(completion));
+      expect(c.applySuggestion(completion), isTrue);
+      expect(c.text, 'value = $completion');
+      c.dispose();
+    }
+  });
+
+  test('call sites are exact, bounded and exclude ambiguous source scopes', () {
+    final code = _header + _definition +
+        '// twice(close)\n'
+        'tag = "twice(close)"\n'
+        'first = twice(close)\n'
+        'member = obj.twice(close)\n'
+        'twiceMore = 1\n'
+        'second = twice(open) + twice(low)\n'
+        'if true\n'
+        '    local = twice(close)\n'
+        'helper(z) => twice(z)\n'
+        'multi = plot(\n'
+        'twice(close)\n'
+        ')\n';
+    final controller = PineSourceController(text: code);
+    addTearDown(controller.dispose);
+    final definition = code.indexOf('twice');
+    controller.selection = TextSelection.collapsed(offset: definition + 1);
+    final def = controller.localFunctionForCallSites()!;
+    final list = controller.localCallSites(def);
+    expect(list.truncated, isFalse);
+    expect(list.sites.map((x) => x.line), [6, 9, 9]);
+    expect(
+      list.sites.map((x) => x.range.start),
+      [code.indexOf('twice(close)', code.indexOf('first = ')),
+        code.indexOf('twice(open)'), code.indexOf('twice(low)')],
+    );
+    controller.selection = TextSelection.collapsed(
+        offset: code.indexOf('twice(low)') + 1);
+    expect(controller.localFunctionForCallSites(), def);
+    controller.text = _header + _definition + 'twice(x,y) => x+y\n' +
+        'late = twice(close)\n';
+    controller.selection = TextSelection.collapsed(offset: definition + 1);
+    expect(controller.localFunctionForCallSites(), isNull);
+    controller.text = _header + _definition +
+        List.generate(30, (i) => 'line$i = twice(close)\n').join();
+    controller.selection = TextSelection.collapsed(offset: definition + 1);
+    final capped = controller.localCallSites(controller.localFunctionForCallSites()!);
+    expect(capped.sites.length, 24);
+    expect(capped.truncated, isTrue);
+  });
+
   test('the worker executes the same documented local function source',
       () async {
     final service = await PineRuntimeService.start(
@@ -243,6 +301,29 @@ void main() {
       await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await t.pumpAndSettle();
       expect(source.selection, original);
+
+      final atDefinition = TextSelection.collapsed(offset: definition + 1);
+      source.selection = atDefinition;
+      await t.pumpAndSettle();
+      await tap('pine-line-commands');
+      await tap('pine-local-call-sites');
+      await tap('pine-call-site-$call');
+      expect(source.selection.start, call);
+      expect(source.selection.textInside(source.text), 'twice');
+      expect(source.sourceRevision, revision);
+      await tap('pine-line-commands');
+      await tap('pine-return-to-call');
+      expect(source.selection, atDefinition);
+      await tap('pine-line-commands');
+      await tap('pine-local-call-sites');
+      source.text = '$_script// temporary edit';
+      source.text = _script;
+      source.selection = atDefinition;
+      await t.pumpAndSettle();
+      await tap('pine-call-site-$call');
+      expect(source.selection, atDefinition, reason: 'Old picker must not navigate after source revision changed');
+      source.selection = original;
+      await t.pumpAndSettle();
 
       await t.sendKeyEvent(LogicalKeyboardKey.f12);
       await t.pumpAndSettle();

@@ -71,6 +71,28 @@ final class FootprintInterval {
   int get trades => lastTradeOrdinal - firstTradeOrdinal + 1;
 }
 
+enum FootprintPrintSide { all, buy, sell }
+
+/// Subset of a verified price-band receipt. Binance Spot buyer-maker means
+/// the aggressor sold. Keep original order, parse exact base quantities, and
+/// make no synthetic prints for a side with no observations.
+({List<BinanceRangeTrade> trades, BigInt base}) footprintPrintsBySide(
+  Iterable<BinanceRangeTrade> trades,
+  FootprintPrintSide side,
+) {
+  final visible = <BinanceRangeTrade>[];
+  var base = BigInt.zero;
+  for (final trade in trades) {
+    if ((side == FootprintPrintSide.buy && trade.buyerMaker) ||
+        (side == FootprintPrintSide.sell && !trade.buyerMaker)) {
+      continue;
+    }
+    visible.add(trade);
+    base += BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+  }
+  return (trades: List.unmodifiable(visible), base: base);
+}
+
 typedef FootprintImbalance = ({bool buy, bool sell});
 
 /// Compare only immediately adjacent, observed price bands and positive

@@ -1,7 +1,31 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_raw_drawing_magnet.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  test('magnet only uses the selected raw confirmed candle close', () {
+    const raw = TradeCandle(110, 125, 100, 115);
+    const other = TradeCandle(110, 125, 100, 114);
+    const confirmed = PineChartCandle(raw, 1000, 2000);
+    const unfinished = PineChartCandle(raw, 1000, 2000, confirmed: false);
+    const free = (openUtcMs: 1000, price: 114.75);
+    for (final scale in const [ChartPriceScale(80, 140, 500),
+      ChartPriceScale(80, 140, 500, logarithmic: true, inverted: true)]) {
+      final y = scale.y(raw.close) + 1;
+      expect(pineRawDrawingMagnet(free, pointerY: y, scale: scale,
+          candle: confirmed, market: raw), (openUtcMs: 1000, price: 115.0));
+      expect(pineRawDrawingMagnet(free, pointerY: y, scale: scale,
+          candle: unfinished, market: raw), free);
+      expect(pineRawDrawingMagnet(free, pointerY: y, scale: scale,
+          candle: confirmed, market: other), free);
+      expect(pineRawDrawingMagnet(free, pointerY: scale.y(133), scale: scale,
+          candle: confirmed, market: raw), free);
+    }
+  });
+
   final starts = [
     DateTime.utc(2025, 2, 28, 10, 2, 0, 15).millisecondsSinceEpoch,
     DateTime.utc(2025, 2, 28, 10, 17).millisecondsSinceEpoch,

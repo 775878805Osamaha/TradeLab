@@ -170,6 +170,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
       final prints = _model.bandTrades(address, band,
           revealedSourceCount: tape.source.length);
       final symbol = widget.snapshot.symbol;
+      final base = widget.snapshot.assets?.base;
       if (widget.openInlineBand case final open?) {
         open((close) => _FootprintBandRoute(
               symbol: symbol,
@@ -177,6 +178,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
               start: interval.startUtcMs,
               end: interval.endUtcMs,
               trades: prints,
+              baseAsset: base,
               inlineExit: close,
             ));
       } else {
@@ -187,6 +189,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
             start: interval.startUtcMs,
             end: interval.endUtcMs,
             trades: prints,
+            baseAsset: base,
           ),
         ));
       }
@@ -709,19 +712,50 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   }
 }
 
-class _FootprintBandRoute extends StatelessWidget {
+class _FootprintBandRoute extends StatefulWidget {
   const _FootprintBandRoute(
       {required this.symbol,
       required this.band,
       required this.start,
       required this.end,
       required this.trades,
+      this.baseAsset,
       this.inlineExit});
 
   final String symbol, band;
   final int start, end;
   final List<BinanceRangeTrade> trades;
   final VoidCallback? inlineExit;
+  final String? baseAsset;
+
+  @override
+  State<_FootprintBandRoute> createState() => _FootprintBandRouteState();
+}
+
+class _FootprintBandRouteState extends State<_FootprintBandRoute> {
+  final _list = ScrollController();
+  FootprintPrintSide _side = FootprintPrintSide.all;
+
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FootprintBandRoute oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.trades, widget.trades)) {
+      _side = FootprintPrintSide.all;
+      if (_list.hasClients) _list.jumpTo(0);
+    }
+  }
+
+  void _pick(FootprintPrintSide side) {
+    if (_side == side) return;
+    setState(() => _side = side);
+    if (_list.hasClients) _list.jumpTo(0);
+  }
 
   static String _utc(int ms) =>
       DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
@@ -730,6 +764,11 @@ class _FootprintBandRoute extends StatelessWidget {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final palette = PreviewPalette.of(context);
+    final filtered = footprintPrintsBySide(widget.trades, _side);
+    final trades = filtered.trades;
+    final asset = widget.baseAsset;
+    final volume = BinanceTradeFootprint.quantityLabel(filtered.base);
+    final baseLabel = asset == null ? volume : '$volume $asset';
     return Scaffold(
       key: const Key('preview34-footprint-band-route'),
       backgroundColor: palette.surface,
@@ -744,7 +783,7 @@ class _FootprintBandRoute extends StatelessWidget {
                   key: const Key('preview34-footprint-band-back'),
                   label: l('عودة لبصمة الحجم', 'Back to footprint'),
                   icon: Icons.arrow_back,
-                  onPressed: inlineExit ?? () => Navigator.of(context).pop(),
+                  onPressed: widget.inlineExit ?? () => Navigator.of(context).pop(),
                 ),
               ]),
           Padding(
@@ -752,21 +791,46 @@ class _FootprintBandRoute extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('BINANCE:$symbol · $band',
+                  Text('BINANCE:${widget.symbol} · ${widget.band}',
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
                           color: palette.ink, fontWeight: FontWeight.w700)),
-                  Text('${_utc(start)}\n${_utc(end)}',
+                  Text('${_utc(widget.start)}\n${_utc(widget.end)}',
                       textDirection: TextDirection.ltr,
                       style: TextStyle(color: palette.muted, fontSize: 11)),
                   Text(
                       l('${trades.length} صفقة فعلية في الفترة المغلقة. عرض فقط.',
                           '${trades.length} actual trades in the closed interval. Read-only.'),
                       key: const Key('preview34-footprint-band-count')),
+                  Row(children: [
+                    for (final (side, ar, en) in const [
+                      (FootprintPrintSide.all, 'الكل', 'All'),
+                      (FootprintPrintSide.buy, 'شراء', 'Buy'),
+                      (FootprintPrintSide.sell, 'بيع', 'Sell'),
+                    ])
+                      Expanded(
+                        child: PreviewAction(
+                          key: Key('preview34-footprint-band-side-${side.name}'),
+                          label: l(ar, en),
+                          showLabel: true,
+                          tabIndicator: true,
+                          selected: _side == side,
+                          onPressed: () => _pick(side),
+                        ),
+                      ),
+                  ]),
+                  Text(l('حجم الأصل: $baseLabel', 'Base volume: $baseLabel'),
+                      key: const Key('preview34-footprint-band-side-volume')),
                 ],
               )),
           Expanded(
-              child: ListView.builder(
+              child: trades.isEmpty
+                  ? Center(child: Text(
+                      l('لا توجد صفقات لهذه الجهة في النطاق المثبت.',
+                          'No trades on this side in the witnessed band.'),
+                      key: const Key('preview34-footprint-band-side-empty')))
+                  : ListView.builder(
+            controller: _list,
             key: const Key('preview34-footprint-band-prints'),
             itemCount: trades.length,
             itemBuilder: (context, i) {

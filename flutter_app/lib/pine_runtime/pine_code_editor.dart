@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -28,6 +29,8 @@ typedef PineOutlineEntry = ({
   int line,
   TextRange range,
 });
+
+typedef PineLocalCallSite = ({int line, TextRange range});
 
 /// Lexical presentation and conservative, local completion. The worker
 /// remains the authority for syntax, scopes, overloads, and versions.
@@ -111,6 +114,7 @@ class PineSourceController extends TextEditingController {
     'line.new',
     'low',
     'math.abs',
+    'math.avg',
     'math.max',
     'math.min',
     'math.round',
@@ -150,8 +154,10 @@ class PineSourceController extends TextEditingController {
     'ta.obv',
     'ta.percentile_linear_interpolation',
     'ta.percentile_nearest_rank',
+    'ta.percentrank',
     'ta.pvt',
     'ta.range',
+    'ta.rci',
     'ta.rsi',
     'ta.sma',
     'ta.stdev',
@@ -462,65 +468,122 @@ class PineSourceController extends TextEditingController {
     return (entries: List.unmodifiable(entries), truncated: false);
   }
 
-  /// A deliberately narrow local navigation aid, not compiler resolution.
-  /// Only uniquely named unqualified global functions are indexed here.
-  PineOutlineEntry? localFunctionAtSelection() {
-    if (!selection.isValid || selection.end > text.length ||
-        !value.composing.isCollapsed || text.length > maxSourceLength) return null;
-    final line = lineForOffset(selection.start);
-    if (line.start >= line.end || !_identifier(text.codeUnitAt(line.start)) ||
-        selection.end > line.end) return null;
-    final index = declarationOutline();
-    if (index.truncated || !_provedGlobalStart(line.start)) return null;
-    final partners = _bracketPartners ??= _indexBrackets();
-    final raw = text.substring(line.start, line.end);
-    if (RegExp(r'^(?:import|export|type|method|enum|if|for|while|switch|else)\b')
-        .hasMatch(raw)) return null;
+  bool _selectsRange(int start, int end) => selection.isCollapsed
+      ? start <= selection.start && selection.start <= end
+      : selection.start == start && selection.end == end;
 
-    // The inline body of a function declaration is local even though its
-    // header begins in column one.
-    final header = _callHeader.firstMatch(raw);
-    if (header != null) {
-      final endOfHeader = partners[line.start + header.end - 1];
-      if (endOfHeader != null && endOfHeader < line.end &&
-          _functionArrow.hasMatch(text.substring(endOfHeader + 1, line.end))) {
-        return null;
-      }
-    }
+  bool get _sourceCanIndex => selection.isValid &&
+      selection.end <= text.length &&
+      value.composing.isCollapsed &&
+      text.length <= maxSourceLength;
 
-    _Token? reference;
-    for (final token in _tokens) {
-      if (token.start >= line.end) break;
-      if (token.kind == _TokenKind.identifier &&
-          (selection.isCollapsed
-              ? token.start <= selection.start && selection.start <= token.end
-              : token.start == selection.start && token.end == selection.end)) {
-        reference = token;
-        break;
-      }
+  PineOutlineEntry? _uniqueLocalFunction(String name, List<PineOutlineEntry> entries) {
+    final matches = entries.where((entry) => entry.name == name).take(2);
+    final result = matches.length == 1 ? matches.single : null;
+    return result?.kind == PineOutlineKind.function ? result : null;
+  }
+
+  bool _provedLocalCallToken(_Token reference) {
+    final line = lineForOffset(reference.start);
+    if (line.start >= line.end || !_identifier(text.codeUnitAt(line.start))) {
+      return false;
     }
-    if (reference == null) return null;
     int previous = reference.start - 1, call = reference.end;
     while (previous >= line.start &&
         (text.codeUnitAt(previous) == 32 || text.codeUnitAt(previous) == 9)) {
       previous--;
     }
-    if (previous >= line.start && text.codeUnitAt(previous) == 46) return null;
+    if (previous >= line.start && text.codeUnitAt(previous) == 46) return false;
     while (call < line.end &&
         (text.codeUnitAt(call) == 32 || text.codeUnitAt(call) == 9)) {
       call++;
     }
-    if (call >= line.end || text.codeUnitAt(call) != 40) return null;
+    if (call >= line.end || text.codeUnitAt(call) != 40) return false;
+    final partners = _bracketPartners ??= _indexBrackets();
     final close = partners[call];
     if (close == null || close >= line.end ||
-        _functionArrow.hasMatch(text.substring(close + 1, line.end))) return null;
+        _functionArrow.hasMatch(text.substring(close + 1, line.end))) {
+      return false;
+    }
+    final raw = text.substring(line.start, line.end);
+    if (RegExp(r'^(?:import|export|type|method|enum|if|for|while|switch|else)\b')
+        .hasMatch(raw)) return false;
+    // A single-line body after => remains local despite a global header.
+    final header = _callHeader.firstMatch(raw);
+    if (header != null) {
+      final endOfHeader = partners[line.start + header.end - 1];
+      if (endOfHeader != null && endOfHeader < line.end &&
+          _functionArrow.hasMatch(text.substring(endOfHeader + 1, line.end))) {
+        return false;
+      }
+    }
+    return _provedGlobalStart(line.start);
+  }
 
-    final name = text.substring(reference.start, reference.end);
-    final matches = index.entries.where((entry) => entry.name == name).take(2);
-    final result = matches.length == 1 ? matches.single : null;
-    if (result == null || result.kind != PineOutlineKind.function ||
-        result.range.start >= reference.start) return null;
-    return result;
+  /// A deliberately narrow local navigation aid, not compiler resolution.
+  /// Only uniquely named unqualified global functions are indexed here.
+  PineOutlineEntry? localFunctionAtSelection() {
+    if (!_sourceCanIndex) return null;
+    final index = declarationOutline();
+    if (index.truncated) return null;
+    final line = lineForOffset(selection.start);
+    if (selection.end > line.end) return null;
+    for (final token in _tokens) {
+      if (token.start >= line.end) break;
+      if (token.start < line.start || token.kind != _TokenKind.identifier ||
+          !_selectsRange(token.start, token.end)) continue;
+      final name = text.substring(token.start, token.end);
+      final target = _uniqueLocalFunction(name, index.entries);
+      if (target == null || target.range.start >= token.start ||
+          !_provedLocalCallToken(token)) return null;
+      return target;
+    }
+    return null;
+  }
+
+  /// Resolve a selected function declaration or an already proved call.
+  PineOutlineEntry? localFunctionForCallSites() {
+    if (!_sourceCanIndex) return null;
+    final index = declarationOutline();
+    if (index.truncated) return null;
+    for (final candidate in index.entries) {
+      if (candidate.kind == PineOutlineKind.function &&
+          _selectsRange(candidate.range.start, candidate.range.end)) {
+        return _uniqueLocalFunction(candidate.name, index.entries);
+      }
+    }
+    return localFunctionAtSelection();
+  }
+
+  /// Bounded source witnesses, not complete compiler references. There can
+  /// be valid but unproved uses in local/multiline or overloaded scopes.
+  ({List<PineLocalCallSite> sites, bool truncated}) localCallSites(
+    PineOutlineEntry function,
+  ) {
+    if (text.length > maxSourceLength) return (sites: const [], truncated: true);
+    final index = declarationOutline();
+    if (index.truncated ||
+        _uniqueLocalFunction(function.name, index.entries) != function) {
+      return (sites: const [], truncated: true);
+    }
+    final sites = <PineLocalCallSite>[];
+    var candidates = 0;
+    for (final token in _tokens) {
+      if (token.start <= function.range.end ||
+          token.kind != _TokenKind.identifier ||
+          token.end - token.start != function.name.length ||
+          !text.startsWith(function.name, token.start)) continue;
+      // Don't rescan all previous source for an unbounded number of tokens.
+      if (++candidates > 48) return (sites: List.unmodifiable(sites), truncated: true);
+      if (!_provedLocalCallToken(token)) continue;
+      if (sites.length == 24) return (sites: List.unmodifiable(sites), truncated: true);
+      final line = lineForOffset(token.start);
+      sites.add((
+        line: line.number,
+        range: TextRange(start: token.start, end: token.end),
+      ));
+    }
+    return (sites: List.unmodifiable(sites), truncated: false);
   }
 
   bool _provedGlobalStart(int start) {
@@ -1116,7 +1179,7 @@ class PineTypingFormatter extends TextInputFormatter {
 }
 
 enum _PineLineCommand {
-  comment, duplicate, indent, outdent, bracket, outline, definition, returnCall, undo, redo,
+  comment, duplicate, indent, outdent, bracket, outline, definition, callSites, returnCall, undo, redo,
 }
 
 typedef _PineCallSite = ({
@@ -1330,12 +1393,15 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     VoidCallback? revealBracket,
     VoidCallback? revealOutline,
     void Function(_PineCallSite)? revealDefinition,
+    void Function(_PineCallSite)? revealCallSites,
   }) async {
     if (!widget.enabled) return;
     final controller = widget.controller;
     final original = controller.value;
     final site = _rememberCall();
     final candidate = revealDefinition == null ? null : controller.localFunctionAtSelection();
+    final sitesTarget = revealCallSites == null
+        ? null : controller.localFunctionForCallSites();
     final back = _callSite;
     String localize(BuildContext panel, String ar, String en) =>
         widget.localizePreviewTools ? previewLabel(panel, ar, en) : ar;
@@ -1388,6 +1454,13 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
               onTap: candidate == null ? null :
                   () => Navigator.pop(panel, _PineLineCommand.definition),
             ),
+          if (sitesTarget != null)
+            PreviewRow(
+              key: const ValueKey('pine-local-call-sites'),
+              title: localize(panel, 'مواضع استدعاء الدالة', 'Function call sites'),
+              subtitle: sitesTarget.name,
+              onTap: () => Navigator.pop(panel, _PineLineCommand.callSites),
+            ),
           if (back != null && _currentCall(back))
             PreviewRow(
               key: const ValueKey('pine-return-to-call'),
@@ -1416,6 +1489,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
       case _PineLineCommand.bracket: revealBracket?.call();
       case _PineLineCommand.outline: revealOutline?.call();
       case _PineLineCommand.definition: revealDefinition?.call(site);
+      case _PineLineCommand.callSites: revealCallSites?.call(site);
       case _PineLineCommand.returnCall: _returnToCall();
       case _PineLineCommand.undo:
         if (_undo.value.canUndo) _undo.undo();
@@ -1424,6 +1498,68 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
         if (_undo.value.canRedo) _undo.redo();
         _focus.requestFocus();
     }
+  }
+
+  Future<void> _showCallSites(
+    _PineCallSite source,
+    double lineHeight,
+    TextStyle style,
+    TextScaler scaler,
+  ) async {
+    if (!widget.enabled || !_currentCall(source) ||
+        source.selection != widget.controller.selection) return;
+    final controller = widget.controller;
+    final function = controller.localFunctionForCallSites();
+    if (function == null) return;
+    final index = controller.localCallSites(function);
+    String l(BuildContext c, String ar, String en) =>
+        widget.localizePreviewTools ? previewLabel(c, ar, en) : ar;
+    final selected = await showPreviewPanel<PineLocalCallSite>(
+      context,
+      l(context, 'مواضع استدعاء الدالة', 'Function call sites'),
+      Builder(builder: (panel) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+            child: Text(function.name, textDirection: TextDirection.ltr),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+            child: Text(l(panel,
+                'استدعاءات محلية مؤكدة في النطاق العام فقط.',
+                'Only verified top-level local calls.')),
+          ),
+          if (index.sites.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(l(panel, 'لم يُعثر على استدعاء مؤكّد.',
+                  'No verified call site found.')),
+            ),
+          for (final call in index.sites)
+            PreviewRow(
+              key: ValueKey('pine-call-site-${call.range.start}'),
+              title: l(panel, 'السطر ${call.line}', 'Line ${call.line}'),
+              onTap: () => Navigator.pop(panel, call),
+            ),
+          if (index.truncated)
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(l(panel, 'توقّف البحث عند حدّ الفهرس.',
+                  'The search reached its index limit.')),
+            ),
+        ],
+      )),
+      fitContent: true,
+      waitForDismissal: true,
+    );
+    if (!mounted || selected == null || !widget.enabled ||
+        !_currentCall(source) || controller.selection != source.selection ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    _returnScrollEpoch++;
+    _callSite = source;
+    _reveal(selected.range, lineHeight, style, scaler);
   }
 
   Future<void> _showOutline(
@@ -1984,6 +2120,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                           revealOutline: quickOutline ? null : revealOutline,
                           revealDefinition: (_PineCallSite site) =>
                               _visitFunction(site, measured.height, style, scaler),
+                          revealCallSites: (_PineCallSite site) =>
+                              unawaited(_showCallSites(site, measured.height, style, scaler)),
                         ) : null,
                       ),
                       if (quickHistory) ...[

@@ -715,6 +715,35 @@ void main() {
         }
       });
     }
+    for (final (side, expectedSide, amount) in [
+      ('buy', false, firstBand.buy),
+      ('sell', true, firstBand.sell),
+    ]) {
+      await t.tap(find.byKey(Key('preview34-footprint-band-side-$side')));
+      await t.pumpAndSettle();
+      final selectedPrints =
+          prints.where((trade) => trade.buyerMaker == expectedSide).toList();
+      final count = find.byKey(const Key('preview34-footprint-band-count'));
+      expect(t.widget<Text>(count).data,
+          startsWith('${selectedPrints.length} actual trades'));
+      expect(
+          t.widget<Text>(find.byKey(
+              const Key('preview34-footprint-band-side-volume'))).data,
+          startsWith('Base volume: ${qty(amount)}'));
+      if (selectedPrints.isEmpty) {
+        expect(find.byKey(const Key('preview34-footprint-band-side-empty')),
+            findsOneWidget);
+      } else {
+        expect(find.byKey(Key(
+            'preview34-footprint-band-trade-${selectedPrints.first.id}')),
+            findsOneWidget);
+      }
+      for (final opposite in prints.where(
+          (trade) => trade.buyerMaker != expectedSide)) {
+        expect(find.byKey(Key('preview34-footprint-band-trade-${opposite.id}')),
+            findsNothing);
+      }
+    }
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(t.widget<Text>(witness).data, unchangedWitness);

@@ -272,6 +272,41 @@ void main() {
       final blocked = key('drawing-exact-coordinates');
       expect(tester.widget<PreviewRow>(blocked).onTap, isNull);
       expect(lines().first.first, trend.first);
+      await tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
+      final magnet = key('drawing-raw-price-magnet');
+      expect(tester.widget<PreviewAction>(magnet).selected, isFalse);
+      final rawPane = tester.widget<PineViewportGesturePane>(pane);
+      final rendered = tester.widget<CustomPaint>(candlePainter).painter!
+          as PineWorkspaceCandlePainter;
+      final bounds = tester.getRect(candlePainter);
+      final sample = rendered.viewport.indexAt(x: bounds.width * .45,
+          plotWidth: bounds.width, candleCount: rawPane.candles.length)!;
+      final cash = rawPane.candles[sample].close;
+      final open = rawPane.revealedOpenUtcMs[sample];
+      expect(rawPane.revealedMarketCandles[sample].candle, same(rawPane.candles[sample]));
+      final dx = rendered.viewport.chartX(index: sample,
+          plotWidth: bounds.width, candleCount: rawPane.candles.length);
+      final dy = rendered.scale.y(cash) + 1;
+      Future<void> placeCross() async {
+        await tools();
+        await tap(find.text(ar ? 'خط متقاطع' : 'Cross line'));
+        await tester.tapAt(bounds.topLeft + Offset(dx, dy));
+        await tester.pumpAndSettle();
+      }
+      await placeCross();
+      expect(lines().last.first.openUtcMs, open);
+      expect(lines().last.first.price, isNot(cash));
+      await tap(undo);
+      await tap(magnet);
+      expect(tester.widget<PreviewAction>(magnet).selected, isTrue);
+      await placeCross();
+      final crossed = lines().last;
+      expect(crossed.kind, PineWitnessDrawingKind.crossLine);
+      expect(crossed.first, (openUtcMs: open, price: cash));
+      expect(crossed.last, crossed.first);
+      await _capture(tester, figure, '$language-390-raw-price-magnet');
+      await tap(undo);
+      expect(lines().last, same(triangle));
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);

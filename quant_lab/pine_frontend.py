@@ -155,7 +155,7 @@ LOG_CALLS = frozenset({"log.info", "log.warning", "log.error"})
 
 NATIVE = {"runtime.error": (1, 1), "indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10),
           "timestamp": (1, 7), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.round": (1,2), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "fixnan": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
-          "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
+          "math.min": (2, 64), "math.max": (2, 64), "math.avg": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
 NATIVE.update({name: (1, 2) for name in CALENDAR_PARTS})
 NATIVE.update({name: (1, 65) for name in LOG_CALLS})
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
@@ -777,7 +777,7 @@ def compile_pine(source):
     def pure_scalar_math(expr):
         # A local receiver or user method named "math" must not inherit
         # constant qualification from the native namespace.
-        return (expr.tag == "call" and expr.value in SCALAR_FLOAT_MATH
+        return (expr.tag == "call" and (expr.value in SCALAR_FLOAT_MATH or expr.value=="math.avg")
                 and "math" not in qualified and "math" not in may_shadow)
 
     def timestamp_date_constructor(expr):

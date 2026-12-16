@@ -2333,6 +2333,23 @@ class PineRuntime:
                 if not number(a):
                     raise t.error("math.sign requires numeric input")
                 return (a>0)-(a<0)
+            elif name == "math.avg":
+                if not all(x is None or number(x) for x in v):
+                    raise t.error("math.avg requires numeric operands")
+                if None in v:
+                    return None
+                if all(type(x) is int for x in v):
+                    # Preserve int64 differences before converting the mean.
+                    return sum(v) / len(v)
+                try:
+                    if not any(type(x) is int and abs(x) > 2**53 for x in v):
+                        return math.fsum(v) / len(v)
+                except OverflowError:
+                    # A representable mean can still have an overflowing sum.
+                    pass
+                # Also avoid losing int64 units in mixed numeric averages.
+                # Exact rational fallback is bounded by native variadic arity.
+                return float(sum(map(Fraction,v)) / len(v))
             elif name in {"math.abs", "math.min", "math.max"}:
                 if not all(x is None or number(x) for x in v):
                     raise t.error("math functions accept numeric values in this subset")
@@ -2601,6 +2618,9 @@ class PineRuntime:
                                 if dtype:
                                     return dtype
                 if e.value=="math.sum":
+                    return "float"
+                if (e.value == "math.avg" and "math" not in current
+                        and ("function", e.value) not in self.functions):
                     return "float"
                 if e.value in {"math.min","math.max"}:
                     values={inferred_expression(a,requested) for a in e.args}

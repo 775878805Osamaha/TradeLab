@@ -18,6 +18,7 @@ import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
 import 'pine_chart_adapter.dart' show PineChartCandle;
+import 'pine_raw_drawing_magnet.dart';
 
 part 'pine_drawing_shelf.dart';
 part 'pine_drawing_rail_favorites.dart';
@@ -182,6 +183,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   bool _drawing = false;
   bool _trendAngleSnap = false;
+  bool _drawingMagnet = false;
+
+  bool get _canMagnetDrawings =>
+      widget.displayScaleCandles == null &&
+      _axisTimes.isNotEmpty &&
+      widget.revealedMarketCandles.length == _axisTimes.length &&
+      widget.candles.length == _axisTimes.length;
   bool _mobileDrawingRailOpen = false;
   bool _railPreferencesReady = false;
   bool _railPreferencesBusy = false;
@@ -1093,6 +1101,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (bookmarkScopeChanged) {
       _retireViewportBookmark();
       _trendAngleSnap = false;
+      _drawingMagnet = false;
     }
     if (!_canShowMobileDrawingRail || bookmarkScopeChanged ||
         oldWidget.drawingShelfScope != widget.drawingShelfScope ||
@@ -1149,6 +1158,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         _selectedDrawing = null;
       }
     }
+    if (!_canMagnetDrawings || !widget.drawingWitness ||
+        widget.witnessStyle?.editDrawings != true) _drawingMagnet = false;
     if (oldWidget.drawingWitness && !widget.drawingWitness) {
       _trendAngleSnap = false;
       _drawingObjectScopes++;
@@ -1756,6 +1767,25 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         : null;
   }
 
+  PineWitnessAnchor? _pickDrawingAnchor(
+    Offset point, Size plot, ChartPriceScale scale, PineWitnessDrawingKind kind,
+  ) {
+    final picked = PineWitnessTrend.pick(point, _axisTimes, _viewport, scale, plot);
+    if (picked == null || !_drawingMagnet || !_canMagnetDrawings ||
+        kind.isFreehand ||
+        kind == PineWitnessDrawingKind.vertical ||
+        kind == PineWitnessDrawingKind.signpost ||
+        kind == PineWitnessDrawingKind.positionScenario ||
+        kind == PineWitnessDrawingKind.regression) return picked;
+    final index = PineWitnessTrend._indexOfTime(_axisTimes, picked.openUtcMs);
+    if (index == null) return picked;
+    return pineRawDrawingMagnet(
+      picked, pointerY: point.dy, scale: scale,
+      candle: widget.revealedMarketCandles[index],
+      market: widget.candles[index],
+    );
+  }
+
   void _tap(Offset point, Size plot, ChartPriceScale scale) {
     if (_placingAnnotation || !point.isFinite || !(Offset.zero & plot).contains(point)) return;
     if (_drawingKind == PineWitnessDrawingKind.positionScenario && _pending != null) {
@@ -1779,13 +1809,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           kind: _drawingKind, fill: PineWitnessFill.none, plotTextAnchor: anchor));
       return;
     }
-    final next = PineWitnessTrend.pick(
-      point,
-      _axisTimes,
-      _viewport,
-      scale,
-      plot,
-    );
+    final next = _pickDrawingAnchor(point, plot, scale, _drawingKind);
     if (next == null) return;
     if (_drawingKind == PineWitnessDrawingKind.doubleCurve) {
       if (_patternDraft.length == 1 && _patternDraft.first == next) return;
@@ -2125,7 +2149,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             : null)
         : _trendAngleSnap && old.kind == PineWitnessDrawingKind.trend
         ? _pickTrendAngle(endpoint == 0 ? old.last : old.first, point, plot, scale)
-        : PineWitnessTrend.pick(point, _axisTimes, _viewport, scale, plot);
+        : _pickDrawingAnchor(point, plot, scale, old.kind);
     if (next == null) return;
     final baseNext = old.kind == PineWitnessDrawingKind.regression
         ? (openUtcMs: next.openUtcMs, price: endpoint == 0 ? old.first.price : old.last.price)
@@ -3534,6 +3558,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         onPressed: !_canRedoDrawing
                             ? null
                             : () => setState(() => _restoreDrawingState(redo: true)),
+                      ),
+                    if (ownedToolbar && editable && _canMagnetDrawings)
+                      PreviewAction(
+                        key: const Key('drawing-raw-price-magnet'),
+                        label: previewLabel(context, 'مغناطيس أسعار الشمعة الأصلية',
+                            'Raw candle price magnet'),
+                        icon: Icons.adjust,
+                        selected: _drawingMagnet,
+                        onPressed: () => setState(() {
+                          _drawingMagnet = !_drawingMagnet;
+                        }),
                       ),
                     if (ownedToolbar && editable &&
                         (_drawing && _drawingKind == PineWitnessDrawingKind.trend ||
