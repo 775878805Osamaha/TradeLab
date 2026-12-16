@@ -512,6 +512,12 @@ void main() {
 
     expect(t.widget<Text>(node('witness')).data,
         'Trades #2004–2007 · right witness #2008');
+    await tap('witness-previous');
+    expect(t.widget<Text>(node('witness')).data,
+        'Trades #2001–2003 · right witness #2004');
+    await tap('witness-next');
+    expect(t.widget<Text>(node('witness')).data,
+        'Trades #2004–2007 · right witness #2008');
     await tap('toggle-source');
     expect(node('source-trade-2008'), findsNothing);
     await tap('source-trade-2005');

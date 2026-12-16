@@ -26,6 +26,12 @@ class LocalLab:
         from strategy_registry import StrategyRegistry
         return StrategyRegistry(self)
 
+    def experiment_identity(self, revision, seed_job_id):
+        """Describe an offline intent; never enqueue or execute its draft."""
+        from experiment_identity import identify
+
+        return identify(self, revision, seed_job_id)
+
     def put(self, blob):
         key=sha256(blob).hexdigest()
         target=self.root/key

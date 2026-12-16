@@ -7,6 +7,7 @@ import '../data/binance_witnessed_trade_intervals.dart';
 import '../data/causal_market_event_tape.dart';
 import 'preview34_ui.dart';
 import 'preview34_event_axis_pinch.dart';
+import 'preview34_event_witness_navigation.dart';
 
 class Preview34VolumeCandles extends StatefulWidget {
   const Preview34VolumeCandles(
@@ -96,6 +97,21 @@ class _VolumeState extends State<Preview34VolumeCandles> {
       _center(
           index == null || index < _first ? _bars.length - 1 : index - _first);
     }
+  }
+
+  void _inspect(BinanceVolumeCandles observed, int index, {bool focus = false}) {
+    if (!identical(observed, _data) || index < 0 || index >= _bars.length) return;
+    final tape = observed.tape;
+    final address =
+        tape.addressAt(_first + index, revealedSourceCount: tape.source.length);
+    if (address == null) return;
+    setState(() {
+      _sourceReceiptTrades = null;
+      _explicitTradeAnchor = false;
+      _picked = address;
+      _selectedTrade = _bars[index].interval.lastTradeOrdinal;
+    });
+    if (focus) _center(index);
   }
 
   void _center(int selected) {
@@ -206,7 +222,8 @@ class _VolumeState extends State<Preview34VolumeCandles> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final snapshot = widget.snapshot;
-    final tape = _data.tape;
+    final observed = _data;
+    final tape = observed.tape;
     final address = _picked;
     final resolved = address == null
         ? null
@@ -396,19 +413,7 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                                             final i =
                                                 (tap.localPosition.dx / step)
                                                     .floor();
-                                            if (i < 0 || i >= _bars.length)
-                                              return;
-                                            setState(() {
-                                              _sourceReceiptTrades = null;
-                                              _explicitTradeAnchor = false;
-                                              _picked = tape.addressAt(
-                                                  _first + i,
-                                                  revealedSourceCount:
-                                                      tape.source.length);
-                                              _selectedTrade = _bars[i]
-                                                  .interval
-                                                  .lastTradeOrdinal;
-                                            });
+                                            _inspect(observed, i);
                                           },
                                           child: CustomPaint(
                                             key: const Key(
@@ -464,6 +469,15 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                   key: const Key(
                       'preview34-binance-volume-selection-unavailable')),
             if (selected != null) ...[
+              Preview34EventWitnessNavigation(
+                prefix: 'preview34-binance-volume',
+                previous: selectedIndex > 0
+                    ? () => _inspect(observed, selectedIndex - 1, focus: true)
+                    : null,
+                next: selectedIndex + 1 < _bars.length
+                    ? () => _inspect(observed, selectedIndex + 1, focus: true)
+                    : null,
+              ),
               Text(
                   l('حجم الأصل: ${BinanceSpotBaseQuantity.label(selected.volume)} · ${selected.trades} صفقة',
                       'Base volume: ${BinanceSpotBaseQuantity.label(selected.volume)} · ${selected.trades} trades'),
