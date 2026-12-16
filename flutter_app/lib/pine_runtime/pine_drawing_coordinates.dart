@@ -76,6 +76,9 @@ abstract final class PineDrawingMarketCoordinates {
     return kind.hasExactMarketCoordinates &&
         a.price.isFinite &&
         b.price.isFinite &&
+        // Gann slope and Fib range must be representable before projection.
+        (!(kind.isGann || kind == PineWitnessDrawingKind.fibonacci) ||
+            (b.price - a.price).isFinite) &&
         (!logarithmic || (a.price > 0 && b.price > 0)) &&
         PineWitnessTrend._indexOfTime(revealed, a.openUtcMs) != null &&
         PineWitnessTrend._indexOfTime(revealed, b.openUtcMs) != null &&

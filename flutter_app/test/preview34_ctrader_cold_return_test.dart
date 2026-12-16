@@ -318,6 +318,28 @@ void main() {
     });
   }
 
+  test('startup blocks reconnect until invalid saved proof is erased', () async {
+    final store = _Store()..value = '{'..failClear = true;
+    var checks = 0;
+    final broker = _client(store, selfService: true, verified: (_) async {
+      checks++;
+      return false;
+    });
+    addTearDown(broker.dispose);
+    await broker.acceptReturn(_linked);
+    expect(broker.phase, Preview34CTraderPhase.disconnected);
+    expect(broker.pendingCancellation, PreviewCTraderPendingCancellation.failed);
+    await broker.connect();
+    expect(checks, 0);
+    expect(store.value, '{');
+    store.failClear = false;
+    expect(await broker.cancelPendingConnection(), isTrue);
+    expect(store.value, isNull);
+    await broker.connect();
+    expect(checks, 1);
+    expect(broker.phase, Preview34CTraderPhase.rejected);
+  });
+
   test('disconnect during the secure write prevents launch and erases the stale proof', () async {
     final store=_Store();
     var launches=0;

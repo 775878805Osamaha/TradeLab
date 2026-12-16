@@ -4778,7 +4778,8 @@ enum PineWitnessDrawingKind {
       this == trend || this == ray || this == extendedLine ||
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
-      this == ellipse || this == circle || isFibResistance;
+      this == ellipse || this == circle || isFibResistance || isGann ||
+      this == fibonacci;
 
 
   String get waveLabels => switch (this) {

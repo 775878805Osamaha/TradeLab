@@ -198,6 +198,51 @@ void main() {
       expect(lines().last.palette, 2);
       expect(((lines().last as dynamic).gannMask as int) & (1 << 7), 0);
       await _capture(tester, figure, '$language-390-gann');
+      final styledFan = lines().last;
+
+      Future<void> coordinates(int index) async {
+        await tools();
+        await tap(key('drawing-open-objects'));
+        await tap(key('drawing-object-select-$index'));
+        await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+        await tap(key('drawing-exact-coordinates'));
+        await tap(key('drawing-coordinate-last'));
+      }
+
+      await coordinates(1);
+      await tester.enterText(key('drawing-coordinate-price-1'),
+          styledFan.first.price.toString());
+      await tester.pump();
+      await tap(key('drawing-coordinate-apply'));
+      expect(lines().last, same(styledFan)); // zero calibration rejected
+      expect(key('drawing-coordinate-price-1'), findsOneWidget);
+      await tester.enterText(key('drawing-coordinate-price-1'),
+          ar ? '١٠٥٫١٢٥' : '105.125');
+      await tester.pump();
+      await _capture(tester, figure, '$language-390-gann-exact');
+      await tap(key('drawing-coordinate-apply'));
+      expect(lines().last.last.price, 105.125);
+      expect(lines().last.last.openUtcMs, styledFan.last.openUtcMs);
+      expect(lines().last.first, styledFan.first);
+      expect(lines().last.gannMask, styledFan.gannMask);
+      expect(lines().last.palette, styledFan.palette);
+      await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
+      expect(lines().last, same(styledFan));
+
+      await tools();
+      await tap(find.text(ar ? 'تصحيح فيبوناتشي' : 'Fibonacci retracement'));
+      await place(.28, .25);
+      await place(.62, .38);
+      final retracement = lines().last;
+      expect(retracement.kind, PineWitnessDrawingKind.fibonacci);
+      await coordinates(2);
+      await tester.enterText(
+          key('drawing-coordinate-price-1'), ar ? '١٠٨٫٢٥' : '108.25');
+      await tester.pump();
+      await tap(key('drawing-coordinate-apply'));
+      expect(lines().last.last.price, 108.25);
+      expect(lines().last.first, retracement.first);
+      expect(lines().last.last.openUtcMs, retracement.last.openUtcMs);
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);

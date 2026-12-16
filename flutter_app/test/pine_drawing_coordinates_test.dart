@@ -70,6 +70,31 @@ void main() {
             logarithmic: true),
         isFalse);
   });
+  test('Gann and Fibonacci edits preserve nondegenerate raw calibration', () {
+    for (final kind in [
+      PineWitnessDrawingKind.gannBox,
+      PineWitnessDrawingKind.gannFan,
+      PineWitnessDrawingKind.fibonacci,
+    ]) {
+      const floor = 104.125, ceiling = 112.125;
+      final point1 = (openUtcMs: starts[0], price: floor);
+      final point2 = (openUtcMs: starts[2], price: ceiling);
+      bool accepts(PineWitnessAnchor a, PineWitnessAnchor b,
+              {bool log = false}) =>
+          PineDrawingMarketCoordinates.validAnchors(kind, [a, b], starts,
+              logarithmic: log);
+      expect(accepts(point1, point2), isTrue);
+      expect(accepts(point1, (openUtcMs: starts[0], price: ceiling)), isFalse);
+      expect(accepts(point1, (openUtcMs: starts[1], price: floor)), isFalse);
+      expect(accepts(point1, (openUtcMs: starts[1], price: -1.0), log: true),
+          isFalse);
+      expect(
+          accepts((openUtcMs: starts[0], price: -1.7e308),
+              (openUtcMs: starts[2], price: 1.7e308)),
+          isFalse);
+    }
+  });
+
   test('all Elliott pivots must be revealed, ordered and valid together', () {
     final opens = [for (var i = 0; i < 8; i++) 1000000 + i * 5000];
     final points = [

@@ -396,13 +396,11 @@ final class Preview34CTrader extends ChangeNotifier {
             value['origin'] != _ownerQuoteOrigin ||
             value['verifier'] is! String || !_ownerOpaque.hasMatch(value['verifier'] as String) ||
             value['issuedUtcMs'] is! int || value['expiresUtcMs'] is! int) {
-          await store.clear();
-          return;
+          throw const FormatException('Pending cTrader return is not eligible.');
         }
         final issued = value['issuedUtcMs'] as int, expires = value['expiresUtcMs'] as int;
         if (issued > now || expires <= now || expires <= issued || expires-issued > 600000) {
-          await store.clear();
-          return;
+          throw const FormatException('Pending cTrader return is not eligible.');
         }
         _verifier = value['verifier'] as String;
         _ownerFlowOpened = _ownerReturnArmed = true;
@@ -413,7 +411,7 @@ final class Preview34CTrader extends ChangeNotifier {
     } on Object {
       if (!_current(stamp)) return;
       // Corrupt or inaccessible storage cannot establish return authority.
-      await _serializePending(store.clear).catchError((Object _) {});
+      await _retirePendingConnection(Preview34CTraderPhase.disconnected);
     }
   }
 
