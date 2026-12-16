@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../pine_runtime/deep_backtest_window_bounds.dart';
 import '../pine_runtime/preview_host_backtest_control.dart';
 import '../pine_runtime/pine_strategy_report.dart' show PineMonthlyRisk;
 import 'preview_monthly_risk.dart';
@@ -63,22 +64,15 @@ final class PreviewDeepCoverage {
   final Duration interval;
   final int candles, maxRunBars;
 
+  DeepBacktestWindowBounds? boundsFor(PreviewDeepWindow window) =>
+      deepBacktestWindowBounds(
+        start: window.start, end: window.end,
+        firstMounted: firstUtc, endMounted: endUtc, interval: interval,
+      );
+
   int? barsIn(PreviewDeepWindow window) {
-    final start = window.start.difference(firstUtc).inMilliseconds;
-    final end = window.end.difference(firstUtc).inMilliseconds;
-    final stride = interval.inMilliseconds;
-    if (!window.start.isUtc ||
-        !window.end.isUtc ||
-        window.start.microsecond != 0 ||
-        window.end.microsecond != 0 ||
-        start < 0 ||
-        window.end.isAfter(endUtc) ||
-        end <= start ||
-        start % stride != 0 ||
-        end % stride != 0) {
-      return null;
-    }
-    return (end - start) ~/ stride;
+    final bounds = boundsFor(window);
+    return bounds?.outsideMount == 0 ? bounds!.requested : null;
   }
 
   PreviewDeepWindow? forPeriod(
@@ -693,7 +687,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
       from: _from.text,
       until: _until.text,
     );
-    final count = requested == null ? null : coverage!.barsIn(requested);
+    final windowBounds = requested == null ? null : coverage!.boundsFor(requested);
+    final count = windowBounds?.outsideMount == 0 ? windowBounds!.requested : null;
     final admission = switch ((coverage, requested, count)) {
       (null, _, _) when _mount != null => l(
         'جارٍ فحص الأرشيف المحلي الموثّق…',
@@ -916,9 +911,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                     if (requested != null) ...[
                       PreviewRow(
                         title: l('النطاق المحدد', 'Requested window'),
-                        subtitle: count == null
+                        subtitle: windowBounds == null
                             ? null
-                            : '${l('الشموع المطلوبة', 'Requested candles')}: $count',
+                            : '${l('الشموع المطلوبة', 'Requested candles')}: ${windowBounds.requested}',
                       ),
                       _DateRange(
                         start: iso(requested.start),
@@ -926,6 +921,17 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         ink: colors.muted,
                       ),
                     ],
+                    if (windowBounds != null &&
+                        windowBounds.outsideMount > 0 &&
+                        _preflight == null)
+                      PreviewRow(
+                        key: const ValueKey('deep-local-window-bounds'),
+                        title: l('تقدير محلي حسب حدود الأرشيف', 'Local estimate by archive bounds'),
+                        subtitle: l(
+                          'داخل حدود الأرشيف: ${windowBounds.insideMount} · خارجها: ${windowBounds.outsideMount}',
+                          'Within archive bounds: ${windowBounds.insideMount} · Outside: ${windowBounds.outsideMount}',
+                        ),
+                      ),
                     if (requested != null && coverage != null) ...[
                       if (_driver is PreviewDeepPreflightSource)
                         PreviewAction(

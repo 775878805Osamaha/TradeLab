@@ -169,6 +169,8 @@ void main() {
     await t.pumpAndSettle();
     expect(plot, findsOneWidget);
     expect(market, findsNothing);
+    expect(find.byKey(const Key('preview34-point-figure-locate-candle')),
+        findsNothing);
     expect(
         find.byKey(const Key('preview34-point-figure-inspection-unavailable')),
         findsOneWidget);
@@ -227,11 +229,18 @@ void main() {
     await t.tap(find.byKey(const Key('preview34-point-figure-zoom-in')));
     await t.pumpAndSettle();
     await t.enterText(size, '999'); // Draft only: not applied.
-    await t.ensureVisible(find.byKey(const Key('preview34-point-figure-exit')));
-    await t.tap(find.byKey(const Key('preview34-point-figure-exit')));
+    expect(t.widget<Text>(time).data, exactTime);
+    expect(t.widget<Text>(level).data, 'Synthetic box level: 105');
+    final locate =
+        find.byKey(const Key('preview34-point-figure-locate-candle'));
+    await t.ensureVisible(locate);
+    await t.tap(locate);
     await t.pumpAndSettle();
     expect(t.element(old), same(ordinary));
     expect(plot, findsNothing);
+    final crosshair = find.byKey(const Key('pine-witness-crosshair'));
+    final dynamic painter = t.widget<CustomPaint>(crosshair).painter;
+    expect(painter.inspection.value, (index: 2, price: 105.4));
     Future<void> reopen() async {
       await t.tap(find.byKey(const Key('preview34-chart-more')));
       await t.pumpAndSettle();

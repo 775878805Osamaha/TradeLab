@@ -19,12 +19,16 @@ class Preview34PointFigurePanel extends StatefulWidget {
     required this.height,
     this.preset = preview34DefaultPointFigurePreset,
     this.onPresetCommitted,
+    this.canLocateCandle,
+    this.onLocateCandle,
   });
   final String symbol;
   final List<PineChartCandle> source;
   final double height;
   final Preview34PointFigurePreset preset;
   final ValueChanged<Preview34PointFigurePreset>? onPresetCommitted;
+  final bool Function(PineChartCandle)? canLocateCandle;
+  final ValueChanged<PineChartCandle>? onLocateCandle;
 
   @override
   State<Preview34PointFigurePanel> createState() => _PointFigurePanelState();
@@ -410,6 +414,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     final selection = tape == null || address == null
         ? null
         : tape.resolve(address, revealedSourceCount: tape.source.length);
+    final original = selection?.market;
     final column = _showColumn && model != null && address != null
         ? model.columnReceipt(address, revealedSourceCount: tape!.source.length)
         : null;
@@ -677,6 +682,25 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
               style: TextStyle(color: palette.muted, fontSize: 12)),
           if (column != null)
             _columnReceipt(context, model, column, selection.eventIndex),
+          if (original != null &&
+              original.confirmed &&
+              widget.onLocateCandle != null &&
+              widget.canLocateCandle?.call(original) == true)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('preview34-point-figure-locate-candle'),
+                onPressed: () => widget.onLocateCandle!(original),
+                icon: const Icon(Icons.my_location),
+                label: Text(
+                  l('حدّدها على شارت الشموع', 'Locate on candle chart'),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: palette.ink,
+                  minimumSize: const Size(44, 44),
+                ),
+              ),
+            ),
         ],
       ]),
     );

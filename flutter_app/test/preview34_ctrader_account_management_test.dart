@@ -249,6 +249,8 @@ void main() {
       bool hasClosedHistory=true;
       bool matchingSession=true;
       Completer<http.Response>? pendingRetirement;
+      Completer<http.Response>? pendingHistory;
+      final historyStarted = Completer<void>();
       final broker=Preview34CTrader(ownerData:true,ownerSelfService:selfService,
         pendingReturnStore:selfService ? _PendingFixture() : null,autoSync:true,dedicatedOrigin:_root,
         verifiedAppLink:(host) async=>host=='tradelab-ctrader-preview-ro.vercel.app',
@@ -270,6 +272,11 @@ void main() {
           }
           if (path=='/v1/owner-read/history') {
             expect(req.headers['authorization'],'Bearer ${'R' * 43}');
+            final waiting = pendingHistory;
+            if (waiting != null) {
+              historyStarted.complete();
+              return waiting.future;
+            }
           } else {
             expect(req.headers['authorization'],'Bearer $_token');
           }
@@ -418,6 +425,19 @@ void main() {
       await hit('preview34-ctrader-update');
       expect(broker.sync,PreviewCTraderSync.historyReady);
       expect(chart, findsOneWidget);
+      final heldHistory = Completer<http.Response>();
+      pendingHistory = heldHistory;
+      final refresh = find.byKey(const ValueKey('preview34-ctrader-update'));
+      final beforeHeldSync = paths.length;
+      await t.ensureVisible(refresh);
+      await t.tap(refresh);
+      for (int frame = 0; frame < 20 && !historyStarted.isCompleted; frame++) {
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(historyStarted.isCompleted, isTrue,
+          reason: 'request reached history after: ${paths.skip(beforeHeldSync).toList()}');
+      expect(broker.sync, PreviewCTraderSync.checking);
+      expect(chart, findsNothing);
       await hit('preview34-ctrader-revoke');
       expect(broker.revokeFailed,isTrue);
       expect(broker.canRead,isFalse);
@@ -427,6 +447,16 @@ void main() {
       await hit('preview34-ctrader-revoke');
       expect(broker.phase,Preview34CTraderPhase.disconnected);
       expect(broker.accountOptions,isEmpty);
+      heldHistory.complete(_json({'status':'range_lower_edge_reached',
+        'nextTo':null,'uncertainGaps':[],'candles':[
+          {'timestamp':now-300000,'open':2300,'high':2305,'low':2295,'close':2302,'volume':8},
+        ]}));
+      await t.pump();
+      await t.pumpAndSettle();
+      expect(broker.sampleCandles, 0);
+      expect(broker.syncedSymbol, isNull);
+      expect(broker.snapshot, isNull);
+      expect(chart, findsNothing, reason: 'an old history reply cannot restore a retired chart');
       await t.pumpWidget(const SizedBox.shrink());
       await t.pumpAndSettle();
     });

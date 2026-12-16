@@ -180,6 +180,29 @@ void main() {
     }
   });
 
+  testWidgets('outside archive shows exact grid count but cannot dispatch', (tester) async {
+    final coverage = PreviewDeepCoverage(
+      symbol: 'BINANCE:BTCUSDT', timeframe: '5m',
+      firstUtc: DateTime.utc(2026, 3, 1),
+      endUtc: DateTime.utc(2026, 3, 2),
+      interval: const Duration(minutes: 5), candles: 288, maxRunBars: 100000,
+    );
+    final driver = _Driver(coverage);
+    await pump(tester, driver: driver);
+    await tester.ensureVisible(k('deep-period-custom'));
+    await tester.tap(k('deep-period-custom'));
+    await tester.pump();
+    await tester.enterText(k('deep-custom-start'), '2026-02-28 23:30');
+    await tester.enterText(k('deep-custom-end'), '2026-03-01 00:30');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Requested candles: 12'), findsOneWidget);
+    final estimate = tester.widget<PreviewRow>(k('deep-local-window-bounds'));
+    expect(estimate.subtitle, 'Within archive bounds: 6 · Outside: 6');
+    expect(k('deep-preflight-result'), findsNothing);
+    expect(tester.widget<PreviewAction>(k('deep-run')).onPressed, isNull);
+    expect(driver.starts, 0);
+  });
+
   testWidgets('intraday custom time does not snap and edits retire stale preflight', (tester) async {
     final driver = _PreflightDriver(PreviewDeepCoverage(
       symbol: 'BINANCE:BTCUSDT', timeframe: '5m',

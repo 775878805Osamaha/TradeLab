@@ -113,6 +113,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                         height: math.max(235, box.maxHeight - 386),
                         preset: pointFigurePreset,
                         onPresetCommitted: onPointFigurePresetCommitted,
+                        canLocateCandle: canLocateCandle,
+                        onLocateCandle: onLocateCandle,
                       )
                     else if (kind == Preview34HistoricalEventKind.kagi)
                       Preview34KagiPanel(

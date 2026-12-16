@@ -5,6 +5,7 @@ import 'dart:io';
 
 import '../../flutter_app/lib/pine_runtime/src/native_backtest_control.dart';
 import '../../flutter_app/lib/pine_runtime/pine_embedded_replay.dart';
+import '../../flutter_app/lib/pine_runtime/deep_backtest_window_bounds.dart';
 import '../../flutter_app/lib/pine_runtime/preview_host_backtest_control.dart';
 import '../../flutter_app/lib/pine_runtime/src/native_ffi.dart';
 
@@ -189,6 +190,41 @@ plot(close)
     releaseBoundary.writeAsStringSync('go');
     final baseline = await normal();
     require(baseline['ok'] == true, 'ordinary Preview launch failed');
+    DateTime candle(int minute) =>
+        DateTime.fromMillisecondsSinceEpoch(minute * 60000, isUtc: true);
+    final bounds = deepBacktestWindowBounds(
+      start: candle(600),
+      end: candle(640),
+      firstMounted: candle(0),
+      endMounted: candle(620),
+      interval: const Duration(minutes: 1),
+    );
+    require(
+      bounds == (requested: 40, insideMount: 20, outsideMount: 20),
+      'local grid count claimed more than the mounted bounds',
+    );
+    final series = Map<String, Object?>.of(archive)
+      ..remove('start_ms')
+      ..remove('end_ms');
+    final outOfBounds = await session.deepBacktestPreflight(series, {
+      'horizon': 'custom',
+      'start_ms': 600 * 60000,
+      'end_ms': 640 * 60000,
+    });
+    require(
+      outOfBounds['ok'] == false && !outOfBounds.containsKey('receipt'),
+      'local diagnostic added nonexistent worker authority',
+    );
+    final exact = await session.deepBacktestPreflight(series, {
+      'horizon': 'custom',
+      'start_ms': 600 * 60000,
+      'end_ms': 620 * 60000,
+    });
+    require(
+      exact['ok'] == true &&
+          (exact['preflight'] as Map)['bars'] == bounds!.insideMount,
+      'qualified portion did not match authenticated grid count',
+    );
     releaseBoundary.deleteSync();
     final controlled = session.startControlledDeepBacktest(
       archive,
