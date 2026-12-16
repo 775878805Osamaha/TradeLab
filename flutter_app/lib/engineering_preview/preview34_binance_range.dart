@@ -330,6 +330,21 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
         return rune;
       })));
 
+  void _applyTicks() {
+    final n = _inputNumber();
+    setState(() {
+      if (n == null) {
+        _capacity = false;
+        _invalid = true;
+      } else if (_project(n)) {
+        _input.text = '$n';
+        _unavailablePreset = null;
+        widget.onTicksCommitted?.call(n);
+      }
+    });
+    FocusScope.of(context).unfocus();
+  }
+
   Widget _tradeReceipt(BuildContext context, String prefix,
       BinanceRangeTrade trade, int? selected) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -522,6 +537,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                 key: Key('$prefix-ticks'),
                 controller: _input,
                 keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _applyTicks(),
                 textDirection: TextDirection.ltr,
                 decoration: InputDecoration(
                     isDense: true,
@@ -533,20 +550,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                   key: Key('$prefix-apply'),
                   label: l('تطبيق', 'Apply'),
                   showLabel: true,
-                  onPressed: () {
-                    final n = _inputNumber();
-                    setState(() {
-                      if (n == null) {
-                        _capacity = false;
-                        _invalid = true;
-                      } else if (_project(n)) {
-                        _input.text = '$n';
-                        _unavailablePreset = null;
-                        widget.onTicksCommitted?.call(n);
-                      }
-                    });
-                    FocusScope.of(context).unfocus();
-                  }),
+                  onPressed: _applyTicks),
             ]),
             if (_showLookup) ...[
               Row(children: [

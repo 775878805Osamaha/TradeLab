@@ -1232,23 +1232,31 @@ void main() {
       await capture('after');
       // Reprojection may run while the two fingers remain down. It retires
       // the prior visual scope rather than transferring its ongoing gesture.
-      Future<void> applyProjection(int ticks) async {
+      Future<void> applyProjection(int ticks, {required bool viaKeyboard}) async {
         final field = key('ticks');
         final apply = key('apply');
         await t.ensureVisible(field);
         await t.enterText(field, '$ticks');
         await t.pumpAndSettle();
-        await t.ensureVisible(apply);
-        await t.pumpAndSettle();
-        expect(apply.hitTestable(), findsOneWidget);
+        expect(t.widget<TextField>(field).controller!.text, '$ticks');
         final previous = view().projection;
-        await t.tap(apply);
+        final previousCommits = committedTicks.toList();
+        if (viaKeyboard) {
+          await t.testTextInput.receiveAction(TextInputAction.done);
+        } else {
+          await t.ensureVisible(apply);
+          await t.pumpAndSettle();
+          expect(apply.hitTestable(), findsOneWidget);
+          await t.tap(apply);
+        }
         await t.pumpAndSettle();
-        expect(committedTicks.last, ticks);
+        expect(committedTicks, [...previousCommits, ticks]);
         expect(view().projection, isNot(same(previous)));
       }
 
-      await applyProjection(200);
+      // Submit through the real keyboard action while the plot's two
+      // pointers are active. Avoid adding a third competing tap recognizer.
+      await applyProjection(200, viaKeyboard: true);
       final afterApply = zoom();
       await a.moveTo(origin + const Offset(131, 90));
       await b.moveTo(origin + const Offset(159, 90));
@@ -1257,7 +1265,7 @@ void main() {
       await b.up();
       await t.pumpAndSettle();
       expect(zoom(), afterApply);
-      await applyProjection(100);
+      await applyProjection(100, viaKeyboard: false);
       expect(committedTicks, [200, 100]);
       expect(t.widget<Text>(key('trade')).data, raw);
       expect(t.widget<Text>(key('time')).data, utc);
