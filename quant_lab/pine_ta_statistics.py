@@ -7,7 +7,8 @@ regression behavior are explicitly defined below, not native-verified.
 from collections import deque
 from fractions import Fraction
 from itertools import islice
-from math import exp, floor, fsum, isfinite, sqrt
+from math import exp, floor, frexp, fsum, isfinite, ldexp, sqrt
+from sys import float_info
 
 from pine_ta import _Average
 
@@ -52,6 +53,77 @@ def _pearson(pairs):
     if not denom:
         return None
     return max(-1.0,min(1.0,fsum(x*y for x,y in zip(a,b))/denom))
+
+
+def _rescale_finite(value, exponent):
+    try:
+        result = ldexp(value, exponent)
+    except OverflowError:
+        return None
+    return result if isfinite(result) else None
+
+
+def _extreme_dispersion(name, window, setting, divisor):
+    # IEEE binary scaling keeps the relative window, including subnormal
+    # markets. Calculate SD before restoring units: variance can be outside
+    # float range even though SD, bands and dimensionless width are finite.
+    exponent = frexp(max(map(abs, window)))[1]
+    normalized = [ldexp(value, -exponent) for value in window]
+    anchor = normalized[0]
+    shifted = [value - anchor for value in normalized]
+    center = fsum(shifted) / len(window)
+    mean = fsum(normalized) / len(window)
+    if name == "dev":
+        deviation = fsum(abs(x - center) for x in shifted) / len(window)
+        return _rescale_finite(deviation, exponent)
+    if setting is None:
+        return (_rescale_finite(mean, exponent), None, None) if name == "bb" else None
+    variance = fsum((x - center) ** 2 for x in shifted) / divisor
+    if name == "variance":
+        return _rescale_finite(variance, 2 * exponent)
+    deviation = sqrt(variance)
+    if name == "stdev":
+        return _rescale_finite(deviation, exponent)
+    distance = setting * deviation
+    if name == "bbw":
+        if not mean:
+            return None
+        ratio = (distance / mean) * 2
+        return ratio if isfinite(ratio) else None
+    return tuple(_rescale_finite(x, exponent) for x in
+                 (mean, mean + distance, mean - distance))
+
+
+def _dispersion(name, window, setting):
+    length = len(window)
+    divisor = length - (setting is False)
+    if not divisor:
+        return None
+    try:
+        mean = fsum(window) / length
+        if name == "dev":
+            deviation = fsum(abs(x - mean) for x in window) / length
+            return deviation if isfinite(deviation) else _extreme_dispersion(name, window, setting, divisor)
+        if setting is None:
+            return (mean, None, None) if name == "bb" else None
+        variance = fsum((x - mean) ** 2 for x in window) / divisor
+        if variance >= float_info.min or all(x == window[0] for x in window):
+            if name in {"bb", "bbw"}:
+                distance = setting * sqrt(variance)
+                upper, lower = mean + distance, mean - distance
+                if name == "bbw":
+                    if not mean:
+                        return None
+                    width = (upper - lower) / mean
+                    if isfinite(width):
+                        return width
+                elif isfinite(upper) and isfinite(lower):
+                    return mean, upper, lower
+            elif isfinite(variance):
+                return sqrt(variance) if name == "stdev" else variance
+    except OverflowError:
+        pass
+    return _extreme_dispersion(name, window, setting, divisor)
 
 
 class _Wilder:
@@ -394,24 +466,10 @@ class TAStatisticsCall:
             return fsum(i * x for i, x in enumerate(window, 1)) / (length * (length + 1) / 2)
         if name == "linreg" and (length < 2 or None in window):
             return None
-        mean = fsum(window) / length
-        if name == "dev":
-            return fsum(abs(x - mean) for x in window) / length
         if name == "linreg":
+            mean = fsum(window) / length
             center = (length - 1) / 2
             x_var = length * (length * length - 1) / 12
             slope = fsum((i - center) * (x - mean) for i, x in enumerate(window)) / x_var
             return mean + slope * (center - setting)
-        if setting is None:
-            return (mean, None, None) if name == "bb" else None
-        divisor = length - (setting is False)
-        if divisor == 0:
-            return None
-        variance = fsum((x - mean) ** 2 for x in window) / divisor
-        if name in {"bb", "bbw"}:
-            distance = setting * sqrt(variance)
-            upper, lower = mean + distance, mean - distance
-            if name == "bbw":
-                return (upper - lower) / mean if mean else None
-            return mean, upper, lower
-        return sqrt(variance) if name == "stdev" else variance
+        return _dispersion(name, window, setting)

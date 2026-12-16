@@ -729,6 +729,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   _GestureKind? _previewPreviousTapTarget, _previewCurrentTapTarget;
   bool _previewLongPressOwnsPlot = false;
   Size? _previewGestureGeometry;
+  ChartPriceScale? _previewInspectionScale;
+  int _visibleInspectorEpoch = 0;
   bool get _retainLeadingHistory =>
       widget.witnessStyle?.reserveCompactLegend == true;
 
@@ -970,6 +972,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     super.didChangeDependencies();
     _tickerVisible = TickerMode.of(context);
     if (!_tickerVisible) {
+      _visibleInspectorEpoch++;
       _coordinateEditEpoch++;
       _retireViewportBookmark();
       _interruptInput(notify: false);
@@ -980,6 +983,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appInteractive = state == AppLifecycleState.resumed;
     if (!_appInteractive) {
+      _visibleInspectorEpoch++;
       _coordinateEditEpoch++;
       _retireViewportBookmark();
       _interruptInput();
@@ -1453,10 +1457,44 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     );
     if (snapshot == null) return;
     _stopFling();
-    await showPreviewPanel<void>(
+    final request = ++_visibleInspectorEpoch;
+    final owner = widget.seriesIdentity;
+    final scope = _drawingObjectScopes;
+    final opens = _axisTimes;
+    final selected = await showPreviewPanel<PineChartCandle>(
       context, previewLabel(context, 'فحص الشموع الظاهرة', 'Inspect visible candles'),
-      _PineVisibleCandleInspector(snapshot, widget.seriesIdentity is String ? widget.seriesIdentity as String : null), fitContent: true,
+      _PineVisibleCandleInspector(snapshot,
+        owner is String ? owner : null, canMark: !_drawing),
+      fitContent: true,
     );
+    if (!mounted || selected == null || !selected.confirmed ||
+        request != _visibleInspectorEpoch || owner != widget.seriesIdentity ||
+        scope != _drawingObjectScopes || !_tickerVisible || !_appInteractive ||
+        _drawing || !identical(opens, _axisTimes)) return;
+    final currentPlot = _previewGestureGeometry;
+    final scale = _previewInspectionScale;
+    if (currentPlot == null || scale == null) return;
+    final index = PineWitnessTrend._indexOfTime(_axisTimes, selected.openUtcMs);
+    final current = widget.revealedMarketCandles;
+    if (index == null || index >= current.length ||
+        !identical(current[index], selected) ||
+        index >= widget.candles.length ||
+        !identical(widget.candles[index], selected.candle)) return;
+
+    final close = selected.candle.close;
+    final x = _viewport.chartX(
+      index: index, candleCount: current.length, plotWidth: currentPlot.width);
+    final y = scale.y(close);
+    if (!close.isFinite || !(Offset.zero & currentPlot).contains(Offset(x, y))) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(previewLabel(context, 'إغلاق الشمعة خارج العرض الحالي.',
+            'The candle close is outside the current chart view.')),
+      ));
+      return;
+    }
+    // Update only the existing inspection/legend/HA readout, not the viewport,
+    // drawing state or Pine/Replay input. The price is the admitted raw close.
+    _inspection.value = (index: index, price: close);
   }
 
   void _armDrawing(PineWitnessDrawingKind kind) {
@@ -3323,6 +3361,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 inverted: _inverted,
               );
           final scale = _withDisplayedReference(rawScale, plotSize.width);
+          _previewInspectionScale = scale;
           final legendScale = rawScale.usesRelativeScale
               ? ChartPriceScale(rawScale.minimum, rawScale.maximum, rawScale.height,
                   inverted: rawScale.inverted)

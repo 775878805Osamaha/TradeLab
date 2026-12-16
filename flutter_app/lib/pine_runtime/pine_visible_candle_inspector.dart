@@ -72,9 +72,11 @@ final class _PineCandleStep extends Intent {
 }
 
 final class _PineVisibleCandleInspector extends StatefulWidget {
-  const _PineVisibleCandleInspector(this.snapshot, this.marketLabel);
+  const _PineVisibleCandleInspector(this.snapshot, this.marketLabel,
+      {required this.canMark});
   final PineVisibleCandleSnapshot snapshot;
   final String? marketLabel;
+  final bool canMark;
 
   @override
   State<_PineVisibleCandleInspector> createState() =>
@@ -211,6 +213,15 @@ final class _PineVisibleCandleInspectorState
                 ],
               ),
             ),
+            if (widget.canMark)
+              PreviewAction(
+                key: const Key('visible-candle-mark'),
+                label: l('حدّد الشمعة المغلقة على الشارت',
+                    'Mark closed candle on chart'),
+                icon: Icons.my_location,
+                showLabel: true,
+                onPressed: row.confirmed ? () => Navigator.pop(context, row) : null,
+              ),
           ],
         ),
       ),

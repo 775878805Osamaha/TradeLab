@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/chart/chart_type_sheet.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
@@ -123,6 +125,8 @@ void main() {
           findsOneWidget,
         );
         expect(t.widget<PreviewAction>(later).onPressed, isNull);
+        final mark = find.byKey(const Key('visible-candle-mark'));
+        expect(t.widget<PreviewAction>(mark).onPressed, isNull);
         await t.tap(prior);
         await t.pumpAndSettle();
         expect(
@@ -137,8 +141,92 @@ void main() {
         await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
         await t.pumpAndSettle();
         expect(find.text(time(market.last.openUtcMs)), findsOneWidget);
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await t.pumpAndSettle();
+        await t.ensureVisible(mark);
+        await t.tap(mark);
+        await t.pumpAndSettle();
+        expect(mark, findsNothing);
+        final dynamic crosshair = t.widget<CustomPaint>(
+          find.byKey(const Key('pine-witness-crosshair'))).painter;
+        expect(crosshair.inspection.value, (
+          index: market.length - 2, price: market[market.length - 2].candle.close));
+        final originalView = crosshair.viewport;
+        await t.tap(find.byTooltip(ar ? 'أدوات الرسم' : 'Drawing tools'));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('preview34-inspect-visible-candles')));
+        await t.pumpAndSettle();
+        expect(find.text(time(market[market.length - 2].openUtcMs)), findsOneWidget);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        expect(crosshair.viewport, originalView);
         expect(t.takeException(), isNull);
       },
     );
   }
+
+  testWidgets('Replay rewind retires a pending mark, then a fresh HA inspection uses raw close',
+    (t) async {
+      final market = rows(10);
+      final count = ValueNotifier(9);
+      addTearDown(count.dispose);
+      await t.pumpWidget(MaterialApp(home: Scaffold(
+        body: ValueListenableBuilder<int>(
+          valueListenable: count,
+          builder: (context, revealed, child) => PineWorkspaceChart.replay(
+            supplied: market,
+            playback: PineReplayPlaybackFrame.fromReply(revealed, market.length, {
+              'ok': true, 'cursor': revealed, 'length': market.length,
+              'frame': <String,Object?>{
+                'cursor': revealed, 'time_close': market[revealed - 1].closeUtcMs,
+              },
+              'drawings': <String,Object?>{},
+            }),
+            chartKind: ChartKind.heikinAshi,
+            fullWitnessLabel: 'BINANCE:BTCUSDT',
+            navigationWitness: true,
+            drawingWitness: true,
+            fillAvailableSpace: true,
+          ),
+        ),
+      )));
+      await t.pumpAndSettle();
+      Finder key(String id) => find.byKey(Key(id));
+      final mark = key('visible-candle-mark');
+      Future<void> open() async {
+        await t.tap(find.byTooltip('Drawing tools'));
+        await t.pumpAndSettle();
+        final row = key('preview34-inspect-visible-candles');
+        await t.ensureVisible(row);
+        await t.tap(row);
+        await t.pumpAndSettle();
+      }
+      dynamic crosshair() => t.widget<CustomPaint>(key('pine-witness-crosshair')).painter;
+      Future<void> submit() async {
+        await t.ensureVisible(mark);
+        await t.tap(mark);
+        await t.pumpAndSettle();
+      }
+      await open();
+      count.value = 4;
+      await t.pumpAndSettle();
+      count.value = 9;
+      await t.pumpAndSettle();
+      await submit();
+      expect(crosshair().inspection.value, isNull);
+      expect(mark, findsNothing);
+
+      count.value = 4;
+      await t.pumpAndSettle();
+      final viewport = crosshair().viewport;
+      final pane = t.widget<PineViewportGesturePane>(find.byType(PineViewportGesturePane));
+      expect(pane.revealedMarketCandles, market.take(4).toList());
+      expect(pane.displayScaleCandles!.last.close, isNot(market[3].candle.close));
+      await open();
+      await submit();
+      expect(crosshair().inspection.value, (index: 3, price: market[3].candle.close));
+      expect(crosshair().viewport, viewport);
+      expect(t.takeException(), isNull);
+    });
+
 }
