@@ -12,6 +12,7 @@ import 'preview34_event_witness_navigation.dart';
 import 'preview34_event_axis_pinch.dart';
 import 'preview34_kagi_panel.dart';
 import 'preview34_kagi_preferences.dart';
+import 'preview34_line_break_preferences.dart';
 import 'preview34_point_figure_panel.dart';
 
 enum Preview34HistoricalEventKind { lineBreak, kagi, pointAndFigure }
@@ -26,6 +27,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     this.kind = Preview34HistoricalEventKind.lineBreak,
     this.kagiPreset = preview34DefaultKagiPreset,
     this.onKagiPresetCommitted,
+    this.lineBreakPreset = preview34DefaultLineBreakPreset,
+    this.onLineBreakPresetCommitted,
     this.inlineExit,
   });
 
@@ -33,6 +36,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
   final Preview34HistoricalEventKind kind;
   final Preview34KagiPreset kagiPreset;
   final ValueChanged<Preview34KagiPreset>? onKagiPresetCommitted;
+  final Preview34LineBreakPreset lineBreakPreset;
+  final ValueChanged<Preview34LineBreakPreset>? onLineBreakPresetCommitted;
   final VoidCallback? inlineExit;
   final List<PineChartCandle> source;
 
@@ -107,6 +112,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                         symbol: symbol,
                         source: source,
                         plotHeight: math.max(235, box.maxHeight - 368),
+                        preset: lineBreakPreset,
+                        onPresetCommitted: onLineBreakPresetCommitted,
                       ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -140,11 +147,15 @@ class Preview34LineBreakPanel extends StatefulWidget {
     required this.source,
     this.revealedSourceCount,
     this.plotHeight = 235,
+    this.preset = preview34DefaultLineBreakPreset,
+    this.onPresetCommitted,
   });
   final String symbol;
   final List<PineChartCandle> source;
   final int? revealedSourceCount;
   final double plotHeight;
+  final Preview34LineBreakPreset preset;
+  final ValueChanged<Preview34LineBreakPreset>? onPresetCommitted;
 
   @override
   State<Preview34LineBreakPanel> createState() => _LineBreakPanelState();
@@ -152,9 +163,9 @@ class Preview34LineBreakPanel extends StatefulWidget {
 
 class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   static const _visibleBudget = 480;
-  static const _zoomSteps = [12.0, 21.0, 35.0, 52.0];
+  static const _zoomSteps = Preview34LineBreakPresets.zoomSteps;
   final _scroll = ScrollController();
-  int _zoom = 1;
+  late int _zoom;
   double _pixels = 0;
 
   void _moved() {
@@ -172,8 +183,20 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   }
 
   void _setZoom(int next, int selectedIndex) {
-    setState(() => _zoom = next);
+    _changeZoom(next);
     _center(selectedIndex);
+  }
+
+  void _changeZoom(int next) {
+    if (next == _zoom) return;
+    setState(() => _zoom = next);
+    _remember();
+  }
+
+  void _remember() {
+    if (_model != null) {
+      widget.onPresetCommitted?.call((lookback: _lookback, zoom: _zoom));
+    }
   }
 
   void _center(int selectedIndex) {
@@ -199,7 +222,9 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
     });
   }
 
-  int _lookback = 3, _firstEvent = 0;
+  late int _lookback;
+  int _firstEvent = 0;
+  bool _followRevealedTail = true;
   MarketEventAddress? _selected, _inspected;
   PineCloseLineBreak? _model;
   List<PriceBreakLine> _shown = const [];
@@ -207,6 +232,11 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   @override
   void initState() {
     super.initState();
+    final preset = widget.preset;
+    _lookback = Preview34LineBreakPresets.lookbacks.contains(preset.lookback)
+        ? preset.lookback
+        : preview34DefaultLineBreakPreset.lookback;
+    _zoom = preset.zoom.clamp(0, _zoomSteps.length - 1);
     _project();
     _scroll.addListener(_moved);
   }
@@ -220,13 +250,19 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
       if (!identical(oldWidget.source, widget.source) ||
           oldWidget.symbol != widget.symbol) {
         _inspected = _selected = null;
+        _followRevealedTail = true;
+      } else if ((widget.revealedSourceCount ?? widget.source.length) <
+          (oldWidget.revealedSourceCount ?? oldWidget.source.length)) {
+        // Rewind leaves the inspector on the last valid witness instead of
+        // jumping on resume. A fresh untouched view still follows new bars.
+        _followRevealedTail = false;
       }
       _project();
     }
   }
 
   void _project() {
-    final previous = _inspected ?? _selected;
+    final previous = _inspected ?? (_followRevealedTail ? null : _selected);
     _selected = null;
     try {
       final revealed = widget.revealedSourceCount ?? widget.source.length;
@@ -327,7 +363,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
           Wrap(
             spacing: 4,
             children: [
-              for (final n in const [1, 2, 3, 5])
+              for (final n in Preview34LineBreakPresets.lookbacks)
                 SizedBox(
                   width: 67,
                   child: PreviewAction(
@@ -341,6 +377,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                     onPressed: () => setState(() {
                       _lookback = n;
                       _project();
+                      _remember();
                       final exact = _selected;
                       final tape = _model?.tape;
                       if (_inspected != null && exact != null && tape != null) {
@@ -448,7 +485,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                             projection: _shown,
                             zoom: _zoom,
                             steps: _zoomSteps,
-                            onZoom: (value) => setState(() => _zoom = value),
+                            onZoom: _changeZoom,
                             builder: (_, physics, suppressTap) =>
                                 SingleChildScrollView(
                               physics: physics,

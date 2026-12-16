@@ -752,6 +752,36 @@ plot(close)
           'KeltnerEvidence');
       await capture(png);
     }
+    final eye = find.byKey(const ValueKey('preview34-study-visibility-kcw'));
+    final series = find.byKey(const ValueKey('preview34-study-axis-and-series'));
+    final priceChart = tester.widget<PineWorkspaceChart>(chart);
+    final priceRect = tester.getRect(chart);
+    final priceState = tester.state(chart);
+    final paneRect = tester.getRect(panel);
+    expect(tester.getSize(eye).shortestSide, greaterThanOrEqualTo(44));
+    final eyeRect = tester.getRect(eye);
+    await tester.tap(eye);
+    await tester.pumpAndSettle();
+    expect(series, findsNothing);
+    expect(find.text('Hidden from view only'), findsOneWidget);
+    expect(tester.getRect(eye), eyeRect, reason: "Restore stays at the same touch target");
+    expect(tester.widget<PineWorkspaceChart>(chart), same(priceChart));
+    expect(tester.state(chart), same(priceState));
+    expect(tester.getRect(chart), priceRect);
+    expect(tester.getRect(panel), paneRect);
+    expect(tester.widget<Preview34StudyPane>(panel).studies.single, same(study));
+    if (png != null) await capture(png.replaceFirst(RegExp(r'\.png$'), '-Hidden.png'));
+
+    await tester.tap(eye);
+    await tester.pumpAndSettle();
+    expect(series, findsOneWidget);
+    expect(find.text('Hidden from view only'), findsNothing);
+    expect(tester.widget<PineWorkspaceChart>(chart), same(priceChart));
+    expect(tester.state(chart), same(priceState));
+    expect(tester.widget<Preview34StudyPane>(panel).studies.single, same(study));
+    expect(tester.getRect(chart), priceRect);
+    if (png != null) await capture(png.replaceFirst(RegExp(r'\.png$'), '-Restored.png'));
+
     await tester.pump(const Duration(milliseconds: 320));
     await add('quartile-channel', 'Nearest-rank Quartile Channel');
     await _waitFor(tester, () => chart.evaluate().length == 1 &&

@@ -157,7 +157,7 @@ BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar
 
 BUILTINS = BUILTINS | set(MATH_CONSTANTS) | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory","chart.right_visible_bar_time"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
     "line.all","box.all","label.all",
-    "timeframe.period","timeframe.isdaily","timeframe.isweekly","timeframe.ismonthly",
+    "timeframe.period","timeframe.main_period","timeframe.isdaily","timeframe.isweekly","timeframe.ismonthly",
     "timeframe.isminutes","timeframe.isseconds","timeframe.isintraday","timeframe.isdwm","timeframe.multiplier",
     "syminfo.tickerid","syminfo.ticker","syminfo.prefix","syminfo.type","syminfo.timezone","syminfo.mintick","syminfo.pointvalue","chart.is_standard"}
 INPUT_FORM_NAMES = frozenset({"input", "input.source"})
@@ -976,7 +976,8 @@ def compile_pine(source):
                                        ("timeframe","timeframe.period")):
                     part=args[key]
                     if not (part.tag=="lit" and isinstance(part.value,str)
-                            or part.tag=="name" and part.value==inherited):
+                            or part.tag=="name" and (part.value==inherited or
+                                key=="timeframe" and part.value=="timeframe.main_period")):
                         raise part.token.error("nested context identity must be a string literal or inherited")
                 def pure_scalar(value):
                     return (value.tag in {"lit","number"} or
@@ -989,7 +990,7 @@ def compile_pine(source):
             items=selection.args if selection.tag=="tuple" else (selection,)
             # Reuse general expression analysis, without inheriting chart-local values.
             remote_visible=set(REMOTE_FIELDS)|VOLUME_SERIES|set(WEEKDAY_CONSTANTS)|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid",
-                            "syminfo.ticker","syminfo.prefix","timeframe.period",
+                            "syminfo.ticker","syminfo.prefix","timeframe.period","timeframe.main_period",
                             "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
             remote_visible.difference_update(current_function_parameters)
             for item in items:
@@ -1013,6 +1014,8 @@ def compile_pine(source):
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value
             field = expr.tag == "name" and "." in name and name.split(".",1)[0] in visible
+            if version == 5 and not field and name == "timeframe.main_period":
+                raise expr.token.error("timeframe.main_period requires Pine v6")
             if name not in visible and not field and (requested_expression or name not in CALENDAR_PARTS):
                 raise expr.token.error(f"unresolved identifier: {name}")
         if expr.tag == "call":

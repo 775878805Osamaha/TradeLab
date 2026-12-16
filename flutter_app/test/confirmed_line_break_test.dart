@@ -14,6 +14,8 @@ import 'package:tradelab_flutter/data/confirmed_line_break.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_line_break_panel.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_line_break_preferences.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_event_axis_pinch.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_close_line_break.dart';
@@ -293,6 +295,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('remember only valid Line Break settings in exact bounded scopes', () {
+    final prefs = Preview34LineBreakPresets();
+    final original = (symbol: 'BINANCE:BTCUSDT', interval: '5m');
+    final fifteen = (symbol: original.symbol, interval: '15m');
+    final rev = (lookback: 5, zoom: 2);
+    prefs.commit(original, rev);
+    expect(prefs.forScope(original), rev);
+    expect(prefs.forScope(fifteen), preview34DefaultLineBreakPreset);
+    expect(prefs.forScope((symbol: 'OTHER:BTCUSDT', interval: '5m')),
+        preview34DefaultLineBreakPreset);
+    prefs.commit(original, (lookback: 4, zoom: 2));
+    expect(prefs.forScope(original), rev);
+    prefs.commit(original, (lookback: 5, zoom: 999));
+    expect(prefs.forScope(original), rev);
+    for (var i = 0; i < Preview34LineBreakPresets.capacity; i++) {
+      prefs.commit((symbol: 'BINANCE:S$i', interval: '5m'), rev);
+    }
+    expect(prefs.forScope(original), preview34DefaultLineBreakPreset);
+  });
+
+  testWidgets(
+      'an unpinned readout follows only revealed closes; pin stays exact',
+      (t) async {
+    final source = [row(0, 100), row(1, 104), row(2, 105), row(3, 107)];
+    final prefix = ValueNotifier(2);
+    addTearDown(prefix.dispose);
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: ValueListenableBuilder<int>(
+      valueListenable: prefix,
+      builder: (_, count, __) => Preview34LineBreakPanel(
+          symbol: 'BINANCE:BTCUSDT',
+          source: source,
+          revealedSourceCount: count),
+    )))));
+    final raw = find.byKey(const Key('preview34-line-break-market-close'));
+    expect(t.widget<Text>(raw).data, 'Original market close: 104.0');
+    prefix.value = 3;
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(raw).data, 'Original market close: 105.0');
+    final prior =
+        find.byKey(const Key('preview34-line-break-witness-previous'));
+    await t.ensureVisible(prior);
+    await t.tap(prior);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(raw).data, 'Original market close: 104.0');
+    prefix.value = 4;
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(raw).data, 'Original market close: 104.0');
+  });
+
   testWidgets(
     'real chart action opens event renderer and settings preserve source close',
     (t) async {
@@ -424,6 +478,10 @@ void main() {
       await t.tap(find.byKey(const Key('preview34-line-break-lookback-1')));
       await t.pumpAndSettle();
       expect(plot, findsOneWidget);
+      final pinch = find.byType(Preview34EventAxisPinch);
+      await t.tap(find.byKey(const Key('preview34-line-break-zoom-1')));
+      await t.pumpAndSettle();
+      expect(t.widget<Preview34EventAxisPinch>(pinch).zoom, 2);
       if (evidence != null) {
         final boundary = t.renderObject<RenderRepaintBoundary>(
           find.byKey(root),
@@ -456,6 +514,23 @@ void main() {
       await t.tap(open);
       await t.pumpAndSettle();
       expect(plot, findsOneWidget);
+      expect(
+          t
+              .widget<PreviewAction>(
+                  find.byKey(const Key('preview34-line-break-lookback-1')))
+              .selected,
+          isTrue);
+      expect(t.widget<Preview34EventAxisPinch>(pinch).zoom, 2);
+      final expectedLatest = PineCloseLineBreak.fromRevealed(data, data.length,
+              linesToCompare: 1, maxLines: data.length)
+          .lines
+          .last
+          .sourceCloseUtcMs;
+      expect(
+          t.widget<Text>(detail).data,
+          DateTime.fromMillisecondsSinceEpoch(expectedLatest, isUtc: true)
+              .toIso8601String(),
+          reason: 'a prior explicit market pin is not persisted across modes');
       symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
       await t.pumpAndSettle();
       expect(plot, findsNothing);
@@ -465,6 +540,21 @@ void main() {
         reason: 'changing symbols retires the old source snapshot',
       );
       expect(candleArea, findsOneWidget);
+      await t.tap(find.byKey(const Key('preview34-chart-more')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(type);
+      await t.tap(type);
+      await t.pumpAndSettle();
+      await t.ensureVisible(open);
+      await t.tap(open);
+      await t.pumpAndSettle();
+      expect(
+          t
+              .widget<PreviewAction>(
+                  find.byKey(const Key('preview34-line-break-lookback-3')))
+              .selected,
+          isTrue);
+      expect(t.widget<Preview34EventAxisPinch>(pinch).zoom, 1);
       expect(pageWitness.pagePushes, 1);
       expect(t.takeException(), isNull);
     },

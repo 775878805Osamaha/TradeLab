@@ -262,7 +262,8 @@ def _restore_calculated(runtime, items, *, cancelled=None):
         child = PineRuntime("", inputs=runtime.inputs, chart_symbol=key[0], chart_timeframe=timeframe,
                             compact_object_storage=runtime._compact_object_storage,
                             chart_standard=runtime.chart_meta.get("chart.is_standard"),
-                            observed_chart=observed, _program=program, _probe=expr)
+                            observed_chart=observed, _program=program, _probe=expr,
+                            _main_timeframe=runtime._main_timeframe)
         _apply(child, dynamic, cursor=count, last_close=last_close)
         runtime.remote_contexts[key] = child, calculated
 

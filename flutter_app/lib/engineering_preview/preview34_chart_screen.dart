@@ -50,6 +50,7 @@ import 'preview_strategy_intake.dart';
 import 'preview34_private_strategy_panel.dart';
 import 'preview34_ui.dart';
 import 'preview34_line_break_panel.dart';
+import 'preview34_line_break_preferences.dart';
 import 'preview34_kagi_preferences.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_symbol_details.dart';
@@ -2201,6 +2202,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   final _kagiPresets = Preview34KagiPresets();
+  final _lineBreakPresets = Preview34LineBreakPresets();
   ({
     Preview34HistoricalEventKind kind,
     int generation,
@@ -2248,6 +2250,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       interval: view.interval,
       source: view.candles,
       kind: view.kind,
+      lineBreakPreset: _lineBreakPresets.forScope(scope),
+      onLineBreakPresetCommitted:
+          view.kind != Preview34HistoricalEventKind.lineBreak ? null : (value) {
+        if (mounted && widget.active && _current(view.generation) &&
+            _historicalEventView == view && _fixture?.symbol == scope.symbol &&
+            _interval == scope.interval) {
+          _lineBreakPresets.commit(scope, value);
+        }
+      },
       kagiPreset: preset,
       inlineExit: _closeHistoricalEvent,
       onKagiPresetCommitted: !kagi ? null : (value) {
@@ -2762,13 +2773,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   Widget _withStudies(Widget plot, List<Preview34Study> studies,
-      {bool keepPriceMounted = false}) {
+      {bool keepPriceMounted = false, int? studyVisibilityScope}) {
     if (studies.isEmpty && !keepPriceMounted) return plot;
     return Preview34StudyFrame(
       price: plot,
       study: studies.isEmpty ? null : Preview34StudyPane(
         key: const Key('preview34-study-pane'),
         studies: studies,
+        visibilityScope: studyVisibilityScope,
       ),
       replay: _replay != null,
       preset: _studyHeight,
@@ -2943,7 +2955,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       for (final lane in _lanes)
         if (managed[lane.script.id] case final indicator?)
           Preview34Study.historical(indicator, lane, fixture.previewCandles),
-    ], keepPriceMounted: keepSpot);
+    ], keepPriceMounted: keepSpot,
+      studyVisibilityScope: keepSpot && widget.active && !_fullSynthetic &&
+              !_historicalPage && _privatePreview == null && _deepReplay == null
+          ? _context
+          : null,
+    );
   }
 
   Widget _replayFailureNotice(

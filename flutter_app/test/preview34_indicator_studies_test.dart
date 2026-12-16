@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_indicator_library.dart';
@@ -58,6 +59,72 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  for (final rtl in [false, true]) {
+    testWidgets('compact study eye stays reachable and scope bound: rtl=$rtl', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final width = preview34Indicators.firstWhere((item) => item.id == 'kcw');
+        const seriesKey = ValueKey('preview34-study-axis-and-series');
+        final label = width.name;
+        final hide = rtl ? 'إخفاء: $label' : 'Hide: $label';
+        final show = rtl ? 'إظهار: $label' : 'Show: $label';
+
+        Widget host(int? scope, {bool cursorOnly = false}) => MaterialApp(
+          theme: ThemeData(brightness: rtl ? Brightness.dark : Brightness.light),
+          locale: Locale(rtl ? 'ar' : 'en'),
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.25),
+            ),
+            child: child!,
+          ),
+          home: Center(
+            child: SizedBox(
+              width: 240,
+              height: 106,
+              child: Preview34StudyPane(
+                visibilityScope: scope,
+                studies: [
+                  Preview34Study(
+                    width,
+                    [(bar: 0, values: <num?>[.02])],
+                    currentOnly: cursorOnly,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(host(101));
+        final eye = find.bySemanticsLabel(hide);
+        expect(eye, findsOneWidget);
+        expect(tester.getSize(eye).shortestSide, greaterThanOrEqualTo(44));
+        final eyeRect = tester.getRect(eye);
+        await tester.tap(eye);
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel(show), findsOneWidget);
+        expect(tester.getRect(find.bySemanticsLabel(show)), eyeRect);
+        expect(find.byKey(seriesKey), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(host(102));
+        expect(eye, findsOneWidget);
+        expect(find.byKey(seriesKey), findsOneWidget);
+        await tester.pumpWidget(host(null, cursorOnly: true));
+        expect(eye, findsNothing);
+        expect(find.bySemanticsLabel(show), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+  }
 
   testWidgets('drag adjusts only price/study viewport, bounded both ways', (
     tester,

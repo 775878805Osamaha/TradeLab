@@ -286,7 +286,7 @@ class PineRuntime:
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
                  verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False, margin_policy=None,
-                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, incremental_graph_validation=False, compact_graph_leaf_packets=False, _program=None, _probe=None):
+                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, incremental_graph_validation=False, compact_graph_leaf_packets=False, _program=None, _probe=None, _main_timeframe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._v5 = self.program.version == 5
         self._numeric_literals = {}
@@ -338,6 +338,7 @@ class PineRuntime:
         self.allow_future=allow_future
         self.chart_symbol=chart_symbol
         self.chart_timeframe=chart_timeframe
+        self._main_timeframe=_main_timeframe
         if type(observed_chart) is not bool or (observed_chart and not chart_timeframe):
             raise PineError("observed chart requires an explicit chart resolution")
         self.observed_chart=observed_chart
@@ -421,12 +422,24 @@ class PineRuntime:
             number_text=chart_timeframe[:-1] if suffix else chart_timeframe
             if number_text and not number_text.isdigit():
                 raise PineError("invalid chart timeframe multiplier")
-            self.chart_meta.update({"timeframe.period":chart_timeframe,
+            # Pine v6 returns an explicit multiplier. Keep the original
+            # argument for market identity and feed lookup, not presentation.
+            timeframe_label = chart_timeframe
+            if suffix and (not number_text or number_text == "1"):
+                if self._v5 and suffix in ("D", "W", "M"):
+                    timeframe_label = suffix
+                elif not self._v5:
+                    timeframe_label = "1" + suffix
+            if not self._v5 and self._probe is None:
+                self._main_timeframe = timeframe_label
+            self.chart_meta.update({"timeframe.period":timeframe_label,
                 "timeframe.isdaily":suffix=="D","timeframe.isweekly":suffix=="W",
                 "timeframe.ismonthly":suffix=="M","timeframe.isminutes":suffix=="",
                 "timeframe.isseconds":suffix=="S","timeframe.isintraday":suffix in ("","S"),
                 "timeframe.isdwm":suffix in ("D","W","M"),
                 "timeframe.multiplier":int(number_text or "1")})
+        if not self._v5 and self._main_timeframe is not None:
+            self.chart_meta["timeframe.main_period"] = self._main_timeframe
         if chart_symbol:
             if not isinstance(chart_symbol,str):
                 raise PineError("chart symbol requires a string")
@@ -847,7 +860,8 @@ class PineRuntime:
                 child=PineRuntime("",inputs=self.inputs,chart_symbol=symbol,chart_timeframe=frame,
                                   compact_object_storage=self._compact_object_storage,
                                   chart_standard=self.chart_meta.get("chart.is_standard"),
-                                  observed_chart=observed,_program=program,_probe=item)
+                                  observed_chart=observed,_program=program,_probe=item,
+                                  _main_timeframe=self._main_timeframe)
                 if item.tag == "call" and item.value == "request.security":
                     # Nested selection is compiler-fenced to a bounded scalar chain.
                     # Share read-only input registries and raw projections, never chart
@@ -2262,6 +2276,8 @@ class PineRuntime:
                     "time":"int","time_close":"int","bar_index":"int",
                     **dict.fromkeys(PRICE_AVERAGE_FIELDS, "float")} if requested else {}
             if e.tag=="name":
+                if e.value in ("timeframe.period", "timeframe.main_period"):
+                    return "string"
                 if e.value in VOLUME_SERIES and (requested or "ta" not in current):
                     return "float"
                 if e.value in palette:
@@ -2317,6 +2333,8 @@ class PineRuntime:
                 if e.value in {"and","or","==","!=",">",">=","<","<="}:
                     return "bool"
                 values={inferred_expression(arm,requested) for arm in e.args}
+                if e.value == "+" and values == {"string"}:
+                    return "string"
                 if values <= {"int","float"}:
                     constant_v5_division = v5 and (e.token.line, e.token.column) in self.program.v5_constant_divisions
                     return "float" if "float" in values or (e.value == "/" and not constant_v5_division) else "int"

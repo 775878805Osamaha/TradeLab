@@ -128,8 +128,17 @@ List<Color> _studySeriesColors(PreviewPalette palette) => [
 ];
 
 class Preview34StudyPane extends StatefulWidget {
-  const Preview34StudyPane({super.key, required this.studies});
+  const Preview34StudyPane({
+    super.key,
+    required this.studies,
+    this.visibilityScope,
+  });
+
   final List<Preview34Study> studies;
+
+  /// Null outside the admitted chart view. This lease is for presentation
+  /// only, never the stored Pine workspace, execution, or historical data.
+  final int? visibilityScope;
 
   @override
   State<Preview34StudyPane> createState() => _Preview34StudyPaneState();
@@ -137,6 +146,15 @@ class Preview34StudyPane extends StatefulWidget {
 
 class _Preview34StudyPaneState extends State<Preview34StudyPane> {
   String? _selected;
+  final _hidden = <String>{};
+
+  @override
+  void didUpdateWidget(covariant Preview34StudyPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visibilityScope != widget.visibilityScope) {
+      _hidden.clear();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +168,8 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
     final valid =
         data.rows.isNotEmpty &&
         data.rows.any((r) => r.values.any((v) => v != null));
+    final canToggle = widget.visibilityScope != null && !data.currentOnly;
+    final hidden = canToggle && _hidden.contains(data.item.id);
     final latest = valid ? data.rows.last.values : const <num?>[];
     final seriesColors = _studySeriesColors(p);
     return DecoratedBox(
@@ -180,7 +200,9 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
                 ),
               ),
               Flexible(
-                child: SingleChildScrollView(
+                // Keep the eye at the same touch point in both states.
+                fit: canToggle ? FlexFit.tight : FlexFit.loose,
+                child: hidden ? const SizedBox.shrink() : SingleChildScrollView(
                   key: const ValueKey('preview34-study-legend'),
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsetsDirectional.only(end: 10),
@@ -204,9 +226,23 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
                   ),
                 ),
               ),
+              if (canToggle)
+                PreviewAction(
+                  key: ValueKey('preview34-study-visibility-${data.item.id}'),
+                  label: hidden
+                      ? l('إظهار: ${data.item.name}', 'Show: ${data.item.name}')
+                      : l('إخفاء: ${data.item.name}', 'Hide: ${data.item.name}'),
+                  icon: hidden
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  onPressed: () => setState(() {
+                    if (!_hidden.remove(data.item.id)) _hidden.add(data.item.id);
+                  }),
+                ),
             ],
           ),
-          if (!data.currentOnly && valid)
+          if (hidden) const Spacer(),
+          if (!hidden && !data.currentOnly && valid)
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -225,7 +261,9 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(10, 2, 10, 5),
             child: Text(
-              data.currentOnly
+              hidden
+                  ? l('مخفي من العرض فقط', 'Hidden from view only')
+                  : data.currentOnly
                   ? l(
                       'آخر قيمة مؤكدة عند المؤشر فقط',
                       'Confirmed cursor value only',
