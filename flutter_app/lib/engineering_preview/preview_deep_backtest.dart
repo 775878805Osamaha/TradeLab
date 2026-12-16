@@ -88,8 +88,8 @@ final class PreviewDeepCoverage {
   }) {
     if (period == PreviewDeepPeriod.all) return (start: firstUtc, end: endUtc);
     if (period == PreviewDeepPeriod.custom) {
-      final start = previewDeepUtcDay(from);
-      final end = previewDeepUtcDay(until);
+      final start = previewDeepUtcMinute(from);
+      final end = previewDeepUtcMinute(until);
       return start == null || end == null || !start.isBefore(end)
           ? null
           : (start: start, end: end);
@@ -127,6 +127,24 @@ DateTime? previewDeepUtcDay(String raw) {
   return parsed.year == year && parsed.month == month && parsed.day == day
       ? parsed
       : null;
+}
+
+/// An explicit whole UTC minute, or the existing date-only midnight.
+DateTime? previewDeepUtcMinute(String raw) {
+  final ascii = raw.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (match) {
+    final code = match[0]!.codeUnitAt(0);
+    return (code - (code >= 0x06f0 ? 0x06f0 : 0x0660)).toString();
+  });
+  final match = RegExp(
+    r'^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2}))?$',
+  ).firstMatch(ascii);
+  if (match == null) return null;
+  final day = previewDeepUtcDay(match[1]!);
+  if (day == null) return null;
+  final hour = int.parse(match[2] ?? '0');
+  final minute = int.parse(match[3] ?? '0');
+  if (hour > 23 || minute > 59) return null;
+  return DateTime.utc(day.year, day.month, day.day, hour, minute);
 }
 
 enum PreviewDeepFailureKind { budget, deadline, coverage, cancelled, engine }
@@ -686,8 +704,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
         'No verified local archive is mounted. Run is unavailable.',
       ),
       (_, null, _) => l(
-        'أدخل تاريخين صحيحين بترتيب البداية ثم النهاية.',
-        'Enter two valid dates, with the start before the end.',
+        'أدخل تاريخين أو وقتين صالحين بتوقيت UTC، على أن تسبق البداية النهاية.',
+        'Enter valid UTC dates or minutes, with the start before the end.',
       ),
       (_, _, null) => l(
         'الفترة خارج التغطية أو لا تتوافق مع فواصل الشموع.',
@@ -870,9 +888,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                     if (_period == PreviewDeepPeriod.custom) ...[
                       const SizedBox(height: 10),
                       for (final (label, controller, key) in [
-                        (l('البداية UTC', 'Start date UTC'), _from, 'start'),
+                        (l('البداية UTC', 'Start UTC'), _from, 'start'),
                         (
-                          l('النهاية غير مشمولة UTC', 'Exclusive end date UTC'),
+                          l('النهاية غير مشمولة UTC', 'Exclusive end UTC'),
                           _until,
                           'end',
                         ),
@@ -884,11 +902,13 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                             controller: controller,
                             enabled: !_busy,
                             textDirection: TextDirection.ltr,
-                            keyboardType: TextInputType.datetime,
+                            keyboardType: TextInputType.text,
+                            autocorrect: false,
+                            enableSuggestions: false,
                             decoration: previewFieldDecoration(
                               context,
                               label: label,
-                            ).copyWith(hintText: 'YYYY-MM-DD'),
+                            ).copyWith(hintText: 'YYYY-MM-DD HH:MM'),
                             onChanged: (_) => setState(_reset),
                           ),
                         ),

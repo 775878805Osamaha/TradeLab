@@ -36,8 +36,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     this.pointFigurePreset = preview34DefaultPointFigurePreset,
     this.onPointFigurePresetCommitted,
     this.inlineExit,
-    this.canLocateLineBreakCandle,
-    this.onLocateLineBreakCandle,
+    this.canLocateCandle,
+    this.onLocateCandle,
   });
 
   final String symbol, interval;
@@ -51,8 +51,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
   final Preview34PointFigurePreset pointFigurePreset;
   final ValueChanged<Preview34PointFigurePreset>? onPointFigurePresetCommitted;
   final VoidCallback? inlineExit;
-  final bool Function(PineChartCandle)? canLocateLineBreakCandle;
-  final ValueChanged<PineChartCandle>? onLocateLineBreakCandle;
+  final bool Function(PineChartCandle)? canLocateCandle;
+  final ValueChanged<PineChartCandle>? onLocateCandle;
   final List<PineChartCandle> source;
 
   @override
@@ -122,6 +122,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                         onPresetCommitted: onKagiPresetCommitted,
                         witness: kagiWitness,
                         onWitnessCommitted: onKagiWitnessCommitted,
+                        canLocateCandle: canLocateCandle,
+                        onLocateCandle: onLocateCandle,
                         source: source,
                         height: math.max(235, box.maxHeight - 360),
                       )
@@ -132,8 +134,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                         plotHeight: math.max(235, box.maxHeight - 368),
                         preset: lineBreakPreset,
                         onPresetCommitted: onLineBreakPresetCommitted,
-                        canLocateCandle: canLocateLineBreakCandle,
-                        onLocateCandle: onLocateLineBreakCandle,
+                        canLocateCandle: canLocateCandle,
+                        onLocateCandle: onLocateCandle,
                       ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),

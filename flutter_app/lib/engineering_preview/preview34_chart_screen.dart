@@ -2334,10 +2334,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       },
       kagiPreset: preset,
       inlineExit: _closeHistoricalEvent,
-      canLocateLineBreakCandle:
-          view.kind == Preview34HistoricalEventKind.lineBreak ? canLocate : null,
-      onLocateLineBreakCandle:
-          view.kind == Preview34HistoricalEventKind.lineBreak ? locate : null,
+      canLocateCandle: canLocate,
+      onLocateCandle: locate,
       kagiWitness: kagi ? _kagiPresets.witnessFor(scope) : null,
       onKagiWitnessCommitted: !kagi ? null : (witness) {
         if (mounted && widget.active && _current(view.generation) &&

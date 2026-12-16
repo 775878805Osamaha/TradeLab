@@ -646,6 +646,33 @@ void main() {
               .selected,
           isTrue);
       expect(t.widget<Preview34EventAxisPinch>(pinch).zoom, 1);
+      final back = find.byKey(const Key('preview34-line-break-exit'));
+      await t.tap(back);
+      await t.pumpAndSettle();
+      final rawEthElement = t.element(candleArea);
+      await t.tap(find.byKey(const Key('preview34-chart-more')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(type);
+      await t.tap(type);
+      await t.pumpAndSettle();
+      final kagi = find.byKey(const Key('preview34-type-kagi'));
+      await t.ensureVisible(kagi);
+      await t.tap(kagi);
+      await t.pumpAndSettle();
+      final kagiUtc = DateTime.parse(t.widget<Text>(
+          find.byKey(const Key('preview34-kagi-source-time'))).data!)
+          .millisecondsSinceEpoch;
+      final kagiSourceIndex = data.indexWhere((row) => row.closeUtcMs == kagiUtc);
+      expect(kagiSourceIndex, greaterThanOrEqualTo(0));
+      final locateKagi = find.byKey(const Key('preview34-kagi-locate-candle'));
+      await t.ensureVisible(locateKagi);
+      await t.tap(locateKagi);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('preview34-kagi-mode')), findsNothing);
+      expect(t.element(candleArea), same(rawEthElement));
+      final dynamic kagiFocus = t.widget<CustomPaint>(crosshair).painter;
+      expect(kagiFocus.inspection.value,
+          (index: kagiSourceIndex, price: data[kagiSourceIndex].candle.close));
       expect(pageWitness.pagePushes, 1);
       expect(t.takeException(), isNull);
     },

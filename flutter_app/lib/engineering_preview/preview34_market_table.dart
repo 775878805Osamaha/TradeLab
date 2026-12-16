@@ -81,6 +81,10 @@ final class PreviewSpot24hWindow {
   final String open, high, low, last, baseVolume, quoteVolume;
   final int tradeCount;
 
+  /// Exact comparison of two qualified provider turnover values in USDT.
+  int compareQuoteTurnover(PreviewSpot24hWindow other) =>
+      _parse(quoteVolume)!.units.compareTo(_parse(other.quoteVolume)!.units);
+
   /// Reported aggregate turnover per unit, checked against the same window.
   /// This is not the chart's session/anchored VWAP.
   final String? weightedAverage;

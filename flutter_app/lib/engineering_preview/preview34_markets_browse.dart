@@ -7,6 +7,26 @@ import 'preview34_market_quote_details.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_ui.dart';
 
+enum _MarketOrder { listed, changeHigh, changeLow, turnoverHigh, turnoverLow }
+
+extension on _MarketOrder {
+  bool get turnover =>
+      this == _MarketOrder.turnoverHigh || this == _MarketOrder.turnoverLow;
+  bool get descending =>
+      this == _MarketOrder.turnoverHigh || this == _MarketOrder.changeHigh;
+
+  String label(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return switch (this) {
+      _MarketOrder.listed => l('ترتيب القائمة', 'Listed order'),
+      _MarketOrder.changeHigh => l('أعلى تغير 24 س', 'Highest 24h change'),
+      _MarketOrder.changeLow => l('أدنى تغير 24 س', 'Lowest 24h change'),
+      _MarketOrder.turnoverHigh => l('أعلى تداول USDT', 'Highest USDT turnover'),
+      _MarketOrder.turnoverLow => l('أدنى تداول USDT', 'Lowest USDT turnover'),
+    };
+  }
+}
+
 /// The public preview catalog. Broker lists are never implied by the static
 /// watchlist symbols; this destination requests no account-backed data.
 class Preview34MarketsBrowse extends StatefulWidget {
@@ -38,6 +58,48 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
         const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code)),
   );
   String _query = '';
+  final _scroll = ScrollController();
+  _MarketOrder _order = _MarketOrder.listed;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _chooseOrder() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final result = await showPreviewPanel<_MarketOrder>(
+      context,
+      previewLabel(context, 'ترتيب الأسواق', 'Sort markets'),
+      Builder(
+        builder: (panel) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final option in _MarketOrder.values)
+              PreviewAction(
+                key: ValueKey('preview34-markets-sort-${option.name}'),
+                label: option.label(panel),
+                showLabel: true,
+                labelLines: 2,
+                selected: _order == option,
+                icon: _order == option ? Icons.check : null,
+                contentAlignment: AlignmentDirectional.centerStart,
+                onPressed: () {
+                  if (ModalRoute.of(panel)?.isCurrent == true) {
+                    Navigator.of(panel).pop(option);
+                  }
+                },
+              ),
+          ],
+        ),
+      ),
+      fitContent: true,
+    );
+    if (!mounted || result == null || _order == result) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _order = result);
+  }
 
   Iterable<TradeSymbol> _search(String query) {
     if (query.trim().isEmpty) return _catalog;
@@ -137,13 +199,35 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
       _search(_query),
       widget.quotes,
       widget.clock().millisecondsSinceEpoch,
-      sort: PreviewMarketSort.listed,
-      descending: false,
-    );
+      sort: _order == _MarketOrder.listed || _order.turnover
+          ? PreviewMarketSort.listed
+          : PreviewMarketSort.change,
+      descending: _order.descending,
+    ).toList();
+    if (_order.turnover) {
+      rows.sort((a, b) {
+        final x = a.stat?.rollingWindow;
+        final y = b.stat?.rollingWindow;
+        final byCode = a.symbol.code.compareTo(b.symbol.code);
+        if (x == null || y == null) {
+          if (x == null && y == null) return byCode;
+          return x == null ? 1 : -1;
+        }
+        final rank = x.compareQuoteTurnover(y);
+        return rank == 0 ? byCode : (_order.descending ? -rank : rank);
+      });
+    }
     return Column(
       key: const Key('preview34-markets-browse'),
       children: [
         PreviewChromeBar(title: l('الأسواق', 'Markets'), actions: [
+          PreviewAction(
+            key: const Key('preview34-markets-sort'),
+            label: l('ترتيب الأسواق', 'Sort markets'),
+            icon: Icons.sort,
+            selected: _order != _MarketOrder.listed,
+            onPressed: _chooseOrder,
+          ),
           PreviewAction(
             key: const Key('preview34-markets-refresh'),
             label: l('تحديث الأسعار', 'Refresh prices'),
@@ -162,6 +246,7 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
         Expanded(
           child: ListView(
             key: const Key('preview34-markets-browse-scroll'),
+            controller: _scroll,
             padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 15),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
@@ -177,6 +262,18 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                   l('أزواج عامة للقراءة فقط. لا تُعرض حسابات الوسيط هنا.',
                       'Public, read-only pairs. Broker accounts are not shown here.'),
                   style: TextStyle(color: p.muted, fontSize: 12)),
+              if (_order != _MarketOrder.listed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _order.label(context),
+                      key: const Key('preview34-markets-sorted-by'),
+                      style: TextStyle(color: p.ink, fontSize: 12),
+                    ),
+                  ),
+                ),
               if (widget.refreshing)
                 Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),
@@ -200,6 +297,7 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                     key: ValueKey('preview34-markets-row-${row.symbol.code}'),
                     symbol: row.symbol,
                     stat: row.stat,
+                    showTurnover: _order.turnover,
                     onChart: () => _open(row.symbol),
                     onDetails: () => _details(row.symbol),
                     onWatchlists: widget.watch == null
@@ -218,11 +316,13 @@ class _PublicMarketCard extends StatelessWidget {
       {super.key,
       required this.symbol,
       required this.stat,
+    required this.showTurnover,
       required this.onChart,
       required this.onDetails,
       this.onWatchlists});
   final TradeSymbol symbol;
   final PreviewMarketStat? stat;
+  final bool showTurnover;
   final VoidCallback onChart;
   final VoidCallback onDetails;
   final VoidCallback? onWatchlists;
@@ -317,6 +417,19 @@ class _PublicMarketCard extends StatelessWidget {
           data('time', l('وقت المصدر', 'Provider timestamp'),
               _asOf(quote.closeTime)),
         ],
+        if (showTurnover)
+          if (quote?.rollingWindow?.quoteVolume case final String turnover)
+            data('turnover', l('تداول 24 ساعة · USDT', '24h turnover · USDT'),
+                turnover)
+          else
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(
+                l('تداول 24 ساعة غير متاح', '24h turnover unavailable'),
+                key: ValueKey('preview34-markets-turnover-unavailable-$code'),
+                style: TextStyle(color: p.muted, fontSize: 11),
+              ),
+            ),
         PreviewAction(
           key: ValueKey('preview34-markets-chart-$code'),
           label: l('افتح شارت $code', 'Open $code chart'),

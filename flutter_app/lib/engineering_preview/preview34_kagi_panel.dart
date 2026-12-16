@@ -20,6 +20,8 @@ class Preview34KagiPanel extends StatefulWidget {
     this.onPresetCommitted,
     this.witness,
     this.onWitnessCommitted,
+    this.canLocateCandle,
+    this.onLocateCandle,
   });
   final String symbol;
   final String? interval;
@@ -29,6 +31,8 @@ class Preview34KagiPanel extends StatefulWidget {
   final ValueChanged<Preview34KagiPreset>? onPresetCommitted;
   final KagiRawWitness? witness;
   final ValueChanged<KagiRawWitness>? onWitnessCommitted;
+  final bool Function(PineChartCandle)? canLocateCandle;
+  final ValueChanged<PineChartCandle>? onLocateCandle;
 
   @override
   State<Preview34KagiPanel> createState() => _KagiState();
@@ -246,6 +250,7 @@ class _KagiState extends State<Preview34KagiPanel> {
         : data.tape
             .resolve(address, revealedSourceCount: data.tape.source.length);
     final selected = selection == null ? -1 : _legFor(selection.eventIndex);
+    final original = selection?.market;
     final height =
         math.max(210.0, widget.height - (_atrLength == null ? 83 : 107));
 
@@ -609,6 +614,25 @@ class _KagiState extends State<Preview34KagiPanel> {
               textDirection: TextDirection.ltr,
               key: const Key('preview34-kagi-source-time'),
               style: TextStyle(color: p.muted, fontSize: 12)),
+          if (original != null &&
+              original.confirmed &&
+              widget.onLocateCandle != null &&
+              widget.canLocateCandle?.call(original) == true)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('preview34-kagi-locate-candle'),
+                onPressed: () => widget.onLocateCandle!(original),
+                icon: const Icon(Icons.my_location),
+                label: Text(
+                  l('حدّدها على شارت الشموع', 'Locate on candle chart'),
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: p.ink,
+                  minimumSize: const Size(44, 44),
+                ),
+              ),
+            ),
         ],
       ]),
     );

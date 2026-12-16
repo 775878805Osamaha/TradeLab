@@ -191,3 +191,6 @@ class LongRunPlanTests(TestCase):
                 source='//@version=6\nstrategy("Window witness")\nplot(close)\n', inputs={}))
             self.assertTrue(reply["ok"], reply)
             self.assertEqual(reply["receipt"]["processed"], c["bars"])
+            self.assertEqual((reply["receipt"]["start_ms"], reply["receipt"]["end_ms"]),
+                             (start+10*step, end-step))
+            self.assertEqual(reply["receipt"]["archive_sha256"], archive.manifest_sha256)

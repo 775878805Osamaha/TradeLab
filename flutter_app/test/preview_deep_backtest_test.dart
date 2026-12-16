@@ -167,6 +167,55 @@ void main() {
     });
   }
 
+  test('custom UTC minutes are exact and keep the date-only midnight default', () {
+    expect(previewDeepUtcMinute('2026-03-01'), DateTime.utc(2026, 3));
+    expect(previewDeepUtcMinute('2026-03-01T04:05'), DateTime.utc(2026, 3, 1, 4, 5));
+    expect(previewDeepUtcMinute('٢٠٢٦-٠٣-٠١ ٠٤:٠٥'), DateTime.utc(2026, 3, 1, 4, 5));
+    expect(previewDeepUtcMinute('۲۰۲۶-۰۳-۰۱ ۰۴:۰۵'), DateTime.utc(2026, 3, 1, 4, 5));
+    for (final bad in [
+      '2026-02-29 12:00', '2026-03-01 24:00', '2026-03-01 12:60',
+      '2026-03-01 4:05', '2026-03-01 04:05:00', '2026-03-01 04:05Z',
+    ]) {
+      expect(previewDeepUtcMinute(bad), isNull, reason: bad);
+    }
+  });
+
+  testWidgets('intraday custom time does not snap and edits retire stale preflight', (tester) async {
+    final driver = _PreflightDriver(PreviewDeepCoverage(
+      symbol: 'BINANCE:BTCUSDT', timeframe: '5m',
+      firstUtc: DateTime.utc(2026, 3, 1),
+      endUtc: DateTime.utc(2026, 3, 2),
+      interval: const Duration(minutes: 5), candles: 288, maxRunBars: 100000,
+    ));
+    await pump(tester, driver: driver);
+    await tester.ensureVisible(k('deep-period-custom'));
+    await tester.tap(k('deep-period-custom'));
+    await tester.pump();
+    await tester.enterText(k('deep-custom-start'), '2026-03-01 04:06');
+    await tester.enterText(k('deep-custom-end'), '2026-03-01 04:20');
+    await tester.pump();
+    expect(tester.widget<PreviewAction>(k('deep-run')).onPressed, isNull);
+    await tester.enterText(k('deep-custom-start'), '2026-03-01 04:05');
+    await tester.pump();
+    expect(find.textContaining('Requested candles: 3'), findsOneWidget);
+    await tester.ensureVisible(k('deep-preflight'));
+    await tester.tap(k('deep-preflight'));
+    await tester.pump();
+    expect(driver.selected, 'custom');
+    await tester.enterText(k('deep-custom-end'), '2026-03-01 04:25');
+    await tester.pump();
+    expect(driver.token?.requested, isTrue);
+    driver.answer.complete(PreviewDeepVerifiedPreflight(
+      start: DateTime.utc(2026, 3, 1, 4, 5),
+      end: DateTime.utc(2026, 3, 1, 4, 20),
+      candles: 3, coveredCandles: 3, exceedsBarBudget: false,
+    ));
+    await tester.pumpAndSettle();
+    expect(k('deep-preflight-result'), findsNothing);
+    expect(find.textContaining('Requested candles: 4'), findsOneWidget);
+    expect(driver.starts, 0);
+  });
+
   testWidgets('changing the selected window discards a late preflight', (tester) async {
     final driver = _PreflightDriver(mounted());
     await pump(tester, driver: driver);
