@@ -1387,6 +1387,13 @@ class PineRuntime:
                 v=(*v,bar.volume)
             elif fn=="vwap":
                 v=(*v[:2],bar.volume,*v[2:])
+            if fn == "change" and len(v) in (1, 2):
+                result = ta_call(t, fn, v)
+                if (result is None and not v5 and
+                        (type(v[0]) is bool or (v[0] is None and
+                         inferred_expression(ta_source(e, 0)) == "bool"))):
+                    return False
+                return result
             if fn=="valuewhen" and len(v)==3:
                 event,source,occurrence=v
                 event=condition(event,t)
@@ -2341,6 +2348,10 @@ class PineRuntime:
                     return inferred_expression(e.args[0], requested)
                 if e.value == "nz" and any(inferred_expression(a, requested) == "color" for a in e.args):
                     return "color"
+                if (e.value == "ta.change" and len(e.args) in (1, 2)
+                        and "ta" not in current and ("function", e.value) not in self.functions):
+                    dtype = inferred_expression(ta_source(e, 0), requested)
+                    return dtype if dtype in ("int", "float", "bool") else None
                 if (e.value=="ta.valuewhen" and len(e.args)==3 and "ta" not in current
                         and ("function",e.value) not in self.functions):
                     return inferred_expression(ta_source(e,1),requested)

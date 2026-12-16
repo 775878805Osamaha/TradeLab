@@ -81,6 +81,51 @@ class OfflineYearFixtureTest(unittest.TestCase):
         self.assertEqual(closed, [True])
         self.assertEqual(events, [{"period": "2025-01", "verified_rows": 300}])
 
+    def test_later_month_metadata_rejection_precedes_all_year_candle_reads(self):
+        frame = KEY.timeframe_ms
+        rows = [(i*frame, (i+1)*frame, "4", "5", "3", "4", "10") for i in range(600)]
+        total = sha256()
+        with TemporaryDirectory() as work:
+            path = Path(work) / "months.sqlite"
+            parts = []
+            with HistoryStore(path) as db:
+                for month, start in enumerate((0, 300), 1):
+                    period = f"2025-{month:02d}"
+                    label = f"binance-spot-klines/monthly/BTCUSDT-1m-{period}"
+                    pin = str(month) * 64
+                    digest = sha256()
+                    band = rows[start:start+300]
+                    for row in band:
+                        update_row_digest(digest, row)
+                        update_row_digest(total, row)
+                    db.ingest(KEY, band, provenance_id=label, sha256=pin)
+                    db.complete_part(KEY, label, pin, first_open_ms=start*frame,
+                                     end_ms=(start+300)*frame, row_count=300,
+                                     row_sha256=digest.hexdigest())
+                    parts.append(dict(period=period, rows=300, rows_sha256=digest.hexdigest(),
+                                      archive_sha256=pin))
+            malformed = [parts[0], parts[1] | {"archive_sha256": "b"*64}]
+            with patch("history_engine.qualify_year.utc",
+                       side_effect=lambda month: (month-1)*300*frame), \
+                 patch("history_engine.qualify_year.YEAR_ROWS", 600), _store(path) as mounted:
+                cursor, progress = [], []
+                original = mounted.iter_rows
+                def observed(*args, **kwargs):
+                    cursor.append(kwargs["from_open_ms"])
+                    return original(*args, **kwargs)
+                mounted.iter_rows = observed
+                with self.assertRaisesRegex(ValueError, "stored month provenance"):
+                    list(_pages(mounted, {"verified_partitions": malformed,
+                                         "rows_sha256": total.hexdigest()},
+                                lambda: False, progress.append))
+                self.assertEqual((cursor, progress), ([], []))
+                pages = list(_pages(mounted, {"verified_partitions": parts,
+                                             "rows_sha256": total.hexdigest()},
+                                    lambda: False, progress.append))
+                self.assertEqual([len(page) for page in pages], [256, 44, 256, 44])
+                self.assertEqual([row for page in pages for row in page], rows)
+                self.assertEqual([event["verified_rows"] for event in progress], [300, 600])
+
     def test_real_sqlite_readonly_and_partition_digest_before_completion(self):
         with TemporaryDirectory() as work:
             path = Path(work)/"month.sqlite"

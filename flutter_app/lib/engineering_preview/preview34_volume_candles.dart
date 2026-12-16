@@ -104,6 +104,13 @@ class _VolumeState extends State<Preview34VolumeCandles> {
     _center(selected);
   }
 
+  void _returnToLatest() {
+    if (!_scroll.hasClients || _scroll.offset <= .5) return;
+    // The event scroll is reversed: zero is the latest admitted candle,
+    // independent of the selected witness. Do not change zoom or selection.
+    _scroll.jumpTo(0);
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -237,6 +244,13 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                         l('فترات UTC، بدون مسافات للفترات الخالية',
                             'UTC intervals · empty time collapsed'),
                         style: TextStyle(color: p.muted, fontSize: 12))),
+                PreviewAction(
+                  key: const Key('preview34-binance-volume-latest'),
+                  label: l('انتقل إلى أحدث فترة مثبتة دون تغيير الشمعة المحددة',
+                      'Return to latest witnessed interval without changing selection'),
+                  icon: Icons.last_page,
+                  onPressed: _pixels > .5 ? _returnToLatest : null,
+                ),
               ]),
               SizedBox(
                   height: height,

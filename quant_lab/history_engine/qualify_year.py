@@ -125,7 +125,11 @@ def _pages(store, doc, cancelled, progress):
     year = sha256()
     processed = 0
     partitions = doc["verified_partitions"]
+    # The independently pinned manifest requires all monthly editions.
+    # Reject any known metadata mismatch before consuming the first candle.
     for month, pinned in enumerate(partitions, 1):
+        if cancelled():
+            raise BacktestCancelled("offline resource deadline; nothing published")
         first, last = utc(month), utc(month+1)
         logical = f"binance-spot-klines/monthly/BTCUSDT-1m-{pinned['period']}"
         metadata = store._conn.execute("""
@@ -135,6 +139,11 @@ def _pages(store, doc, cancelled, progress):
         """, (*KEY.identity(), logical)).fetchone()
         _require(metadata == (first,last,pinned["rows"],pinned["rows_sha256"],pinned["archive_sha256"]),
                  "stored month provenance does not match verified archive receipt")
+
+    for month, pinned in enumerate(partitions, 1):
+        if cancelled():
+            raise BacktestCancelled("offline resource deadline; nothing published")
+        first, last = utc(month), utc(month+1)
         digest, n = sha256(), 0
         with closing(store.iter_rows(KEY, from_open_ms=first, before_open_ms=last, closed_at_ms=last)) as rows:
             def verified_rows():

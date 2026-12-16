@@ -16,6 +16,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_volume_candles.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_event_axis_pinch.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
 const base = 1700000000000;
@@ -474,6 +475,19 @@ void main() {
               .load();
         }
       }
+      // Flutter widget tests otherwise use Ahem for font families not
+      // explicitly registered; supply the bundled icon when capturing.
+      final sdk = Platform.environment['FLUTTER_ROOT'];
+      if (evidence != null && sdk != null) {
+        final font = File(
+            '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+        if (font.existsSync()) {
+          await (FontLoader('MaterialIcons')
+                ..addFont(
+                    Future.value(ByteData.sublistView(font.readAsBytesSync()))))
+              .load();
+        }
+      }
       const root = Key('volume-pinch-root');
       await t.pumpWidget(RepaintBoundary(
         key: root,
@@ -556,6 +570,20 @@ void main() {
       await t.pumpAndSettle();
       expect(scroll.offset, lessThan(offset));
       expect(read('witness'), witness);
+      final latest = node('latest');
+      final sameZoom = mode().zoom;
+      expect(t.widget<PreviewAction>(latest).onPressed, isNotNull);
+      await t.tap(latest);
+      await t.pumpAndSettle();
+      expect(scroll.offset, 0);
+      expect(mode().zoom, sameZoom);
+      expect(
+          (read('utc'), read('witness'), read('quote-notional'), read('ohlc')),
+          (utc, witness, notional, ohlc));
+      final dynamic painter = t.widget<CustomPaint>(node('plot')).painter;
+      expect(painter.end, mode().eventCount);
+      expect(t.widget<PreviewAction>(latest).onPressed, isNull);
+      await capture('latest');
       expect(t.takeException(), isNull);
     }, skip: realReceipt && frozenMarket == null);
   }
