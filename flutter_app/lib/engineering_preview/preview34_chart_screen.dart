@@ -24,6 +24,7 @@ import '../paper/paper_trade_service.dart';
 import '../data/market_api.dart' show MarketBar;
 import '../pine_runtime/pine_chart_adapter.dart' show PineChartCandle;
 import '../pine_runtime/pine_models.dart';
+import '../pine_runtime/pine_run_logs.dart';
 import '../pine_runtime/pine_embedded_index_report.dart';
 import '../pine_runtime/pine_preview_diagnostics.dart';
 import '../pine_runtime/pine_replay_playback.dart';
@@ -167,7 +168,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   Preview34PineSession? _native;
   Future<Preview34PineSession>? _starting;
   PineWorkspaceSnapshot? _workspace;
-  List<PineWorkspaceLane> _lanes = const [];
+  List<PineWorkspaceLane> _retainedLanes = const [];
+  PineRunLogLease? _editorLogLease;
+  List<PineWorkspaceLane> get _lanes => _retainedLanes;
+  set _lanes(List<PineWorkspaceLane> next) {
+    _editorLogLease?.retire();
+    _retainedLanes = next;
+  }
   PineReplayPlayback? _replay;
   Preview34ClosedBarReplay? _replayPriceSource;
   bool _replayPriceOnly = false;
@@ -786,6 +793,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       return;
     final stamp = _context;
     final run = ++_calculation;
+    _editorLogLease?.retire();
     setState(() => _calculating = true);
     try {
       final lanes = await _metrics.measure(
@@ -846,6 +854,27 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final workspace = _workspace;
     if (workspace == null || !mounted || _saving) return;
     final diagnostic = script == null ? null : _errorFor(script);
+    final stamp = _context;
+    final run = _calculation;
+    final fixture = _fixture;
+    final lanes = _lanes;
+    PineRunLogLease? logLease;
+    if (script != null && widget.editScript == null) {
+      logLease = PineRunLogLease(() {
+        if (!_current(stamp) || run != _calculation || _calculating ||
+            _replay != null || !identical(_fixture, fixture) ||
+            !identical(_lanes, lanes)) return null;
+        for (final lane in lanes) {
+          if (!identical(lane.script, script)) continue;
+          final evaluated = lane.run;
+          if (evaluated == null || !evaluated.matchesInputs(script.inputs)) return null;
+          return PineRunLogTail.fromRun(evaluated.result);
+        }
+        return null;
+      });
+      _editorLogLease?.retire();
+      _editorLogLease = logLease;
+    }
     try {
       final edited =
           await (widget.editScript?.call(
@@ -859,12 +888,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 workspace: workspace,
                 script: script,
                 diagnostic: diagnostic,
+                logLease: logLease,
               ));
       if (!mounted || edited == null) return;
       await _store(_workspace!.upsert(edited));
     } on Object {
       if (mounted)
         setState(() => _status = 'تعذّر إضافة السكربت. راجع الحد أو البيانات.');
+    } finally {
+      if (identical(_editorLogLease, logLease)) _editorLogLease = null;
+      logLease?.dispose();
     }
   }
 
@@ -1439,6 +1472,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _editorLogLease?.retire();
     if (state != AppLifecycleState.resumed &&
         mounted &&
         (_playing || _privatePreview?.evaluating == true)) {
@@ -1451,6 +1485,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   void dispose() {
+    _editorLogLease?.retire();
     WidgetsBinding.instance.removeObserver(this);
     widget.symbols.removeListener(_chooseFromMarkets);
     widget.cTrader?.removeListener(_ctraderChanged);

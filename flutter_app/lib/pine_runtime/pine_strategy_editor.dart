@@ -9,6 +9,7 @@ import 'pine_code_editor.dart';
 import '../engineering_preview/preview34_ui.dart';
 import 'pine_literal_inputs.dart';
 import 'pine_models.dart';
+import 'pine_run_logs.dart';
 import 'pine_source_files.dart';
 import 'pine_workspace.dart';
 
@@ -20,6 +21,7 @@ Future<PineWorkspaceScript?> showPineStrategyEditor(
   required PineWorkspaceSnapshot workspace,
   PineWorkspaceScript? script,
   PineDiagnostic? diagnostic,
+  PineRunLogLease? logLease,
 }) =>
     Navigator.of(context).push<PineWorkspaceScript>(
       MaterialPageRoute<PineWorkspaceScript>(
@@ -28,6 +30,7 @@ Future<PineWorkspaceScript?> showPineStrategyEditor(
           workspace: workspace,
           initial: script,
           diagnostic: diagnostic,
+          logLease: logLease,
         ),
       ),
     );
@@ -53,7 +56,7 @@ enum _PineSourceTransfer { paste, copy, openFile, createFile }
 
 enum _PineDraftExit { save, discard }
 
-enum _PineEditorTool { name, inputs, starters, transfer }
+enum _PineEditorTool { name, inputs, starters, transfer, logs }
 
 enum _PineStarter { ema, emaCross, atrChannel, rangeBreakout }
 
@@ -99,11 +102,13 @@ class _PineStrategyEditorPage extends StatefulWidget {
     required this.workspace,
     this.initial,
     this.diagnostic,
+    this.logLease,
   });
 
   final PineWorkspaceSnapshot workspace;
   final PineWorkspaceScript? initial;
   final PineDiagnostic? diagnostic;
+  final PineRunLogLease? logLease;
 
   @override
   State<_PineStrategyEditorPage> createState() =>
@@ -150,8 +155,9 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   }
 
   void _onDraftChanged() {
-    final staleDiagnostic =
-        _diagnostic != null && _source.text != widget.initial?.source;
+    final changedSource = _source.text != widget.initial?.source;
+    if (changedSource) widget.logLease?.retire();
+    final staleDiagnostic = _diagnostic != null && changedSource;
     // The editor owns repainting each keystroke. The exit guard reads
     // live controller values and never waits for a scheduled frame.
     if (staleDiagnostic) setState(() => _diagnostic = null);
@@ -237,6 +243,9 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       ),
     );
     if (result != null && mounted && _source.text == source) {
+      if (!_sameInputs(_inputs, result.inputs) || _enabled != result.enabled) {
+        widget.logLease?.retire();
+      }
       setState(() {
         _enabled = result.enabled;
         _inputs = result.inputs;
@@ -637,7 +646,10 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                     onTap: () => Navigator.pop(panel, PineLaneKind.strategy)),
               ])),
     );
-    if (mounted && kind != null) setState(() => _kind = kind);
+    if (mounted && kind != null && kind != _kind) {
+      widget.logLease?.retire();
+      setState(() => _kind = kind);
+    }
   }
 
   void _nameFocusChanged() {
@@ -650,6 +662,74 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _nameFocus.requestFocus();
     });
+  }
+
+  static final _logStrong = RegExp(r'[A-Za-z֐-ࣿ]');
+  TextDirection? _logDirection(String text) {
+    final first = _logStrong.firstMatch(text)?.group(0)?.codeUnitAt(0);
+    if (first == null) return null;
+    return first >= 0x0590 ? TextDirection.rtl : TextDirection.ltr;
+  }
+
+  Future<void> _showRunLogs() async {
+    final lease = widget.logLease;
+    if (lease == null || !mounted) return;
+    FocusScope.of(context).unfocus();
+    await showPreviewPanel<void>(
+      context,
+      previewLabel(context, 'سجل هذا التشغيل', 'Logs from this run'),
+      ListenableBuilder(
+        listenable: lease,
+        builder: (panel, _) {
+          String l(String ar, String en) => previewLabel(panel, ar, en);
+          final tail = lease.read();
+          if (tail == null) {
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                l('سجل التشغيل غير متاح لهذا السياق.', 'Run logs are unavailable in this context.'),
+                key: const ValueKey('pine-run-logs-unavailable'),
+              ),
+            );
+          }
+          if (tail.entries.isEmpty && !tail.omitted) {
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                l('لم يكتب هذا التشغيل أي رسائل.', 'This run did not write any messages.'),
+                key: const ValueKey('pine-run-logs-empty'),
+              ),
+            );
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (tail.omitted)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(l('يُعرض أحدث جزء من السجل فقط.', 'Only the latest part of the log is shown.')),
+              ),
+            for (final (index, row) in tail.entries.indexed)
+              Padding(
+                key: ValueKey('pine-run-log-$index'),
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(
+                    DateTime.fromMillisecondsSinceEpoch(row.openUtcMs, isUtc: true)
+                        .toIso8601String(),
+                    textDirection: TextDirection.ltr,
+                    style: Theme.of(panel).textTheme.labelSmall,
+                  ),
+                  Text(row.confirmed
+                      ? l('شمعة مغلقة', 'Confirmed candle')
+                      : l('تحديث غير مغلق', 'Unconfirmed update'),
+                      style: Theme.of(panel).textTheme.labelSmall),
+                  Text(row.text,
+                      textDirection: _logDirection(row.text)),
+                ]),
+              ),
+          ]);
+        },
+      ),
+    );
   }
 
   Future<void> _editorTools() async {
@@ -667,6 +747,8 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
           row(_PineEditorTool.inputs, 'مدخلات السكربت', 'Script inputs'),
           row(_PineEditorTool.starters, 'قوالب البدء', 'Starter templates'),
           row(_PineEditorTool.transfer, 'نقل كود Pine', 'Transfer Pine source'),
+          if (widget.logLease != null)
+            row(_PineEditorTool.logs, 'سجل هذا التشغيل', 'Logs from this run'),
         ]);
       }),
     );
@@ -682,6 +764,8 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         await _chooseStarter();
       case _PineEditorTool.transfer:
         await _sourceTransferMenu();
+      case _PineEditorTool.logs:
+        await _showRunLogs();
       case null:
         return;
     }
@@ -700,7 +784,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         !_nameFocus.hasFocus &&
         !_revealName;
     final compactHeader = focusLayout ||
-        media.size.width < 300 ||
+        media.size.width < (widget.logLease == null ? 300 : 370) ||
         (media.size.width < 380 && media.textScaler.scale(14) > 19.6);
     String l(String ar, String en) => previewLabel(context, ar, en);
     final run = PreviewAction(
@@ -748,6 +832,13 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                   onPressed: _transferringSource ? null : _editorTools,
                 )
               else ...[
+                if (widget.logLease != null)
+                  PreviewAction(
+                    key: const ValueKey('pine-run-logs-open'),
+                    label: l('سجل هذا التشغيل', 'Logs from this run'),
+                    icon: Icons.receipt_long_outlined,
+                    onPressed: _transferringSource ? null : _showRunLogs,
+                  ),
                 PreviewAction(
                   key: const ValueKey('pine-source-transfer'),
                   label: l('نقل كود Pine', 'Transfer Pine source'),
