@@ -121,3 +121,11 @@ the existing run/cancel UI. An opted-in Linux host exposes Pause only after
 a nonterminal worker acknowledgment, distinguishes a pending request from an
 acknowledged pause, and detaches on cancellation or retirement. Pause is
 in-process only; it does not persist a job or extend its deadlines.
+
+A signed archive Preview can advertise checkpoint confirmation only after
+the mounted source and owner-provided checkpoint store are admitted.
+The optional capability reply pins the archive and series. The current
+verified displayed frame (not the requested timestamp alone) supplies the
+digest for Save. The worker recomputes it before capture or publication.
+Older workers may still read Replay, but the protected Save action is hidden;
+it does not fall back to a timestamp-only persistence request.

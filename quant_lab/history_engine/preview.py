@@ -109,6 +109,7 @@ class PreviewHistory:
         check()
         scope = request["scope"]
         run = command == "deep_backtest_run"
+        checkpoint_capability = command == "deep_replay_checkpoint_capability"
         require(type(scope) is dict and scope.keys() == _IDENTITY | ({"start_ms", "end_ms"} if run else set()),
                 "invalid history scope")
         identity = {name: scope[name] for name in sorted(_IDENTITY)}
@@ -116,6 +117,8 @@ class PreviewHistory:
             "provider": "binance", "venue": "spot", "symbol": self.symbol,
             "timeframe_ms": self.timeframe_ms,
         }, "history series not authorized")
+        if checkpoint_capability:
+            require(request["archive_sha256"] == self.archive_sha256, "stale sealed Replay archive")
         if command == "deep_backtest_preflight":
             selection = request["selection"]
             require(type(selection) is dict and len(selection) <= 3, "invalid history horizon selection")
@@ -138,7 +141,10 @@ class PreviewHistory:
             first, last = lease.first_open_ms, lease.end_ms
             require(type(first) is int and type(last) is int and 0 <= first < last <= self.closed_at_ms
                     and first % self.timeframe_ms == last % self.timeframe_ms == 0, "invalid sealed history range")
-            if command == "deep_backtest_preflight":
+            if checkpoint_capability:
+                result = {"checkpoint_confirmation": identity | {
+                    "archive_sha256": self.archive_sha256, "schema": 1}}
+            elif command == "deep_backtest_preflight":
                 from .long_run_plan import preflight_mounted_horizon
                 window = preflight_mounted_horizon(
                     first_ms=first, end_ms=last, timeframe_ms=self.timeframe_ms, selection=selection)

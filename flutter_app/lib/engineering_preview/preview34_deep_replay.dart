@@ -268,6 +268,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     final position = _visible ? _rows.last.closeUtcMs : null;
     final strategy =
         driver is Preview34VerifiedStrategyReplayDriver ? driver : null;
+    final canConfirmCheckpoint = strategy is Preview34CheckpointConfirmationDriver &&
+        (strategy as Preview34CheckpointConfirmationDriver).canConfirmCheckpoint;
     final verified = _visible ? _outcome : null;
     final step = driver.durationMs;
     final firstOpen =
@@ -362,7 +364,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                               ? l('إيقاف الحفظ…', 'Stopping save…')
                               : _saveFailed
                                   ? l('لم تُحفظ النقطة', 'Point not saved')
-                                  : verified.checkpointSaved
+                                  : verified.checkpointSaved && canConfirmCheckpoint
                                       ? l('تم الحفظ', 'Point saved')
                                       : verified.anchor == null
                                           ? l('من بداية الأرشيف',
@@ -483,15 +485,15 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                             ? null
                             : () => unawaited(_seek(requested)),
                       )
-                    : strategy != null && canStep && position != null
+                    : canConfirmCheckpoint && canStep && position != null
                         ? PreviewAction(
                             key: const Key('preview34-strategy-replay-save'),
                             icon: verified?.checkpointSaved == true
                                 ? Icons.check
                                 : Icons.save_outlined,
                             label: l(
-                              'احفظ نقطة Replay ضمن حدود التخزين',
-                              'Save Replay point within cache limits',
+                              'احفظ إطار Replay المطابق',
+                              'Save exact Replay frame',
                             ),
                             onPressed: verified?.checkpointSaved == true
                                 ? null

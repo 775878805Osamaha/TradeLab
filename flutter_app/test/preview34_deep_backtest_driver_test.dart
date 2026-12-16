@@ -288,6 +288,29 @@ class _AdjacentWorker extends _Worker implements PreviewDeepAdjacentReplayWorker
   }
 }
 
+class _CheckpointWorker extends _Worker implements PreviewDeepCheckpointConfirmationWorker {
+  String? displayedFrame;
+  @override
+  Future<Map<String, Object?>> deepReplayCheckpointCapability(
+    Map<String, Object?> series, String archiveSha256,
+  ) async => _ack('checkpoint_confirmation', {
+    ...series, 'archive_sha256': archiveSha256, 'schema': 1,
+  });
+  @override
+  Future<Map<String, Object?>> deepReplayConfirmCheckpoint(
+    Map<String, Object?> series, {
+    required String source, required Map<String, Object?> inputs,
+    required String archiveSha256, required String frameSha256,
+  }) async {
+    displayedFrame = frameSha256;
+    query = series;
+    requestedPersist = true;
+    final response = _replayFrame();
+    (response['sealed_frame']! as Map<String, Object?>)['checkpoint_saved'] = true;
+    return response;
+  }
+}
+
 void main() {
   for (final mode in ['qualified', 'wrong archive', 'unsupported']) {
     test('controlled driver only publishes the verified receipt: $mode', () async {
@@ -729,9 +752,10 @@ void main() {
       'strategy replay uses the mounted scope, explicit persist and verified broker point',
       () async {
     final mounted = _Worker();
-    final current = _Worker();
+    final current = _CheckpointWorker();
+    final writer = _CheckpointWorker();
     final future = _Worker(archiveReplay: _replayFrame(future: true));
-    final pool = [mounted, current, future].iterator;
+    final pool = [mounted, current, writer, future].iterator;
     final backtest = (await Preview34DeepBacktestDriver.discover(
       spotSymbol: 'BTCUSDT',
       timeframeMs: _frame,
@@ -745,11 +769,17 @@ void main() {
     ))!;
     final driver =
         backtest.createSealedReplay()! as Preview34VerifiedStrategyReplayDriver;
-    final visible = await driver.readVerified(_frame * 2, persist: true);
+    await expectLater(driver.readVerified(_frame * 2, persist: true),
+        throwsA(isA<PreviewDeepFailure>()));
+    final visible = await driver.readVerified(_frame * 2, persist: false);
+    expect((driver as Preview34CheckpointConfirmationDriver).canConfirmCheckpoint, isTrue);
+    await driver.readVerified(_frame * 2, persist: true);
+    expect(writer.displayedFrame, _digest);
     expect(visible.last.closeUtcMs, _frame * 2);
     expect(driver.outcome?.anchor, 1);
     expect(driver.outcome?.equity, '100.02');
-    expect(current.requestedPersist, isTrue);
+    expect(current.requestedPersist, isFalse);
+    expect(writer.requestedPersist, isTrue);
     expect(current.query, {..._scope, 'close_ms': _frame * 2});
     expect(current.query, isNot(contains('rows')));
     await expectLater(driver.read(_frame * 2), throwsFormatException);

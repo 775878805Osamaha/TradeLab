@@ -12,7 +12,7 @@ from itertools import islice
 from math import fsum, isfinite
 
 
-TA_EXTENDED_NAMES = frozenset({"tr", "supertrend", "macd"})
+TA_EXTENDED_NAMES = frozenset({"tr", "supertrend", "macd", "sar"})
 _MAX_LENGTH = 10_000
 
 
@@ -195,6 +195,69 @@ class DynamicMomentumCall:
         return value if isfinite(value) else None
 
 
+class ParabolicSARCall:
+    """Wilder's SAR with the two-bar seed published by TradingView.
+
+    Uses confirmed HLC as supplied by the caller; runtime owns provisional
+    rollback. A missing row resets the segment rather than crossing a gap.
+    An equal-close seed chooses down. Tested local profile, not native parity.
+    """
+    def __init__(self):
+        self._settings = None
+        self._previous = None
+        self._older = None
+        self._trend = None
+
+    def update(self, *args):
+        if len(args) != 6:
+            raise ValueError("ta.sar requires start, increment and maximum")
+        high, low, close, start, inc, maximum = map(_number, args)
+        if (None in (start, inc, maximum) or not 0 <= start <= maximum <= 1
+                or not 0 <= inc <= 1):
+            raise ValueError("ta.sar requires 0 ≤ start ≤ max ≤ 1 and 0 ≤ inc ≤ 1")
+        settings = (start, inc, maximum)
+        if self._settings not in (None, settings):
+            raise ValueError("changing ta.sar settings mid-series is unsupported")
+        self._settings = settings
+
+        if None in (high, low, close):
+            self._previous = self._older = self._trend = None
+            return None
+        if not low <= close <= high:
+            raise ValueError("ta.sar requires an admitted high, low and close")
+        prev, older = self._previous, self._older
+        self._previous = (high, low, close)
+        self._older = prev
+        if prev is None:
+            return None
+        if self._trend is None:
+            up = close > prev[2]
+            sar, extreme = (prev[1], high) if up else (prev[0], low)
+            self._trend = (sar, extreme, start, up)
+            return float(sar)
+
+        sar, extreme, acceleration, up = self._trend
+        candidate = sar + acceleration * (extreme-sar)
+        if not isfinite(candidate):
+            # The target is within the finite endpoints even if EP-SAR
+            # overflowed. Use the equivalent convex blend in that case.
+            candidate = fsum(((1-acceleration)*sar, acceleration*extreme))
+        if up and candidate > low:
+            candidate, extreme, acceleration, up = extreme, low, start, False
+        elif not up and candidate < high:
+            candidate, extreme, acceleration, up = extreme, high, start, True
+        elif up:
+            candidate = min(candidate, prev[1], older[1] if older is not None else prev[1])
+            if high > extreme:
+                extreme, acceleration = high, min(maximum, acceleration+inc)
+        else:
+            candidate = max(candidate, prev[0], older[0] if older is not None else prev[0])
+            if low < extreme:
+                extreme, acceleration = low, min(maximum, acceleration+inc)
+        self._trend = (candidate, extreme, acceleration, up)
+        return float(candidate)
+
+
 def make_ta_call(name, *, dynamic=False):
     from pine_ta_statistics import TA_STATISTICS_NAMES, TAStatisticsCall
     if name in DYNAMIC_MOMENTUM and dynamic:
@@ -203,6 +266,8 @@ def make_ta_call(name, *, dynamic=False):
         return TAStatisticsCall(name,dynamic=dynamic)
     if name=="macd":
         return MACDCall()
+    if name=="sar":
+        return ParabolicSARCall()
     if name in DYNAMIC_EXTREMA and dynamic:
         return DynamicExtremaCall(name)
     if name in DYNAMIC_PIVOTS and dynamic:

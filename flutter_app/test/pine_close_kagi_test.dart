@@ -39,6 +39,43 @@ void main() {
     expect(presets.forScope(key), preview34DefaultKagiPreset);
   });
 
+  testWidgets(
+      'reopening a revised Kagi close requires an explicit latest selection',
+      (t) async {
+    final source = [for (var i = 0; i < 6; i++) bar(i, 100 + 2.0 * i)];
+    final saved = PineCloseKagi.rawWitness(source[3]);
+    final altered = [
+      ...source.take(3),
+      PineChartCandle(const TradeCandle(106, 108, 105, 106),
+          source[3].openUtcMs, source[3].closeUtcMs),
+      ...source.skip(4),
+    ];
+    final stored = <KagiRawWitness>[];
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+      child: Preview34KagiPanel(
+          symbol: 'BINANCE:BTCUSDT',
+          interval: '1m',
+          height: 220,
+          source: altered,
+          witness: saved,
+          onWitnessCommitted: stored.add),
+    ))));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-kagi-inspection-unavailable')),
+        findsOneWidget);
+    expect(find.byKey(const Key('preview34-kagi-market')), findsNothing);
+    expect(stored, isEmpty);
+    final latest =
+        find.byKey(const Key('preview34-kagi-select-latest-witness'));
+    await t.ensureVisible(latest);
+    await t.tap(latest);
+    await t.pumpAndSettle();
+    expect(find.text('Original market close: 110.0'), findsOneWidget);
+    expect(stored.single, PineCloseKagi.rawWitness(source.last));
+  });
+
   test('fixed reversal oracle: seed, extensions, exact threshold and gaps', () {
     final rows = [
       for (final (i, close)
@@ -348,6 +385,10 @@ void main() {
     expect(read('preview34-kagi-applied-setting'), 'Applied reversal: 500.0');
     await tap('preview34-kagi-atr');
     expect(read('preview34-kagi-applied-setting'), 'Applied ATR length: 6');
+    await tester.tapAt(tester.getTopRight(scroll) + const Offset(-12, 75));
+    await tester.pumpAndSettle();
+    final persistedUtc = read('preview34-kagi-source-time');
+    final persistedClose = read('preview34-kagi-market');
     await tester.enterText(byKey('preview34-kagi-reversal'), '99');
     await tap('preview34-kagi-exit');
     Future<void> openKagi() async {
@@ -364,6 +405,8 @@ void main() {
             .controller!
             .text,
         '6');
+    expect(read('preview34-kagi-source-time'), persistedUtc);
+    expect(read('preview34-kagi-market'), persistedClose);
     await tap('preview34-kagi-exit');
     await tap('preview34-interval');
     await tap('preview34-interval-option-5m');
@@ -374,6 +417,8 @@ void main() {
     await tap('preview34-interval-option-15m');
     await openKagi();
     expect(read('preview34-kagi-applied-setting'), 'Applied ATR length: 6');
+    expect(read('preview34-kagi-source-time'), persistedUtc);
+    expect(read('preview34-kagi-market'), persistedClose);
     expect(seenFrames, ['5m', '15m', '5m', '15m']);
     final methods = ['preview34-kagi-traditional', 'preview34-kagi-atr'];
     for (final name in methods) {

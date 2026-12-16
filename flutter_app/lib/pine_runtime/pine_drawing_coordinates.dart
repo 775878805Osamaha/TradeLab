@@ -29,6 +29,20 @@ abstract final class PineDrawingMarketCoordinates {
       final x2 = PineWitnessTrend._indexOfTime(revealed, basis.openUtcMs);
       if (!basis.price.isFinite || (logarithmic && basis.price <= 0) ||
           x2 == null) return false;
+      if (kind.isRawChannel) {
+        final first = points[0], last = points[1];
+        final x0 = PineWitnessTrend._indexOfTime(revealed, first.openUtcMs)!;
+        final x1 = PineWitnessTrend._indexOfTime(revealed, last.openUtcMs)!;
+        if (x0 == x1) return false;
+        // Geometry follows the raw-price line in candle-index space even
+        // when its display is logarithmic or the UTC feed contains gaps.
+        final slope = (last.price - first.price) / (x1 - x0);
+        final offset = basis.price - (first.price + (x2 - x0) * slope);
+        return slope.isFinite && offset.isFinite &&
+            (kind == PineWitnessDrawingKind.flatChannel
+                ? slope != 0
+                : offset.abs() > math.max(1, basis.price.abs()) * 1e-10);
+      }
       if (kind != PineWitnessDrawingKind.triangle) return true;
       final x0 = PineWitnessTrend._indexOfTime(revealed, points[0].openUtcMs)!;
       final x1 = PineWitnessTrend._indexOfTime(revealed, points[1].openUtcMs)!;
@@ -207,6 +221,10 @@ final class _DrawingCoordinateEditorState
                   if (times.length == 3)
                     if (widget.line.kind == PineWitnessDrawingKind.triangle)
                       (2, 'basis', 'الرأس الثالث', 'Third vertex')
+                    else if (widget.line.kind == PineWitnessDrawingKind.flatChannel)
+                      (2, 'basis', 'نقطة الحد الأفقي', 'Flat rail anchor')
+                    else if (widget.line.kind.isRawChannel)
+                      (2, 'basis', 'نقطة الحد الموازي', 'Parallel rail anchor')
                     else
                       (2, 'basis', 'نقطة الإسقاط', 'Projection anchor'),
                 ])

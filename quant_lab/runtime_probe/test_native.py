@@ -111,6 +111,8 @@ class NativeRuntimeTest(unittest.TestCase):
             expiry = path / "expire"
             unexpected = path / "unexpected_dispatch"
             bootstraps = path / "bootstraps"
+            checkpoints = path / "checkpoints"
+            checkpoints.mkdir(mode=0o700)
             (package / "native_wire.py").write_text(f"""
 exec(compile(open({str(original_wire)!r}, "rb").read(), {str(original_wire)!r}, "exec"))
 from time import monotonic, sleep
@@ -119,6 +121,7 @@ from history_engine import preview
 from history_engine.preview import PreviewHistory
 from history_engine.schema import SeriesKey
 from runtime_probe.replay_worker import ReplayProtocol
+from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
 preview.monotonic = lambda: 11 if Path({str(expiry)!r}).exists() else 0
 def new_replay_checked():
     with open({str(bootstraps)!r}, "a") as record:
@@ -130,7 +133,9 @@ def new_replay_checked():
     class Fixture:
         def seek_strategy(self, request, **kwargs):
             return history.seek_strategy(request, **kwargs)
-        def execute(self, cmd, request, *, cancelled, processed, **kwargs):
+        def execute(self, cmd, request, *, cancelled, processed=None, **kwargs):
+            if cmd != "deep_backtest_run":
+                return history.execute(cmd, request, cancelled=cancelled, **kwargs)
             if "cancelled while queued" in request.get("source", ""):
                 Path({str(unexpected)!r}).touch()
             def report(count):
@@ -143,7 +148,9 @@ def new_replay_checked():
                         sleep(.005)
             return history.execute(cmd, request, cancelled=cancelled,
                                   processed=report, **kwargs)
-    return ReplayProtocol(history_provider=Fixture()), 0
+    if not hasattr(new_replay_checked, "store"):
+        new_replay_checked.store = ReplayCheckpointSegmentStore({str(checkpoints)!r}, segment_span=128)
+    return ReplayProtocol(history_provider=Fixture(), checkpoint_store=new_replay_checked.store), 0
 """)
             result = subprocess.run([dart, str(HERE / "backtest_pause_host.dart"), str(library),
                                      str(self.library), sys.base_prefix, str(path), str(path)],

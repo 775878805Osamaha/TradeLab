@@ -1427,7 +1427,7 @@ class PineRuntime:
                 return result
             if fn=="barssince" and len(v)==1:
                 v=(condition(v[0],t),self.count)
-            if fn in {"supertrend","dmi"}:
+            if fn in {"supertrend","dmi","sar"}:
                 v=(bar.high,bar.low,bar.close,*v)
             if fn == "stoch" and len(v) == 4:
                 length = next((arg.args[0] for arg in e.args
@@ -2422,7 +2422,7 @@ class PineRuntime:
                     return "color"
                 if e.value in STRATEGY_GETTER_TYPES:
                     return STRATEGY_GETTER_TYPES[e.value]
-                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap","ta.correlation","ta.linreg","ta.cci","ta.wpr","ta.stoch","ta.alma","ta.swma","ta.tsi","ta.cmo","ta.cog","ta.percentile_nearest_rank","ta.percentile_linear_interpolation"}:
+                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap","ta.correlation","ta.linreg","ta.cci","ta.wpr","ta.stoch","ta.sar","ta.alma","ta.swma","ta.tsi","ta.cmo","ta.cog","ta.percentile_nearest_rank","ta.percentile_linear_interpolation"}:
                     return "float"
                 if e.value in {"ta.highestbars","ta.lowestbars"}:
                     return "int"

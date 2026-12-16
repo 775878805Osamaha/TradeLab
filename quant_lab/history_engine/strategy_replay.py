@@ -9,6 +9,7 @@ from pathlib import Path
 from time import monotonic
 import json
 import math
+import re
 
 from pine_feed_context import RequestContext
 from pine_replay_checkpoint import capture, provenance, restore
@@ -24,6 +25,7 @@ from .backtest import (BacktestScope, _backtest_price_parser, _bar,
 
 _REPLAY_KEY = "archive"
 _VISIBLE_ROWS = 128
+_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _CONTEXT_LIMIT = 4
 _CACHE_ERRORS = (OSError, ValueError, TypeError, AttributeError, RecursionError, DecimalException)
 
@@ -99,14 +101,21 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
     require(type(target) is int and 0 < target <= history.closed_at_ms and
             target % history.timeframe_ms == 0, "invalid sealed Replay close")
     stepping = "direction" in request
+    confirming = "frame_sha256" in request
+    expected_frame = request.get("frame_sha256")
     if stepping:
         direction = request["direction"]
         require(type(direction) is str and direction in {"forward", "backward"},
                 "invalid sealed Replay direction")
+    if stepping or confirming:
         prior_pin = request.get("archive_sha256")
         require(type(prior_pin) is str and prior_pin == history.archive_sha256,
                 "stale sealed Replay archive")
     source, inputs, persist = request["source"], request["inputs"], request["persist"]
+    if confirming:
+        require(persist is True, "checkpoint confirmation requires persistence")
+        require(type(expected_frame) is str and _SHA256.fullmatch(expected_frame),
+                "invalid displayed sealed Replay frame digest")
     require(type(source) is str and 0 < len(source.encode("utf-8")) <= MAX_SOURCE,
             "invalid Replay source")
     require(type(inputs) is dict and len(inputs) <= 128, "invalid Replay inputs")
@@ -227,6 +236,9 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                 "strategy_step": to_wire(rows[0][2]),
             }
             frame["frame_sha256"] = sha256(_json(frame)).hexdigest()
+            if confirming:
+                require(frame["frame_sha256"] == expected_frame,
+                        "displayed sealed Replay frame changed")
             frame["checkpoint_cursor"] = anchor or None
             frame["processed"] = cursor - anchor
             # Size the complete result before capturing or writing anything.

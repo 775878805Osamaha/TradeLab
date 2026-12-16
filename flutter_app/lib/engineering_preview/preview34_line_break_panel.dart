@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/confirmed_line_break.dart';
 import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_close_kagi.dart';
 import '../pine_runtime/pine_close_line_break.dart';
 import 'preview34_ui.dart';
 import 'preview34_event_gap_ledger.dart';
@@ -28,6 +29,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     this.kind = Preview34HistoricalEventKind.lineBreak,
     this.kagiPreset = preview34DefaultKagiPreset,
     this.onKagiPresetCommitted,
+    this.kagiWitness,
+    this.onKagiWitnessCommitted,
     this.lineBreakPreset = preview34DefaultLineBreakPreset,
     this.onLineBreakPresetCommitted,
     this.pointFigurePreset = preview34DefaultPointFigurePreset,
@@ -39,6 +42,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
   final Preview34HistoricalEventKind kind;
   final Preview34KagiPreset kagiPreset;
   final ValueChanged<Preview34KagiPreset>? onKagiPresetCommitted;
+  final KagiRawWitness? kagiWitness;
+  final ValueChanged<KagiRawWitness>? onKagiWitnessCommitted;
   final Preview34LineBreakPreset lineBreakPreset;
   final ValueChanged<Preview34LineBreakPreset>? onLineBreakPresetCommitted;
   final Preview34PointFigurePreset pointFigurePreset;
@@ -111,6 +116,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                         interval: interval,
                         preset: kagiPreset,
                         onPresetCommitted: onKagiPresetCommitted,
+                        witness: kagiWitness,
+                        onWitnessCommitted: onKagiWitnessCommitted,
                         source: source,
                         height: math.max(235, box.maxHeight - 360),
                       )

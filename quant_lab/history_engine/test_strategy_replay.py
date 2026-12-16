@@ -208,6 +208,55 @@ class SealedStrategyReplayTests(unittest.TestCase):
                     self.assertEqual(result["error"]["type"], expected)
                     self.assertEqual(touched, [0] if mode.startswith("cancel") else [0, 1])
 
+    def test_confirm_checkpoint_saves_only_the_exact_displayed_frame(self):
+        capability_req = {
+            "version": 1, "generation": 0, "command": "deep_replay_checkpoint_capability",
+            "scope": {k: v for k,v in self.command(220)["scope"].items() if k != "close_ms"},
+            "archive_sha256": self.history.archive_sha256,
+        }
+        unavailable = ReplayProtocol(history_provider=self.history).handle(capability_req)
+        self.assertFalse(unavailable["ok"])
+        self.assertNotIn("checkpoint_confirmation", unavailable)
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=store)
+            cap = worker.handle(capability_req)
+            self.assertEqual(cap["checkpoint_confirmation"],
+                             capability_req["scope"] | {
+                                 "archive_sha256": self.history.archive_sha256, "schema": 1})
+            self.assertFalse(worker.handle(capability_req | {"archive_sha256": "b"*64})["ok"])
+            original = self.result(worker, 220)
+            request = self.command(220, persist=True) | {
+                "command": "deep_replay_confirm_checkpoint",
+                "archive_sha256": self.history.archive_sha256,
+                "frame_sha256": original["frame_sha256"],
+            }
+            with patch.object(ReplayCheckpointSegmentStore, "put", autospec=True,
+                              side_effect=ReplayCheckpointSegmentStore.put) as saves:
+                for altered, error in (
+                    ({"archive_sha256": "a"*64}, "stale sealed Replay archive"),
+                    ({"frame_sha256": "b"*64}, "displayed sealed Replay frame changed"),
+                    ({"source": SOURCE.replace("qty=1", "qty=2")}, "displayed sealed Replay frame changed"),
+                    ({"persist": False}, "checkpoint confirmation requires persistence"),
+                ):
+                    reply = worker.handle(request | altered)
+                    self.assertFalse(reply["ok"], reply)
+                    self.assertEqual(reply["error"]["message"], error)
+                    self.assertNotIn("sealed_frame", reply)
+                    self.assertEqual(saves.call_count, 0)
+                persisted = worker.handle(request)
+                self.assertTrue(persisted["ok"], persisted)
+                self.assertTrue(persisted["sealed_frame"]["checkpoint_saved"])
+                self.assertEqual(persisted["sealed_frame"]["frame_sha256"],
+                                 original["frame_sha256"])
+                self.assertEqual(saves.call_count, 1)
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as reopened:
+            restored = self.result(ReplayProtocol(history_provider=self.history,
+                                                  checkpoint_store=reopened), 220)
+            self.assertEqual(restored["processed"], 0)
+            self.assertEqual(restored["frame_sha256"], original["frame_sha256"])
+
     def test_real_pine_and_broker_restore_then_rewind_without_partial_warmup(self):
         oracle = PineReplaySession(
             [Bar(t, end, *map(float, fields)) for t, end, *fields in self.rows],

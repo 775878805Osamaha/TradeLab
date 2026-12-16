@@ -376,7 +376,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         extraPathAnchors: observed.kind.isWave
             ? value.skip(2).toList(growable: false)
             : null);
-    if (observed.kind == PineWitnessDrawingKind.triangle) {
+    if (observed.kind == PineWitnessDrawingKind.triangle || observed.kind.isRawChannel) {
       final layout = _drawingLayout;
       if (layout == null || PineWitnessDrawingProjection.project(updated,
           _axisTimes, _viewport, layout._scale, layout._size) == null) return;
@@ -5210,10 +5210,10 @@ enum PineWitnessDrawingKind {
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
       this == ellipse || this == circle || isFibResistance || isGann ||
-      this == fibonacci || isFibTime || this == fibExtension || this == triangle;
+      this == fibonacci || isFibTime || this == fibExtension || this == triangle || isRawChannel;
 
   bool get hasExactThirdPoint =>
-      this == fibExtension || this == trendFibTime || this == triangle;
+      this == fibExtension || this == trendFibTime || this == triangle || isRawChannel;
 
   String get waveLabels => switch (this) {
     elliottImpulse => '012345',

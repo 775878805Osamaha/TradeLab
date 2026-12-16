@@ -71,7 +71,9 @@ final class Driver implements Preview34DeepReplayDriver {
 }
 
 final class StrategyDriver extends Driver
-    implements Preview34VerifiedStrategyReplayDriver {
+    implements Preview34VerifiedStrategyReplayDriver, Preview34CheckpointConfirmationDriver {
+  @override
+  bool canConfirmCheckpoint = true;
   final persistence = <bool>[];
   @override
   String get strategyTitle => 'Local strategy';
@@ -366,6 +368,17 @@ void main() {
     final save = by('preview34-strategy-replay-save');
     final anchor = by('preview34-strategy-replay-anchor');
     expect(tester.widget<Text>(anchor).data, 'From archive start');
+    driver.canConfirmCheckpoint = false;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+    ));
+    expect(save, findsNothing);
+    driver.canConfirmCheckpoint = true;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+    ));
+    expect(save, findsOneWidget);
+
     await tester.tap(save);
     await tester.pump();
     expect(driver.persistence, [false, true]);

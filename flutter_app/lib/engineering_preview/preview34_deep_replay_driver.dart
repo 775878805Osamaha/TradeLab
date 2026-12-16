@@ -32,6 +32,10 @@ abstract interface class Preview34VerifiedStrategyReplayDriver
       {required bool persist});
 }
 
+abstract interface class Preview34CheckpointConfirmationDriver {
+  bool get canConfirmCheckpoint;
+}
+
 /// Optional exact one-candle operation on an already verified archive frame.
 abstract interface class Preview34AdjacentStrategyReplayDriver {
   Future<List<PineChartCandle>> stepVerified(

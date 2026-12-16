@@ -2282,6 +2282,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       },
       kagiPreset: preset,
       inlineExit: _closeHistoricalEvent,
+      kagiWitness: kagi ? _kagiPresets.witnessFor(scope) : null,
+      onKagiWitnessCommitted: !kagi ? null : (witness) {
+        if (mounted && widget.active && _current(view.generation) &&
+            _historicalEventView == view && _fixture?.symbol == scope.symbol &&
+            _interval == scope.interval) {
+          _kagiPresets.commitWitness(scope, witness);
+        }
+      },
       onKagiPresetCommitted: !kagi ? null : (value) {
         if (mounted && widget.active && _current(view.generation) &&
             _historicalEventView == view && _fixture?.symbol == scope.symbol &&

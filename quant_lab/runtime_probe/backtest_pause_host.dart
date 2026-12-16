@@ -496,6 +496,58 @@ plot(close)
     await typed.dispose();
     releaseBoundary.deleteSync();
   }
+  final checkpointHost = await launch();
+  try {
+    final identity = Map<String, Object?>.of(archive)
+      ..remove('start_ms')
+      ..remove('end_ms');
+    final replayScope = {...identity, 'close_ms': 120000};
+    final initial = await checkpointHost.deepReplaySeek(
+      replayScope,
+      source: script,
+      inputs: const {},
+      persist: false,
+    );
+    final frame = initial['sealed_frame'] as Map;
+    final pin = frame['archive_sha256'] as String;
+    final sha = frame['frame_sha256'] as String;
+    final capability = await checkpointHost.deepReplayCheckpointCapability(
+      identity,
+      pin,
+    );
+    require(
+      capability['ok'] == true &&
+          (capability['checkpoint_confirmation'] as Map)['schema'] == 1,
+      'checkpoint capability not authenticated',
+    );
+    final mismatch = await checkpointHost.deepReplayConfirmCheckpoint(
+      replayScope,
+      source: script,
+      inputs: const {},
+      archiveSha256: pin,
+      frameSha256: 'a' * 64,
+    );
+    require(
+      mismatch['ok'] == false && !mismatch.containsKey('sealed_frame'),
+      'mismatching displayed frame could save',
+    );
+    final saved = await checkpointHost.deepReplayConfirmCheckpoint(
+      replayScope,
+      source: script,
+      inputs: const {},
+      archiveSha256: pin,
+      frameSha256: sha,
+    );
+    require(
+      saved['ok'] == true &&
+          (saved['sealed_frame'] as Map)['checkpoint_saved'] == true &&
+          (saved['sealed_frame'] as Map)['frame_sha256'] == sha,
+      'exact frame was not saved',
+    );
+  } finally {
+    await checkpointHost.dispose();
+  }
+
   final timed = await PineEmbeddedReplay.start(
     bridgePath: bridge,
     pythonHome: home,

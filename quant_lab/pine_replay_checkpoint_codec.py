@@ -31,7 +31,7 @@ from pine_strategy import (
     OcaPriceOrder, OpenTradeState, PineBroker, StrategyConfig, TrailingExit, _Position,
 )
 from pine_ta import TACall, _Average
-from pine_ta_extended import DynamicExtremaCall, DynamicMomentumCall, DynamicPivotCall, MACDCall, TAExtendedCall
+from pine_ta_extended import DynamicExtremaCall, DynamicMomentumCall, DynamicPivotCall, MACDCall, ParabolicSARCall, TAExtendedCall
 from pine_ta_stage12 import TAStage12Call
 from pine_ta_statistics import TAStatisticsCall, _Wilder
 from pine_table_point import PineChartPoint, PineTableStore, _Snapshot as TableSnapshot, _Table
@@ -66,6 +66,7 @@ _STATEFUL = {
     _Average: "kind length result window",
     TAExtendedCall: "_atr _direction _length _line _lower _previous_close _seed _upper name",
     MACDCall: "fast line slow",
+    ParabolicSARCall: "_settings _previous _older _trend",
     DynamicExtremaCall: "name values",
     DynamicPivotCall: "name values",
     DynamicMomentumCall: "name values",

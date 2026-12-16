@@ -1,3 +1,5 @@
+import '../pine_runtime/pine_close_kagi.dart';
+
 /// Per-chart, session-only Kagi settings. No prices or source cursor.
 typedef Preview34KagiPreset = ({
   bool causalAtr,
@@ -15,10 +17,19 @@ typedef Preview34KagiScope = ({String symbol, String interval});
 
 final class Preview34KagiPresets {
   static const capacity = 16;
+  final _witnesses = <Preview34KagiScope, KagiRawWitness>{};
   final _remembered = <Preview34KagiScope, Preview34KagiPreset>{};
 
   Preview34KagiPreset forScope(Preview34KagiScope key) =>
       _remembered[key] ?? preview34DefaultKagiPreset;
+
+  KagiRawWitness? witnessFor(Preview34KagiScope key) => _witnesses[key];
+
+  void commitWitness(Preview34KagiScope key, KagiRawWitness witness) {
+    _witnesses.remove(key);
+    _witnesses[key] = witness;
+    if (_witnesses.length > capacity) _witnesses.remove(_witnesses.keys.first);
+  }
 
   void commit(Preview34KagiScope key, Preview34KagiPreset preset) {
     _remembered.remove(key);

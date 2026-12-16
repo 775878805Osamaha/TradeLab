@@ -13,6 +13,17 @@ typedef KagiEvent = ({
   double tip,
 });
 
+/// Closed market receipt for reinspection across Kagi projections. No
+/// synthetic origin/tip or projection-specific ordinal is retained.
+typedef KagiRawWitness = ({
+  int openUtcMs,
+  int closeUtcMs,
+  double open,
+  double high,
+  double low,
+  double close
+});
+
 /// Fixed absolute reversal (Traditional), from confirmed source closes only.
 /// TradingView documents this close-based rule:
 /// https://www.tradingview.com/support/solutions/43000502272-learn-to-use-kagi-charts/
@@ -23,6 +34,38 @@ final class PineCloseKagi {
   final CausalMarketEventTape<PineChartCandle, KagiEvent> tape;
   final int gaps;
   final PineConfirmedGapLedger gapLedger;
+
+  static KagiRawWitness rawWitness(PineChartCandle bar) => (
+        openUtcMs: bar.openUtcMs,
+        closeUtcMs: bar.closeUtcMs,
+        open: bar.candle.open,
+        high: bar.candle.high,
+        low: bar.candle.low,
+        close: bar.candle.close,
+      );
+
+  /// Locate an exact revealed original candle, then require an event from
+  /// that candle. Shifting source ordinals are not permission to substitute.
+  MarketEventAddress? addressForWitness(KagiRawWitness witness) {
+    final closes = tape.source;
+    var low = 0, high = closes.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (closes[mid].closeUtcMs < witness.closeUtcMs) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    if (low == closes.length ||
+        !closes[low].confirmed ||
+        rawWitness(closes[low]) != witness) return null;
+    return tape.addressForSource(
+        sourceOrdinal: low,
+        sourceUtcMs: witness.closeUtcMs,
+        intraSourceOrdinal: 0,
+        revealedSourceCount: closes.length);
+  }
 
   static int _units(double price) {
     // Preserve the input decimal exactly when representable on the supported

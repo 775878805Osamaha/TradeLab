@@ -142,6 +142,36 @@ void main() {
     expect(restored.palette,2);
   });
 
+  test('exact raw channels honor actual rail rules and preserve the v1 shelf', () {
+    const times = [1000000,1005000,1100000]; // a 95-second UTC gap, still adjacent bars
+    const a = (openUtcMs:1000000,price:100.0);
+    const b = (openUtcMs:1005000,price:104.0);
+    const onBase = (openUtcMs:1100000,price:108.0);
+    const away = (openUtcMs:1100000,price:110.125);
+    const scope=(symbol:'BTCUSDT',timeframe:'5m');
+    for (final kind in [PineWitnessDrawingKind.priceChannel,
+        PineWitnessDrawingKind.disjointChannel,PineWitnessDrawingKind.flatChannel]) {
+      bool valid(List<PineWitnessAnchor> p,{List<int> bars=times,bool log=false}) =>
+          PineDrawingMarketCoordinates.validAnchors(kind,p,bars,logarithmic:log);
+      expect(valid([a,b,away]),isTrue);
+      expect(valid([a,b,away],log:true),isTrue);
+      expect(valid([a,b,onBase]),kind==PineWitnessDrawingKind.flatChannel);
+      expect(valid([a,b,away],bars:times.take(2).toList()),isFalse);
+      expect(valid([a,(openUtcMs:a.openUtcMs,price:104.0),away]),isFalse);
+      expect(valid([a,b,(openUtcMs:away.openUtcMs,price:0.0)],log:true),isFalse);
+      if (kind==PineWitnessDrawingKind.flatChannel) {
+        expect(valid([a,(openUtcMs:b.openUtcMs,price:a.price),away]),isFalse);
+      }
+      final line=PineWitnessTrend(a,b,kind:kind,channelAnchor:away,
+          palette:2,channelExtendRight:true);
+      final saved=PineDrawingShelfCodec.decode(scope,
+          PineDrawingShelfCodec.encode(scope,[line],times),times).single;
+      expect(PineDrawingMarketCoordinates.anchors(saved),[a,b,away]);
+      expect(saved.palette,2);
+      expect(saved.channelExtendRight,isTrue);
+    }
+  });
+
   test('all Elliott pivots must be revealed, ordered and valid together', () {
     final opens = [for (var i = 0; i < 8; i++) 1000000 + i * 5000];
     final points = [

@@ -18,6 +18,8 @@ class Preview34KagiPanel extends StatefulWidget {
     this.interval,
     this.preset = preview34DefaultKagiPreset,
     this.onPresetCommitted,
+    this.witness,
+    this.onWitnessCommitted,
   });
   final String symbol;
   final String? interval;
@@ -25,6 +27,8 @@ class Preview34KagiPanel extends StatefulWidget {
   final double height;
   final Preview34KagiPreset preset;
   final ValueChanged<Preview34KagiPreset>? onPresetCommitted;
+  final KagiRawWitness? witness;
+  final ValueChanged<KagiRawWitness>? onWitnessCommitted;
 
   @override
   State<Preview34KagiPanel> createState() => _KagiState();
@@ -50,7 +54,8 @@ class _KagiState extends State<Preview34KagiPanel> {
   }
 
   PineCloseKagi? _projection;
-  MarketEventAddress? _selected, _inspected;
+  MarketEventAddress? _selected;
+  KagiRawWitness? _inspected;
   List<_Leg> _legs = const [];
   bool _invalid = false;
 
@@ -63,6 +68,7 @@ class _KagiState extends State<Preview34KagiPanel> {
 
   void _restorePreset() {
     final preset = widget.preset;
+    _inspected = widget.witness;
     _reversal = preset.absolute;
     _lastAtrLength = preset.atrLength;
     _atrLength = preset.causalAtr ? preset.atrLength : null;
@@ -84,7 +90,7 @@ class _KagiState extends State<Preview34KagiPanel> {
     final newScope = widget.symbol != oldWidget.symbol ||
         widget.interval != oldWidget.interval;
     if (newScope || !identical(widget.source, oldWidget.source)) {
-      _selected = _inspected = null;
+      _selected = null;
       _projection = null;
       _legs = const [];
       if (newScope) {
@@ -129,12 +135,7 @@ class _KagiState extends State<Preview34KagiPanel> {
       _selected = pinned == null
           ? tape.addressAt(tape.events.length - 1,
               revealedSourceCount: tape.source.length)
-          : tape.addressForSource(
-              sourceOrdinal: pinned.sourceOrdinal,
-              sourceUtcMs: pinned.sourceUtcMs,
-              intraSourceOrdinal: pinned.intraSourceOrdinal,
-              revealedSourceCount: tape.source.length,
-            );
+          : view.addressForWitness(pinned);
       final restored = _selected;
       final event = restored == null
           ? null
@@ -147,6 +148,10 @@ class _KagiState extends State<Preview34KagiPanel> {
       _atrLength = atrLength;
       if (atrLength != null) _lastAtrLength = atrLength;
       _invalid = false;
+      if (event != null && pinned != null) {
+        final leg = _legFor(event.eventIndex);
+        if (leg >= 0) _center(leg);
+      }
       return true;
     } on FormatException {
       _invalid = true;
@@ -175,7 +180,12 @@ class _KagiState extends State<Preview34KagiPanel> {
     final exact =
         tape.addressAt(eventIndex, revealedSourceCount: tape.source.length);
     if (exact == null) return;
-    setState(() => _inspected = _selected = exact);
+    final witness = PineCloseKagi.rawWitness(tape.source[exact.sourceOrdinal]);
+    setState(() {
+      _selected = exact;
+      _inspected = witness;
+    });
+    widget.onWitnessCommitted?.call(witness);
   }
 
   void _center(int selected) {
@@ -469,12 +479,24 @@ class _KagiState extends State<Preview34KagiPanel> {
             }),
           ),
           const SizedBox(height: 6),
-          if (selection == null || selected < 0)
+          if (selection == null || selected < 0) ...[
             Text(
-              l('الإغلاق المحدد ليس نقطة كاغي معروضة بهذا الإعداد.',
-                  'The inspected close is not a displayed Kagi point at this setting.'),
+              l('الإغلاق المحدد ليس نقطة كاغي معروضة في هذه النافذة والإعداد.',
+                  'The inspected close is not a displayed Kagi point in this window and setting.'),
               key: const Key('preview34-kagi-inspection-unavailable'),
             ),
+            if (_inspected != null)
+              PreviewAction(
+                key: const Key('preview34-kagi-select-latest-witness'),
+                label:
+                    l('اعرض أحدث نقطة مثبتة', 'Select latest witnessed point'),
+                showLabel: true,
+                onPressed: () {
+                  _inspect(_legs.last.last);
+                  _center(_legs.length - 1);
+                },
+              ),
+          ],
         ],
         if (selection != null && selected >= 0) ...[
           Row(

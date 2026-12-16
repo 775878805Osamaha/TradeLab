@@ -78,7 +78,7 @@ void main() {
     testWidgets(
         'Preview chart draws three-anchor channels over synthetic candles (${ar ? 'ar' : 'en'})',
         (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -216,7 +216,38 @@ void main() {
       await place(.42, .58);
       expect(lines().last.kind.name, 'flatChannel');
       expect(lines(), hasLength(2));
-      await _capture(tester, figure, '$language-390-channels');
+      final originals=lines().toList();
+      for (var i=0;i<2;i++) {
+        await tools();
+        await tap(key('drawing-open-objects'));
+        await tap(key('drawing-object-select-$i'));
+        await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+        await tap(key('drawing-exact-coordinates'));
+        await tap(key('drawing-coordinate-basis'));
+        const expectedOpen=1700000000000+20*300000;
+        final exactTime=PineDrawingMarketCoordinates.utcLabel(expectedOpen);
+        for (final (field,value) in [
+          ('drawing-coordinate-time-2',exactTime),
+          ('drawing-coordinate-price-2',ar ? '١١٢٫١٢٥' : '112.125'),
+        ]) {
+          await tester.enterText(key(field),value);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+        await _capture(tester, figure, '$language-320-channel-exact-$i');
+        await tap(key('drawing-coordinate-apply'));
+        final current=lines()[i];
+        expect(current.first,originals[i].first);
+        expect(current.last,originals[i].last);
+        expect(current.channelAnchor,(openUtcMs:expectedOpen,price:112.125));
+        expect(lines()[1-i],same(originals[1-i]));
+        final editedLayout=(tester.widget<CustomPaint>(plot).painter as dynamic)
+            .layout as PineWitnessDrawingLayout;
+        expect(editedLayout.forDrawing(current)?.priceChannel, isNotNull);
+        await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
+        expect(lines()[i],same(originals[i]));
+      }
+      await _capture(tester, figure, '$language-320-channels');
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);
