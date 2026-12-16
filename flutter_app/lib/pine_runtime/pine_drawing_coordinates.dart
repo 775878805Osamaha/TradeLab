@@ -64,6 +64,11 @@ abstract final class PineDrawingMarketCoordinates {
           return false;
         }
       }
+      if (kind.isPosition) {
+        final a = points[0], b = points[1];
+        return (a.openUtcMs != b.openUtcMs || a.openUtcMs != basis.openUtcMs) &&
+            PinePositionDistances.validate(kind, a.price, b.price, basis.price) != null;
+      }
       if (kind.isRawChannel) {
         final first = points[0], last = points[1];
         final x0 = PineWitnessTrend._indexOfTime(revealed, first.openUtcMs)!;
@@ -275,6 +280,9 @@ final class _DrawingCoordinateEditorState
                 'Both points share one candle open and have separate prices.')
             : l('عدّل سعر النقطة ووقت افتتاح شمعة معروضة فقط.',
                 'Edit the raw price and open time of an already revealed candle.')),
+        if (widget.kind.isPosition)
+          Text(l('رسم توضيحي فقط؛ لا يرسل أي أمر.',
+              'Drawing only. No order is placed.')),
         if (times.length > 1) Wrap(spacing: 8, children: [
           for (final (i, id, ar, en) in widget.kind.isHarmonic
               ? [
@@ -289,7 +297,10 @@ final class _DrawingCoordinateEditorState
                         'Point ${_wavePointLabel(i)}'),
                 ]
               : [
-                  if (widget.kind.hasExactLeaderPoints || _sharedTime) ...[
+                  if (widget.kind.isPosition) ...[
+                    (0, 'first', 'نقطة الدخول', 'Entry point'),
+                    (1, 'last', 'نقطة الوقف', 'Stop point'),
+                  ] else if (widget.kind.hasExactLeaderPoints || _sharedTime) ...[
                     (0, 'first', 'نقطة الإشارة', 'Annotation point'),
                     (1, 'last', 'موضع النص', 'Text box position'),
                   ] else ...[
@@ -297,7 +308,9 @@ final class _DrawingCoordinateEditorState
                     (1, 'last', 'النقطة الثانية', 'Second point'),
                   ],
                   if (times.length >= 3)
-                    if (widget.kind.isCurved)
+                    if (widget.kind.isPosition)
+                      (2, 'basis', 'نقطة الهدف', 'Target point')
+                    else if (widget.kind.isCurved)
                       (2, 'basis', 'نقطة الانحناء الأولى', 'First bend')
                     else if (widget.kind == PineWitnessDrawingKind.triangle)
                       (2, 'basis', 'الرأس الثالث', 'Third vertex')

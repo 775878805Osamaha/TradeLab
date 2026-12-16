@@ -203,6 +203,93 @@ void main() {
     expect(driver.starts, 0);
   });
 
+  test('mounted overlap never fabricates coverage or adjusts the grid', () {
+    final coverage = mounted(budget: 4);
+    final first = coverage.firstUtc;
+    final end = coverage.endUtc;
+    const day = Duration(days: 1);
+    expect(
+      coverage.selectableMountedOverlap((
+        start: first.subtract(day), end: first.add(day),
+      )),
+      (start: first, end: first.add(day)),
+    );
+    expect(
+      coverage.selectableMountedOverlap((
+        start: end.subtract(day), end: end.add(day),
+      )),
+      (start: end.subtract(day), end: end),
+    );
+    for (final invalid in [
+      (start: first.subtract(day), end: first),
+      (start: first, end: first.add(day)),
+      (start: first.subtract(day), end: first.add(day * 5)),
+      (start: first.subtract(day), end: first.add(const Duration(hours: 23))),
+    ]) {
+      expect(coverage.selectableMountedOverlap(invalid), isNull);
+    }
+    final offset = PreviewDeepCoverage(
+      symbol: 'BINANCE:BTCUSDT', timeframe: '5m',
+      firstUtc: DateTime.utc(2026, 3, 1, 0, 0, 15),
+      endUtc: DateTime.utc(2026, 3, 1, 0, 10, 15),
+      candles: 2, maxRunBars: 2, interval: const Duration(minutes: 5),
+    );
+    expect(offset.selectableMountedOverlap((
+      start: DateTime.utc(2026, 2, 28, 23, 55, 15),
+      end: offset.endUtc,
+    )), isNull, reason: 'Custom minute fields must not round seconds away.');
+  });
+
+  for (final language in ['ar', 'en']) {
+    testWidgets('selects only the explicitly chosen archive overlap in $language', (tester) async {
+      final coverage = PreviewDeepCoverage(
+        symbol: 'BINANCE:BTCUSDT', timeframe: '5m',
+        firstUtc: DateTime.utc(2026, 3, 1),
+        endUtc: DateTime.utc(2026, 3, 2),
+        interval: const Duration(minutes: 5), candles: 288, maxRunBars: 100000,
+      );
+      final driver = _PreflightDriver(coverage);
+      await pump(tester, driver: driver, locale: Locale(language));
+      tester.view.physicalSize = const Size(320, 760);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(k('deep-period-custom'));
+      await tester.tap(k('deep-period-custom'));
+      await tester.pumpAndSettle();
+      final isAr = language == 'ar';
+      await tester.enterText(k('deep-custom-start'),
+          isAr ? '٢٠٢٦-٠٢-٢٨ ٢٣:٣٠' : '2026-02-28 23:30');
+      await tester.enterText(k('deep-custom-end'),
+          isAr ? '٢٠٢٦-٠٣-٠١ ٠٠:٣٠' : '2026-03-01 00:30');
+      await tester.pumpAndSettle();
+      final cta = k('deep-select-mounted-overlap');
+      expect(tester.widget<PreviewAction>(cta).label,
+          isAr ? 'اختيار الجزء داخل حدود الأرشيف' : 'Select the part within the archive');
+      await tester.ensureVisible(k('deep-preflight'));
+      await tester.tap(k('deep-preflight'));
+      await tester.pumpAndSettle();
+      expect(driver.token!.requested, isFalse);
+      await tester.ensureVisible(cta);
+      await tester.tap(cta);
+      await tester.pumpAndSettle();
+      expect(driver.token!.requested, isTrue);
+      expect(driver.starts, 0);
+      final start = tester.widget<TextField>(k('deep-custom-start')).controller!.text;
+      final end = tester.widget<TextField>(k('deep-custom-end')).controller!.text;
+      expect((start, end), ('2026-03-01 00:00', '2026-03-01 00:30'));
+      expect(cta, findsNothing);
+      expect(find.textContaining(isAr ? 'الشموع المطلوبة: 6' : 'Requested candles: 6'), findsOneWidget);
+      driver.answer.complete(PreviewDeepVerifiedPreflight(
+        start: DateTime.utc(2026, 2, 28, 23, 30),
+        end: DateTime.utc(2026, 3, 1, 0, 30),
+        candles: 12, coveredCandles: 6, exceedsBarBudget: false,
+      ));
+      await tester.pumpAndSettle();
+      expect(k('deep-preflight-result'), findsNothing);
+      expect(driver.starts, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('intraday custom time does not snap and edits retire stale preflight', (tester) async {
     final driver = _PreflightDriver(PreviewDeepCoverage(
       symbol: 'BINANCE:BTCUSDT', timeframe: '5m',

@@ -5270,7 +5270,7 @@ enum PineWitnessDrawingKind {
       this == horizontalRay || this == crossLine;
 
   bool get hasExactMarketCoordinates =>
-      hasExactSinglePoint || hasExactLeaderPoints || this == signpost ||
+      hasExactSinglePoint || hasExactLeaderPoints || this == signpost || isPosition ||
       this == trend || this == ray || this == extendedLine ||
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
@@ -5282,7 +5282,7 @@ enum PineWitnessDrawingKind {
 
   bool get hasExactThirdPoint =>
       this == fibExtension || this == trendFibTime || this == triangle ||
-      this == rotatedRectangle || isRawChannel || isCurved;
+      this == rotatedRectangle || isRawChannel || isCurved || isPosition;
 
   bool get hasExactFourthPoint => this == doubleCurve;
 

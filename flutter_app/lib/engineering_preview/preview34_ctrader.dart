@@ -291,7 +291,7 @@ final class Preview34CTrader extends ChangeNotifier {
   PreviewCTraderSync _sync = PreviewCTraderSync.idle;
   int _catalogCount = 0, _sampleCandles = 0, _syncRevision = 0;
   TradeSymbol? _syncedSymbol;
-  int? _snapshotSymbolId, _snapshotInFlightRevision;
+  int? _snapshotSymbolId, _snapshotInFlightRevision, _lastSnapshotUtcMs;
   PreviewBidAsk? _snapshot;
   Timer? _snapshotExpiry;
   int? _snapshotUntilMs;
@@ -499,7 +499,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _sync = PreviewCTraderSync.idle;
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
-    _snapshotSymbolId = null;
+    _snapshotSymbolId = _lastSnapshotUtcMs = null;
     _dropSnapshot();
     _accounts = const [];
     _selected = null;
@@ -536,7 +536,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _sync = PreviewCTraderSync.idle;
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
-    _snapshotSymbolId = null;
+    _snapshotSymbolId = _lastSnapshotUtcMs = null;
     _dropSnapshot();
     notifyListeners();
     if (!_current(stamp)) return false;
@@ -920,7 +920,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _sync = PreviewCTraderSync.idle;
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
-    _snapshotSymbolId = null;
+    _snapshotSymbolId = _lastSnapshotUtcMs = null;
     _dropSnapshot();
     _status(Preview34CTraderPhase.ready);
     if (_autoSync && _ownerData) unawaited(syncSelectedAccount());
@@ -937,7 +937,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _sync = PreviewCTraderSync.checking;
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
-    _snapshotSymbolId = null;
+    _snapshotSymbolId = _lastSnapshotUtcMs = null;
     _dropSnapshot();
     notifyListeners();
     if (!current()) return;
@@ -1010,7 +1010,8 @@ final class Preview34CTrader extends ChangeNotifier {
   }
 
   Future<void> _syncSnapshot(int stamp, int revision, int id) async {
-    bool current() => _current(stamp) && _syncRevision == revision && canRead;
+    bool current() => _current(stamp) && _syncRevision == revision && canRead &&
+        _snapshotSymbolId == id;
     if (!current() || _snapshotInFlightRevision == revision) return;
     _snapshotInFlightRevision = revision;
     notifyListeners();
@@ -1025,7 +1026,9 @@ final class Preview34CTrader extends ChangeNotifier {
       final expires = data is Map<String,dynamic> ? data['expiresUtcMs'] : null;
       final quote = PreviewBidAsk.decode(res.body,id,now);
       if (quote == null || quote.utcMs > now || quote.utcMs <= now-2000 ||
-          expires is! int || expires <= now || expires > quote.utcMs+2000) return;
+          expires is! int || expires <= now || expires > quote.utcMs+2000 ||
+          (_lastSnapshotUtcMs != null && quote.utcMs <= _lastSnapshotUtcMs!)) return;
+      _lastSnapshotUtcMs = quote.utcMs;
       _dropSnapshot();
       _snapshot = quote;
       _snapshotUntilMs = expires;

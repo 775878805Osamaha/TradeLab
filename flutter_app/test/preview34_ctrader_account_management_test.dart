@@ -306,7 +306,7 @@ void main() {
             '/v1/owner-read/symbols' => _json({'symbols':[{'id':12,'name':'GOLD.TEST'}]}),
             '/v1/owner-read/ticket' => _json({'symbol':12,'ticket':'R' * 43,'expiresUtcMs':now+45000}),
             '/v1/owner-read/snapshot' => _json({'symbol':12,'type':'quote',
-              'timestamp':now,'bid':2301,'ask':2302,'spread':1,'gapUnverified':true,
+              'timestamp':now-200,'bid':2301,'ask':2302,'spread':1,'gapUnverified':true,
               'expiresUtcMs':now+1500}),
             '/v1/owner-read/history' => _json({'status':'range_lower_edge_reached',
               'nextTo':null,'uncertainGaps':[],'candles':[
@@ -437,6 +437,11 @@ void main() {
       await t.pumpAndSettle();
       expect(broker.canRefreshSnapshot, isTrue);
       expect(broker.snapshot?.bid,2303);
+      final beforeCachedRefresh = paths.length;
+      await hit('preview34-ctrader-refresh-snapshot');
+      expect(paths.skip(beforeCachedRefresh), ['/v1/owner-read/snapshot']);
+      expect(broker.snapshot?.bid,2303, reason: 'a cached older price cannot replace a newer snapshot');
+      expect(broker.snapshot?.utcMs,now);
       expect(broker.sync,PreviewCTraderSync.historyReady);
       if (!selfService) await _capture(t,'$lang-linked');
       await hit('preview34-ctrader-open-chart');

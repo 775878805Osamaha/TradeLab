@@ -1,3 +1,4 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -217,6 +218,23 @@ void main() {
       await t.pumpAndSettle();
       expect(t.widget<Text>(market).data, 'Original market close: $raw');
     }
+    final previousColumn =
+        find.byKey(const Key('preview34-point-figure-column-previous'));
+    final nextColumn =
+        find.byKey(const Key('preview34-point-figure-column-next'));
+    expect(t.widget<PreviewAction>(previousColumn).onPressed, isNull);
+    await t.ensureVisible(nextColumn);
+    await t.tap(nextColumn);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(market).data, 'Original market close: 102.0');
+    expect(t.widget<Text>(time).data,
+        DateTime.fromMillisecondsSinceEpoch(source[4].closeUtcMs, isUtc: true)
+            .toIso8601String());
+    await t.ensureVisible(previousColumn);
+    await t.tap(previousColumn);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(market).data, 'Original market close: 105.4');
+    expect(t.widget<Text>(time).data, exactTime);
     await t.ensureVisible(details);
     await t.tap(details);
     await t.pumpAndSettle();

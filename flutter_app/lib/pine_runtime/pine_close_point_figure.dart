@@ -124,6 +124,20 @@ final class PineClosePointFigure {
     );
   }
 
+  /// Jump across the current column's compressed runs, using the closest
+  /// chronological witness across that boundary. Hidden runs never qualify.
+  MarketEventAddress? adjacentColumnWitness(
+    MarketEventAddress current, {
+    required bool later,
+    required int revealedSourceCount,
+  }) {
+    final column =
+        columnReceipt(current, revealedSourceCount: revealedSourceCount);
+    if (column == null) return null;
+    final neighbor = later ? column.lastEventIndex + 1 : column.firstEventIndex - 1;
+    return tape.addressAt(neighbor, revealedSourceCount: revealedSourceCount);
+  }
+
   /// Resolve one displayed box into its exact raw source close, without
   /// expanding the synthetic grid or seeking into hidden source rows.
   MarketEventAddress? addressForBox({

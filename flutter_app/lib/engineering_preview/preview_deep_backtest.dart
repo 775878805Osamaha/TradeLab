@@ -75,6 +75,18 @@ final class PreviewDeepCoverage {
     return bounds?.outsideMount == 0 ? bounds!.requested : null;
   }
 
+  /// Suggests only the exact intersection of an already grid-aligned
+  /// request with the local mount. It is not a receipt or a coverage check.
+  PreviewDeepWindow? selectableMountedOverlap(PreviewDeepWindow request) =>
+      deepBacktestSelectableMountedOverlap(
+        start: request.start,
+        end: request.end,
+        firstMounted: firstUtc,
+        endMounted: endUtc,
+        interval: interval,
+        maxRunBars: maxRunBars,
+      );
+
   PreviewDeepWindow? forPeriod(
     PreviewDeepPeriod period, {
     String from = '',
@@ -109,6 +121,9 @@ final class PreviewDeepCoverage {
     return (start: start, end: end);
   }
 }
+
+String _deepUtcMinuteText(DateTime value) =>
+    value.toIso8601String().substring(0, 16).replaceFirst('T', ' ');
 
 DateTime? previewDeepUtcDay(String raw) {
   final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(raw.trim());
@@ -483,6 +498,25 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     _preflightUnavailable = false;
   }
 
+  void _selectMountedOverlap(PreviewDeepCoverage coverage) {
+    if (_busy || !identical(_driver?.coverage, coverage)) return;
+    final requested = coverage.forPeriod(
+      _period,
+      from: _from.text,
+      until: _until.text,
+    );
+    final overlap =
+        requested == null ? null : coverage.selectableMountedOverlap(requested);
+    if (overlap == null) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _period = PreviewDeepPeriod.custom;
+      _from.text = _deepUtcMinuteText(overlap.start);
+      _until.text = _deepUtcMinuteText(overlap.end);
+      _reset();
+    });
+  }
+
   Future<void> _checkWindow(PreviewDeepWindow window) async {
     final driver = _driver;
     if (driver is! PreviewDeepPreflightSource || _busy || _preflighting != null) {
@@ -733,6 +767,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
       until: _until.text,
     );
     final windowBounds = requested == null ? null : coverage!.boundsFor(requested);
+    final mountedOverlap =
+        requested == null ? null : coverage!.selectableMountedOverlap(requested);
     final count = windowBounds?.outsideMount == 0 ? windowBounds!.requested : null;
     final admission = switch ((coverage, requested, count)) {
       (null, _, _) when _mount != null => l(
@@ -978,6 +1014,23 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                           'Within archive bounds: ${windowBounds.insideMount} · Outside: ${windowBounds.outsideMount}',
                         ),
                       ),
+                    if (mountedOverlap != null) ...[
+                      PreviewAction(
+                        key: const ValueKey('deep-select-mounted-overlap'),
+                        label: l('اختيار الجزء داخل حدود الأرشيف',
+                            'Select the part within the archive'),
+                        showLabel: true,
+                        labelLines: 2,
+                        onPressed: _busy
+                            ? null
+                            : () => _selectMountedOverlap(coverage!),
+                      ),
+                      _DateRange(
+                        start: _deepUtcMinuteText(mountedOverlap.start),
+                        end: _deepUtcMinuteText(mountedOverlap.end),
+                        ink: colors.muted,
+                      ),
+                    ],
                     if (requested != null && coverage != null) ...[
                       if (_driver is PreviewDeepPreflightSource)
                         PreviewAction(

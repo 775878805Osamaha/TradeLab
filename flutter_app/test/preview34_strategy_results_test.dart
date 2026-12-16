@@ -486,10 +486,11 @@ if bar_index==3
 """,
     );
     const closes = [100.0, 112.0, 105.0, 108.0, 110.0];
+    final utcStart = DateTime.utc(2025, 12, 1, 23, 58).millisecondsSinceEpoch;
     final bars = [
       for (var i=0; i<closes.length; i++)
         PineChartCandle(TradeCandle(closes[i], closes[i]+1, closes[i]-1, closes[i], sourceVolume: 10),
-            1700000000000+i*60000, 1700000000000+(i+1)*60000),
+            utcStart + i * 60000, utcStart + (i + 1) * 60000),
     ];
     Future<List<PineWorkspaceLane>> run({int? prefix}) async =>
         (await tester.runAsync(() => manager.evaluate(
@@ -690,6 +691,39 @@ if bar_index==3
       )), findsOneWidget);
       await tapFilter('strategy-ledger-kind-0');
       await expectScope(1);
+
+      await tapFilter('strategy-ledger-reset-filters');
+      await expectScope(2);
+      await tapFilter('strategy-ledger-exit-days');
+      await tester.enterText(await reveal('strategy-exit-days-from'),
+          ar ? '٢٠٢٥-١٢-٠١' : '2025-12-01');
+      await tester.enterText(await reveal('strategy-exit-days-through'), '2025-11-31');
+      await tapFilter('strategy-exit-days-apply');
+      expect(await reveal('strategy-exit-days-invalid'), findsOneWidget);
+      await tester.enterText(await reveal('strategy-exit-days-through'),
+          ar ? '۲۰۲۵-۱۲-۰۱' : '2025-12-01');
+      await tapFilter('strategy-exit-days-apply');
+      await expectScope(1);
+      expect(tester.widget<Text>(await reveal('strategy-ledger-exit-days-active')).data,
+          contains('2025-12-01'));
+      await tapFilter('strategy-ledger-direction');
+      await tapFilter('strategy-ledger-side-short');
+      await expectScope(0);
+      await tapFilter('strategy-ledger-kind-1');
+      expect(find.byKey(const ValueKey('strategy-ledger-exit-days')), findsNothing);
+      await tapFilter('strategy-ledger-kind-0');
+      await expectScope(0);
+
+      // Modal dismissal must not replace the committed date filter.
+      await tapFilter('strategy-ledger-exit-days');
+      await tester.enterText(await reveal('strategy-exit-days-from'), '2025-12-02');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await expectScope(0);
+      // Reset clears both the UTC date scope and direction together.
+      await tapFilter('strategy-ledger-reset-filters');
+      await expectScope(2);
+      expect(find.byKey(const ValueKey('strategy-ledger-exit-days-active')), findsNothing);
 
       await tapFilter('strategy-view-0');
       expect(find.text('9.00'), findsWidgets);

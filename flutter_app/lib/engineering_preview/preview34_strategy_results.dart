@@ -11,6 +11,7 @@ import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_chart_session.dart';
 import '../pine_runtime/pine_strategy_report.dart';
 import '../pine_runtime/pine_strategy_ledger_csv.dart';
+import '../pine_runtime/pine_ledger_exit_days.dart';
 import '../pine_runtime/pine_workspace.dart';
 import 'preview34_broker_prefix.dart';
 import 'preview34_ui.dart';
@@ -1428,6 +1429,96 @@ bool preview34IsTradeFillCandidate(
           side == (entrySide == 'buy' ? 'sell' : 'buy'));
 }
 
+class _ExitDaysPanel extends StatefulWidget {
+  const _ExitDaysPanel({required this.initial});
+  final PineLedgerExitDays initial;
+
+  @override
+  State<_ExitDaysPanel> createState() => _ExitDaysPanelState();
+}
+
+class _ExitDaysPanelState extends State<_ExitDaysPanel> {
+  late final _first = TextEditingController(text: widget.initial.first);
+  late final _last = TextEditingController(text: widget.initial.last);
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    _first.dispose();
+    _last.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    if (ModalRoute.of(context)?.isCurrent != true ||
+        !_first.value.composing.isCollapsed ||
+        !_last.value.composing.isCollapsed) return;
+    try {
+      Navigator.of(context).pop(PineLedgerExitDays.parse(_first.text, _last.text));
+    } on FormatException {
+      setState(() => _invalid = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    Widget date(
+      String id, TextEditingController controller, String label,
+      TextInputAction action,
+    ) => Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: TextField(
+        key: ValueKey('strategy-exit-days-$id'),
+        controller: controller,
+        textDirection: TextDirection.ltr,
+        enableIMEPersonalizedLearning: false,
+        autocorrect: false,
+        enableSuggestions: false,
+        textInputAction: action,
+        decoration: previewFieldDecoration(context, label: label)
+            .copyWith(hintText: 'YYYY-MM-DD'),
+        onChanged: (_) {
+          if (_invalid) setState(() => _invalid = false);
+        },
+        onSubmitted: action == TextInputAction.done ? (_) => _apply() : null,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr(
+            'يُحسب اليوم من افتتاح شمعة الخروج، لا من وقت تنفيذ داخل الشمعة. اترك أي حد فارغًا لفتحه.',
+            'Dates use the exit candle open, not an intrabar fill time. Leave either bound blank to open it.',
+          )),
+          date('from', _first, tr('من تاريخ شامل', 'From date, inclusive'),
+              TextInputAction.next),
+          date('through', _last, tr('إلى تاريخ شامل', 'Through date, inclusive'),
+              TextInputAction.done),
+          if (_invalid)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                tr('أدخل تاريخًا صالحًا بالصيغة YYYY-MM-DD ومرتّبًا زمنيًا.',
+                    'Enter valid YYYY-MM-DD dates in chronological order.'),
+                key: const Key('strategy-exit-days-invalid'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          PreviewAction(
+            key: const Key('strategy-exit-days-apply'),
+            label: tr('تطبيق نطاق التاريخ', 'Apply date range'),
+            showLabel: true,
+            onPressed: _apply,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _LedgerPane extends StatefulWidget {
   const _LedgerPane({
     required this.report,
@@ -1460,6 +1551,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
   int? _rejectedCandleFocus;
   int _filter = 0;
   PineClosedLedgerDirection _direction = PineClosedLedgerDirection.all;
+  PineLedgerExitDays _exitDays = const PineLedgerExitDays.all();
   final _orderSearch = TextEditingController();
   _LedgerView? _closedView;
   _LedgerView? _fillsView;
@@ -1490,6 +1582,16 @@ class _LedgerPaneState extends State<_LedgerPane> {
       }
     }
     if (_closed) {
+      if (_exitDays.restricted) {
+        final exit = row['exit_bar'];
+        if (exit is! int || exit < 0 || exit >= widget.candles.length) {
+          return false;
+        }
+        final candle = widget.candles[exit];
+        if (!candle.confirmed || !_exitDays.contains(candle.openUtcMs)) {
+          return false;
+        }
+      }
       return matchesPineClosedLedgerRow(
         row,
         direction: _direction,
@@ -1537,11 +1639,34 @@ class _LedgerPaneState extends State<_LedgerPane> {
     });
   }
 
+  Future<void> _chooseExitDays() async {
+    if (!_closed || ModalRoute.of(context)?.isCurrent != true) return;
+    FocusScope.of(context).unfocus();
+    final report = widget.report;
+    final candles = widget.candles;
+    final days = await showPreviewPanel<PineLedgerExitDays>(
+      context,
+      _label(context, 'تاريخ شمعة الخروج · UTC', 'Exit candle dates · UTC'),
+      _ExitDaysPanel(initial: _exitDays),
+      fitContent: true,
+    );
+    if (!mounted || !_closed || days == null ||
+        !identical(widget.report, report) || !identical(widget.candles, candles) ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    setState(() {
+      _exitDays = days;
+      _page = 0;
+      _expandedRow = null;
+      _rejectedCandleFocus = null;
+    });
+  }
+
   void _clearClosedFilters() {
     if (!_closed) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _direction = PineClosedLedgerDirection.all;
+      _exitDays = const PineLedgerExitDays.all();
       _orderSearch.clear();
       _filter = _page = 0;
       _expandedRow = null;
@@ -1669,13 +1794,15 @@ class _LedgerPaneState extends State<_LedgerPane> {
     ];
     final count = indices.length;
     final closedFiltersActive = _closed &&
-        (_direction != PineClosedLedgerDirection.all || _filter != 0 || query.isNotEmpty);
+        (_direction != PineClosedLedgerDirection.all || _filter != 0 ||
+            query.isNotEmpty || _exitDays.restricted);
     final visiblePage = count == 0 ? 0 : math.min(_page, (count - 1) ~/ pageSize);
     final start = visiblePage * pageSize;
     final end = math.min(count, start + pageSize);
     return ListView(
       key: ValueKey(('strategy-ledger', _closed, _filter, _newestFirst,
           _pageEpoch, _closed ? _direction : null,
+          _closed ? _exitDays.first : null, _closed ? _exitDays.last : null,
           trace?.row, trace != null && _allTraceCandles)),
       padding: const EdgeInsets.all(16),
       children: [
@@ -1708,6 +1835,14 @@ class _LedgerPaneState extends State<_LedgerPane> {
                   icon: Icons.tune,
                   onPressed: _chooseDirection,
                 ),
+                PreviewAction(
+                  key: const ValueKey('strategy-ledger-exit-days'),
+                  label: tr('تصفية بتاريخ شمعة الخروج بتوقيت UTC',
+                      'Filter by exit candle date in UTC'),
+                  icon: Icons.date_range,
+                  selected: _exitDays.restricted,
+                  onPressed: _chooseExitDays,
+                ),
                 if (closedFiltersActive)
                   PreviewAction(
                     key: const ValueKey('strategy-ledger-reset-filters'),
@@ -1720,6 +1855,18 @@ class _LedgerPaneState extends State<_LedgerPane> {
             ),
           ),
         ],
+        if (_closed && _exitDays.restricted)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 4, bottom: 2),
+            child: Text(
+              tr(
+                'شمعة الخروج · UTC: \u2066${_exitDays.first ?? "…"} → ${_exitDays.last ?? "…"}\u2069',
+                'Exit candle · UTC: ${_exitDays.first ?? "…"} → ${_exitDays.last ?? "…"}',
+              ),
+              key: const ValueKey('strategy-ledger-exit-days-active'),
+              style: TextStyle(color: PreviewPalette.of(context).muted),
+            ),
+          ),
         if (trace != null) ...[
           _ResultControl(
             key: const ValueKey('strategy-ledger-return'),

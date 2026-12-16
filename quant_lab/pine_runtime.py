@@ -705,7 +705,7 @@ class PineRuntime:
             # a lexical site in this same bar start from its prior committed state.
             old=self.ta.get(site)
             call=snapshot_ta(old) if old is not None else (
-                SeriesCall(fn) if fn in SERIES_TA_NAMES or fn in {"sum", "fixnan"} else
+                SeriesCall(fn) if fn in SERIES_TA_NAMES or fn in {"sum", "fixnan", "dynamic_sma"} else
                 TAStage12Call(fn) if fn in TA_STAGE12_NAMES else make_ta_call(fn,dynamic=dynamic))
             try:
                 out=call.update(*args)
@@ -1528,6 +1528,8 @@ class PineRuntime:
                 if result is not None and inferred_expression(ta_source(e, 0)) == "float":
                     return float(result)
                 return result
+            if fn == "sma" and (t.line,t.column) in self.program.dynamic_sma_sites:
+                return ta_call(t,"dynamic_sma",v)
             dynamic=(fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number" or
                      fn in DYNAMIC_PIVOTS and (t.line,t.column) in self.program.dynamic_pivot_sites or
                      fn in DYNAMIC_MOMENTUM and (t.line,t.column) in self.program.dynamic_momentum_sites)

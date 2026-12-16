@@ -53,6 +53,20 @@ class SeriesCall:
             self.running = baseline
             self.values.append(volume)
             return baseline
+        if self.name == "dynamic_sma":
+            if len(args) != 2 or type(args[1]) is not int or not 1 <= args[1] <= MAX_WINDOW:
+                raise ValueError(f"dynamic ta.sma length must be an integer in [1,{MAX_WINDOW}]")
+            sample, length = numeric(args[0]), args[1]
+            if sample is not None:
+                self.values.append(sample)
+            if len(self.values) < length:
+                return None
+            # Keep the existing admitted non-NA history independent of last
+            # bar's length. Widening must not invent prices or fill gaps.
+            try:
+                return fsum(islice(reversed(self.values),length)) / length
+            except OverflowError:
+                return fsum(value / length for value in islice(reversed(self.values),length))
         if self.name=="sum":
             if len(args)!=2 or type(args[1]) is not int or not 1<=args[1]<=MAX_WINDOW:
                 raise ValueError("math.sum requires source and length in [1,5000]")

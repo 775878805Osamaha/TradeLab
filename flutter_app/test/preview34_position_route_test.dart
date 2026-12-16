@@ -172,6 +172,60 @@ void main() {
       expect((overlay.lines as List).length, 1);
       expect((overlay.lines.first.kind as Enum).name,
           ar ? 'shortPosition' : 'longPosition');
+      final before = overlay.lines.single as PineWitnessTrend;
+      PineWitnessTrend position() =>
+          (tester.widget<CustomPaint>(plot).painter as dynamic).lines.single
+              as PineWitnessTrend;
+      Finder key(String id) => find.byKey(ValueKey(id));
+      final style = find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style');
+      Future<void> select() async {
+        await tap(find.byTooltip(ar ? 'أدوات الرسم' : 'Drawing tools'));
+        await tap(key('drawing-open-objects'));
+        await tap(key('drawing-object-select-0'));
+      }
+      await select();
+      await tap(style);
+      await tap(key('drawing-exact-coordinates'));
+      await tap(key('drawing-coordinate-basis'));
+      expect(find.text(ar ? 'نقطة الهدف' : 'Target point'), findsOneWidget);
+      Future<void> enter(String field, String value) async {
+        await tester.enterText(key(field), value);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+      await enter('drawing-coordinate-price-2', before.first.price.toString());
+      await tap(key('drawing-coordinate-apply'));
+      expect(key('drawing-coordinate-price-2'), findsOneWidget);
+      expect(position(), same(before));
+      final utc = before.first.openUtcMs;
+      await enter('drawing-coordinate-time-2', PineDrawingMarketCoordinates.utcLabel(utc + 1));
+      await enter('drawing-coordinate-price-2', before.channelAnchor!.price.toString());
+      await tap(key('drawing-coordinate-apply'));
+      expect(key('drawing-coordinate-time-2'), findsOneWidget);
+      expect(position(), same(before));
+      final price = before.channelAnchor!.price + (ar ? -.125 : .125);
+      await enter('drawing-coordinate-time-2', PineDrawingMarketCoordinates.utcLabel(utc));
+      await enter('drawing-coordinate-price-2', price.toString());
+      await _capture(tester, figure, '$language-390-position-coordinates');
+      await tap(key('drawing-coordinate-apply'));
+      final changed = position();
+      expect(changed.first, before.first);
+      expect(changed.last, before.last);
+      expect(changed.channelAnchor, (openUtcMs: utc, price: price));
+      expect(changed.positionDistances!.target, price);
+      final source=tester.widget<PineViewportGesturePane>(pane).revealedOpenUtcMs;
+      const scope=(symbol:'BTCUSDT',timeframe:'5m');
+      final restored=PineDrawingShelfCodec.decode(scope,
+          PineDrawingShelfCodec.encode(scope,[changed],source),source).single;
+      expect(restored.channelAnchor,changed.channelAnchor);
+      await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
+      expect(position(),same(before));
+      await select();
+      await tap(style);
+      await tap(find.text(ar ? 'قفل موضع الرسم' : 'Lock drawing position'));
+      expect(position().positionLocked,isTrue);
+      await tap(style);
+      expect(tester.widget<PreviewRow>(key('drawing-exact-coordinates')).onTap,isNull);
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);

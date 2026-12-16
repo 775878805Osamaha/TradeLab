@@ -360,6 +360,18 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     final low = model.exactPriceForBox(receipt.lowBox);
     final high = model.exactPriceForBox(receipt.highBox);
     final mark = receipt.rising ? 'X' : 'O';
+    final tape = model.tape;
+    final revealed = tape.source.length;
+    final previous = model.adjacentColumnWitness(receipt.firstWitness,
+        later: false, revealedSourceCount: revealed);
+    final next = model.adjacentColumnWitness(receipt.lastWitness,
+        later: true, revealedSourceCount: revealed);
+    void navigate(MarketEventAddress address) {
+      if (!identical(model, _model)) return;
+      final hit = tape.resolve(address, revealedSourceCount: revealed);
+      if (hit != null) _inspectRun(hit.eventIndex);
+    }
+
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(
           l('عمود $mark ${receipt.column + 1} · ${receipt.boxes} صندوقًا محسوبًا',
@@ -369,6 +381,27 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
           l('نطاق الشبكة المحسوب: $low – $high',
               'Synthetic grid range: $low – $high'),
           key: const Key('preview34-point-figure-column-range')),
+      Wrap(
+        spacing: 4,
+        children: [
+          PreviewAction(
+            key: const Key('preview34-point-figure-column-previous'),
+            label: l('آخر إغلاق من العمود السابق', 'Last close in previous column'),
+            visibleLabel: l('العمود السابق', 'Previous column'),
+            icon: Icons.skip_previous,
+            showLabel: true,
+            onPressed: previous == null ? null : () => navigate(previous),
+          ),
+          PreviewAction(
+            key: const Key('preview34-point-figure-column-next'),
+            label: l('أول إغلاق من العمود التالي', 'First close in next column'),
+            visibleLabel: l('العمود التالي', 'Next column'),
+            icon: Icons.skip_next,
+            showLabel: true,
+            onPressed: next == null ? null : () => navigate(next),
+          ),
+        ],
+      ),
       for (final (id, index, witness, ar, en) in [
         (
           'first',
