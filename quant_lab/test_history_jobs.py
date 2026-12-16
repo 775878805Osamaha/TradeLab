@@ -375,12 +375,15 @@ class HistoryJobsTest(unittest.TestCase):
         source = directory / "strategy.pine"
         source.write_text(TEST, encoding="utf-8")
         self.store.ingest(self.key, self.rows[:2], provenance_id="local", sha256=PIN)
+        # Parent unittest discovery only adds quant_lab to its own sys.path.
+        # Launch the real CLI from its package root without relying on inherited PYTHONPATH.
         child = subprocess.run([
             sys.executable, "-m", "history_engine", "--db", str(directory / "history.sqlite"),
             "backtest", "--first", "2025-01-01T00:00Z", "--end-exclusive", "2025-01-01T00:03Z",
             "--script", str(source),
-        ], capture_output=True, text=True, check=False)
-        self.assertEqual(child.returncode, 1)
+        ], cwd=Path(__file__).resolve().parent, capture_output=True, text=True,
+           timeout=10, check=False)
+        self.assertEqual(child.returncode, 1, child.stderr)
         self.assertEqual(child.stdout, "")
         error = json.loads(child.stderr)
         self.assertEqual(error, {
