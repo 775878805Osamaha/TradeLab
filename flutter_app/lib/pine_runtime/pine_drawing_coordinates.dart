@@ -11,11 +11,25 @@ abstract final class PineDrawingMarketCoordinates {
   static List<PineWitnessAnchor> anchors(PineWitnessTrend drawing) =>
       drawing.kind.isWave
           ? PineWaveGeometry.anchors(drawing)
-          : [drawing.first, drawing.last];
+          : [
+              drawing.first,
+              drawing.last,
+              if (drawing.kind.hasExactThirdPoint)
+                if (drawing.channelAnchor case final basis?) basis,
+            ];
 
   static bool validAnchors(PineWitnessDrawingKind kind,
       List<PineWitnessAnchor> points, List<int> revealed,
       {required bool logarithmic}) {
+    if (kind.hasExactThirdPoint) {
+      if (points.length != 3 ||
+          !_validPair(kind, (first: points[0], last: points[1]), revealed,
+              logarithmic: logarithmic)) return false;
+      final basis = points[2];
+      return basis.price.isFinite &&
+          (!logarithmic || basis.price > 0) &&
+          PineWitnessTrend._indexOfTime(revealed, basis.openUtcMs) != null;
+    }
     if (!kind.isWave) {
       return points.length == 2 &&
           valid(kind, (first: points[0], last: points[1]), revealed,
@@ -71,13 +85,20 @@ abstract final class PineDrawingMarketCoordinates {
 
   static bool valid(PineWitnessDrawingKind kind,
       PineMarketCoordinatePair coords, List<int> revealed,
+      {required bool logarithmic}) =>
+      !kind.hasExactThirdPoint &&
+      _validPair(kind, coords, revealed, logarithmic: logarithmic);
+
+  static bool _validPair(PineWitnessDrawingKind kind,
+      PineMarketCoordinatePair coords, List<int> revealed,
       {required bool logarithmic}) {
     final (first: a, last: b) = coords;
     return kind.hasExactMarketCoordinates &&
         a.price.isFinite &&
         b.price.isFinite &&
         // Gann slope and Fib range must be representable before projection.
-        (!(kind.isGann || kind == PineWitnessDrawingKind.fibonacci) ||
+        (!(kind.isGann || kind == PineWitnessDrawingKind.fibonacci ||
+                kind == PineWitnessDrawingKind.fibExtension) ||
             (b.price - a.price).isFinite) &&
         (!logarithmic || (a.price > 0 && b.price > 0)) &&
         PineWitnessTrend._indexOfTime(revealed, a.openUtcMs) != null &&
@@ -172,9 +193,11 @@ final class _DrawingCoordinateEditorState
                     (i, 'pivot-$i', 'نقطة ${_wavePointLabel(i)}',
                         'Point ${_wavePointLabel(i)}'),
                 ]
-              : const [
+              : [
                   (0, 'first', 'النقطة الأولى', 'First point'),
                   (1, 'last', 'النقطة الثانية', 'Second point'),
+                  if (times.length == 3)
+                    (2, 'basis', 'نقطة الإسقاط', 'Projection anchor'),
                 ])
             IntrinsicWidth(
                 child: PreviewAction(

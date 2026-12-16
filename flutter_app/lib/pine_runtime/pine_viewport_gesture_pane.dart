@@ -335,6 +335,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   Future<void> _editDrawingCoordinates(PineWitnessTrend observed) async {
     if (observed.positionLocked ||
         !(observed.kind.hasExactMarketCoordinates || observed.kind.isWave) ||
+        observed.kind.hasExactThirdPoint && observed.channelAnchor == null ||
         !_tickerVisible || !_appInteractive || !_drawingRevealed(observed)) return;
     final scope = _drawingObjectScopes;
     final series = widget.seriesIdentity;
@@ -364,6 +365,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _recordDrawingChange();
       _drawings = [..._drawings]..[index] = observed.copyWith(
           first: value[0], last: value[1],
+          channelAnchor: observed.kind.hasExactThirdPoint ? value[2] : null,
           extraPathAnchors: observed.kind.isWave
               ? value.skip(2).toList(growable: false)
               : null);
@@ -2824,7 +2826,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   ? previewLabel(panel, 'ألغِ القفل لتغيير الموضع', 'Unlock to change coordinates')
                   : observed.kind.isWave
                       ? previewLabel(panel, 'تعديل جميع نقاط الموجة', 'Edit every wave pivot')
-                      : previewLabel(panel, 'تعديل نقطتي الرسم بدقة', 'Edit both points exactly'),
+                      : observed.kind.hasExactThirdPoint
+                          ? previewLabel(panel, 'تعديل النقاط الثلاث بدقة', 'Edit all three points exactly')
+                          : previewLabel(panel, 'تعديل نقطتي الرسم بدقة', 'Edit both points exactly'),
               onTap: observed.positionLocked
                   ? null : () => Navigator.pop(panel, _editExactCoordinates),
             ),
@@ -4779,8 +4783,9 @@ enum PineWitnessDrawingKind {
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
       this == ellipse || this == circle || isFibResistance || isGann ||
-      this == fibonacci;
+      this == fibonacci || isFibTime || this == fibExtension;
 
+  bool get hasExactThirdPoint => this == fibExtension || this == trendFibTime;
 
   String get waveLabels => switch (this) {
     elliottImpulse => '012345',

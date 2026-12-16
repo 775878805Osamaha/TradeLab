@@ -95,6 +95,32 @@ void main() {
     }
   });
 
+  test('Fib projection basis is required and must be a revealed exact open', () {
+    final a = (openUtcMs: starts[0], price: 98.0);
+    final b = (openUtcMs: starts[1], price: 118.0);
+    final basis = (openUtcMs: starts[2], price: 108.0);
+    for (final kind in [
+      PineWitnessDrawingKind.fibExtension,
+      PineWitnessDrawingKind.trendFibTime,
+    ]) {
+      bool accepts(List<PineWitnessAnchor> points, List<int> disclosed,
+              {bool log = false}) =>
+          PineDrawingMarketCoordinates.validAnchors(kind, points, disclosed,
+              logarithmic: log);
+      expect(accepts([a, b, basis], starts), isTrue);
+      expect(accepts([b, a, basis], starts), isTrue); // signed, not sorted
+      expect(accepts([a, b, basis], starts.take(2).toList()), isFalse);
+      expect(accepts([a, b], starts), isFalse);
+      expect(accepts([a, b, (openUtcMs: starts[2], price: 0.0)], starts,
+          log: true), isFalse);
+      final line = PineWitnessTrend(a, b, channelAnchor: basis, kind: kind);
+      expect(PineDrawingMarketCoordinates.anchors(line), [a, b, basis]);
+    }
+    expect(PineDrawingMarketCoordinates.validAnchors(
+        PineWitnessDrawingKind.fibTimeZone, [a, b], starts,
+        logarithmic: false), isTrue);
+  });
+
   test('all Elliott pivots must be revealed, ordered and valid together', () {
     final opens = [for (var i = 0; i < 8; i++) 1000000 + i * 5000];
     final points = [

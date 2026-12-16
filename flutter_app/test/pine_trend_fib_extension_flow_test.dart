@@ -170,6 +170,24 @@ void main() {
       expect(tuned.fibPrices, isFalse);
       await capture('reversed');
 
+      await style();
+      await tap(key('drawing-exact-coordinates'));
+      await tap(key('drawing-coordinate-basis'));
+      await tester.enterText(
+          key('drawing-coordinate-price-2'), ar ? '١٢٣٫٧٥' : '123.75');
+      await tester.pump();
+      await capture('exact-projection-anchor');
+      await tap(key('drawing-coordinate-apply'));
+      final precise = lines().single;
+      expect(precise.channelAnchor!.price, 123.75);
+      expect(precise.channelAnchor!.openUtcMs, tuned.channelAnchor.openUtcMs);
+      expect(precise.first, tuned.first);
+      expect(precise.last, tuned.last);
+      expect(precise.fibReverse, true);
+      expect(precise.levels.ratios[2], 1.25);
+      await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
+      expect(lines().single, same(tuned));
+
       final scope = (symbol: 'BTCUSDT', timeframe: '5m');
       final encoded = PineDrawingShelfCodec.encode(scope, lines(), times);
       final dynamic restored =

@@ -216,6 +216,31 @@ void main() {
           })>;
       expect(marks.where((mark) => mark.outsideTape), isNotEmpty);
       await _capture(tester, figure, '$language-390-projection');
+      final savedTrend = lines().last;
+      final previousBasis = times.indexOf(savedTrend.channelAnchor!.openUtcMs) - 1;
+      expect(previousBasis, greaterThanOrEqualTo(0));
+      await tools();
+      await tap(key('drawing-open-objects'));
+      await tap(key('drawing-object-select-1'));
+      await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+      await tap(key('drawing-exact-coordinates'));
+      await tap(key('drawing-coordinate-basis'));
+      await tap(key('drawing-coordinate-previous'));
+      await _capture(tester, figure, '$language-390-exact-projection');
+      await tap(key('drawing-coordinate-apply'));
+      final updated = lines().last;
+      expect(updated.channelAnchor!.openUtcMs, times[previousBasis]);
+      expect(updated.channelAnchor!.price, savedTrend.channelAnchor!.price);
+      expect(updated.first, savedTrend.first);
+      expect(updated.last, savedTrend.last);
+      final updatedLayout =
+          (tester.widget<CustomPaint>(plot).painter as dynamic).layout
+              as PineWitnessDrawingLayout;
+      final dynamic updatedModel = updatedLayout.forDrawing(updated)!;
+      expect(updatedModel.fibTime.marks.firstWhere((dynamic m) => m.ratio == 0).index,
+          previousBasis.toDouble());
+      await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
+      expect(lines().last, same(savedTrend));
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);
