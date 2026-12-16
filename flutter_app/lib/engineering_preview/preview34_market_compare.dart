@@ -106,6 +106,36 @@ List<PineChartCandle> _validateWindow(
   return bars;
 }
 
+typedef PreviewCompareIndexed = ({double main, double peer});
+
+/// Index each market independently to the first admitted close. The anchor
+/// belongs to the entire immutable matched window, never to the viewport.
+List<PreviewCompareIndexed>? preview34CompareIndexed(List<PreviewComparePair> bars) {
+  if (bars.length < _minBars || bars.length > _maxBars) return null;
+  final anchor = bars.first;
+  double? index(double base, double close) {
+    if (!base.isFinite || !close.isFinite || base <= 0 || close <= 0) {
+      return null;
+    }
+    final ratio = close / base;
+    final level = ratio >= 1e-300
+        ? (ratio * 100)
+        : math.exp(math.log(close) - math.log(base) + math.log(100));
+    // The margin keeps the rendered axis arithmetic finite too. Raw candles
+    // remain available even if an index is not representable.
+    return level > 0 && level <= double.maxFinite / 4 ? level : null;
+  }
+
+  final levels = <PreviewCompareIndexed>[];
+  for (final bar in bars) {
+    final main = index(anchor.main.candle.close, bar.main.candle.close);
+    final peer = index(anchor.peer.candle.close, bar.peer.candle.close);
+    if (main == null || peer == null) return null;
+    levels.add((main: main, peer: peer));
+  }
+  return List.unmodifiable(levels);
+}
+
 typedef PreviewCompareResearch = ({
   int firstCloseUtcMs,
   int lastCloseUtcMs,
@@ -231,6 +261,8 @@ class _CompareState extends State<Preview34MarketCompare> {
   bool _failed = false;
   bool _requested = false;
   bool _showResearch = false;
+  bool _showIndex = false;
+  List<PreviewCompareIndexed>? _indexed;
   PreviewQuantAdd? _saved;
   PreviewCompareResearch? _research;
   bool _retired = false;
@@ -249,7 +281,9 @@ class _CompareState extends State<Preview34MarketCompare> {
           _retired = true;
           _pairs = null;
           _research = null;
+          _indexed = null;
           _showResearch = false;
+          _showIndex = false;
         });
       }),
     );
@@ -278,8 +312,10 @@ class _CompareState extends State<Preview34MarketCompare> {
         throw const FormatException('Unexpected peer');
       }
       final pairs = preview34ComparePairs(widget.primary, peer, widget.cutoff);
+      final indexed = preview34CompareIndexed(pairs);
       setState(() {
         _pairs = pairs;
+        _indexed = indexed;
         _window = math.min(28, pairs.length).toDouble();
         _first = pairs.length - _window;
         _selected = pairs.length - 1;
@@ -301,7 +337,9 @@ class _CompareState extends State<Preview34MarketCompare> {
       value.clamp(0.0, _pairs!.length - visible).toDouble();
 
   void _zoom(double factor) {
-    final next = (_window / factor).clamp(_minBars, _pairs!.length).toDouble();
+    final pairs = _pairs;
+    if (pairs == null || _retired || !widget.current()) return;
+    final next = (_window / factor).clamp(_minBars, pairs.length).toDouble();
     final center = _first + _window / 2;
     setState(() {
       _window = next;
@@ -310,8 +348,10 @@ class _CompareState extends State<Preview34MarketCompare> {
   }
 
   void _inspect(double local, double width) {
+    final pairs = _pairs;
+    if (pairs == null || _retired || !widget.current() || width <= 0) return;
     final index = (_first + local / width * _window).floor();
-    setState(() => _selected = index.clamp(0, _pairs!.length - 1).toInt());
+    setState(() => _selected = index.clamp(0, pairs.length - 1).toInt());
   }
 
   void _inspectIndex(int delta) => _visitIndex(_selected! + delta);
@@ -397,52 +437,10 @@ class _CompareState extends State<Preview34MarketCompare> {
             child: Row(
               children: [
                 Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, bounds) {
-                      final width = bounds.maxWidth;
-                      return GestureDetector(
-                        key: ValueKey(
-                          'preview-compare-${peer ? 'peer' : 'main'}-plot',
-                        ),
-                        behavior: HitTestBehavior.opaque,
-                        onTapUp: (d) => _inspect(d.localPosition.dx, width),
-                        onLongPressStart: (d) =>
-                            _inspect(d.localPosition.dx, width),
-                        onLongPressMoveUpdate: (d) =>
-                            _inspect(d.localPosition.dx, width),
-                        onScaleStart: (d) {
-                          _startFirst = _first;
-                          _startWindow = _window;
-                          _focalX = d.localFocalPoint.dx / width;
-                        },
-                        onScaleUpdate: (d) {
-                          final visible = (_startWindow / d.scale)
-                              .clamp(_minBars, pairs.length)
-                              .toDouble();
-                          final anchor = _startFirst + _focalX * _startWindow;
-                          setState(() {
-                            _first = _clampFirst(
-                              anchor - d.localFocalPoint.dx / width * visible,
-                              visible,
-                            );
-                            _window = visible;
-                          });
-                        },
-                        child: CustomPaint(
-                          painter: _CompareCandles(
-                            pairs,
-                            peer,
-                            _first,
-                            _window,
-                            low,
-                            high,
-                            _selected!,
-                            palette,
-                          ),
-                          child: const SizedBox.expand(),
-                        ),
-                      );
-                    },
+                  child: _comparisonPlot(
+                    ValueKey('preview-compare-${peer ? 'peer' : 'main'}-plot'),
+                    _CompareCandles(pairs, peer, _first, _window, low, high,
+                        _selected!, palette),
                   ),
                 ),
                 SizedBox(
@@ -478,6 +476,111 @@ class _CompareState extends State<Preview34MarketCompare> {
         ),
       ],
     );
+  }
+
+  Widget _comparisonPlot(Key key, CustomPainter painter) =>
+      LayoutBuilder(builder: (context, bounds) {
+        final width = bounds.maxWidth;
+        return GestureDetector(
+          key: key,
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) => _inspect(d.localPosition.dx, width),
+          onLongPressStart: (d) => _inspect(d.localPosition.dx, width),
+          onLongPressMoveUpdate: (d) => _inspect(d.localPosition.dx, width),
+          onScaleStart: (d) {
+            if (width <= 0 || _retired || !widget.current()) return;
+            _startFirst = _first;
+            _startWindow = _window;
+            _focalX = d.localFocalPoint.dx / width;
+          },
+          onScaleUpdate: (d) {
+            final pairs = _pairs;
+            if (width <= 0 || pairs == null || _retired || !widget.current()) {
+              return;
+            }
+            final visible = (_startWindow / d.scale)
+                .clamp(_minBars, pairs.length).toDouble();
+            final anchor = _startFirst + _focalX * _startWindow;
+            setState(() {
+              _first = _clampFirst(
+                anchor - d.localFocalPoint.dx / width * visible, visible,
+              );
+              _window = visible;
+            });
+          },
+          child: CustomPaint(painter: painter, child: const SizedBox.expand()),
+        );
+      });
+
+  Widget _indexPane(BuildContext context, List<PreviewComparePair> pairs) {
+    final colors = PreviewPalette.of(context);
+    final points = _indexed!;
+    final selected = points[_selected!];
+    final first = _first.floor();
+    final end = math.min(points.length, (_first + _window).ceil());
+    var low = 100.0, high = 100.0;
+    for (var i = first; i < end; i++) {
+      low = math.min(low, math.min(points[i].main, points[i].peer));
+      high = math.max(high, math.max(points[i].main, points[i].peer));
+    }
+    final pad = math.max((high - low) * .06, high * .00001);
+    final bottom = math.max(0.0, low - pad), top = high + pad;
+    final mainInk = colors.accent;
+    final peerInk = Theme.of(context).brightness == Brightness.dark
+        ? const Color(0xffffb969) : const Color(0xff9a4900);
+    String val(double x) => x != 0 && (x.abs() < .001 || x.abs() > 1e7)
+        ? x.toStringAsPrecision(4) : x.toStringAsFixed(3);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+
+    Widget legend(String ticker, double level, Color ink, String key) => Text(
+        '${ticker.split(':').last} · ${val(level)}',
+        key: Key(key), textDirection: TextDirection.ltr,
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: ink));
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 10, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(l('مؤشر 100 عند أول إغلاق مشترك', 'Index 100 at first matched close'),
+              style: TextStyle(fontSize: 12, color: colors.ink)),
+          Text(_date(pairs.first.main.closeUtcMs),
+              key: const Key('preview-compare-index-anchor'),
+              textDirection: TextDirection.ltr,
+              style: TextStyle(fontSize: 11, color: colors.muted)),
+          Wrap(spacing: 12, runSpacing: 3, children: [
+            legend(widget.primary.symbol, selected.main, mainInk,
+                'preview-compare-index-main'),
+            legend(widget.companion, selected.peer, peerInk,
+                'preview-compare-index-peer'),
+          ]),
+        ]),
+      ),
+      Expanded(
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(children: [
+            Expanded(child: _comparisonPlot(
+              const Key('preview-compare-index-plot'),
+              _CompareIndexPainter(points, _first, _window, bottom, top,
+                  _selected!, colors, mainInk, peerInk),
+            )),
+            SizedBox(width: 67, child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [top, bottom + (top - bottom) / 2, bottom]
+                    .map((value) => FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(val(value),
+                              style: TextStyle(fontSize: 11, color: colors.muted)),
+                        )).toList(),
+              ),
+            )),
+          ]),
+        ),
+      ),
+    ]);
   }
 
   void _saveResearch(PreviewCompareResearch data) {
@@ -648,9 +751,9 @@ class _CompareState extends State<Preview34MarketCompare> {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final colors = PreviewPalette.of(context);
-    final pairs = _pairs;
+    final pairs = !_retired && widget.current() ? _pairs : null;
     return PopScope<void>(
-      canPop: !_showResearch,
+      canPop: !_showResearch || pairs == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _showResearch) setState(() => _showResearch = false);
       },
@@ -663,6 +766,19 @@ class _CompareState extends State<Preview34MarketCompare> {
               PreviewChromeBar(
                 title: l('مقارنة الأسواق', 'Market comparison'),
                 actions: [
+                  if (pairs != null && _indexed != null && !_showResearch)
+                    PreviewAction(
+                      key: const Key('preview-compare-toggle-index'),
+                      icon: _showIndex ? Icons.candlestick_chart : Icons.show_chart,
+                      label: _showIndex
+                          ? l('عرض الأسعار الأصلية', 'Show raw prices')
+                          : l('مقارنة الأداء: أساس 100', 'Compare performance: base 100'),
+                      selected: _showIndex,
+                      onPressed: () {
+                        if (_retired || !widget.current()) return;
+                        setState(() => _showIndex = !_showIndex);
+                      },
+                    ),
                   if (pairs != null && !_showResearch)
                     PreviewAction(
                       key: const Key('preview-compare-research'),
@@ -694,7 +810,7 @@ class _CompareState extends State<Preview34MarketCompare> {
                   ),
                 ],
               ),
-              if (_showResearch && _research != null)
+              if (_showResearch && _research != null && pairs != null)
                 Expanded(child: _researchPanel(context, _research!))
               else if (!_requested && !_failed && !_retired && widget.current())
                 Expanded(child: _setup(context))
@@ -734,9 +850,13 @@ class _CompareState extends State<Preview34MarketCompare> {
                   key: const Key('preview-compare-frame'),
                   style: TextStyle(fontSize: 11, color: colors.muted),
                 ),
-                Expanded(child: _pane(context, false)),
-                Divider(height: 1, color: colors.line),
-                Expanded(child: _pane(context, true)),
+                if (_showIndex && _indexed != null)
+                  Expanded(child: _indexPane(context, pairs))
+                else ...[
+                  Expanded(child: _pane(context, false)),
+                  Divider(height: 1, color: colors.line),
+                  Expanded(child: _pane(context, true)),
+                ],
                 Directionality(
                   textDirection: TextDirection.ltr,
                   child: Padding(
@@ -1043,4 +1163,62 @@ class _CompareCandles extends CustomPainter {
       high != oldDelegate.high ||
       selected != oldDelegate.selected ||
       colors != oldDelegate.colors;
+}
+
+
+class _CompareIndexPainter extends CustomPainter {
+  const _CompareIndexPainter(this.points, this.first, this.visible,
+      this.low, this.high, this.selected, this.colors, this.main, this.peer);
+
+  final List<PreviewCompareIndexed> points;
+  final double first, visible, low, high;
+  final int selected;
+  final PreviewPalette colors;
+  final Color main, peer;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || high <= low || !high.isFinite) return;
+    final start = first.floor();
+    final end = math.min(points.length, (first + visible).ceil());
+    double x(int i) => (i - first + .5) * size.width / visible;
+    double y(double value) => (high - value) / (high - low) * size.height;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final paint = Paint()..color = colors.line;
+    final anchor = y(100);
+    for (var dx = 0.0; dx < size.width; dx += 8) {
+      canvas.drawLine(Offset(dx, anchor), Offset(dx + 4, anchor), paint);
+    }
+
+    void series(Color color, bool primary) {
+      final line = Path();
+      for (var i = start; i < end; i++) {
+        final point = y(primary ? points[i].main : points[i].peer);
+        if (i == start) { line.moveTo(x(i), point); }
+        else { line.lineTo(x(i), point); }
+      }
+      canvas.drawPath(line, Paint()..color = color
+        ..style = PaintingStyle.stroke..strokeWidth = 2..strokeJoin = StrokeJoin.round);
+    }
+    series(main, true);
+    series(peer, false);
+    final marker = x(selected);
+    paint.color = colors.muted;
+    for (var dy = 0.0; dy < size.height; dy += 7) {
+      canvas.drawLine(Offset(marker, dy), Offset(marker, dy + 4), paint);
+    }
+    for (final (value, color) in [(points[selected].main, main),
+                                  (points[selected].peer, peer)]) {
+      canvas.drawCircle(Offset(marker, y(value)), 3, Paint()..color = color);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CompareIndexPainter old) =>
+      !identical(points, old.points) || first != old.first ||
+      visible != old.visible || low != old.low || high != old.high ||
+      selected != old.selected || colors != old.colors ||
+      main != old.main || peer != old.peer;
 }

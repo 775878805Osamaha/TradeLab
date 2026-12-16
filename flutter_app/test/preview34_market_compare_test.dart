@@ -332,6 +332,32 @@ void main() {
     });
   }
 
+  testWidgets('retiring a paired view removes both indexed prices', (t) async {
+    final retired = Completer<void>();
+    var active = true;
+    await t.pumpWidget(MaterialApp(home: Preview34MarketCompare(
+      primary: _fixture('BTCUSDT'),
+      companion: 'BINANCE:ETHUSDT',
+      cutoff: t0 + 80 * frame,
+      loadPeer: () async => _fixture('ETHUSDT'),
+      retired: retired.future,
+      current: () => active,
+      cancel: () {},
+    )));
+    await t.pumpAndSettle();
+    await tap(t, key('preview-compare-confirm'));
+    await tap(t, key('preview-compare-toggle-index'));
+    expect(key('preview-compare-index-main'), findsOneWidget);
+    active = false;
+    retired.complete();
+    await t.pumpAndSettle();
+    expect(key('preview-compare-index-main'), findsNothing);
+    expect(key('preview-compare-index-peer'), findsNothing);
+    expect(key('preview-compare-toggle-index'), findsNothing);
+    expect(t.widget<Text>(key('preview-compare-status')).data,
+        'The comparison context ended.');
+  });
+
   testWidgets(
     '15m selection requests independently aligned 15m and preserves the parent',
     (t) async {
@@ -372,6 +398,60 @@ void main() {
       expect(key('preview34-compare-option'), findsNothing);
     },
   );
+
+  test('relative comparison indexes independently and keeps original closes', () {
+    final pairs = preview34ComparePairs(_fixture('BTCUSDT'),
+        _fixture('ETHUSDT', start: 20), t0 + 80 * frame);
+    final index = preview34CompareIndexed(pairs)!;
+    expect(index, hasLength(60));
+    expect(index.first, (main: 100.0, peer: 100.0));
+    for (var i = 0; i < pairs.length; i++) {
+      expect(index[i].main, closeTo(
+          pairs[i].main.candle.close * 100 / pairs.first.main.candle.close, 1e-11));
+      expect(index[i].peer, closeTo(
+          pairs[i].peer.candle.close * 100 / pairs.first.peer.candle.close, 1e-11));
+    }
+    expect(pairs.first.main.candle.close, _fixture('BTCUSDT').candles[20].candle.close);
+    expect(() => index.clear(), throwsUnsupportedError);
+    expect(preview34CompareIndexed(pairs.take(7).toList()), isNull);
+  });
+
+  for (final locale in ['ar', 'en']) {
+    testWidgets('$locale index shares the exact UTC cursor with raw panes', (t) async {
+      final visited = <String>[];
+      await mount(t, ValueNotifier(null), (symbol, interval) async {
+        visited.add('${symbol.code}:$interval');
+        return _fixture(symbol.code, start: symbol.code == 'ETHUSDT' ? 20 : 0);
+      }, locale: locale, scale: 1.25);
+      await openRoute(t);
+      String value(String suffix) =>
+          t.widget<Text>(key('preview-compare-$suffix')).data!;
+      final utc = value('utc'), window = value('window'), raw = value('main-ohlc');
+      await tap(t, key('preview-compare-toggle-index'));
+      expect(key('preview-compare-index-plot'), findsOneWidget);
+      expect(key('preview-compare-main-ohlc'), findsNothing);
+      expect(value('utc'), utc);
+      expect(value('window'), window);
+      expect(value('index-anchor'), '2025-12-01 11:45 UTC');
+      final lastIndex = value('index-main');
+      await tap(t, key('preview-compare-zoom-in'));
+      expect(value('window'), isNot(window));
+      expect(value('index-main'), lastIndex);
+      expect(value('index-anchor'), '2025-12-01 11:45 UTC');
+      await tap(t, key('preview-compare-locate'));
+      await tap(t, key('preview-compare-locator-earliest'));
+      expect(value('index-main'), 'BTCUSDT · 100.000');
+      expect(value('index-peer'), 'ETHUSDT · 100.000');
+      expect(value('utc'), '2025-12-01 11:40 UTC');
+      final selected = value('utc'), selectedWindow = value('window');
+      await tap(t, key('preview-compare-toggle-index'));
+      expect(value('main-ohlc'), isNot(raw));
+      expect(value('utc'), selected);
+      expect(value('window'), selectedWindow);
+      expect(visited, ['BTCUSDT:5m', 'ETHUSDT:5m']);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   test(
       '15m scope refuses smaller candles relabeled or with a different close boundary',
@@ -572,6 +652,10 @@ void main() {
           endsWith('C ${row.peer.candle.close.toStringAsFixed(2)}'));
       expect(loads, pinnedLoads);
       await capture(t, 'ar-real-public-$scale-utc-match');
+      await tap(t, key('preview-compare-toggle-index'));
+      expect(key('preview-compare-index-plot'), findsOneWidget);
+      await capture(t, 'ar-real-public-$scale-base-100');
+      await tap(t, key('preview-compare-toggle-index'));
       await tap(t, key('preview-compare-locate'));
       await tap(t, key('preview-compare-locator-latest'));
       expect(loads, pinnedLoads);

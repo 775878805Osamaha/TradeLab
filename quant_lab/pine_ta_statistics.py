@@ -15,7 +15,10 @@ from pine_ta import _Average
 from pine_ta_window import TAScalarWindow
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode"})
+# Registered dispersion functions always yield one float or a missing sample,
+# unlike the tuple-returning bands and the source-typed mode/range overloads.
+TA_DISPERSION_ARITIES = {"stdev": (2, 3), "variance": (2, 3), "dev": (2,), "bbw": (3,)}
+TA_STATISTICS_NAMES = frozenset(TA_DISPERSION_ARITIES) | frozenset({"dmi", "bb", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode"})
 _MAX_LENGTH = 10_000
 _MAX_DYNAMIC_MODE_LENGTH = 5_000
 
@@ -340,8 +343,8 @@ class TAStatisticsCall:
 
     def update(self, *args):
         name = self.name
-        arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,),
+        arity = {**TA_DISPERSION_ARITIES, "dmi": (5,), "bb": (3,),
+                 "linreg": (3,), "wma": (2,), "roc": (2,), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,),
                  "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,), "mode": (2,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")

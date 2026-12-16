@@ -35,7 +35,7 @@ from pine_request_receipt import capture as capture_request
 from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, closed_intrabars, raw_observation
 from pine_ta import TA_NAMES
 from pine_ta_extended import DYNAMIC_EXTREMA, DYNAMIC_MOMENTUM, DYNAMIC_PIVOTS, TA_EXTENDED_NAMES, make_ta_call
-from pine_ta_statistics import TA_STATISTICS_NAMES
+from pine_ta_statistics import TA_DISPERSION_ARITIES, TA_STATISTICS_NAMES
 from pine_ta_stage12 import TA_STAGE12_NAMES, TAStage12Call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
@@ -2229,6 +2229,10 @@ class PineRuntime:
                 if (e.value=="ta.valuewhen" and len(e.args)==3 and "ta" not in current
                         and ("function",e.value) not in self.functions):
                     return inferred_expression(ta_source(e,1),requested)
+                if (e.value.startswith("ta.") and "ta" not in current
+                        and ("function", e.value) not in self.functions
+                        and len(e.args) in TA_DISPERSION_ARITIES.get(e.value[3:], ())):
+                    return "float"
                 if (e.value in {"ta.range", "ta.mode"} and len(e.args)==2 and "ta" not in current
                         and ("function",e.value) not in self.functions):
                     source_type = inferred_expression(ta_source(e,0), requested)

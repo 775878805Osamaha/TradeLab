@@ -22,6 +22,7 @@ import 'pine_chart_adapter.dart' show PineChartCandle;
 part 'pine_drawing_shelf.dart';
 part 'pine_drawing_rail_favorites.dart';
 part 'pine_visible_candle_inspector.dart';
+part 'pine_loaded_candle_locator.dart';
 part 'pine_viewport_bookmark.dart';
 part 'pine_drawing_appearance.dart';
 part 'pine_drawing_objects.dart';
@@ -1497,6 +1498,50 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _inspection.value = (index: index, price: close);
   }
 
+  Future<void> _openLoadedCandleLocator() async {
+    if (!mounted || !_tickerVisible || !_appInteractive || _drawing ||
+        _previewGestureGeometry == null || _axisTimes.isEmpty ||
+        widget.revealedMarketCandles.length != _axisTimes.length) return;
+    _stopFling();
+    _retireViewportBookmark();
+    final request = ++_visibleInspectorEpoch;
+    final series = widget.seriesIdentity;
+    final scope = _drawingObjectScopes;
+    final opens = _axisTimes;
+    final rows = widget.revealedMarketCandles;
+    final market = widget.candles;
+    final row = await showPreviewPanel<PineChartCandle>(
+      context, previewLabel(context, 'تحديد شمعة محمّلة بالوقت', 'Locate loaded candle by UTC'),
+      _PineLoadedCandleLocatorPanel(
+        lookup: (input) => PineLoadedCandleLocator.lookup(input, opens, rows, market),
+        first: opens.first, last: opens.last),
+      fitContent: true,
+    );
+    if (!mounted || row == null ||
+        request != _visibleInspectorEpoch || series != widget.seriesIdentity ||
+        scope != _drawingObjectScopes || !_tickerVisible || !_appInteractive ||
+        _drawing || !identical(opens, _axisTimes)) return;
+    final plot = _previewGestureGeometry;
+    if (plot == null) return;
+    final index = PineWitnessTrend._indexOfTime(_axisTimes, row.openUtcMs);
+    final live = widget.revealedMarketCandles;
+    if (index == null || index >= live.length || index >= widget.candles.length ||
+        !identical(live[index], row) || !identical(widget.candles[index], row.candle)) {
+      return;
+    }
+    final next = _viewport.focusBar(
+      index: index, plotWidth: plot.width, candleCount: live.length);
+    final x = next.chartX(index: index, plotWidth: plot.width, candleCount: live.length);
+    if (!x.isFinite || x < 0 || x >= plot.width) return;
+    // This is a requested navigation, not a history edge approach.
+    // Keep the independent price ruler and the exact raw close.
+    setState(() {
+      _interruptInput(notify: false);
+      _viewport = next;
+      _inspection.value = (index: index, price: row.candle.close);
+    });
+  }
+
   void _armDrawing(PineWitnessDrawingKind kind) {
     _openPin = null;
     _endGesture();
@@ -2509,6 +2554,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               title: previewLabel(panel, 'فحص الشموع الظاهرة', 'Inspect visible candles'),
               onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.inspectCandles),
             ),
+          if (!_drawing && widget.revealedMarketCandles.isNotEmpty &&
+              _previewGestureGeometry != null)
+            PreviewRow(
+              key: const Key('preview34-locate-loaded-candle'),
+              title: previewLabel(panel, 'تحديد شمعة محمّلة بالوقت', 'Locate loaded candle by UTC'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.locateCandle),
+            ),
           if (_canShowMobileDrawingRail && allowMobileRail)
             PreviewRow(
               key: const Key('drawing-toggle-mobile-rail'),
@@ -2665,6 +2717,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.seriesIdentity != series ||
         !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.locateCandle) {
+      await _openLoadedCandleLocator();
+      return;
+    }
     if (choice == _PreviewDrawingCommand.inspectCandles) {
       await _openVisibleCandleInspector();
       return;
@@ -4840,7 +4896,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, percent, indexed100, invert }
 
-enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects, rail, railSettings, inspectCandles }
+enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects, rail, railSettings, inspectCandles, locateCandle }
 
 enum PineWitnessDrawingKind {
   trend,

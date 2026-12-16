@@ -21,3 +21,16 @@ Both files are checked against exact SHA-256, complete grids, source and
 run-time bounds before use. No market data is fetched, added to Git, or
 claimed to be current. This is local engine evidence, not a native TradingView
 witness or Android test.
+
+## Scalar type through missing requested data
+
+For an unannotated scalar assignment such as
+`reading = request.security(..., ta.stdev(close, 3)[1], ...)`, the runtime
+keeps the registered float result type even if the first causal requested
+value is missing during warmup, a gap, or an explicitly ignored unavailable
+symbol. It never converts that missing value to a quote or a zero; only an
+explicit `nz(reading)` produces the float fallback. The same rule applies to
+`ta.variance`, `ta.dev`, and `ta.bbw`; tuple and source-typed functions and
+a user-defined method receiver named `ta` do not inherit this rule.
+See TradingView's [Pine type system](https://www.tradingview.com/pine-script-docs/language/type-system/)
+and [built-in signatures](https://www.tradingview.com/pine-script-reference/v6/).
