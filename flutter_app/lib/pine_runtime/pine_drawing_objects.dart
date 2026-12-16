@@ -213,12 +213,18 @@ final class _PineDrawingObjects extends StatelessWidget {
 }
 
 
+const _drawingObjectLimit = 64;
+
 enum _DrawingBatchProperty {
   visibility,
-  position;
+  position,
+  duplicate;
 
-  bool valueOf(PineWitnessTrend drawing) =>
-      this == visibility ? drawing.hidden : drawing.positionLocked;
+  bool valueOf(PineWitnessTrend drawing) => switch (this) {
+    visibility => drawing.hidden,
+    position => drawing.positionLocked,
+    duplicate => false,
+  };
 }
 
 typedef _DrawingBatchChange = ({
@@ -228,8 +234,9 @@ typedef _DrawingBatchChange = ({
 });
 
 final class _DrawingBatchPanel extends StatefulWidget {
-  const _DrawingBatchPanel(this.drawings);
+  const _DrawingBatchPanel(this.drawings, {required this.copyCapacity});
   final List<PineWitnessTrend> drawings;
+  final int copyCapacity;
 
   @override
   State<_DrawingBatchPanel> createState() => _DrawingBatchPanelState();
@@ -240,14 +247,18 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
 
   var _property = _DrawingBatchProperty.visibility;
 
-  void _submit(bool value) {
+  void _submit(bool value, {_DrawingBatchProperty? property}) {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final targets = List<PineWitnessTrend>.unmodifiable([
       for (final (i, drawing) in widget.drawings.indexed)
         if (_selected.contains(i)) drawing,
     ]);
-    if (targets.any((d) => _property.valueOf(d) != value)) {
-      Navigator.pop(context, (targets: targets, property: _property, value: value));
+    final operation = property ?? _property;
+    final allowed = operation == _DrawingBatchProperty.duplicate
+        ? value && targets.isNotEmpty && targets.length <= widget.copyCapacity
+        : targets.any((d) => operation.valueOf(d) != value);
+    if (allowed) {
+      Navigator.pop(context, (targets: targets, property: operation, value: value));
     }
   }
 
@@ -337,7 +348,22 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
             showLabel: true,
             onPressed: canChangeTo(false) ? () => _submit(false) : null,
           ),
+          PreviewAction(
+            key: const Key('drawing-batch-duplicate'),
+            label: l('نسخ المحدد', 'Duplicate selected'),
+            icon: Icons.copy_outlined,
+            showLabel: true,
+            onPressed: _selected.isNotEmpty &&
+                    _selected.length <= widget.copyCapacity
+                ? () => _submit(true, property: _DrawingBatchProperty.duplicate)
+                : null,
+          ),
         ]),
+        if (_selected.length > widget.copyCapacity)
+          Text(l('لا تكفي المساحة لنسخ كل الرسومات المحددة.',
+                 'Not enough room to duplicate the whole selection.'),
+            key: const Key('drawing-batch-copy-capacity'),
+            style: TextStyle(color: p.muted)),
       ]),
     );
   }

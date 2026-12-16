@@ -9,7 +9,8 @@ from itertools import islice
 
 from runtime_probe.contract import MAX_ROWS
 
-from .backtest import BacktestScope, _owned_history_iterator, bounded_history_pages, run_backtest
+from .backtest import (BacktestCancelled, BacktestScope, _owned_history_iterator,
+                       bounded_history_pages, run_backtest)
 from .binance_archive import BinanceArchiveKey, INTERVAL_MS, download_binance_archive
 from .schema import SHA, Candle, SeriesKey, update_row_digest
 
@@ -164,8 +165,15 @@ def backtest_indexed(store, key, source, *, start_ms, end_ms, closed_at_ms,
     scope.expected_bars()  # Reject before the history is opened or evaluated.
     if key.provider != "binance" or key.venue != "spot":
         raise ValueError("Deep Backtesting requires an audited market-session calendar")
-    stream = store.iter_rows(key, from_open_ms=start_ms, before_open_ms=end_ms,
-                             closed_at_ms=end_ms)
+    def check():
+        if cancelled is not None and cancelled():
+            raise BacktestCancelled("history backtest cancelled")
+
+    check()
+    bounds = dict(from_open_ms=start_ms, before_open_ms=end_ms, closed_at_ms=end_ms)
+    checked = getattr(store, "iter_rows_checked", None)
+    stream = (checked(key, **bounds, check_cancelled=check)
+              if callable(checked) and cancelled is not None else store.iter_rows(key, **bounds))
     with _owned_history_iterator(iter(stream)) as rows:
         receipt = run_backtest(source, scope, bounded_history_pages(rows, WRITE_BATCH),
                                inputs=inputs, cancelled=cancelled)

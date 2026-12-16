@@ -1224,6 +1224,12 @@ class PineRuntime:
 
         def dispatch_collection(dispatch, method, receiver, *args):
             nonlocal remaining
+            # Pine v5 rejects user-facing negative indices. Keep internal
+            # last()/pop(), user overloads, and v6 bounds unchanged.
+            if (v5 and dispatch is dispatch_array and isinstance(receiver, PineArray)
+                    and method in ("get", "set", "insert", "remove")
+                    and args and type(args[0]) is int and args[0] < 0):
+                raise PineCollectionError(f"array.{method} negative index requires Pine v6")
             if dispatch is dispatch_matrix and method == "mult" and len(args) == 1:
                 work=matrix_product_work(receiver,args[0])
                 if work > remaining:

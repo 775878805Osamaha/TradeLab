@@ -6,6 +6,7 @@ import '../data/binance_volume_candles.dart';
 import '../data/binance_witnessed_trade_intervals.dart';
 import '../data/causal_market_event_tape.dart';
 import 'preview34_ui.dart';
+import 'preview34_event_axis_pinch.dart';
 
 class Preview34VolumeCandles extends StatefulWidget {
   const Preview34VolumeCandles(
@@ -265,43 +266,64 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                       textDirection: TextDirection.ltr,
                       child: Row(children: [
                         Expanded(
-                            child: SingleChildScrollView(
-                          key: const Key('preview34-binance-volume-scroll'),
-                          scrollDirection: Axis.horizontal,
-                          reverse: true,
-                          controller: _scroll,
-                          child: GestureDetector(
-                              onTapUp: (tap) {
-                                final i = (tap.localPosition.dx / step).floor();
-                                if (i < 0 || i >= _bars.length) return;
-                                setState(() {
-                                  _picked = tape.addressAt(_first + i,
-                                      revealedSourceCount: tape.source.length);
-                                  _selectedTrade =
-                                      _bars[i].interval.lastTradeOrdinal;
-                                });
-                              },
-                              child: CustomPaint(
-                                key: const Key('preview34-binance-volume-plot'),
-                                size: Size(total, height),
-                                painter: _VolumePainter(
-                                    _bars,
-                                    step,
-                                    y,
-                                    p.accent,
-                                    p.line,
-                                    p.muted,
-                                    first,
-                                    end,
-                                    selectedIndex,
-                                    _fixedWidth ? _admittedPeak : max,
-                                    _duration,
-                                    _previousClose,
-                                    _first > 0
-                                        ? tape.events[_first - 1]
-                                        : null),
-                              )),
-                        )),
+                            child: Preview34EventAxisPinch(
+                                controller: _scroll,
+                                eventCount: _bars.length,
+                                projection: _data,
+                                zoom: _zoom,
+                                steps: _steps,
+                                onZoom: (value) =>
+                                    setState(() => _zoom = value),
+                                builder: (_, physics, suppressTap) =>
+                                    SingleChildScrollView(
+                                      physics: physics,
+                                      key: const Key(
+                                          'preview34-binance-volume-scroll'),
+                                      scrollDirection: Axis.horizontal,
+                                      reverse: true,
+                                      controller: _scroll,
+                                      child: GestureDetector(
+                                          onTapUp: (tap) {
+                                            if (suppressTap()) return;
+                                            final i =
+                                                (tap.localPosition.dx / step)
+                                                    .floor();
+                                            if (i < 0 || i >= _bars.length)
+                                              return;
+                                            setState(() {
+                                              _picked = tape.addressAt(
+                                                  _first + i,
+                                                  revealedSourceCount:
+                                                      tape.source.length);
+                                              _selectedTrade = _bars[i]
+                                                  .interval
+                                                  .lastTradeOrdinal;
+                                            });
+                                          },
+                                          child: CustomPaint(
+                                            key: const Key(
+                                                'preview34-binance-volume-plot'),
+                                            size: Size(total, height),
+                                            painter: _VolumePainter(
+                                                _bars,
+                                                step,
+                                                y,
+                                                p.accent,
+                                                p.line,
+                                                p.muted,
+                                                first,
+                                                end,
+                                                selectedIndex,
+                                                _fixedWidth
+                                                    ? _admittedPeak
+                                                    : max,
+                                                _duration,
+                                                _previousClose,
+                                                _first > 0
+                                                    ? tape.events[_first - 1]
+                                                    : null),
+                                          )),
+                                    ))),
                         SizedBox(
                             width: 61,
                             height: height,

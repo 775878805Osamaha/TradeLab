@@ -307,6 +307,38 @@ class HistoryJobsTest(unittest.TestCase):
                 self.assertEqual(len(pulls), 1)
                 self.assertEqual(closes, [True])
 
+    def test_indexed_backtest_cancels_inside_sqlite_before_partition_decode(self):
+        sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download)
+        end = START + 600 * FRAME
+        cancelled, decoded = [], []
+        real_decode = self.store._decode
+        def decode(key, record):
+            decoded.append(True)
+            return real_decode(key, record)
+
+        def trace(statement):
+            if "FROM partitions" in statement:
+                cancelled.append(True)
+
+        self.store._conn.set_trace_callback(trace)
+        self.store._decode = decode
+        try:
+            with self.assertRaises(BacktestCancelled):
+                backtest_indexed(self.store, self.key, TEST, start_ms=START,
+                                 end_ms=end, closed_at_ms=end,
+                                 cancelled=lambda: bool(cancelled))
+        finally:
+            self.store._conn.set_trace_callback(None)
+            self.store._decode = real_decode
+        self.assertEqual(cancelled, [True])
+        self.assertEqual(decoded, [])
+
+        restarted = backtest_indexed(self.store, self.key, TEST, start_ms=START,
+                                     end_ms=end, closed_at_ms=end)
+        self.assertEqual(restarted.receipt,
+                         run_backtest(TEST, restarted.receipt.scope, (self.rows,)))
+        self.assertEqual(restarted.receipt.closed_trades, 1)
+
     def test_existing_native_limit_rejected_before_read(self):
         class NoRead:
             def iter_rows(self, *_a, **_kw):

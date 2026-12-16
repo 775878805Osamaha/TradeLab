@@ -14,6 +14,8 @@ import 'package:tradelab_flutter/data/binance_witnessed_trade_intervals.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_volume_candles.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_event_axis_pinch.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
 const base = 1700000000000;
@@ -425,4 +427,136 @@ void main() {
     expect(t.element(ordinary), same(original));
     expect(t.takeException(), isNull);
   });
+  final frozenMarket = Platform.environment['TRADELAB_RANGE_PUBLIC'];
+  for (final realReceipt in [false, true]) {
+    testWidgets(
+        '${realReceipt ? 'public' : 'controlled'} Volume Candles pinch retains its market witness',
+        (t) async {
+      final rows = realReceipt
+          ? jsonDecode(File('$frozenMarket/trades.json').readAsStringSync())
+              as List
+          : [
+              for (var i = 0; i < 200; i++)
+                trade(i, i * 250 + (i % 2 == 0 ? 10 : 20), 10500 + i % 30,
+                    '0.01'),
+            ];
+      final exchange = realReceipt
+          ? jsonDecode(File('$frozenMarket/exchange.json').readAsStringSync())
+          : {
+              'symbols': [
+                {
+                  ...meta['symbols']!.single,
+                  'baseAsset': 'BTC',
+                  'quoteAsset': 'USDT'
+                }
+              ]
+            };
+      final snapshot = BinanceTradeRange.admit(
+          symbol: 'BTCUSDT',
+          exchangeInfo: exchange,
+          individualTrades: rows,
+          cutoffUtcMs: rows.last['time'] as int);
+      expect(snapshot.trades, hasLength(realReceipt ? 1000 : 200));
+      t.view.physicalSize = const Size(390, 820);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final evidence = realReceipt
+          ? Platform.environment['TRADELAB_VOLUME_PINCH_EVIDENCE']
+          : null;
+      if (evidence != null) {
+        final bytes =
+            File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+                .readAsBytesSync();
+        for (final font in ['VolumePinchEvidence', 'sans-serif']) {
+          await (FontLoader(font)
+                ..addFont(Future.value(ByteData.sublistView(bytes))))
+              .load();
+        }
+      }
+      const root = Key('volume-pinch-root');
+      await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+              fontFamily: evidence == null ? null : 'VolumePinchEvidence'),
+          home: Preview34VolumeCandles(snapshot: snapshot),
+        ),
+      ));
+      await t.pumpAndSettle();
+      Finder node(String suffix) =>
+          find.byKey(Key('preview34-binance-volume-$suffix'));
+      await t.tap(node('duration-250'));
+      await t.pumpAndSettle();
+      final plot = node('scroll');
+      final pinch = find.byType(Preview34EventAxisPinch);
+      Preview34EventAxisPinch mode() =>
+          t.widget<Preview34EventAxisPinch>(pinch);
+      final scroll = mode().controller;
+      expect(scroll.position.maxScrollExtent, greaterThan(120));
+      scroll.jumpTo(scroll.position.maxScrollExtent / 2);
+      await t.pumpAndSettle();
+      final origin = t.getTopLeft(plot);
+      const focus = 145.0;
+      await t.tapAt(origin + const Offset(focus, 90));
+      await t.pumpAndSettle();
+      String? read(String key) => t.widget<Text>(node(key)).data;
+      final utc = read('utc');
+      final witness = read('witness');
+      final notional = read('quote-notional');
+      final ohlc = read('ohlc');
+      final previousZoom = mode().zoom;
+      double focalSlot() {
+        final view = mode();
+        final width = scroll.position.viewportDimension;
+        final step = max(view.steps[view.zoom], width / view.eventCount);
+        return (view.eventCount * step - width - scroll.offset + focus) / step;
+      }
+
+      final before = focalSlot();
+
+      Future<void> capture(String suffix) async {
+        if (evidence == null) return;
+        final boundary =
+            t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+        final bytes = await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final png =
+                (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+          } finally {
+            image.dispose();
+          }
+        });
+        File('$evidence-$suffix.png').writeAsBytesSync(bytes!);
+      }
+
+      await capture('before');
+      final a =
+          await t.startGesture(origin + const Offset(101, 90), pointer: 48);
+      final b =
+          await t.startGesture(origin + const Offset(189, 90), pointer: 49);
+      await t.pump();
+      await a.moveTo(origin + const Offset(61, 90));
+      await b.moveTo(origin + const Offset(229, 90));
+      await t.pumpAndSettle();
+      expect(mode().zoom, greaterThan(previousZoom));
+      expect(focalSlot(), closeTo(before, .35));
+      expect(
+          (read('utc'), read('witness'), read('quote-notional'), read('ohlc')),
+          (utc, witness, notional, ohlc));
+      await a.up();
+      await b.up();
+      await t.pumpAndSettle();
+      await capture('after');
+      final offset = scroll.offset;
+      await t.drag(plot, const Offset(-100, 0));
+      await t.pumpAndSettle();
+      expect(scroll.offset, lessThan(offset));
+      expect(read('witness'), witness);
+      expect(t.takeException(), isNull);
+    }, skip: realReceipt && frozenMarket == null);
+  }
 }

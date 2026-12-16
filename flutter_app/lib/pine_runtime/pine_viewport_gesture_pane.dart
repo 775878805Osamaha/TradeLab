@@ -2356,7 +2356,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final choice = await showPreviewPanel<_DrawingBatchChange>(
         context,
         previewLabel(context, 'إدارة الرسومات المحددة', 'Manage selected drawings'),
-        _DrawingBatchPanel(candidates),
+        _DrawingBatchPanel(candidates,
+            copyCapacity: _drawingObjectLimit - observed.length),
         fitContent: true,
       );
       if (choice == null || !fresh() || !_tickerVisible ||
@@ -2370,12 +2371,27 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final current = Set<PineWitnessTrend>.identity()..addAll(observed);
       if (targets.isEmpty || targets.length != choice.targets.length ||
           targets.any((d) => !current.contains(d) || !_drawingRevealed(d))) return;
+      final duplicate = choice.property == _DrawingBatchProperty.duplicate;
+      if (duplicate &&
+          (!choice.value || observed.length + targets.length > _drawingObjectLimit)) {
+        return;
+      }
       final changed = Set<PineWitnessTrend>.identity()
         ..addAll(targets.where((d) => choice.property.valueOf(d) != choice.value));
       if (changed.isEmpty) return;
       setState(() {
         _interruptInput(notify: false);
         _recordDrawingChange();
+        if (duplicate) {
+          // Copy original drawings in their actual stacking order. Every
+          // copy gets an independent text-edit lease without offsetting time.
+          _drawings = [
+            ...observed,
+            for (final d in observed)
+              if (targets.contains(d)) _fencePlotTextUpdate(d.copyWith()),
+          ];
+          return;
+        }
         final selected = _selectedDrawing;
         if (choice.property == _DrawingBatchProperty.visibility &&
             selected != null && changed.contains(observed[selected])) {
@@ -2389,6 +2405,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   _fencePlotTextUpdate(d.copyWith(hidden: choice.value)),
                 _DrawingBatchProperty.position =>
                   d.copyWith(positionLocked: choice.value),
+                _DrawingBatchProperty.duplicate => d,
               }
             else d,
         ];
@@ -2407,7 +2424,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         canSelect: (drawing) => fresh() && _canSelectObject(drawing),
         canLocate: (drawing) => fresh() && canLocate(drawing),
         groupHidden: () => fresh() && _drawingsHidden,
-        canDuplicate: () => fresh() && _drawings.length < 64,
+        canDuplicate: () => fresh() && _drawings.length < _drawingObjectLimit,
         dataStatus: (context, drawing) {
           if (!fresh() || drawing.kind != PineWitnessDrawingKind.anchoredVwap) return null;
           final fit = _vwapFit(drawing);
@@ -2443,7 +2460,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             });
             return true;
           }
-          if (action == _DrawingObjectAction.duplicate && _drawings.length >= 64) return false;
+          if (action == _DrawingObjectAction.duplicate &&
+              _drawings.length >= _drawingObjectLimit) return false;
           if (action == _DrawingObjectAction.delete) {
             final approved = await showPreviewPanel<bool>(
               context,

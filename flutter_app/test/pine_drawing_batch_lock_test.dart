@@ -24,10 +24,18 @@ void main() {
         final data = File('/usr/share/fonts/truetype/noto/$name.ttf').readAsBytesSync();
         await (FontLoader(alias)..addFont(Future.value(ByteData.sublistView(data)))).load();
       }
+      final fontDir = Platform.environment['FLUTTER_ROOT'];
+      if (fontDir != null) {
+        final icons = File('$fontDir/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+        final bytes = icons.readAsBytesSync();
+        await (FontLoader('MaterialIcons')
+              ..addFont(Future.value(ByteData.sublistView(bytes))))
+            .load();
+      }
     });
   }
   for (final ar in [false, true]) {
-    testWidgets('bulk position lock guards revealed selection ar=$ar', (t) async {
+    testWidgets('bulk position lock and copy preserve revealed drawing identity ar=$ar', (t) async {
       t.view.physicalSize = const Size(320, 754);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.resetPhysicalSize);
@@ -184,6 +192,67 @@ void main() {
       await tap(lock);
       expect(lines().map((d)=>d.positionLocked), [false,false,false]);
       expect(lines().map((d)=>d.hidden), [false,false,true]);
+      expect(cursor.value,130);
+
+      final duplicate = key('drawing-batch-duplicate');
+      await tap(batch);
+      expect(t.widget<PreviewAction>(duplicate).onPressed, isNull);
+      await tap(key('drawing-batch-item-2'));
+      await tap(key('drawing-batch-item-0'));
+      await photo('copy');
+      await tap(duplicate);
+      expect(lines(), hasLength(5));
+      final copies = lines().skip(3).toList();
+      for (final (copy, original) in [(copies[0], originals[0]),
+          (copies[1], originals[2])]) {
+        expect(identical(copy, original), isFalse);
+        expect((copy.first, copy.last, copy.hidden, copy.positionLocked),
+            (original.first, original.last, original.hidden, original.positionLocked));
+      }
+      expect(lines().take(3), orderedEquals(originals));
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await t.pumpAndSettle();
+      await tap(undo);
+      expect(lines(), orderedEquals(originals));
+      await tap(find.byTooltip(ar ? 'إعادة تغيير الرسم' : 'Redo drawing change'));
+      expect(lines(), orderedEquals([...originals, ...copies]));
+      await tap(undo);
+      expect(lines(), orderedEquals(originals));
+
+      await manager();
+      await tap(batch);
+      await tap(all);
+      cursor.value=95;
+      await t.pumpAndSettle();
+      cursor.value=130;
+      await t.pumpAndSettle();
+      await tap(duplicate);
+      expect(lines(), orderedEquals(originals), reason: 'Stale selection cannot add copies.');
+      expect(painter().viewport,viewport);
+
+      if (!ar) {
+        for (final size in [6, 12, 24, 48]) {
+          await tap(batch);
+          await tap(all);
+          await tap(duplicate);
+          expect(lines(), hasLength(size));
+        }
+        await tap(batch);
+        await tap(all);
+        expect(t.widget<PreviewAction>(duplicate).onPressed,isNull);
+        expect(key('drawing-batch-copy-capacity'), findsOneWidget);
+        expect(lines(), hasLength(48));
+        await tap(clear);
+        for (var i = 0; i < 16; i++) {
+          await tap(key('drawing-batch-item-$i'));
+        }
+        await tap(duplicate);
+        expect(lines(), hasLength(64));
+        await tap(batch);
+        await tap(key('drawing-batch-item-0'));
+        expect(t.widget<PreviewAction>(duplicate).onPressed,isNull);
+        expect(lines(), hasLength(64));
+      }
       expect(cursor.value,130);
       expect(t.takeException(),isNull);
     });
