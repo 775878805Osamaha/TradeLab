@@ -32,7 +32,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   int _width = 20, _duration = 1000, _selected = 0;
   bool _invalid = false;
   _FootprintCells _cells = _FootprintCells.sides;
-  bool _showImbalances = false;
+  bool _showImbalances = false, _showAuctions = false;
   int _imbalanceThreshold = 300;
   late BinanceTradeFootprint _model;
 
@@ -372,14 +372,63 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                     onPressed: () => _focusPointOfControl(selected),
                   ),
                 ]),
-              PreviewAction(
-                key: const Key('preview34-binance-footprint-toggle-imbalance'),
-                label: l('اختلال الحجم بين الصفوف', 'Diagonal imbalance'),
-                showLabel: true,
-                selected: _showImbalances,
-                onPressed: () =>
-                    setState(() => _showImbalances = !_showImbalances),
-              ),
+              Row(children: [
+                Expanded(
+                  child: PreviewAction(
+                    key: const Key(
+                        'preview34-binance-footprint-toggle-imbalance'),
+                    label: l('اختلال الحجم بين الصفوف', 'Diagonal imbalance'),
+                    visibleLabel: l('الاختلال', 'Imbalance'),
+                    showLabel: true,
+                    selected: _showImbalances,
+                    onPressed: () =>
+                        setState(() => _showImbalances = !_showImbalances),
+                  ),
+                ),
+                Expanded(
+                  child: PreviewAction(
+                    key: const Key(
+                        'preview34-binance-footprint-toggle-auctions'),
+                    label: l('المزاد عند قمّة وقاع الفترة',
+                        'High/low auction status'),
+                    visibleLabel: l('المزاد', 'Auction'),
+                    showLabel: true,
+                    selected: _showAuctions,
+                    onPressed: () =>
+                        setState(() => _showAuctions = !_showAuctions),
+                  ),
+                ),
+              ]),
+              if (_showAuctions)
+                if (selected.auctionEdges case final edges?) ...[
+                  for (final (side, price, quantity) in [
+                    ('high', edges.high, edges.sellAtHigh),
+                    ('low', edges.low, edges.buyAtLow),
+                  ])
+                    Text(
+                      (side == 'high'
+                              ? l('بيع مبادر عند القمّة',
+                                  'Aggressor sell at high')
+                              : l('شراء مبادر عند القاع',
+                                  'Aggressor buy at low')) +
+                          ' ${snapshot.formatPrice(price)}: ${_v(quantity)} · ' +
+                          (quantity > BigInt.zero
+                              ? l('مزاد غير مكتمل', 'Unfinished auction')
+                              : l('مزاد مكتمل', 'Completed auction')),
+                      key: Key('preview34-binance-footprint-auction-$side'),
+                      style: TextStyle(color: palette.muted, fontSize: 12),
+                    ),
+                  Text(
+                      l('من صفقات الفترة المغلقة فقط؛ لا إسقاط على الفترات التالية.',
+                          'Exact extreme trades in this closed interval only. No forward projection.'),
+                      style: TextStyle(color: palette.muted, fontSize: 11)),
+                ] else
+                  Text(
+                      l('لا تصنيف للمزاد عند وجود سعر تداول واحد فقط.',
+                          'Auction status needs distinct high and low prices.'),
+                      key:
+                          const Key('preview34-binance-footprint-auction-flat'),
+                      style: TextStyle(color: palette.muted, fontSize: 12)),
               if (_showImbalances)
                 Row(children: [
                   for (final percent in [200, 300, 500])

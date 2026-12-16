@@ -1936,6 +1936,40 @@ class PineRuntime:
                     e.value[6:] in ARRAY_OPTION_SIGNATURES):
                 pos,kws=args_values(e.args,t)
                 return dispatch_array_options(e.value[6:],pos,kws,t)
+            if tag == "call" and e.value == "math.round":
+                pos, kws = args_values(e.args, t)
+                try:
+                    bound = bind_args(pos, kws, ("number", "precision"), required=1)
+                except ValueError as exc:
+                    raise t.error(str(exc)) from exc
+                value = bound["number"]
+                precision = bound.get("precision", 0)
+                if precision is None:
+                    return None
+                if type(precision) is not int:
+                    raise t.error("math.round precision requires an int")
+                if value is None:
+                    return None
+                if not number(value):
+                    raise t.error("math.round requires numeric input")
+                # Beyond the finite float exponent range, scaling cannot
+                # affect the representable result. Never exponentiate an
+                # arbitrary int supplied by a Pine series.
+                if precision >= 324:
+                    return float(value)
+                if precision <= -309:
+                    return 0.0
+                grid = Fraction(10 ** -precision) if precision <= 0 else Fraction(1, 10 ** precision)
+                quantized = math.floor(Fraction(str(value)) / grid + Fraction(1, 2)) * grid
+                if "precision" not in bound:
+                    result = int(quantized)
+                    if not number(result):
+                        raise t.error("rounded value outside supported integer range")
+                    return result
+                try:
+                    return float(quantized)
+                except OverflowError:
+                    return None
             if tag == "array_ctor":
                 options = {}
                 positions = ("size","initial_value")
@@ -2253,6 +2287,9 @@ class PineRuntime:
                     return e.value.split(".")[0]
                 if e.value in {"str.tonumber","color.r","color.g","color.b","color.t","math.abs","math.round_to_mintick","math.todegrees","math.toradians"} or e.value in SCALAR_FLOAT_MATH:
                     return "float"
+                if (e.value == "math.round" and len(e.args) in (1, 2) and "math" not in current
+                        and ("function", e.value) not in self.functions):
+                    return "float" if len(e.args) == 2 else "int"
                 if e.value in {"str.length","str.pos","time","time_close","math.floor","math.ceil","ta.barssince"}:
                     return "int"
                 if e.value=="map.get" and e.args:

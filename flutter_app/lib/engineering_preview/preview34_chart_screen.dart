@@ -36,6 +36,7 @@ import 'preview34_session.dart';
 import 'preview34_closed_candles.dart' show Preview34ClosedCandles, preview34Timeframes;
 import 'preview34_closed_bar_replay.dart';
 import 'preview34_timeframe_favorites.dart';
+import 'preview34_chart_interval_memory.dart';
 import 'preview34_history_window.dart';
 import 'preview34_history_jump.dart';
 import 'preview34_public_history.dart';
@@ -109,6 +110,7 @@ class Preview34ChartScreen extends StatefulWidget {
     this.paperQuoteProvider,
     this.paperJournalStore,
     this.frameFavoriteStore = const Preview34FrameFavoriteStore(),
+    this.intervalMemoryStore,
   });
 
   final bool active;
@@ -130,6 +132,7 @@ class Preview34ChartScreen extends StatefulWidget {
   final PaperQuoteProvider? paperQuoteProvider;
   final PaperJournalStore? paperJournalStore;
   final Preview34FrameFavoriteStore frameFavoriteStore;
+  final Preview34ChartIntervalStore? intervalMemoryStore;
   final PreviewStrategyEditor? editScript;
   final Future<PreviewFixture?> Function(PreviewPrivateStrategy)? importLocal;
 
@@ -243,7 +246,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     WidgetsBinding.instance.addObserver(this);
     widget.symbols.addListener(_chooseFromMarkets);
     widget.cTrader?.addListener(_ctraderChanged);
-    if (widget.active) unawaited(_market());
+    if (widget.active) unawaited(_market(restoreInterval: true));
   }
 
   @override
@@ -274,7 +277,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         if (_fixture == null ||
             (_symbol.source == TradeSource.ctrader &&
                 _fixture?.script == null)) {
-          unawaited(_market());
+          unawaited(_market(restoreInterval: _fixture == null));
         } else {
           unawaited(_evaluate());
         }
@@ -356,15 +359,50 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           ? Preview34CTrader.fixedFrames
           : preview34Timeframes;
 
-  Future<void> _selectSymbol(TradeSymbol symbol) => _market(symbol);
+  Preview34ChartIntervalStore? get _intervalMemory =>
+      widget.intervalMemoryStore ?? (widget.loadMarket == null
+          ? const Preview34ChartIntervalStore() : null);
 
-  Future<void> _market([TradeSymbol? requested]) async {
+  Future<void> _selectSymbol(TradeSymbol symbol) => _market(
+    requested: symbol,
+    restoreInterval: _symbol.source != symbol.source || _symbol.code != symbol.code,
+  );
+
+  bool _rememberableFrame(PreviewFixture? fixture, TradeSymbol symbol, String frame) {
+    if (fixture == null || symbol.source != TradeSource.binance ||
+        fixture.symbol != 'BINANCE:${symbol.code}' || fixture.script != null ||
+        fixture.feeds.isNotEmpty || fixture.candles.isEmpty ||
+        fixture.candles.length > 256 || _replay != null ||
+        _privatePreview != null || _deepReplay != null || _fullSynthetic) return false;
+    final minutes = preview34Timeframes[frame];
+    if (minutes == null) return false;
+    final timeframe = frame == '1D' ? frame : '$minutes';
+    final duration = minutes * 60000;
+    return fixture.timeframe == timeframe && fixture.candles.every((row) =>
+      row.confirmed && row.openUtcMs >= 0 && row.openUtcMs % duration == 0 &&
+      row.closeUtcMs - row.openUtcMs == duration);
+  }
+
+  Future<void> _rememberInterval(Preview34ChartIntervalStore store, String symbol,
+      String frame, bool Function() owns) async {
+    try {
+      await store.remember(symbol, frame, owns);
+    } on Object {
+      // Preference persistence cannot replace chart data or change the frame.
+    }
+  }
+
+  Future<void> _market({TradeSymbol? requested, String? selectedInterval,
+      bool restoreInterval = false, bool rememberInterval = false}) async {
     final stamp = ++_context;
     _api.cancel();
     final symbol = requested ?? _symbol;
-    final interval = _intervalsFor(symbol).containsKey(_interval)
-        ? _interval
-        : '5m';
+    final store = symbol.source == TradeSource.binance ? _intervalMemory : null;
+    final readInterval = restoreInterval && selectedInterval == null &&
+        store != null && _replay == null && _privatePreview == null &&
+        _fixture?.script == null && _deepReplay == null && !_fullSynthetic;
+    final fallback = selectedInterval ?? (readInterval ? '5m' : _interval);
+    var interval = _intervalsFor(symbol).containsKey(fallback) ? fallback : '5m';
     // All callers, including tab reactivation and returning from synthetic
     // Replay, go through this source decision before metrics or any loader.
     final canLoadBinanceHistory = symbol.source == TradeSource.binance;
@@ -393,6 +431,17 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     });
     if (!canLoad) return;
     try {
+      if (readInterval) {
+        try {
+          final raw = await store.read().timeout(const Duration(milliseconds: 400));
+          final saved = Preview34ChartIntervalMemory.decode(raw)[symbol.code];
+          if (saved != null) interval = saved;
+        } on Object {
+          // Missing, old or malformed preferences fall back to the usual 5m.
+        }
+        if (!_current(stamp)) return;
+        if (interval != _interval) setState(() => _interval = interval);
+      }
       final fixture = canLoadCTraderHistory
           ? await connection.load(symbol, interval)
           : await _metrics.measure(
@@ -406,6 +455,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _fixture = fixture;
         _loading = false;
       });
+      if (rememberInterval && store != null &&
+          _rememberableFrame(fixture, symbol, interval)) {
+        bool owns() => _current(stamp) && identical(_intervalMemory, store) &&
+            identical(_fixture, fixture) && _interval == interval &&
+            _rememberableFrame(fixture, symbol, interval);
+        unawaited(_rememberInterval(store, symbol.code, interval, owns));
+      }
       await _evaluate();
     } on Object {
       if (!_current(stamp)) return;
@@ -1652,8 +1708,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       return;
     }
     if (!intervals.containsKey(result) || result == _interval) return;
-    _interval = result;
-    await _selectSymbol(symbol);
+    final remember = _rememberableFrame(_fixture, symbol, _interval);
+    await _market(requested: symbol, selectedInterval: result, rememberInterval: remember);
   }
 
   static const _priceStyles = [

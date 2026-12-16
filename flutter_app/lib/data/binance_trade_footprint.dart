@@ -13,6 +13,19 @@ typedef FootprintLevel = ({
   int sellTrades,
 });
 
+/// Unfinished-auction evidence uses the actual traded extreme prices,
+/// not the edge or subtotal of a multi-tick display band. The official
+/// reference describes an unfinished high with aggressor sells and an
+/// unfinished low with aggressor buys; this local readout does not project
+/// a level into the future:
+/// https://www.tradingview.com/support/solutions/43000726164-volume-footprint-charts-a-complete-guide/
+typedef FootprintAuctionEdges = ({
+  int high,
+  int low,
+  BigInt sellAtHigh,
+  BigInt buyAtLow,
+});
+
 final class FootprintInterval {
   FootprintInterval._({
     required this.startUtcMs,
@@ -23,6 +36,7 @@ final class FootprintInterval {
     required this.lastTradeOrdinal,
     required this.buy,
     required this.sell,
+    required this.auctionEdges,
     required List<FootprintLevel> levels,
   }) : levels = List.unmodifiable(levels);
 
@@ -30,6 +44,9 @@ final class FootprintInterval {
   final int firstTradeOrdinal, lastTradeOrdinal;
   final BigInt buy, sell;
   final List<FootprintLevel> levels;
+
+  /// Null for a single-price interval; no distinct extremes to classify.
+  final FootprintAuctionEdges? auctionEdges;
   BigInt get delta => buy - sell;
 
   /// Highest actual base-asset volume in this closed interval; on an exact
@@ -177,11 +194,22 @@ final class BinanceTradeFootprint {
         intervalMs: intervalMs, revealedSourceCount: revealed)) {
       final cells = <int, _Cell>{};
       var buy = BigInt.zero, sell = BigInt.zero;
+      var high = source[interval.firstTradeOrdinal].priceUnits, low = high;
+      var sellAtHigh = BigInt.zero, buyAtLow = BigInt.zero;
       for (var j = interval.firstTradeOrdinal;
           j <= interval.lastTradeOrdinal;
           j++) {
         final trade = source[j];
-        final priceFloor = trade.priceUnits ~/ width * width;
+        final price = trade.priceUnits;
+        if (price > high) {
+          high = price;
+          sellAtHigh = BigInt.zero;
+        }
+        if (price < low) {
+          low = price;
+          buyAtLow = BigInt.zero;
+        }
+        final priceFloor = price ~/ width * width;
         final cell = cells.putIfAbsent(priceFloor, _Cell.new);
         final quantity =
             BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
@@ -189,10 +217,12 @@ final class BinanceTradeFootprint {
           cell.sell += quantity;
           cell.sellTrades++;
           sell += quantity;
+          if (price == high) sellAtHigh += quantity;
         } else {
           cell.buy += quantity;
           cell.buyTrades++;
           buy += quantity;
+          if (price == low) buyAtLow += quantity;
         }
       }
       final keys = cells.keys.toList()..sort((a, b) => b.compareTo(a));
@@ -205,6 +235,14 @@ final class BinanceTradeFootprint {
         lastTradeOrdinal: interval.lastTradeOrdinal,
         buy: buy,
         sell: sell,
+        auctionEdges: high == low
+            ? null
+            : (
+                high: high,
+                low: low,
+                sellAtHigh: sellAtHigh,
+                buyAtLow: buyAtLow
+              ),
         levels: [
           for (final key in keys)
             (

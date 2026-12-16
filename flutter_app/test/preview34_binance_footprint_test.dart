@@ -96,6 +96,39 @@ void main() {
     expect(() => _admit([_fixture.first, _fixture[2]]), throwsFormatException);
   });
 
+  test('auction status uses exact extremes, not their pooled display band', () {
+    final snapshot = _admit(_fixture);
+    for (final ticks in [1, 20, 1000]) {
+      final data = BinanceTradeFootprint.fromSnapshot(snapshot,
+          intervalMs: 1000, ticksPerLevel: ticks);
+      final first = data.tape.events.first.auctionEdges!;
+      expect(snapshot.formatPrice(first.high), '100.05');
+      expect(snapshot.formatPrice(first.low), '100.01');
+      expect(qty(first.sellAtHigh), '0.0000000000000000000001');
+      expect(qty(first.buyAtLow), '0.20000002');
+      final second = data.tape.events.last.auctionEdges!;
+      expect(second.sellAtHigh, BigInt.zero);
+      expect(second.buyAtLow, BigInt.zero);
+    }
+    final beforeRightWitness = BinanceTradeFootprint.fromSnapshot(snapshot,
+        intervalMs: 1000, ticksPerLevel: 20, revealedSourceCount: 6);
+    expect(beforeRightWitness.tape.events, isEmpty);
+    final flat = _admit([
+      _trade(0, 999, 10001, '3', false),
+      _trade(1, 1000, 10001, '1', true),
+      _trade(2, 1100, 10001, '2', false),
+      _trade(3, 2000, 10001, '3', true),
+    ]);
+    expect(
+        BinanceTradeFootprint.fromSnapshot(flat,
+                intervalMs: 1000, ticksPerLevel: 20)
+            .tape
+            .events
+            .single
+            .auctionEdges,
+        isNull);
+  });
+
   test('diagonal imbalance compares only adjacent witnessed positive sides',
       () {
     final snapshot = _admit([
@@ -610,6 +643,29 @@ void main() {
       expect(find.byKey(Key('footprint-buy-imbalance-${level('45241')}')),
           findsNothing);
     }
+
+    final auctionToggle =
+        find.byKey(const Key('preview34-binance-footprint-toggle-auctions'));
+    final high =
+        find.byKey(const Key('preview34-binance-footprint-auction-high'));
+    final low =
+        find.byKey(const Key('preview34-binance-footprint-auction-low'));
+    await t.ensureVisible(auctionToggle);
+    await t.tap(auctionToggle);
+    await t.pumpAndSettle();
+    final auction = latest.auctionEdges!;
+    expect(
+        t.widget<Text>(high).data,
+        startsWith(
+            'Aggressor sell at high ${snapshot.formatPrice(auction.high)}: ${qty(auction.sellAtHigh)}'));
+    expect(
+        t.widget<Text>(low).data,
+        startsWith(
+            'Aggressor buy at low ${snapshot.formatPrice(auction.low)}: ${qty(auction.buyAtLow)}'));
+    expect(t.widget<Text>(witness).data, unchangedWitness);
+    await t.tap(auctionToggle);
+    await t.pumpAndSettle();
+    expect(high, findsNothing);
 
     await applyBand('0');
     expect(find.byKey(const Key('preview34-binance-footprint-invalid')),
