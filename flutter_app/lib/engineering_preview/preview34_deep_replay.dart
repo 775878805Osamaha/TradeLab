@@ -39,6 +39,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   bool _retiring = false;
   bool _saving = false;
   bool _saveFailed = false;
+  bool _reopenFailed = false;
+  bool _reopening = false;
   Timer? _playbackTimer;
   bool _playing = false;
   bool _foreground = true;
@@ -121,10 +123,14 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     bool persist = false,
     bool fromPlayback = false,
     bool adjacent = false,
+    bool reopen = false,
   }) async {
     if (!_foreground || _busy || _retiring) return;
     final driver = widget.driver;
     final previous = _visible ? _rows.last.closeUtcMs : null;
+    if (reopen && (previous != closeUtcMs ||
+        driver is! Preview34CheckpointReopenDriver ||
+        !(driver as Preview34CheckpointReopenDriver).canReopenCheckpoint)) return;
     final stamp = ++_generation;
     final preserveSave =
         persist && _visible && _rows.last.closeUtcMs == closeUtcMs;
@@ -133,16 +139,19 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       if (!fromPlayback) _stopPlayback();
       // A strictly forward read can retain the last verified prefix.
       // Rewinds must hide those candles before dispatch.
-      if (!preserveSave && (!_visible || _rows.last.closeUtcMs >= closeUtcMs)) {
+      if (!reopen && !preserveSave && (!_visible || _rows.last.closeUtcMs >= closeUtcMs)) {
         _visible = false;
       }
       _busy = true;
       _saving = preserveSave;
-      _saveFailed = _failed = false;
+      _saveFailed = _failed = _reopenFailed = false;
+      _reopening = reopen;
       _target = closeUtcMs;
     });
     try {
-      final result = adjacent && previous != null &&
+      final result = reopen
+          ? await (driver as Preview34CheckpointReopenDriver).reopenLatestCheckpoint(closeUtcMs)
+          : adjacent && previous != null &&
               (closeUtcMs - previous).abs() == driver.durationMs &&
               driver is Preview34AdjacentStrategyReplayDriver
           ? await (driver as Preview34AdjacentStrategyReplayDriver)
@@ -150,9 +159,13 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           : driver is Preview34VerifiedStrategyReplayDriver
           ? await driver.readVerified(closeUtcMs, persist: persist)
           : await driver.read(closeUtcMs);
+      final actualClose = reopen && result.isNotEmpty ? result.last.closeUtcMs : closeUtcMs;
+      if (reopen && (result.isEmpty || actualClose > closeUtcMs)) {
+        throw const FormatException('Reopened Replay exceeds the selected close');
+      }
       final rows = verifyPreview34DeepReplayPage(
         result,
-        closeUtcMs: closeUtcMs,
+        closeUtcMs: actualClose,
         durationMs: driver.durationMs,
         sealedThroughMs: driver.sealedThroughMs,
       );
@@ -167,8 +180,9 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
             ? driver.outcome
             : null;
         _visible = true;
+        _target = actualClose;
         _saveFailed = preserveSave && _outcome?.checkpointSaved != true;
-        _busy = _saving = false;
+        _busy = _saving = _reopening = false;
       });
       _schedulePlayback();
     } catch (_) {
@@ -177,9 +191,10 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           _stopPlayback();
           // A failed or missing response cannot replace the displayed
           // verified prefix. Rewinds already hid their later frame.
-          _busy = _saving = false;
+          _busy = _saving = _reopening = false;
           _saveFailed = preserveSave;
-          _failed = !preserveSave;
+          _failed = !preserveSave && !reopen;
+          _reopenFailed = reopen;
         });
       }
     } finally {
@@ -199,7 +214,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     setState(() {
       _stopPlayback();
       if (_visible) _target = _rows.last.closeUtcMs;
-      _busy = _saving = _saveFailed = false;
+      _busy = _saving = _saveFailed = _reopening = _reopenFailed = false;
       // The native worker may still hold the session until its outstanding
       // call retires. Do not let a new seek race that disposal.
       _retiring = true;
@@ -247,7 +262,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       _rows = const [];
       _outcome = null;
       _target = null;
-      _retiring = _busy = _failed = _visible = _saving = _saveFailed = false;
+      _retiring = _busy = _failed = _visible = _saving = _saveFailed =
+          _reopenFailed = _reopening = false;
     }
   }
 
@@ -270,6 +286,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
         driver is Preview34VerifiedStrategyReplayDriver ? driver : null;
     final canConfirmCheckpoint = strategy is Preview34CheckpointConfirmationDriver &&
         (strategy as Preview34CheckpointConfirmationDriver).canConfirmCheckpoint;
+    final canReopenCheckpoint = driver is Preview34CheckpointReopenDriver &&
+        (driver as Preview34CheckpointReopenDriver).canReopenCheckpoint;
     final verified = _visible ? _outcome : null;
     final step = driver.durationMs;
     final firstOpen =
@@ -398,7 +416,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                     textDirection: position == null ? null : TextDirection.ltr,
                   ),
                 ),
-                if (_visible && (_failed || _retiring)) ...[
+                if (_visible && (_failed || _retiring || _reopening || _reopenFailed)) ...[
                   const SizedBox(width: 8),
                   Flexible(
                     flex: 2,
@@ -407,6 +425,10 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                       child: Text(
                         _retiring
                             ? l('جارٍ إيقاف الطلب…', 'Stopping seek…')
+                            : _reopening
+                            ? l('جارٍ فتح نقطة محفوظة…', 'Reopening checkpoint…')
+                            : _reopenFailed
+                            ? l('لم تُفتح نقطة موثّقة', 'No verified checkpoint reopened')
                             : l(
                                 'تعذّر الانتقال · الموضع السابق الموثّق',
                                 'Seek failed · showing the last verified position',
@@ -501,6 +523,15 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                                     unawaited(_seek(position, persist: true)),
                           )
                         : const SizedBox(width: 44, height: 44);
+            final reopenAction = canReopenCheckpoint && canStep && position != null
+                ? PreviewAction(
+                    key: const Key('preview34-strategy-replay-reopen'),
+                    icon: Icons.history,
+                    label: l('افتح آخر نقطة حتى الإغلاق المعروض', 'Reopen at or before shown close'),
+                    showLabel: true,
+                    onPressed: () => unawaited(_seek(position, reopen: true)),
+                  )
+                : null;
             final narrow = constraints.maxWidth < 280;
             return Column(mainAxisSize: MainAxisSize.min, children: [
               Row(
@@ -511,6 +542,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                 ],
               ),
               if (narrow) Center(child: extra),
+              if (reopenAction != null) Center(child: reopenAction),
             ]);
           }),
         ],

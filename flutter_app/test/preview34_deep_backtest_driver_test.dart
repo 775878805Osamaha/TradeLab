@@ -311,7 +311,51 @@ class _CheckpointWorker extends _Worker implements PreviewDeepCheckpointConfirma
   }
 }
 
+class _ReopenWorker extends _CheckpointWorker implements PreviewDeepCheckpointReopenWorker {
+  _ReopenWorker({this.future = false});
+  final bool future;
+
+  @override
+  Future<Map<String, Object?>> deepReplayReopenCapability(
+    Map<String, Object?> series, String archiveSha256,
+  ) async => _ack('checkpoint_reopen', {...series, 'archive_sha256': archiveSha256, 'schema': 1});
+
+  @override
+  Future<Map<String, Object?>> deepReplayReopenLatest(
+    Map<String, Object?> series, {
+    required String source, required Map<String, Object?> inputs, required String archiveSha256,
+  }) async {
+    query = series;
+    final reply = future ? _replayFrame() : _oneFrame();
+    final frame = reply['sealed_frame'] as Map<String, Object?>;
+    frame.addAll({'checkpoint_cursor': future ? 2 : 1, 'checkpoint_saved': true, 'processed': 0});
+    return reply;
+  }
+}
+
 void main() {
+  test('saved Replay reopen uses the displayed ceiling and refuses a future frame', () async {
+    final seen = _ReopenWorker(), reopen = _ReopenWorker(), future = _ReopenWorker(future: true);
+    final pool = [_Worker(), seen, reopen, future].iterator;
+    final backtest = (await Preview34DeepBacktestDriver.discover(
+      spotSymbol: 'BTCUSDT', timeframeMs: _frame, script: _script,
+      worker: () async { pool.moveNext(); return pool.current; },
+      cancellation: PreviewDeepCancellation(), current: () => true,
+    ))!;
+    final archive = backtest.createSealedReplay()!;
+    final capability = archive as Preview34CheckpointReopenDriver;
+    expect(capability.canReopenCheckpoint, isFalse);
+    await archive.read(2 * _frame);
+    expect(capability.canReopenCheckpoint, isTrue);
+    final restored = await capability.reopenLatestCheckpoint(2 * _frame);
+    expect(restored.last.closeUtcMs, _frame);
+    expect(reopen.query, {..._scope, 'close_ms': 2 * _frame});
+    await expectLater(capability.reopenLatestCheckpoint(_frame), throwsA(isA<PreviewDeepFailure>()));
+    expect(future.query, {..._scope, 'close_ms': _frame});
+    expect(reopen.query, {..._scope, 'close_ms': 2 * _frame});
+    expect(capability.canReopenCheckpoint, isTrue);
+  });
+
   for (final mode in ['qualified', 'wrong archive', 'unsupported']) {
     test('controlled driver only publishes the verified receipt: $mode', () async {
       final control = mode == 'unsupported' ? null : _ControlledFixture();

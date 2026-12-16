@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/binance_trade_range.dart';
+import '../data/binance_witnessed_trade_intervals.dart';
 import '../data/causal_market_event_tape.dart';
 import '../data/fixed_tick_renko.dart' show RenkoCapacityException;
 import 'preview34_ui.dart';
@@ -93,7 +94,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   late CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar> _model;
   MarketEventAddress? _selected;
   Preview34TradeChartPin? _inspected;
-  bool _missingTrade = false;
+  bool _missingTrade = false, _showTradeReceipt = false;
   int _generation = 0;
   List<BinanceTradeRangeBar> _bars = const [];
 
@@ -112,6 +113,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
         oldWidget.kind != widget.kind) {
       _selected = null;
       _inspected = null;
+      _showTradeReceipt = false;
       _bars = const [];
       _model = widget.snapshot.project(1, revealedSourceCount: 0);
       _loadPreset();
@@ -227,6 +229,19 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     if (focus) _center(visible);
   }
 
+  (int first, int last) _retainedWitness(int index) {
+    final ordinal = _bars[index].sourceOrdinal;
+    var first = index, last = index;
+    while (first > 0 && _bars[first - 1].sourceOrdinal == ordinal) {
+      first--;
+    }
+    while (
+        last + 1 < _bars.length && _bars[last + 1].sourceOrdinal == ordinal) {
+      last++;
+    }
+    return (first, last);
+  }
+
   /// Navigate distinct witnesses, not equal-ms timestamps or synthetic bricks.
   /// For a Renko jump, pick the final retained brick attributed to that print.
   int? _adjacentWitness(int i, int direction) {
@@ -257,6 +272,71 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
         if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
         return rune;
       })));
+
+  Widget _tradeReceipt(BuildContext context, String prefix,
+      BinanceRangeTrade trade, int selected) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final units = widget.snapshot.assets;
+    final amount = BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+    final notional =
+        BinanceSpotQuoteNotional.label(BigInt.from(trade.priceUnits) * amount);
+    final bounds = _retainedWitness(selected);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l('كمية الأصل: ${trade.quantity}${units == null ? '' : ' ${units.base}'}',
+              'Base quantity: ${trade.quantity}${units == null ? '' : ' ${units.base}'}'),
+          key: Key('$prefix-receipt-quantity'),
+        ),
+        if (units != null)
+          Text(
+            l('قيمة الصفقة: $notional ${units.quote}',
+                'Trade notional: $notional ${units.quote}'),
+            key: Key('$prefix-receipt-notional'),
+          ),
+        Text(
+          trade.buyerMaker
+              ? l('بيع مبادر', 'Aggressor sell')
+              : l('شراء مبادر', 'Aggressor buy'),
+          key: Key('$prefix-receipt-side'),
+        ),
+        if (_renko)
+          Row(children: [
+            for (final (direction, label, glyph) in [
+              (
+                -1,
+                l('لبنة سابقة من هذه الصفقة فقط',
+                    'Previous brick of this trade'),
+                '‹'
+              ),
+              (
+                1,
+                l('لبنة تالية من هذه الصفقة فقط', 'Next brick of this trade'),
+                '›'
+              ),
+            ])
+              SizedBox(
+                  width: 44,
+                  child: PreviewAction(
+                    key: Key('$prefix-receipt-brick-$direction'),
+                    label: label,
+                    visibleLabel: glyph,
+                    showLabel: true,
+                    onPressed: selected + direction < bounds.$1 ||
+                            selected + direction > bounds.$2
+                        ? null
+                        : () => _inspect(selected + direction, focus: true),
+                  )),
+            Expanded(
+                child: Text(
+                    l('لبنة ${selected - bounds.$1 + 1} من ${bounds.$2 - bounds.$1 + 1} لبنة معروضة للصفقة نفسها',
+                        'Brick ${selected - bounds.$1 + 1} of ${bounds.$2 - bounds.$1 + 1} retained for this trade'),
+                    key: Key('$prefix-receipt-brick-count'))),
+          ]),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -541,6 +621,21 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                   textDirection: TextDirection.ltr,
                   key: Key('$prefix-time'),
                   style: TextStyle(color: p.muted, fontSize: 12)),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: PreviewAction(
+                  key: Key('$prefix-toggle-receipt'),
+                  label: l('تفاصيل صفقة السوق المثبتة',
+                      'Verified market trade details'),
+                  visibleLabel: l('تفاصيل الصفقة', 'Trade details'),
+                  showLabel: true,
+                  selected: _showTradeReceipt,
+                  onPressed: () =>
+                      setState(() => _showTradeReceipt = !_showTradeReceipt),
+                ),
+              ),
+              if (_showTradeReceipt && selected >= 0)
+                _tradeReceipt(context, prefix, selection.market, selected),
             ],
             const SizedBox(height: 8),
             Text(

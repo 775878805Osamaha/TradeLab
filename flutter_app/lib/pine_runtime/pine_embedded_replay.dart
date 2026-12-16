@@ -409,6 +409,22 @@ final class PineEmbeddedReplay
     return operation = PineEmbeddedControlledBacktest._(owner, retired);
   }
 
+  Future<Map<String, Object?>> deepReplayReopenCapability(
+    Map<String, Object?> series, String archiveSha256,
+  ) async => (await _submit('deep_replay_reopen_capability', {
+    'scope': series, 'archive_sha256': archiveSha256,
+  })).reply;
+
+  Future<Map<String, Object?>> deepReplayReopenLatest(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required String archiveSha256,
+  }) async => (await _submit('deep_replay_reopen_latest', {
+    'scope': series, 'source': source, 'inputs': inputs, 'persist': false,
+    'archive_sha256': archiveSha256,
+  })).reply;
+
   Future<Map<String, Object?>> deepReplayCheckpointCapability(
     Map<String, Object?> series, String archiveSha256,
   ) async => (await _submit('deep_replay_checkpoint_capability', {

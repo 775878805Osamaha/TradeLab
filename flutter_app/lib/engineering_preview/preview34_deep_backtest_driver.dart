@@ -63,6 +63,18 @@ abstract interface class PreviewDeepReplayWorker {
   });
 }
 
+abstract interface class PreviewDeepCheckpointReopenWorker {
+  Future<Map<String, Object?>> deepReplayReopenCapability(
+    Map<String, Object?> series, String archiveSha256,
+  );
+  Future<Map<String, Object?>> deepReplayReopenLatest(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required String archiveSha256,
+  });
+}
+
 abstract interface class PreviewDeepCheckpointConfirmationWorker {
   Future<Map<String, Object?>> deepReplayCheckpointCapability(
     Map<String, Object?> series, String archiveSha256,
@@ -680,6 +692,7 @@ final class _VerifiedArchiveReplayDriver
         Preview34VerifiedStrategyReplayDriver,
         Preview34AdjacentStrategyReplayDriver,
         Preview34CheckpointConfirmationDriver,
+        Preview34CheckpointReopenDriver,
         Preview34BoundedDeepReplayDriver {
   _VerifiedArchiveReplayDriver(this._owner, this.interval);
   final Preview34DeepBacktestDriver _owner;
@@ -712,14 +725,27 @@ final class _VerifiedArchiveReplayDriver
   int? _lastVerifiedClose;
   String? _lastVerifiedFrame;
   bool? _confirmationSupported;
+  bool? _reopenSupported;
+
+  @override
+  bool get canReopenCheckpoint => !_closed && _owner._current() &&
+      _reopenSupported == true && _lastVerifiedClose != null;
+
+  @override
+  Future<List<PineChartCandle>> reopenLatestCheckpoint(int ceilingCloseUtcMs) async {
+    if (!canReopenCheckpoint || ceilingCloseUtcMs != _lastVerifiedClose) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
+    }
+    return _readVerified(ceilingCloseUtcMs, persist: false, reopening: true);
+  }
   @override
   bool get canConfirmCheckpoint =>
       !_closed && _owner._current() && _confirmationSupported == true &&
       _lastVerifiedFrame != null;
 
-  bool _supportsConfirmation(Map<String, Object?> reply) {
+  bool _supportsCheckpointCapability(Map<String, Object?> reply, String field) {
     try {
-      final claim = _payload(reply, 'checkpoint_confirmation');
+      final claim = _payload(reply, field);
       return _exact(claim, {..._identity, 'archive_sha256', 'schema'}) &&
           claim['schema'] is int && claim['schema'] == 1 && claim['timeframe_ms'] is int &&
           _owner._scope.entries.every((entry) => claim[entry.key] == entry.value) &&
@@ -753,9 +779,10 @@ final class _VerifiedArchiveReplayDriver
     int closeUtcMs, {
     required bool persist,
     int? adjacentFrom,
+    bool reopening = false,
   }) async {
     final first = _owner.coverage.firstUtc.millisecondsSinceEpoch;
-    final cursor = (closeUtcMs - first) ~/ durationMs;
+    var cursor = (closeUtcMs - first) ~/ durationMs;
     if (_closed ||
         !_owner._current() ||
         _request != null ||
@@ -770,9 +797,10 @@ final class _VerifiedArchiveReplayDriver
       throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
     }
     var support = _confirmationSupported;
+    var reopenSupport = _reopenSupported;
     outcome = null;
     final cancellation = _request = PreviewDeepCancellation();
-    final scope = {..._owner._scope, 'close_ms': closeUtcMs};
+    var scope = {..._owner._scope, 'close_ms': closeUtcMs};
     try {
       final reply = await runPreviewReplayWorker(
         acquire: (_) => _owner._worker(),
@@ -783,6 +811,17 @@ final class _VerifiedArchiveReplayDriver
           }
           final confirmation = worker is PreviewDeepCheckpointConfirmationWorker
               ? worker as PreviewDeepCheckpointConfirmationWorker : null;
+          final reopeningWorker = worker is PreviewDeepCheckpointReopenWorker
+              ? worker as PreviewDeepCheckpointReopenWorker : null;
+          if (reopening) {
+            if (reopeningWorker == null) {
+              throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
+            }
+            return reopeningWorker.deepReplayReopenLatest(
+              scope, source: _owner._script.source, inputs: _owner._script.inputs,
+              archiveSha256: _owner._archiveSha,
+            );
+          }
           if (persist) {
             if (confirmation == null || expectedFrame == null) {
               throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
@@ -793,8 +832,15 @@ final class _VerifiedArchiveReplayDriver
             );
           }
           if (support == null) {
-            support = confirmation != null && _supportsConfirmation(
-              await confirmation.deepReplayCheckpointCapability(_owner._scope, _owner._archiveSha));
+            support = confirmation != null && _supportsCheckpointCapability(
+              await confirmation.deepReplayCheckpointCapability(_owner._scope, _owner._archiveSha),
+              'checkpoint_confirmation');
+            checkActive();
+          }
+          if (reopenSupport == null) {
+            reopenSupport = reopeningWorker != null && _supportsCheckpointCapability(
+              await reopeningWorker.deepReplayReopenCapability(_owner._scope, _owner._archiveSha),
+              'checkpoint_reopen');
             checkActive();
           }
           if (adjacentFrom != null &&
@@ -827,6 +873,21 @@ final class _VerifiedArchiveReplayDriver
         throw const PreviewDeepFailure(PreviewDeepFailureKind.cancelled);
       }
       final frame = _payload(reply, 'sealed_frame');
+      if (reopening) {
+        final actualClose = frame['close_ms'];
+        if (actualClose is! int || actualClose <= first || actualClose > closeUtcMs ||
+            actualClose % durationMs != 0) {
+          throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
+        }
+        closeUtcMs = actualClose;
+        // The request still attests the shown ceiling; validate the reply separately.
+        scope = {...scope, 'close_ms': actualClose};
+        cursor = (actualClose - first) ~/ durationMs;
+        if (frame['checkpoint_cursor'] != cursor || frame['processed'] != 0 ||
+            frame['checkpoint_saved'] != true) {
+          throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
+        }
+      }
       final frameSha = _digest(frame['frame_sha256']);
       if (expectedFrame != null && frameSha != expectedFrame) {
         throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
@@ -911,6 +972,7 @@ final class _VerifiedArchiveReplayDriver
         equity: equity,
       );
       _confirmationSupported = support;
+      _reopenSupported = reopenSupport;
       _lastVerifiedFrame = frameSha;
       _lastVerifiedClose = closeUtcMs;
       return verified;

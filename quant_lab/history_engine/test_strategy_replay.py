@@ -257,6 +257,63 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertEqual(restored["processed"], 0)
             self.assertEqual(restored["frame_sha256"], original["frame_sha256"])
 
+    def test_reopen_latest_selects_exact_authenticated_checkpoint_below_ceiling(self):
+        old, last = 129, 220
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=store)
+            frames = {at: self.result(worker, at, persist=True) for at in (old, last)}
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=store)
+            scans = []
+            real_rows = SealedHistory._rows
+            def rows(archive, index, check_cancelled=None):
+                scans.append(index)
+                return real_rows(archive, index, check_cancelled)
+            def reopen(ceiling, **altered):
+                return worker.handle(self.command(ceiling) | {
+                    "command": "deep_replay_reopen_latest",
+                    "archive_sha256": self.history.archive_sha256,
+                } | altered)
+            with patch.object(SealedHistory, "_rows", rows), \
+                patch.object(ReplayCheckpointSegmentStore, "put",
+                             side_effect=AssertionError("reopen must never write")):
+                for ceiling, target in ((200, old), (300, last)):
+                    scans.clear()
+                    reply = reopen(ceiling)
+                    self.assertTrue(reply["ok"], reply)
+                    actual = reply["sealed_frame"]
+                    self.assertEqual((actual["cursor"], actual["processed"]), (target, 0))
+                    self.assertTrue(actual["checkpoint_saved"])
+                    self.assertEqual(actual["frame_sha256"], frames[target]["frame_sha256"])
+                    self.assertTrue(all(index <= (target-1)//128 for index in scans))
+                for ceiling, changes in (
+                    (120, {}),
+                    (300, {"source": SOURCE.replace("qty=1", "qty=2")}),
+                    (300, {"archive_sha256": "a"*64}),
+                    (300, {"persist": True}),
+                ):
+                    scans.clear()
+                    rejected = reopen(ceiling, **changes)
+                    self.assertFalse(rejected["ok"], rejected)
+                    self.assertNotIn("sealed_frame", rejected)
+                    self.assertEqual(scans, [])
+
+                real_get = store.get
+                def evicted(route, cursor, **kwargs):
+                    if cursor == last:
+                        raise ValueError("candidate no longer available")
+                    return real_get(route, cursor, **kwargs)
+                with patch.object(store, "get", side_effect=evicted):
+                    scans.clear()
+                    fallback = reopen(300)
+                self.assertTrue(fallback["ok"], fallback)
+                self.assertEqual(fallback["sealed_frame"]["frame_sha256"],
+                                 frames[old]["frame_sha256"])
+                self.assertEqual(fallback["sealed_frame"]["processed"], 0)
+                self.assertTrue(all(index <= 1 for index in scans))
+
     def test_real_pine_and_broker_restore_then_rewind_without_partial_warmup(self):
         oracle = PineReplaySession(
             [Bar(t, end, *map(float, fields)) for t, end, *fields in self.rows],

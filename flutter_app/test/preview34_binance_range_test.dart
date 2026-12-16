@@ -993,6 +993,46 @@ void main() {
     expect(t.widget<Text>(trace).data, traceBefore);
     expect(t.widget<Text>(close).data, closeBefore);
     expect(t.widget<Text>(time).data, timeBefore);
+    Finder receipt(String field) =>
+        find.byKey(Key('preview34-binance-renko-receipt-$field'));
+    final toggle = find.byKey(const Key('preview34-binance-renko-toggle-receipt'));
+    await t.ensureVisible(toggle);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    final shownId = int.parse(RegExp(r'#(\d+)')
+        .firstMatch(t.widget<Text>(trace).data!)!.group(1)!);
+    final witnessed = snapshot.trades.singleWhere((trade) => trade.id == shownId);
+    final unit = snapshot.assets?.base;
+    expect(t.widget<Text>(receipt('quantity')).data,
+        'Base quantity: ${witnessed.quantity}${unit == null ? '' : ' $unit'}');
+    expect(t.widget<Text>(receipt('side')).data,
+        witnessed.buyerMaker ? 'Aggressor sell' : 'Aggressor buy');
+    if (public != null) {
+      expect(t.widget<Text>(receipt('notional')).data, endsWith(' USDT'));
+    }
+    if (public == null) {
+      final next = receipt('brick-1');
+      final previous = receipt('brick--1');
+      expect(t.widget<Text>(receipt('brick-count')).data,
+          'Brick 1 of 6 retained for this trade');
+      await t.ensureVisible(next);
+      await t.tap(next);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(receipt('brick-count')).data,
+          'Brick 2 of 6 retained for this trade');
+      expect(t.widget<Text>(close).data, 'Synthetic brick close: 102.03');
+      expect(t.widget<Text>(trace).data, traceBefore);
+      expect(t.widget<Text>(time).data, timeBefore);
+      await t.ensureVisible(previous);
+      await t.tap(previous);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(close).data, closeBefore);
+    }
+    await t.ensureVisible(toggle);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    expect(receipt('quantity'), findsNothing);
+
     if (evidence != null) {
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {

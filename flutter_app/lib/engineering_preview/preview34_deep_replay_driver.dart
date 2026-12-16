@@ -32,6 +32,11 @@ abstract interface class Preview34VerifiedStrategyReplayDriver
       {required bool persist});
 }
 
+abstract interface class Preview34CheckpointReopenDriver {
+  bool get canReopenCheckpoint;
+  Future<List<PineChartCandle>> reopenLatestCheckpoint(int ceilingCloseUtcMs);
+}
+
 abstract interface class Preview34CheckpointConfirmationDriver {
   bool get canConfirmCheckpoint;
 }

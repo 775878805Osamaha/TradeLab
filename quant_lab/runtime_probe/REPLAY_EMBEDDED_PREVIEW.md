@@ -129,3 +129,11 @@ verified displayed frame (not the requested timestamp alone) supplies the
 digest for Save. The worker recomputes it before capture or publication.
 Older workers may still read Replay, but the protected Save action is hidden;
 it does not fall back to a timestamp-only persistence request.
+
+An optional authenticated reopen capability is separate from Save. It does
+not claim any checkpoint exists. Preview never auto-opens a saved point:
+the explicit Reopen action uses the shown verified close as its ceiling.
+Admission requires an exact previously signed checkpoint under the same
+archive, strategy and input identity. There is no fallback to clean-origin
+evaluation and no writes. A failed or unsupported reopen leaves the last
+verified display alone; an older worker that only supports Save is unchanged.

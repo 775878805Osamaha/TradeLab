@@ -544,6 +544,29 @@ plot(close)
           (saved['sealed_frame'] as Map)['frame_sha256'] == sha,
       'exact frame was not saved',
     );
+    final reopenCapability = await checkpointHost.deepReplayReopenCapability(
+      identity,
+      pin,
+    );
+    require(
+      reopenCapability['ok'] == true &&
+          (reopenCapability['checkpoint_reopen'] as Map)['schema'] == 1,
+      'reopen capability not authenticated',
+    );
+    final reopened = await checkpointHost.deepReplayReopenLatest(
+      {...identity, 'close_ms': 180000},
+      source: script,
+      inputs: const {},
+      archiveSha256: pin,
+    );
+    final openedFrame = reopened['sealed_frame'] as Map;
+    require(
+      reopened['ok'] == true &&
+          openedFrame['close_ms'] == 120000 &&
+          openedFrame['processed'] == 0 &&
+          openedFrame['frame_sha256'] == sha,
+      'reopen did not return the exact signed earlier checkpoint',
+    );
   } finally {
     await checkpointHost.dispose();
   }

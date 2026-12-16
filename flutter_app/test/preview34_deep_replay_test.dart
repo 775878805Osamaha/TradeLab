@@ -71,7 +71,16 @@ final class Driver implements Preview34DeepReplayDriver {
 }
 
 final class StrategyDriver extends Driver
-    implements Preview34VerifiedStrategyReplayDriver, Preview34CheckpointConfirmationDriver {
+    implements Preview34VerifiedStrategyReplayDriver, Preview34CheckpointConfirmationDriver,
+        Preview34CheckpointReopenDriver {
+  @override
+  bool canReopenCheckpoint = false;
+  final reopenings = <int>[];
+  @override
+  Future<List<PineChartCandle>> reopenLatestCheckpoint(int ceilingCloseUtcMs) {
+    reopenings.add(ceilingCloseUtcMs);
+    return read(ceilingCloseUtcMs);
+  }
   @override
   bool canConfirmCheckpoint = true;
   final persistence = <bool>[];
@@ -88,6 +97,34 @@ final class StrategyDriver extends Driver
 }
 
 void main() {
+  testWidgets('reopen is explicit and retains the previous frame when no point verifies', (tester) async {
+    final driver = StrategyDriver()..canReopenCheckpoint = true;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+    ));
+    Finder by(String value) => find.byKey(ValueKey(value));
+    final reopen = by('preview34-strategy-replay-reopen');
+    expect(reopen, findsNothing);
+    await tester.tap(by('preview34-deep-replay-date'));
+    await tester.pumpAndSettle();
+    await tester.enterText(by('preview34-history-date-input'), '2026-12-13 13:35');
+    await tester.pumpAndSettle();
+    await tester.tap(by('preview34-history-date-submit'));
+    await tester.pumpAndSettle();
+    driver.outcome = (cursor: 3, anchor: null, checkpointSaved: false, equity: '100.50');
+    driver.requests.single.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    expect(driver.reopenings, isEmpty);
+    await tester.tap(reopen);
+    await tester.pump();
+    expect(driver.reopenings, [stop]);
+    driver.requests.last.$2.completeError(StateError('no verified point'));
+    await tester.pumpAndSettle();
+    expect(find.text('No verified checkpoint reopened'), findsOneWidget);
+    expect(driver.persistence, [false]); // no silent seek fallback
+  });
+
+
   test('public transport always pins the real close, even at newest cutoff',
       () async {
     final requested = <Uri>[];

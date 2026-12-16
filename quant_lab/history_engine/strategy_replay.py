@@ -102,16 +102,19 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             target % history.timeframe_ms == 0, "invalid sealed Replay close")
     stepping = "direction" in request
     confirming = "frame_sha256" in request
+    reopening = request.get("command") == "deep_replay_reopen_latest"
     expected_frame = request.get("frame_sha256")
     if stepping:
         direction = request["direction"]
         require(type(direction) is str and direction in {"forward", "backward"},
                 "invalid sealed Replay direction")
-    if stepping or confirming:
+    if stepping or confirming or reopening:
         prior_pin = request.get("archive_sha256")
         require(type(prior_pin) is str and prior_pin == history.archive_sha256,
                 "stale sealed Replay archive")
     source, inputs, persist = request["source"], request["inputs"], request["persist"]
+    if reopening:
+        require(persist is False, "sealed Replay reopen is read-only")
     if confirming:
         require(persist is True, "checkpoint confirmation requires persistence")
         require(type(expected_frame) is str and _SHA256.fullmatch(expected_frame),
@@ -128,7 +131,7 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
     require(type(persist) is bool and (checkpoint_store is None or
             type(checkpoint_store) in (ReplayCheckpointStore, ReplayCheckpointSegmentStore)),
             "invalid sealed Replay checkpoint grant")
-    require(not persist or checkpoint_store is not None, "sealed Replay checkpoint store unavailable")
+    require(not (persist or reopening) or checkpoint_store is not None, "sealed Replay checkpoint store unavailable")
     check()
     payload = None
     try:
@@ -199,6 +202,12 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                         # Corrupt checkpoint is never a substitute for exact
                         # clean-origin evaluation (nor an excuse to skip data).
                         continue
+            if reopening:
+                # A bookmark result is an actual restored checkpoint, never
+                # an origin replay mislabeled as reopening.
+                require(engines is not None, "no verified sealed Replay checkpoint")
+                cursor = anchor
+                target = first + anchor * period
             if engines is None:
                 engines = take_seed()
             runtime = engines[0][1]

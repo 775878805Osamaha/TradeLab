@@ -35,6 +35,8 @@ class ReplayProtocol:
         "deep_replay_seek": {"scope", "source", "inputs", "persist"},
         "deep_replay_step": {"scope", "source", "inputs", "persist", "direction", "archive_sha256"},
         "deep_replay_checkpoint_capability": {"scope", "archive_sha256"},
+        "deep_replay_reopen_capability": {"scope", "archive_sha256"},
+        "deep_replay_reopen_latest": {"scope", "source", "inputs", "persist", "archive_sha256"},
         "deep_replay_confirm_checkpoint": {"scope", "source", "inputs", "persist",
                                            "archive_sha256", "frame_sha256"},
     }
@@ -110,11 +112,12 @@ class ReplayProtocol:
                     require(len(encode(envelope | result)) <= MAX_MESSAGE,
                             "history response exceeds wire limit")
 
-                if cmd == "deep_replay_checkpoint_capability":
+                if cmd in {"deep_replay_checkpoint_capability", "deep_replay_reopen_capability"}:
                     require(self._checkpoint_store is not None,
                             "sealed Replay checkpoint store unavailable")
 
-                if cmd in {"deep_replay_seek", "deep_replay_step", "deep_replay_confirm_checkpoint"}:
+                if cmd in {"deep_replay_seek", "deep_replay_step", "deep_replay_confirm_checkpoint",
+                           "deep_replay_reopen_latest"}:
                     result = self._history_provider.seek_strategy(
                         request, checkpoint_store=self._checkpoint_store, cancelled=cancelled,
                         validate_response=validate_history_response)

@@ -109,7 +109,7 @@ class PreviewHistory:
         check()
         scope = request["scope"]
         run = command == "deep_backtest_run"
-        checkpoint_capability = command == "deep_replay_checkpoint_capability"
+        checkpoint_capability = command in {"deep_replay_checkpoint_capability", "deep_replay_reopen_capability"}
         require(type(scope) is dict and scope.keys() == _IDENTITY | ({"start_ms", "end_ms"} if run else set()),
                 "invalid history scope")
         identity = {name: scope[name] for name in sorted(_IDENTITY)}
@@ -142,8 +142,9 @@ class PreviewHistory:
             require(type(first) is int and type(last) is int and 0 <= first < last <= self.closed_at_ms
                     and first % self.timeframe_ms == last % self.timeframe_ms == 0, "invalid sealed history range")
             if checkpoint_capability:
-                result = {"checkpoint_confirmation": identity | {
-                    "archive_sha256": self.archive_sha256, "schema": 1}}
+                field = ("checkpoint_reopen" if command == "deep_replay_reopen_capability"
+                         else "checkpoint_confirmation")
+                result = {field: identity | {"archive_sha256": self.archive_sha256, "schema": 1}}
             elif command == "deep_backtest_preflight":
                 from .long_run_plan import preflight_mounted_horizon
                 window = preflight_mounted_horizon(
