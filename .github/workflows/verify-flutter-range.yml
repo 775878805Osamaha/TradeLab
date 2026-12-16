@@ -54,6 +54,11 @@ jobs:
           PYTHONPATH=../quant_lab python ../quant_lab/runtime_probe/chart_adapter_vector.py | dart tool/test_pine_chart_adapter.dart
       - name: Verify local Pine workspace against the C and Python runtime
         run: TRADELAB_DART="$(command -v dart)" PYTHONPATH=../quant_lab python -m unittest runtime_probe.test_stage16_app_workspace runtime_probe.test_stage33_embedded_replay -v
+      - name: Verify the isolated Linux Backtest control ABI
+        run: >-
+          TRADELAB_STANDALONE_DART="$(command -v dart)" PYTHONPATH=../quant_lab
+          python -m unittest -v
+          runtime_probe.test_native.NativeRuntimeTest.test_standalone_dart_host_observes_pause_and_owns_control_lifetime
       # Flutter/Dart widget and unit tests need no generated Android host,
       # Gradle, Java toolchain, emulator or APK signing.
       - name: Fetch dependencies

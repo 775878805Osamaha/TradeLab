@@ -10,6 +10,7 @@ from functools import lru_cache
 from itertools import chain, islice
 import json
 from operator import attrgetter, index
+from time import sleep
 import re
 
 from pine_runtime import Bar, PineRuntime, number, valid_bar
@@ -295,7 +296,8 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                  collect_drawdown: list[Decimal] | None = None,
                  collect_monthly_risk: list[MonthlyRiskReceipt] | None = None,
                  compact_ledger: bool = False,
-                 processed: Callable[[int], None] | None = None) -> BacktestReceipt:
+                 processed: Callable[[int], None] | None = None,
+                 pause_requested: Callable[[], bool] | None = None) -> BacktestReceipt:
     """Run legacy Pine semantics once across ascending partitions.
 
     Consumes no future candle ahead of the current evaluation. The agreed
@@ -410,11 +412,19 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                         if sample.hits < sample.misses:
                             parse_price = _price
                     fills += len(snapshot.fills)
-                    if processed is not None and count % BACKTEST_PROGRESS_ROWS == 0 and count < expected:
+                    if ((processed is not None or pause_requested is not None) and
+                            count % BACKTEST_PROGRESS_ROWS == 0 and count < expected):
                         # Nonterminal only: store verification and the receipt still
                         # have to succeed before the host confirms the final count.
                         check_cancel()
-                        processed(count)
+                        if processed is not None:
+                            processed(count)
+                        if pause_requested is not None:
+                            check_cancel()
+                            while pause_requested():
+                                check_cancel()
+                                sleep(0.025)
+                            check_cancel()
                 if not size:
                     raise BacktestError("empty history partition")
     check_cancel()

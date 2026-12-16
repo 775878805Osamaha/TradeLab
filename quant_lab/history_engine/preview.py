@@ -91,7 +91,8 @@ class PreviewHistory:
         return execute_strategy_replay(self, request, checkpoint_store=checkpoint_store,
                                        cancelled=cancelled, validate_response=validate_response)
 
-    def execute(self, command, request, *, cancelled=None, processed=None, validate_response=None):
+    def execute(self, command, request, *, cancelled=None, processed=None, validate_response=None,
+                pause_requested=None):
         start_time = monotonic()
 
         def interrupted():
@@ -157,7 +158,8 @@ class PreviewHistory:
                     receipt = run_backtest(source, bound, bounded_history_pages(rows, WRITE_BATCH),
                                            inputs=inputs, cancelled=interrupted, collect_equity=equity,
                                            collect_drawdown=drawdown, collect_monthly_risk=monthly,
-                                           compact_ledger=True, processed=processed)
+                                           compact_ledger=True, processed=processed,
+                                           pause_requested=pause_requested)
                 summary = asdict(receipt)
                 del summary["scope"]
                 summary["processed"] = summary.pop("bars")

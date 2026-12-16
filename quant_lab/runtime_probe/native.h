@@ -41,6 +41,18 @@ TL_API int tl_job_is_running(const struct tl_job *job);
 TL_API uint32_t tl_job_processed(const struct tl_job *job);
 TL_API int tl_job_cancel(struct tl_job *job);
 
+#ifdef TL_ENABLE_HOST_BACKTEST_CONTROL
+/* Optional isolated host experiment; not exported by production ABI1 builds.
+ * Token is zero before the first admitted progress or after retirement.
+ * Caller must keep the exact job alive until all control calls and its run
+ * have joined. Cancellation remains irreversible and takes precedence. */
+TL_API uint64_t tl_job_backtest_control_token(const struct tl_job *job);
+TL_API int tl_job_set_backtest_paused(struct tl_job *job, uint64_t token, int paused);
+/* Observed worker state: 0 unavailable, 1 running, 2 pause requested,
+ * 3 paused at a worker boundary, 4 resume requested. */
+TL_API int tl_job_backtest_pause_state(const struct tl_job *job, uint64_t token);
+#endif
+
 /* One call per job; call from a background isolate, never the UI thread.
  * Request/response are independent of the Python allocator. Request must remain
  * valid for the call. Output buffer belongs to job, valid until tl_job_free.

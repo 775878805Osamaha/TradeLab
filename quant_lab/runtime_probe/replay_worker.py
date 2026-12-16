@@ -83,7 +83,7 @@ class ReplayProtocol:
         require(type(targets) is list, "invalid Replay index targets")
         return targets
 
-    def handle(self, request, *, cancelled=None, progress=None):
+    def handle(self, request, *, cancelled=None, progress=None, pause_requested=None):
         try:
             require(type(request) is dict and type(request.get("version")) is int
                     and request["version"] == 1, "invalid Replay protocol version")
@@ -149,6 +149,10 @@ class ReplayProtocol:
                             progress({"version": 1, "event": "backtest_progress",
                                       "generation": generation, "processed": count})
 
+                        if pause_requested is not None:
+                            def poll_pause():
+                                return active and get_ident() == owner and pause_requested()
+                            kwargs["pause_requested"] = poll_pause
                         try:
                             result = self._history_provider.execute(
                                 cmd, request, processed=report, **kwargs)

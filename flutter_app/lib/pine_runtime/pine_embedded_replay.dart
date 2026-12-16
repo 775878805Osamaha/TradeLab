@@ -6,6 +6,7 @@ import 'dart:isolate';
 import 'pine_embedded_index_report.dart';
 import 'pine_replay_playback.dart';
 import 'src/native_ffi.dart';
+import 'src/native_backtest_control.dart';
 import 'src/replay_decode.dart';
 
 typedef _ReplayRequest = ({
@@ -76,6 +77,100 @@ ReplayDecodeResult _execute(_ReplayRequest request) {
 Future<ReplayDecodeResult> _runWorker(_ReplayRequest request) =>
     Isolate.run(() => _execute(request), debugName: 'TradeLab Embedded Replay');
 
+enum PineEmbeddedBacktestPhase {
+  queued,
+  cancelQueued,
+  running,
+  complete,
+  cancelled,
+  deadline,
+  failed,
+}
+
+typedef PineEmbeddedBacktestState = ({
+  PineEmbeddedBacktestPhase phase,
+  NativeBacktestPauseState pause,
+  int confirmedProgress,
+});
+
+/// A single lifetime-bound Linux-host operation, not a session-wide switch.
+final class PineEmbeddedControlledBacktest {
+  PineEmbeddedControlledBacktest._(this._owner, this.result);
+  final NativeControlledBacktest _owner;
+  final Future<Map<String, Object?>> result;
+  final _changes = StreamController<PineEmbeddedBacktestState>.broadcast();
+  PineEmbeddedBacktestState _state = (
+    phase: PineEmbeddedBacktestPhase.queued,
+    pause: NativeBacktestPauseState.unavailable,
+    confirmedProgress: 0,
+  );
+
+  /// Each subscription starts at its exact retained snapshot, then follows
+  /// subsequent changes. Reattaching never replays old events or restarts work.
+  late final Stream<PineEmbeddedBacktestState> changes =
+      Stream<PineEmbeddedBacktestState>.multi((controller) {
+        // Install the subscription and enqueue its seed in the same owner
+        // turn. The internal broadcast is asynchronous, so no intervening
+        // event can beat the seed or be missed between the two actions.
+        final subscription = _changes.stream.listen(
+          controller.add,
+          onDone: controller.close,
+        );
+        controller.onCancel = subscription.cancel;
+        controller.add(_state);
+      }, isBroadcast: true);
+  PineEmbeddedBacktestState get state => _state;
+  NativeBacktestPauseState get pauseState => _owner.pauseState;
+  NativeBacktestTerminal? get terminal => _owner.terminal;
+
+  bool requestPause(bool paused) {
+    if (!_owner.requestPause(paused)) return false;
+    _observe();
+    return true;
+  }
+
+  bool cancel() {
+    if (_state.phase == PineEmbeddedBacktestPhase.queued) {
+      _publish((
+        phase: PineEmbeddedBacktestPhase.cancelQueued,
+        pause: NativeBacktestPauseState.unavailable,
+        confirmedProgress: 0,
+      ));
+      return true;
+    }
+    if (!_owner.cancel()) return false;
+    _observe();
+    return true;
+  }
+
+  void _publish(PineEmbeddedBacktestState next) {
+    if (_changes.isClosed || _state == next) return;
+    _state = next;
+    _changes.add(next);
+  }
+
+  void _observe() {
+    final count = _owner.processed;
+    _publish((
+      phase: PineEmbeddedBacktestPhase.running,
+      pause: _owner.pauseState,
+      confirmedProgress: count > _state.confirmedProgress
+          ? count
+          : _state.confirmedProgress,
+    ));
+  }
+
+  void _retired(PineEmbeddedBacktestPhase phase) {
+    _publish((
+      phase: phase,
+      pause: NativeBacktestPauseState.unavailable,
+      confirmedProgress: _state.confirmedProgress,
+    ));
+    // A paused subscriber must never delay the native owner or the FIFO.
+    unawaited(_changes.close());
+  }
+}
+
 /// The offline Engineering Preview's in-process Replay transport.
 /// No socket, executable spawn, caller-provided path, or app-level crash isolation.
 /// A native crash terminates the preview process, not a disposable child.
@@ -110,6 +205,7 @@ final class PineEmbeddedReplay
   Future<void> _tail = Future.value();
   Future<void>? _shutdown;
   Pointer<Job>? _active;
+  NativeControlledBacktest? _activeControlled;
 
   /// This scope accepts app-owned immutable input, not user-supplied paths.
   Future<Map<String, Object?>> open({
@@ -176,6 +272,121 @@ final class PineEmbeddedReplay
     'source': source,
     'inputs': inputs,
   }, onProcessed: onProcessed)).reply;
+
+  /// Explicit host-only path. Null means the optional symbols are absent.
+  /// Uses the existing queue/deadline and never changes the regular run path.
+  PineEmbeddedControlledBacktest? startControlledDeepBacktest(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+    void Function(int)? onProcessed,
+  }) {
+    final owner = NativeControlledBacktest(_bridge, replayAddress: _replay);
+    if (!owner.supported) return null;
+    if (_closed || _faulted || _queued >= 8 || _generation != 0) {
+      throw StateError(
+        'Controlled backtest requires an available isolated worker',
+      );
+    }
+    final input = JsonUtf8Encoder().convert({
+      'version': 1,
+      'command': 'deep_backtest_run',
+      'generation': _generation,
+      'scope': series,
+      'source': source,
+      'inputs': inputs,
+    });
+    if (input.isEmpty || input.length > maxFrame) {
+      throw const FormatException('Embedded Replay request exceeds wire limit');
+    }
+    _queued++;
+    late final PineEmbeddedControlledBacktest operation;
+    var terminalPhase = PineEmbeddedBacktestPhase.failed;
+    final pending = _tail.then((_) async {
+      if (operation.state.phase == PineEmbeddedBacktestPhase.cancelQueued ||
+          _closed) {
+        terminalPhase = PineEmbeddedBacktestPhase.cancelled;
+        await owner.close();
+        throw StateError('Controlled backtest cancelled before dispatch');
+      }
+      if (_faulted || _generation != 0) {
+        await owner.close();
+        throw StateError(
+          'Controlled backtest requires an available isolated worker',
+        );
+      }
+      _activeControlled = owner;
+      operation._observe();
+      var expired = false;
+      var progressFailed = false;
+      var latest = 0;
+      final deadline = Timer(commandTimeout, () {
+        expired = true;
+        owner.cancel();
+      });
+      final poll = Timer.periodic(const Duration(milliseconds: 150), (_) {
+        if (_closed || expired || progressFailed) return;
+        operation._observe();
+        final processed = operation.state.confirmedProgress;
+        if (onProcessed == null || processed <= latest) return;
+        try {
+          onProcessed(processed);
+          latest = processed;
+        } on Object {
+          progressFailed = true;
+          owner.cancel();
+        }
+      });
+      try {
+        final result = await owner.run(input);
+        if (expired && !_closed) {
+          throw TimeoutException(
+            'Embedded Replay deadline exceeded',
+            commandTimeout,
+          );
+        }
+        if (_closed || progressFailed || result.status != tlOk) {
+          throw StateError('Controlled backtest did not publish a reply');
+        }
+        final reply = result.output;
+        if (reply is! Map<String, Object?> ||
+            reply['version'] != 1 ||
+            reply['ok'] is! bool ||
+            reply['generation'] != _generation) {
+          throw const FormatException('Unexpected Embedded Replay response');
+        }
+        terminalPhase = switch (owner.terminal) {
+          NativeBacktestTerminal.completed =>
+            PineEmbeddedBacktestPhase.complete,
+          NativeBacktestTerminal.deadline => PineEmbeddedBacktestPhase.deadline,
+          _ => PineEmbeddedBacktestPhase.failed,
+        };
+        return Map<String, Object?>.unmodifiable(reply);
+      } on Object {
+        terminalPhase = switch ((expired, progressFailed, owner.terminal)) {
+          (true, _, _) => PineEmbeddedBacktestPhase.deadline,
+          (false, false, NativeBacktestTerminal.cancelled) =>
+            PineEmbeddedBacktestPhase.cancelled,
+          _ => PineEmbeddedBacktestPhase.failed,
+        };
+        _faulted = true;
+        rethrow;
+      } finally {
+        poll.cancel();
+        deadline.cancel();
+        await owner.close();
+        _activeControlled = null;
+      }
+    });
+    final retired = pending.whenComplete(
+      () => operation._retired(terminalPhase),
+    );
+    _tail = retired.then<void>(
+      (_) => _queued--,
+      onError: (Object _, StackTrace __) => _queued--,
+    );
+    return operation = PineEmbeddedControlledBacktest._(owner, retired);
+  }
 
   Future<Map<String, Object?>> deepReplaySeek(
     Map<String, Object?> series, {
@@ -325,6 +536,7 @@ final class PineEmbeddedReplay
     _closed = true;
     final job = _active;
     if (job != null) _native.cancel(job);
+    _activeControlled?.cancel();
     await _tail;
     final session = (_bridge, _replay);
     await Isolate.run(() => _closeWorker(session));

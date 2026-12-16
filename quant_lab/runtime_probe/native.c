@@ -18,9 +18,25 @@
 #endif
 #endif
 
+#if defined(TL_ENABLE_HOST_BACKTEST_CONTROL) && (!defined(TL_ENABLE_EMBEDDED_REPLAY) || defined(__ANDROID__))
+#error "Backtest control is an isolated embedded host experiment"
+#endif
+
 #define TL_MAX_FRAME (16u * 1024u * 1024u)
 enum phase { READY, RUNNING, CANCELLED, DONE };
-struct tl_job { _Atomic int phase; _Atomic uint32_t processed; uint8_t *output; };
+struct tl_job {
+    _Atomic int phase;
+    _Atomic uint32_t processed;
+    uint8_t *output;
+#ifdef TL_ENABLE_HOST_BACKTEST_CONTROL
+    uint64_t control_token;
+    _Atomic int pause_requested;
+    _Atomic int pause_observed;
+#endif
+};
+#ifdef TL_ENABLE_HOST_BACKTEST_CONTROL
+static _Atomic uint64_t last_control_token;
+#endif
 
 static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic int native_ready;
@@ -96,6 +112,14 @@ struct tl_job *tl_job_new(void) {
         atomic_init(&job->phase, READY);
         atomic_init(&job->processed, 0);
         job->output = NULL;
+#ifdef TL_ENABLE_HOST_BACKTEST_CONTROL
+        uint64_t token = atomic_load(&last_control_token);
+        while (token != UINT64_MAX &&
+               !atomic_compare_exchange_weak(&last_control_token, &token, token + 1)) {}
+        job->control_token = token == UINT64_MAX ? 0 : token + 1;
+        atomic_init(&job->pause_requested, 0);
+        atomic_init(&job->pause_observed, 0);
+#endif
     }
     return job;
 }
@@ -125,6 +149,39 @@ uint32_t tl_job_processed(const struct tl_job *job) {
     uint32_t count = atomic_load(&job->processed);
     return atomic_load(&job->phase) == RUNNING ? count : 0;
 }
+
+#ifdef TL_ENABLE_HOST_BACKTEST_CONTROL
+uint64_t tl_job_backtest_control_token(const struct tl_job *job) {
+    return tl_job_processed(job) > 0 ? job->control_token : 0;
+}
+
+int tl_job_set_backtest_paused(struct tl_job *job, uint64_t token, int paused) {
+    if (!token || (paused != 0 && paused != 1) ||
+        tl_job_backtest_control_token(job) != token) return TL_INVALID;
+    atomic_store(&job->pause_requested, paused);
+    int phase = atomic_load(&job->phase);
+    return phase == RUNNING ? TL_OK : phase == CANCELLED ? TL_CANCELLED : TL_INVALID;
+}
+
+int tl_job_backtest_pause_state(const struct tl_job *job, uint64_t token) {
+    if (!token || tl_job_backtest_control_token(job) != token) return 0;
+    int requested = atomic_load(&job->pause_requested);
+    int observed = atomic_load(&job->pause_observed);
+    if (atomic_load(&job->phase) != RUNNING) return 0;
+    return requested ? (observed ? 3 : 2) : (observed ? 4 : 1);
+}
+
+static PyObject *check_pause(PyObject *capsule, PyObject *unused) {
+    (void)unused;
+    struct tl_job *job = PyCapsule_GetPointer(capsule, "tradelab.pine.job");
+    if (!job) return NULL;
+    int requested = atomic_load(&job->phase) == RUNNING &&
+                    atomic_load(&job->pause_requested);
+    atomic_store(&job->pause_observed, requested);
+    return PyBool_FromLong(requested);
+}
+static PyMethodDef pause_def = {"pause_requested", check_pause, METH_NOARGS, NULL};
+#endif
 
 static PyObject *record_progress(PyObject *capsule, PyObject *report) {
     struct tl_job *job = PyCapsule_GetPointer(capsule, "tradelab.pine.job");
@@ -219,9 +276,17 @@ static int job_run(struct tl_replay *replay, struct tl_job *job,
     PyObject *capsule = data ? PyCapsule_New(job, "tradelab.pine.job", NULL) : NULL;
     PyObject *poll = capsule ? PyCFunction_New(&cancel_def, capsule) : NULL;
     PyObject *progress = replay && capsule ? PyCFunction_New(&progress_def, capsule) : NULL;
+#ifdef TL_ENABLE_HOST_BACKTEST_CONTROL
+    PyObject *pause = progress ? PyCFunction_New(&pause_def, capsule) : NULL;
+    PyObject *reply = poll ? (replay
+        ? (pause ? PyObject_CallFunctionObjArgs(run, replay->protocol, data, poll, progress, pause, NULL) : NULL)
+        : PyObject_CallFunctionObjArgs(run, data, poll, NULL)) : NULL;
+    Py_XDECREF(pause);
+#else
     PyObject *reply = poll ? (replay
         ? (progress ? PyObject_CallFunctionObjArgs(run, replay->protocol, data, poll, progress, NULL) : NULL)
         : PyObject_CallFunctionObjArgs(run, data, poll, NULL)) : NULL;
+#endif
     char *bytes = NULL;
     if (reply && !PyBytes_AsStringAndSize(reply, &bytes, &count) && count > 0 && count <= TL_MAX_FRAME) {
         buffer = malloc((size_t)count);

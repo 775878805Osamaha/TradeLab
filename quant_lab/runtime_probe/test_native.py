@@ -37,12 +37,12 @@ class NativeRuntimeTest(unittest.TestCase):
             raise unittest.SkipTest("Linux C compiler and matching shared CPython headers required")
         folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="tradelab-native-")))
         cls.library = folder / "libtradelab_pine.so"
-        subprocess.run(["cc", "-std=c11", "-shared", "-fPIC", "-fvisibility=hidden",
+        cls._compiler = ["cc", "-std=c11", "-shared", "-fPIC", "-fvisibility=hidden",
                         "-Wall", "-Wextra", "-Werror", "-pthread", "-O2",
                         "-DTL_ENABLE_EMBEDDED_REPLAY=1",
                         "-I" + include, str(HERE / "native.c"),
-                        "-Wl,-rpath," + libdir, str(Path(libdir) / linked_python),
-                        "-o", str(cls.library)], check=True, timeout=30)
+                        "-Wl,-rpath," + libdir, str(Path(libdir) / linked_python)]
+        subprocess.run([*cls._compiler, "-o", str(cls.library)], check=True, timeout=30)
         cls.abi = c.CDLL(str(cls.library))  # CDLL releases the caller's GIL during native execution.
         p = c.c_void_p
         signatures = {
@@ -59,6 +59,7 @@ class NativeRuntimeTest(unittest.TestCase):
                                        c.POINTER(p), c.POINTER(c.c_size_t)]),
             "tl_replay_free": (None, [p]),
         }
+        cls._signatures = signatures
         for name, (out, args) in signatures.items():
             fn = getattr(cls.abi, name)
             fn.restype, fn.argtypes = out, args
@@ -79,6 +80,213 @@ class NativeRuntimeTest(unittest.TestCase):
                 raise AssertionError("failure exposed a response buffer")
             return code, None
         return code, json.loads(c.string_at(output, size.value))
+
+    def test_standalone_dart_host_observes_pause_and_owns_control_lifetime(self):
+        dart = os.getenv("TRADELAB_STANDALONE_DART")
+        if not dart:
+            self.skipTest("standalone Dart executable not configured")
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import seal_rows
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            library = path / "experimental.so"
+            subprocess.run([*self._compiler, "-DTL_ENABLE_HOST_BACKTEST_CONTROL=1",
+                            "-o", str(library)], check=True, timeout=30)
+            frame = 60_000
+            key = SeriesKey("binance", "BTCUSDT", frame)
+            secret = b"d" * 32
+            archive = path / "prices"
+            sealed = seal_rows(archive, secret=secret, series=key, source_receipt_sha256="a"*64,
+                rows=((i*frame, (i+1)*frame, "10", "11", "9", "10", "1") for i in range(620)))
+            package = path / "runtime_probe"
+            package.mkdir()
+            (package / "__init__.py").write_text(
+                f"import sys\nsys.path.append({str(HERE.parent)!r})\n"
+                f"__path__.append({str(HERE)!r})\n")
+            # Keep the actual native-wire dispatch. Only replace the trusted
+            # bootstrap to install this owned fixture and deterministic barrier.
+            original_wire = HERE / "native_wire.py"
+            boundary = path / "boundary"
+            expiry = path / "expire"
+            unexpected = path / "unexpected_dispatch"
+            (package / "native_wire.py").write_text(f"""
+exec(compile(open({str(original_wire)!r}, "rb").read(), {str(original_wire)!r}, "exec"))
+from time import monotonic, sleep
+from pathlib import Path
+from history_engine import preview
+from history_engine.preview import PreviewHistory
+from history_engine.schema import SeriesKey
+from runtime_probe.replay_worker import ReplayProtocol
+preview.monotonic = lambda: 11 if Path({str(expiry)!r}).exists() else 0
+def new_replay_checked():
+    history = PreviewHistory.from_sealed({str(archive)!r}, secret={secret!r},
+        series=SeriesKey("binance", "BTCUSDT", {frame}),
+        manifest_sha256={sealed.manifest_sha256!r}, closed_at_ms={620*frame},
+        symbol_mintick="0.01", wall_budget_seconds=10)
+    class Fixture:
+        def execute(self, cmd, request, *, cancelled, processed, **kwargs):
+            if "cancelled while queued" in request.get("source", ""):
+                Path({str(unexpected)!r}).touch()
+            def report(count):
+                processed(count)
+                deadline = monotonic() + 5
+                if count == 256:
+                    while not Path({str(boundary)!r}).exists() and not cancelled():
+                        if monotonic() >= deadline:
+                            raise RuntimeError("fixture acknowledgement timeout")
+                        sleep(.005)
+            return history.execute(cmd, request, cancelled=cancelled,
+                                  processed=report, **kwargs)
+    return ReplayProtocol(history_provider=Fixture()), 0
+""")
+            result = subprocess.run([dart, str(HERE / "backtest_pause_host.dart"), str(library),
+                                     str(self.library), sys.base_prefix, str(path), str(path)],
+                                    check=True, capture_output=True, text=True, timeout=30)
+            self.assertIn("observed pause, identical resume, deadline and joined retirement exact",
+                          result.stdout)
+            self.assertIn("controlled FIFO, exact receipt, paused disposal joined", result.stdout)
+
+    def test_host_opt_in_pause_is_bound_to_exact_live_job_and_original_budget(self):
+        from history_engine.preview import PreviewHistory
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import SealedHistory, seal_rows
+        from .replay_worker import ReplayProtocol
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            library = path / "experimental.so"
+            subprocess.run([*self._compiler, "-DTL_ENABLE_HOST_BACKTEST_CONTROL=1",
+                            "-o", str(library)], check=True, timeout=30)
+            native = c.CDLL(str(library))
+            p = c.c_void_p
+            for name, (out, args) in (self._signatures | {
+                "tl_job_backtest_control_token": (c.c_uint64, [p]),
+                "tl_job_set_backtest_paused": (c.c_int, [p, c.c_uint64, c.c_int]),
+            }).items():
+                fn = getattr(native, name)
+                fn.restype, fn.argtypes = out, args
+            self.assertEqual(native.tl_runtime_init(None, None), 0)
+            self.assertEqual(native.tl_runtime_abi(), self.abi.tl_runtime_abi())
+            self.assertFalse(hasattr(self.abi, "tl_job_set_backtest_paused"))
+            self.assertFalse(hasattr(self.abi, "tl_job_backtest_control_token"))
+
+            frame = 60_000
+            key = SeriesKey("binance", "BTCUSDT", frame)
+            secret = b"p" * 32
+            data = path / "prices"
+            seal = seal_rows(data, secret=secret, series=key, source_receipt_sha256="a"*64,
+                rows=((i*frame, (i+1)*frame, "10", "11", "9", "10", "1") for i in range(620)))
+            history = PreviewHistory.from_sealed(data, secret=secret, series=key,
+                manifest_sha256=seal.manifest_sha256, closed_at_ms=620*frame,
+                symbol_mintick="0.01", wall_budget_seconds=10)
+            scope = dict(provider="binance", venue="spot", symbol="BTCUSDT", timeframe_ms=frame,
+                         start_ms=0, end_ms=620*frame)
+            source = """//@version=6
+strategy("Pause continuity", process_orders_on_close=true)
+var int count = 0
+count += 1
+if count == 255
+    strategy.entry("L", strategy.long)
+if count == 300
+    strategy.close("L")
+plot(count)
+"""
+            request = dict(version=1, generation=0, command="deep_backtest_run",
+                           scope=scope, source=source, inputs={})
+            expected = ReplayProtocol(history_provider=history).handle(request)
+            self.assertTrue(expected["ok"], expected)
+            self.assertEqual(expected["receipt"]["closed_trades"], 1)
+            wire = encode(request)
+            previous_token = 0
+
+            for action in ("resume", "cancel", "deadline"):
+                with self.subTest(action=action):
+                    first_ack, allow_poll, paused, expired = (threading.Event() for _ in range(4))
+                    blocks, statuses = [], []
+                    real_rows = SealedHistory._rows
+
+                    def record(archive, index, check_cancelled=None):
+                        blocks.append(index)
+                        return real_rows(archive, index, check_cancelled)
+
+                    class Adapter:
+                        def execute(self, cmd, req, *, processed, pause_requested, **kwargs):
+                            def report(count):
+                                processed(count)
+                                if count == 256:
+                                    first_ack.set()
+                                    if not allow_poll.wait(5):
+                                        raise RuntimeError("test pause controller timed out")
+                            def poll():
+                                asked = pause_requested()
+                                if asked:
+                                    paused.set()
+                                return asked
+                            return history.execute(cmd, req, processed=report,
+                                                   pause_requested=poll, **kwargs)
+
+                    protocol = ReplayProtocol(history_provider=Adapter())
+                    replay, job, other = native.tl_replay_new(), native.tl_job_new(), native.tl_job_new()
+                    self.assertTrue(replay and job and other)
+                    out, size = p(), c.c_size_t()
+                    try:
+                        self.assertEqual(native.tl_job_backtest_control_token(job), 0)
+                        with patch.object(native_wire, "new_replay_checked", return_value=(protocol, 0)), \
+                             patch.object(SealedHistory, "_rows", record), \
+                             patch("history_engine.preview.monotonic",
+                                   side_effect=lambda: 11 if expired.is_set() else 0):
+                            worker = threading.Thread(target=lambda: statuses.append(native.tl_replay_run(
+                                replay, job, wire, len(wire), c.byref(out), c.byref(size))))
+                            worker.start()
+                            token = 0
+                            try:
+                                self.assertTrue(first_ack.wait(5))
+                                token = native.tl_job_backtest_control_token(job)
+                                self.assertGreater(token, previous_token)
+                                if previous_token:
+                                    self.assertEqual(native.tl_job_set_backtest_paused(job, previous_token, 1), 1)
+                                self.assertEqual(native.tl_job_set_backtest_paused(other, token, 1), 1)
+                                self.assertEqual(native.tl_job_set_backtest_paused(job, token, 2), 1)
+                                self.assertEqual(native.tl_job_set_backtest_paused(job, token, 1), 0)
+                                allow_poll.set()
+                                self.assertTrue(paused.wait(5))
+                                self.assertEqual(native.tl_job_processed(job), 256)
+                                self.assertEqual(blocks, [0, 1])
+                                if action == "resume":
+                                    self.assertEqual(native.tl_job_set_backtest_paused(job, token, 0), 0)
+                                elif action == "cancel":
+                                    self.assertEqual(native.tl_job_cancel(job), 0)
+                                    self.assertNotEqual(native.tl_job_set_backtest_paused(job, token, 0), 0)
+                                else:
+                                    expired.set()
+                                previous_token = token
+                            finally:
+                                allow_poll.set()
+                                worker.join(5)
+                                if worker.is_alive():
+                                    native.tl_job_cancel(job)
+                                    worker.join(5)
+                            self.assertFalse(worker.is_alive())
+                        self.assertEqual(native.tl_job_backtest_control_token(job), 0)
+                        self.assertEqual(native.tl_job_set_backtest_paused(job, token, 0), 1)
+                        if action == "cancel":
+                            self.assertEqual((statuses, out.value, size.value), ([2], None, 0))
+                            self.assertEqual(blocks, [0, 1])
+                        else:
+                            self.assertEqual(statuses, [0])
+                            response = json.loads(c.string_at(out, size.value))
+                            if action == "resume":
+                                self.assertEqual(response, expected)
+                            else:
+                                self.assertFalse(response["ok"])
+                                self.assertEqual(response["error"]["type"], "BacktestDeadline")
+                                self.assertNotIn("receipt", response)
+                                self.assertEqual(blocks, [0, 1])
+                    finally:
+                        native.tl_replay_free(replay)
+                        native.tl_job_free(job)
+                        native.tl_job_free(other)
 
     def test_abi_scope_and_offline_native_parity(self):
         self.assertEqual(self.abi.tl_runtime_abi(), 1)

@@ -1,0 +1,371 @@
+// Standalone Dart/FFI host witness. No Flutter or device access.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import '../../flutter_app/lib/pine_runtime/src/native_backtest_control.dart';
+import '../../flutter_app/lib/pine_runtime/pine_embedded_replay.dart';
+import '../../flutter_app/lib/pine_runtime/src/native_ffi.dart';
+
+void require(bool value, String message) {
+  if (!value) throw StateError(message);
+}
+
+Future<void> waitFor(bool Function() predicate) async {
+  final timer = Stopwatch()..start();
+  while (!predicate()) {
+    require(timer.elapsedMilliseconds < 5000, 'Host state did not advance');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
+Future<void> main(List<String> args) async {
+  final [bridge, ordinary, home, modules, directory] = args;
+  final unsupported = NativeControlledBacktest(ordinary, replayAddress: 0);
+  require(
+    !unsupported.supported && !unsupported.requestPause(true),
+    'ABI1 advertised unsupported control',
+  );
+  final native = Native(bridge);
+  native.initialize(home, modules);
+  final replay = native.replayCreate();
+  final releaseBoundary = File('$directory/boundary');
+  final expireDeadline = File('$directory/expire');
+  final archive = {
+    'provider': 'binance',
+    'venue': 'spot',
+    'symbol': 'BTCUSDT',
+    'timeframe_ms': 60000,
+    'start_ms': 0,
+    'end_ms': 620 * 60000,
+  };
+  List<int> request(String marker) => utf8.encode(
+    jsonEncode({
+      'version': 1,
+      'generation': 0,
+      'command': 'deep_backtest_run',
+      'scope': archive,
+      'source':
+          '''
+//@version=6
+strategy("Host fixture", process_orders_on_close=true)
+if bar_index == 254
+    strategy.entry("L", strategy.long)
+if bar_index == 299
+    strategy.close("L")
+plot(close)
+// $marker
+''',
+      'inputs': {},
+    }),
+  );
+
+  NativeControlledBacktest fresh() =>
+      NativeControlledBacktest(bridge, replayAddress: replay.address);
+  try {
+    final unused = fresh();
+    await unused.close();
+    require(
+      unused.terminal == NativeBacktestTerminal.closedWithoutRun,
+      'unused close state',
+    );
+    var rejected = false;
+    try {
+      await unused.run(request('never'));
+    } on StateError {
+      rejected = true;
+    }
+    require(rejected, 'closed owner reopened');
+    final baseline = fresh();
+    releaseBoundary.writeAsStringSync('go');
+    final expected = await baseline.run(request('same source'));
+    require(
+      expected.status == tlOk && (expected.output as Map)['ok'] == true,
+      'baseline failed',
+    );
+    releaseBoundary.deleteSync();
+    await baseline.close();
+    require(
+      baseline.terminal == NativeBacktestTerminal.completed,
+      'close hid completion',
+    );
+
+    for (final action in ['resume', 'cancel', 'close', 'expire']) {
+      final job = fresh();
+      require(
+        job.supported && !job.requestPause(true),
+        'control before ownership',
+      );
+      final pending = job.run(request('same source'));
+      try {
+        await waitFor(() => job.pauseState == NativeBacktestPauseState.running);
+        require(job.requestPause(true), 'pause request rejected');
+        require(
+          job.pauseState == NativeBacktestPauseState.pauseRequested,
+          'request misreported as acknowledged',
+        );
+        require(
+          !baseline.requestPause(false),
+          'retired controller can mutate new job',
+        );
+        releaseBoundary.writeAsStringSync('go');
+        await waitFor(() => job.pauseState == NativeBacktestPauseState.paused);
+        if (action == 'cancel' || action == 'close') {
+          if (action == 'cancel') {
+            require(
+              job.cancel() && !job.cancel() && !job.requestPause(false),
+              'cancel not irreversible',
+            );
+          }
+          final retiring = job.close();
+          require(
+            identical(retiring, job.close()),
+            'close did not share retirement',
+          );
+          await retiring;
+          final result = await pending;
+          require(
+            result.status == tlCancelled &&
+                result.output == null &&
+                job.terminal == NativeBacktestTerminal.cancelled,
+            'canceled backtest exposed a buffer or wrong terminal',
+          );
+        } else if (action == 'expire') {
+          expireDeadline.writeAsStringSync('go');
+          final result = await pending;
+          final output = result.output as Map;
+          require(
+            result.status == tlOk &&
+                output['ok'] == false &&
+                !output.containsKey('receipt') &&
+                job.terminal == NativeBacktestTerminal.deadline,
+            'paused deadline published a receipt or wrong terminal',
+          );
+          await job.close();
+          require(
+            job.terminal == NativeBacktestTerminal.deadline,
+            'close hid deadline',
+          );
+        } else {
+          require(job.requestPause(false), 'resume rejected');
+          final result = await pending;
+          require(
+            result.status == tlOk &&
+                jsonEncode(result.output) == jsonEncode(expected.output) &&
+                job.terminal == NativeBacktestTerminal.completed,
+            'resumed result changed',
+          );
+        }
+        require(
+          job.pauseState == NativeBacktestPauseState.unavailable &&
+              !job.requestPause(true) &&
+              !job.cancel(),
+          'retired job accepted control',
+        );
+      } finally {
+        if (!releaseBoundary.existsSync())
+          releaseBoundary.writeAsStringSync('go');
+        await job.close();
+        await pending;
+        releaseBoundary.deleteSync();
+        if (expireDeadline.existsSync()) expireDeadline.deleteSync();
+      }
+    }
+  } finally {
+    native.replayRelease(replay);
+  }
+  Future<PineEmbeddedReplay> launch() => PineEmbeddedReplay.start(
+    bridgePath: bridge,
+    pythonHome: home,
+    modulesPath: modules,
+  );
+  final parsed = jsonDecode(utf8.decode(request('embedded source'))) as Map;
+  final script = parsed['source'] as String;
+  final session = await launch();
+  Future<Map<String, Object?>> normal() =>
+      session.deepBacktestRun(archive, source: script, inputs: const {});
+  try {
+    releaseBoundary.writeAsStringSync('go');
+    final baseline = await normal();
+    require(baseline['ok'] == true, 'ordinary Preview launch failed');
+    releaseBoundary.deleteSync();
+    final controlled = session.startControlledDeepBacktest(
+      archive,
+      source: script,
+      inputs: const {},
+    )!;
+    require(
+      controlled.state.phase == PineEmbeddedBacktestPhase.queued,
+      'queued operation claimed to be active',
+    );
+    final observed = controlled.changes.toList();
+    var queuedCompleted = false;
+    final queued = normal().then((reply) {
+      queuedCompleted = true;
+      return reply;
+    });
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.running,
+    );
+    require(controlled.requestPause(true), 'controlled Preview pause rejected');
+    releaseBoundary.writeAsStringSync('go');
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.paused,
+    );
+    await waitFor(
+      () => controlled.state.pause == NativeBacktestPauseState.paused,
+    );
+    require(
+      controlled.state.confirmedProgress == 256,
+      'pause snapshot did not carry the worker-confirmed count',
+    );
+    final reattached = await controlled.changes.first;
+    require(
+      reattached == controlled.state && reattached.confirmedProgress == 256,
+      'reattachment did not start at the retained paused state',
+    );
+    final skipped = session.startControlledDeepBacktest(
+      archive,
+      source: '$script// cancelled while queued',
+      inputs: const {},
+    )!;
+    final skippedResult = skipped.result.then(
+      (_) => false,
+      onError: (Object error) =>
+          error is StateError && error.toString().contains('before dispatch'),
+    );
+    require(
+      skipped.cancel() &&
+          !skipped.cancel() &&
+          !skipped.requestPause(true) &&
+          skipped.state.phase == PineEmbeddedBacktestPhase.cancelQueued,
+      'queued cancel was not acknowledged exactly once',
+    );
+    require(!queuedCompleted, 'later command bypassed the controlled job');
+    require(
+      controlled.requestPause(false),
+      'controlled Preview resume rejected',
+    );
+    require(
+      jsonEncode(await controlled.result) == jsonEncode(baseline),
+      'controlled Preview reply changed',
+    );
+    require(
+      jsonEncode(await queued) == jsonEncode(baseline),
+      'queued reply changed',
+    );
+    require(
+      controlled.terminal == NativeBacktestTerminal.completed,
+      'controlled Preview terminal missing',
+    );
+    require(
+      await skippedResult &&
+          skipped.state.phase == PineEmbeddedBacktestPhase.cancelled &&
+          skipped.state.confirmedProgress == 0 &&
+          skipped.terminal == NativeBacktestTerminal.closedWithoutRun &&
+          !File('$directory/unexpected_dispatch').existsSync(),
+      'cancelled queued job reached the archive transport',
+    );
+    final afterRetirement = await controlled.changes.toList();
+    require(
+      afterRetirement.length == 1 && afterRetirement.single == controlled.state,
+      'retired watcher did not get exactly the retained terminal snapshot',
+    );
+    final transitions = await observed;
+    require(
+      transitions.first.phase == PineEmbeddedBacktestPhase.queued &&
+          transitions.any(
+            (e) => e.pause == NativeBacktestPauseState.pauseRequested,
+          ) &&
+          transitions.any((e) => e.pause == NativeBacktestPauseState.paused) &&
+          transitions
+                  .where((e) => e.phase == PineEmbeddedBacktestPhase.complete)
+                  .length ==
+              1 &&
+          transitions.last == controlled.state &&
+          controlled.state.pause == NativeBacktestPauseState.unavailable,
+      'retained state omitted a transition or published after retirement',
+    );
+  } finally {
+    if (!releaseBoundary.existsSync()) releaseBoundary.writeAsStringSync('go');
+    await session.dispose();
+    releaseBoundary.deleteSync();
+  }
+
+  final disappearing = await launch();
+  try {
+    final controlled = disappearing.startControlledDeepBacktest(
+      archive,
+      source: script,
+      inputs: const {},
+    )!;
+    final rejected = controlled.result.then(
+      (_) => false,
+      onError: (Object _) => true,
+    );
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.running,
+    );
+    require(controlled.requestPause(true), 'disposal witness pause rejected');
+    releaseBoundary.writeAsStringSync('go');
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.paused,
+    );
+    final disposal = disappearing.dispose();
+    require(
+      identical(disposal, disappearing.dispose()),
+      'Preview dispose is not idempotent',
+    );
+    await disposal;
+    require(
+      await rejected &&
+          controlled.terminal == NativeBacktestTerminal.cancelled &&
+          !controlled.requestPause(false) &&
+          controlled.state.phase == PineEmbeddedBacktestPhase.cancelled,
+      'Preview disposal did not retire control',
+    );
+  } finally {
+    if (!releaseBoundary.existsSync()) releaseBoundary.writeAsStringSync('go');
+    await disappearing.dispose();
+    releaseBoundary.deleteSync();
+  }
+  final timed = await PineEmbeddedReplay.start(
+    bridgePath: bridge,
+    pythonHome: home,
+    modulesPath: modules,
+    commandTimeout: const Duration(milliseconds: 1500),
+  );
+  try {
+    final controlled = timed.startControlledDeepBacktest(
+      archive,
+      source: script,
+      inputs: const {},
+    )!;
+    final timedOut = controlled.result.then(
+      (_) => false,
+      onError: (Object error) => error is TimeoutException,
+    );
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.running,
+    );
+    require(controlled.requestPause(true), 'deadline witness pause rejected');
+    releaseBoundary.writeAsStringSync('go');
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.paused,
+    );
+    require(
+      await timedOut && controlled.terminal == NativeBacktestTerminal.cancelled,
+      'host timeout did not cancel the paused job',
+    );
+  } finally {
+    if (!releaseBoundary.existsSync()) releaseBoundary.writeAsStringSync('go');
+    await timed.dispose();
+    releaseBoundary.deleteSync();
+  }
+  print(
+    'Existing Preview launch: controlled FIFO, exact receipt, paused disposal joined',
+  );
+  print(
+    'ABI1 Linux Dart FFI: observed pause, identical resume, deadline and joined retirement exact',
+  );
+}
