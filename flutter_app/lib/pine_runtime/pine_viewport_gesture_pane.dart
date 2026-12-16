@@ -10,6 +10,7 @@ import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_price_text_formatter.dart';
+import '../chart/chart_axis_ticks.dart';
 import '../chart/chart_annotations.dart' show ChartResistanceSettings;
 import '../engineering_preview/preview34_glyph.dart';
 import '../engineering_preview/preview34_ui.dart';
@@ -185,6 +186,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   List<PineWitnessDrawingKind> _railFavoriteTools = PineDrawingRailFavorites.defaults;
   PineWitnessDrawingKind _drawingKind = PineWitnessDrawingKind.trend;
   bool _logarithmic = false;
+  ChartPriceReferenceMode _referenceMode = ChartPriceReferenceMode.price;
+  ({ChartPriceScale raw, ChartPriceReferenceMode mode, double? base})? _relativeKey;
+  ChartPriceScale? _relativeFrame;
   bool _inverted = false;
   int? _selectedDrawing;
   ({int index, Offset position})? _editingHandle;
@@ -1043,6 +1047,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _drawing = false;
       _drawingKind = PineWitnessDrawingKind.trend;
       _logarithmic = false;
+      _referenceMode = ChartPriceReferenceMode.price;
       _inverted = false;
       _reset();
     }
@@ -2749,9 +2754,39 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     }
   }
 
+  double? _relativeBase(double width) {
+    final raw = widget.revealedMarketCandles;
+    if (raw.isEmpty || raw.length != widget.candles.length ||
+        _axisTimes.length != raw.length) return null;
+    final (start, end) = _viewport.visibleIndices(
+        plotWidth: width, candleCount: raw.length, overdraw: 0);
+    if (start >= end || start < 0 || start >= raw.length) return null;
+    final first = raw[start];
+    final price = first.candle.close;
+    if (!first.confirmed || first.openUtcMs != _axisTimes[start] ||
+        !price.isFinite || price <= 0) return null;
+    return price;
+  }
+
+  ChartPriceScale _withDisplayedReference(ChartPriceScale raw, double width) {
+    if (raw.usesLogarithmic || _referenceMode == ChartPriceReferenceMode.price) {
+      return raw;
+    }
+    final base = _relativeBase(width);
+    final key = (raw: raw, mode: _referenceMode, base: base);
+    if (_relativeKey == key) return _relativeFrame!;
+    _relativeKey = key;
+    return _relativeFrame = ChartPriceScale(raw.minimum, raw.maximum, raw.height,
+        inverted: raw.inverted, referenceMode: _referenceMode,
+        referencePrice: base);
+  }
+
   Future<void> _choosePriceScale() async {
     _retireViewportBookmark();
     final series = widget.seriesIdentity;
+    final plot = _previewGestureGeometry;
+    final base = plot == null ? null : _relativeBase(plot.width);
+    final reference = base == null ? ChartPriceReferenceMode.price : _referenceMode;
     final scaleMode = (_logarithmic, _inverted);
     final automatic = _manualPrice == null;
     final action = await showPreviewPanel<_PreviewScaleAction>(
@@ -2766,7 +2801,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'Fit price to view',
               automatic
             ),
-            (_PreviewScaleAction.regular, 'عادي', 'Regular', !scaleMode.$1),
+            (_PreviewScaleAction.regular, 'عادي', 'Regular',
+                !scaleMode.$1 && reference == ChartPriceReferenceMode.price),
+            if (base != null) ...[
+              (_PreviewScaleAction.percent, 'النسبة المئوية', 'Percent',
+                  reference == ChartPriceReferenceMode.percent),
+              (_PreviewScaleAction.indexed100, 'مؤشر أساسه ١٠٠', 'Indexed to 100',
+                  reference == ChartPriceReferenceMode.indexed100),
+            ],
             (_PreviewScaleAction.log, 'لوغاريتمي', 'Logarithmic', scaleMode.$1),
             (
               _PreviewScaleAction.invert,
@@ -2776,7 +2818,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             ),
           ])
             PreviewRow(
+              key: ValueKey('pine-price-scale-${choice.name}'),
               title: previewLabel(panel, ar, en),
+              subtitle: choice == _PreviewScaleAction.percent ||
+                      choice == _PreviewScaleAction.indexed100
+                  ? previewLabel(panel, 'إغلاق أول شمعة ظاهرة ومؤكدة',
+                      'Close of the first visible, confirmed candle')
+                  : null,
               trailing: _menuCheck(panel, checked),
               onTap: () => Navigator.pop(panel, choice),
             ),
@@ -2794,8 +2842,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           break;
         case _PreviewScaleAction.regular:
           _logarithmic = false;
+          _referenceMode = ChartPriceReferenceMode.price;
         case _PreviewScaleAction.log:
           _logarithmic = true;
+          _referenceMode = ChartPriceReferenceMode.price;
+        case _PreviewScaleAction.percent:
+          _logarithmic = false;
+          _referenceMode = ChartPriceReferenceMode.percent;
+        case _PreviewScaleAction.indexed100:
+          _logarithmic = false;
+          _referenceMode = ChartPriceReferenceMode.indexed100;
         case _PreviewScaleAction.invert:
           _inverted = !_inverted;
       }
@@ -3256,7 +3312,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             // Match the pane height once, not on every overlay-only update.
             _manualPrice = manual.withHeight(plotSize.height);
           }
-          final scale = _manualPrice ??
+          final rawScale = _manualPrice ??
               _scaleMemo.valuesFor(
                 widget.displayScaleCandles ?? widget.candles,
                 _viewport,
@@ -3266,6 +3322,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 logarithmic: _logarithmic,
                 inverted: _inverted,
               );
+          final scale = _withDisplayedReference(rawScale, plotSize.width);
+          final legendScale = rawScale.usesRelativeScale
+              ? ChartPriceScale(rawScale.minimum, rawScale.maximum, rawScale.height,
+                  inverted: rawScale.inverted)
+              : rawScale;
           final drawingLayout = _usesPreviewDrawingLayout && !_drawingsHidden
               ? PineWitnessDrawingLayout.build(
                   _drawings, _axisTimes, _viewport, scale, plotSize,
@@ -3305,7 +3366,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             return CustomPaint(
                               key: const ValueKey('compact-chart-ohlc-legend'),
                               painter: PineWitnessLegendPainter(
-                                chrome, widget.candles[index], scale,
+                                chrome, widget.candles[index], legendScale,
                                 volumes?[index], colors, compact: true,
                               ),
                             );
@@ -3314,7 +3375,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       )
                     : CustomPaint(
                         painter: PineWitnessLegendPainter(
-                          chrome, widget.candles.last, scale,
+                          chrome, widget.candles.last, legendScale,
                           volumes?.last, colors,
                         ),
                       ),
@@ -3534,13 +3595,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     !gesture.ignoredPointerTransition &&
                     details.pointerCount == 1 &&
                     delta.dy != 0) {
-                  final shifted = PineWitnessTicks.panPrice(
-                    _manualPrice ?? scale,
-                    delta.dy,
-                  );
-                  if (shifted != (_manualPrice ?? scale)) {
-                    setState(() => _manualPrice = shifted);
-                  }
+                  final displayed = _manualPrice ?? scale;
+                  // The shared pan helper still rejects an externally supplied
+                  // relative domain. This pane owns a raw linear domain;
+                  // the relative transformation is rebuilt for labels only.
+                  final source = _referenceMode == ChartPriceReferenceMode.price ||
+                          !displayed.usesRelativeScale
+                      ? displayed
+                      : ChartPriceScale(displayed.minimum, displayed.maximum,
+                          displayed.height, inverted: displayed.inverted);
+                  final shifted = PineWitnessTicks.panPrice(source, delta.dy);
+                  if (shifted != source) setState(() => _manualPrice = shifted);
                 }
               } else if (details.pointerCount == 1 &&
                   previous != null &&
@@ -4127,14 +4192,13 @@ abstract final class PineWitnessTicks {
     ChartPriceScale scale,
     double height,
   ) {
-    // This isolated surface uses a linear absolute price scale only.
+    if (scale.usesRelativeScale) return relativePrice(scale, height);
     final span = scale.maximum - scale.minimum;
     if (!span.isFinite ||
         span <= 0 ||
         height < 28 ||
         !height.isFinite ||
-        scale.usesLogarithmic ||
-        scale.usesRelativeScale) {
+        scale.usesLogarithmic) {
       return const [];
     }
     final rawStep = span / math.min(12, height / 28);
@@ -4158,6 +4222,26 @@ abstract final class PineWitnessTicks {
         if (i * step case final price when price <= scale.maximum)
           if (scale.y(price) case final y when y >= 7 && y <= height - 7)
             (price: price, y: y, digits: digits),
+    ];
+  }
+
+  static List<({double price, double y, int digits})> relativePrice(
+    ChartPriceScale scale, double height,
+  ) {
+    if (!height.isFinite || height < 30 || !scale.usesRelativeScale) {
+      return const [];
+    }
+    final intervals = (height / 30).floor().clamp(1, 12).toInt();
+    final step = ChartAxisTicks.interval(
+      scale.axisValue(scale.minimum), scale.axisValue(scale.maximum),
+      desiredIntervals: intervals,
+    );
+    final digits = ChartAxisTicks.decimals(step);
+    return [
+      for (final price in ChartAxisTicks.forScale(scale,
+          desiredIntervals: intervals))
+        if (scale.y(price) case final y when y.isFinite && y >= 7 && y <= height - 7)
+          (price: price, y: y, digits: digits),
     ];
   }
 }
@@ -4225,12 +4309,12 @@ abstract final class PineWitnessCalendarGrid {
     double height, {
     bool includeLogarithmic = false,
   }) {
+    if (scale.usesRelativeScale) return PineWitnessTicks.relativePrice(scale, height);
     final span = scale.maximum - scale.minimum;
     if (!height.isFinite ||
         height < 30 ||
         !span.isFinite ||
         span <= 0 ||
-        scale.usesRelativeScale ||
         (scale.usesLogarithmic && !includeLogarithmic)) return const [];
     if (scale.usesLogarithmic) {
       final low = (math.log(scale.minimum) / math.ln10).floor();
@@ -4493,7 +4577,7 @@ final class _Rulers extends CustomPainter {
           line,
         );
       label(
-        scale.axisLabel(tick.price, chrome?.digits ?? tick.digits),
+        scale.axisLabel(tick.price, scale.usesRelativeScale ? tick.digits : chrome?.digits ?? tick.digits),
         chrome == null
             ? Offset(plot.width + 4, tick.y - 6)
             : Offset(plot.width + 7, tick.y - 9),
@@ -4540,7 +4624,7 @@ final class _Rulers extends CustomPainter {
       style.chip(
         canvas,
         Rect.fromLTWH(x, y.roundToDouble() - 8, size.width - x - 4, 16),
-        scale.axisLabel(last.close, style.digits),
+        scale.axisLabel(last.close, scale.usesRelativeScale ? 2 : style.digits),
         ink,
         colors.surfaceContainer,
       );
@@ -4653,7 +4737,7 @@ final class _Crosshair extends CustomPainter {
           size.width - px - 4,
           16,
         ),
-        scale.axisLabel(target.price, style.digits),
+        scale.axisLabel(target.price, scale.usesRelativeScale ? 2 : style.digits),
         colors.onSurface,
         colors.surface,
         outline: false,
@@ -4715,7 +4799,7 @@ final class _Crosshair extends CustomPainter {
 /// Session-local annotation, based on the same transform used for candles.
 typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
-enum _PreviewScaleAction { auto, regular, log, invert }
+enum _PreviewScaleAction { auto, regular, log, percent, indexed100, invert }
 
 enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects, rail, railSettings, inspectCandles }
 
