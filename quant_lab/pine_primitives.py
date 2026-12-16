@@ -174,7 +174,7 @@ def _format_simple(args):
         if index>=len(args):
             raise ValueError("str.format argument index out of range")
         return _render(args[index],m[2])
-    slot=re.compile(r"\{([0-9]{1,3})(?:,number(?:,([#0.]+))?)?\}")
+    slot=re.compile(r"\{[ \t]*([0-9]{1,3})[ \t]*(?:,[ \t]*number[ \t]*(?:,[ \t]*([#0.]+)[ \t]*)?)?\}")
     if "{" in slot.sub("",pattern) or "}" in slot.sub("",pattern):
         raise ValueError("unsupported formatting template")
     return checked_string(slot.sub(replace,pattern))

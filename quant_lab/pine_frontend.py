@@ -141,10 +141,13 @@ VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
  ("plot","style_line style_linebr style_stepline style_area style_histogram style_columns style_circles"),
  ("display","all none pane price_scale status_line data_window")) for name in names.split()}
 
-NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10), "log.info": (1, 1),
+LOG_CALLS = frozenset({"log.info", "log.warning", "log.error"})
+
+NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10),
           "timestamp": (1, 7), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "fixnan": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
           "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
 NATIVE.update({name: (1, 2) for name in CALENDAR_PARTS})
+NATIVE.update({name: (1, 65) for name in LOG_CALLS})
 VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt"})
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
@@ -1180,7 +1183,7 @@ def compile_pine(source):
                 validate(stmt.body, child, True, loop or stmt.mode in {"while", "for"}, readonly,in_function,values)
                 validate(stmt.alternative, set(visible), True, loop, read_only,in_function,values)
             elif stmt.name is None:
-                if (not in_function and not values and stmt.expr.tag!="invoke" and (stmt.expr.tag != "call" or stmt.expr.value not in {"indicator","strategy", "plot", "log.info","alert","alertcondition","max_bars_back"} | STRATEGY_COMMANDS | OUTPUT_CALLS
+                if (not in_function and not values and stmt.expr.tag!="invoke" and (stmt.expr.tag != "call" or stmt.expr.value not in {"indicator","strategy", "plot","alert","alertcondition","max_bars_back"} | LOG_CALLS | STRATEGY_COMMANDS | OUTPUT_CALLS
                         and not array_call(stmt.expr.value, visible) and not user_call(stmt.expr.value,visible))):
                     raise stmt.token.error("expected an indicator, plot, log, collection call, or assignment")
                 if i and stmt.expr.value in {"indicator","strategy"}:

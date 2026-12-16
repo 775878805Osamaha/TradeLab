@@ -10,7 +10,7 @@ import operator
 
 from pine_timezone import CALENDAR_PARTS, WEEKDAY_CONSTANTS, calendar_part
 from pine_frontend import (MODE_CONSTANTS, VOLUME_SERIES, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
-                           STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES, ENTRY_RISK_DIRECTIVES,
+                           STRATEGY_CONSTANTS, OUTPUT_CALLS, LOG_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES, ENTRY_RISK_DIRECTIVES,
                            INPUT_FORM_NAMES, INPUT_SOURCE_FIELDS, input_form_arguments, PineError, compile_pine)
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
                               TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
@@ -1981,11 +1981,19 @@ class PineRuntime:
                     raise t.error("plot accepts a numeric series and an optional string title")
                 if _collect_output:
                     plots.append((v[1] if len(v) == 2 else "Plot", v[0]))
-            elif name == "log.info":
+            elif name in LOG_CALLS:
                 if type(v[0]) is not str:
-                    raise t.error("log.info accepts one string")
+                    raise t.error(f"{name} requires a string message or format")
+                try:
+                    message = v[0] if len(v) == 1 else call_string("format", v, {})
+                except (ValueError, ArithmeticError) as error:
+                    raise t.error(f"{name}: {error}") from error
                 if _collect_output:
-                    logs.append(v[0])
+                    if name == "log.warning":
+                        message = "[WARNING] " + message
+                    elif name == "log.error":
+                        message = "[ERROR] " + message
+                    logs.append(message)
             elif name in {"bool","int","float"}:
                 a=v[0]
                 if a is None:
