@@ -2353,6 +2353,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         }
       },
       kagiPreset: preset,
+      kagiSavedZoom: _kagiPresets.zoomFor(scope),
+      onKagiZoomCommitted: !kagi ? null : (zoom) {
+        if (_current(view.generation) && _historicalEventView == view &&
+            _fixture?.symbol == scope.symbol && _interval == scope.interval) {
+          _kagiPresets.commitZoom(scope, zoom);
+        }
+      },
       inlineExit: _closeHistoricalEvent,
       canLocateCandle: canLocate,
       onLocateCandle: locate,

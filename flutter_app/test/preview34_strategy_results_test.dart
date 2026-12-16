@@ -13,6 +13,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_broker_prefix.dar
 import 'package:tradelab_flutter/engineering_preview/preview34_broker_markers.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_confirmed_fill_overlay.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
@@ -565,8 +566,8 @@ if bar_index==3
       }
     }
 
-    Future<Finder> reveal(String key) async {
-      final target = find.byKey(ValueKey(key));
+    Future<Finder> revealKey(Key key) async {
+      final target = find.byKey(key);
       if (target.evaluate().isEmpty) {
         final ledger = find.byType(ListView);
         expect(ledger, findsOneWidget);
@@ -584,9 +585,10 @@ if bar_index==3
       }
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
-      expect(target.hitTestable(), findsOneWidget, reason: key);
+      expect(target.hitTestable(), findsOneWidget, reason: '$key');
       return target;
     }
+    Future<Finder> reveal(String key) => revealKey(ValueKey(key));
     Future<void> tapFilter(String key) async {
       await tester.tap(await reveal(key));
       await tester.pumpAndSettle();
@@ -638,6 +640,57 @@ if bar_index==3
       await expectScope(0);
       await tapFilter('strategy-ledger-reset-filters');
       await expectScope(2);
+
+      Future<void> query(String text) async {
+        await tester.enterText(await reveal('strategy-ledger-search'), text);
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+      }
+      Future<String> visibleQuery() async =>
+          tester.widget<TextField>(await reveal('strategy-ledger-search')).controller!.text;
+
+      await tapFilter('strategy-ledger-direction');
+      await tapFilter('strategy-ledger-side-long');
+      await tapFilter('strategy-ledger-filter-1');
+      await query('L');
+      await expectScope(1);
+      final detail = await revealKey(
+        const ValueKey(('strategy-ledger-detail', true, 1)),
+      );
+      await tester.tap(detail);
+      await tester.pumpAndSettle();
+
+      await tapFilter('strategy-ledger-kind-1');
+      expect(await visibleQuery(), isEmpty, reason: 'Closed query is not a fill filter');
+      await tapFilter('strategy-ledger-filter-2');
+      await query('No such fill');
+      await tapFilter('strategy-ledger-kind-0');
+      expect(await visibleQuery(), 'L');
+      await expectScope(1);
+      // Expanded original row survived the ordinary switch.
+      final trace = await revealKey(const ValueKey(('strategy-ledger-trace', 1)));
+      await tester.tap(trace);
+      await tester.pumpAndSettle();
+      final traceCount = await reveal('strategy-ledger-trace-count');
+      expect(tester.widget<Text>(traceCount).data, ar
+          ? 'التنفيذات المرشحة المعروضة: 2'
+          : 'Candidate fills shown: 2');
+      await tapFilter('strategy-ledger-return');
+      expect(await visibleQuery(), 'L');
+      await expectScope(1);
+      await tapFilter('strategy-ledger-kind-1');
+      expect(await visibleQuery(), 'No such fill');
+      final side = await reveal('strategy-ledger-filter-2');
+      expect(tester.widget<PreviewAction>(find.descendant(
+        of: side, matching: find.byType(PreviewAction),
+      )).selected, isTrue);
+      final none = await reveal('strategy-ledger-empty');
+      expect(find.descendant(of: none, matching: find.text(
+        ar ? 'لا توجد نتائج لهذا الفلتر.' : 'No results match this filter.',
+      )), findsOneWidget);
+      await tapFilter('strategy-ledger-kind-0');
+      await expectScope(1);
+
       await tapFilter('strategy-view-0');
       expect(find.text('9.00'), findsWidgets);
       expect(tester.takeException(), isNull);

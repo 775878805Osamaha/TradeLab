@@ -162,6 +162,66 @@ plot(request.security(ticker.standard(syminfo.tickerid),timeframe.period,close))
             })
 
 
+class TestPauseWithoutProgressSubscriber(unittest.TestCase):
+    def test_native_wire_polls_one_owned_session_without_progress_and_cancels(self):
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import seal_rows
+        from runtime_probe.native_wire import handle_replay
+        from runtime_probe.replay_worker import ReplayProtocol
+
+        count = 620
+        key = SeriesKey("binance", "BTCUSDT", FRAME)
+        secret = bytes(range(32))  # deterministic synthetic fixture only
+        with TemporaryDirectory() as directory:
+            archive = Path(directory) / "signed.tlh"
+            sealed = seal_rows(archive, secret=secret, series=key, rows=candles(count),
+                               source_receipt_sha256=PIN)
+            trusted = PreviewHistory.from_sealed(
+                archive, secret=secret, series=key, manifest_sha256=sealed.manifest_sha256,
+                closed_at_ms=count*FRAME, symbol_mintick="0.01")
+            protocol = ReplayProtocol(history_provider=trusted)
+            run = dict(version=1, generation=0, command="deep_backtest_run",
+                       scope=IDENTITY | {"start_ms": 0, "end_ms": count*FRAME},
+                       source=SOURCE, inputs={})
+            wire = json.dumps(run).encode()
+            baseline = json.loads(handle_replay(protocol, wire, None))
+            self.assertTrue(baseline["ok"], baseline)
+            self.assertEqual(baseline["receipt"]["processed"], count)
+
+            signals = iter((True, False, False))
+            with patch("history_engine.backtest.sleep") as waiting:
+                resumed = json.loads(handle_replay(
+                    protocol, wire, None, pause_requested=lambda: next(signals)))
+            waiting.assert_called_once_with(0.025)
+            self.assertEqual(resumed, baseline)
+            self.assertIsNone(next(signals, None))
+
+            cancelled = False
+
+            def pause_and_cancel():
+                nonlocal cancelled
+                cancelled = True
+                return True
+
+            stopped = json.loads(handle_replay(
+                protocol, wire, lambda: cancelled, pause_requested=pause_and_cancel))
+            self.assertFalse(stopped["ok"], stopped)
+            self.assertNotIn("receipt", stopped)
+            self.assertEqual(stopped["error"]["type"], "BacktestCancelled")
+            self.assertEqual(json.loads(handle_replay(protocol, wire, None)), baseline)
+
+            def unexpected_pause():
+                self.fail("non-run history or stale requests must not poll pause")
+
+            coverage = run | {"command": "deep_backtest_coverage", "scope": IDENTITY}
+            del coverage["inputs"], coverage["source"]
+            self.assertTrue(json.loads(handle_replay(
+                protocol, json.dumps(coverage).encode(), None, pause_requested=unexpected_pause))["ok"])
+            self.assertFalse(json.loads(handle_replay(
+                protocol, json.dumps(run | {"generation": 1}).encode(), None,
+                pause_requested=unexpected_pause))["ok"])
+
+
 class TestDeepBacktestProtocol(unittest.TestCase):
     def protocol(self, lease=None, wall=120):
         ctx = TemporaryDirectory()

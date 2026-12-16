@@ -90,6 +90,8 @@ TA_NAMED_SIGNATURES = {
        for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","cmo","mfi","vwma","hma","mom","roc","range","cog")},
     **{f"ta.{name}": (("source1", "source2"), 2)
        for name in ("cross", "crossover", "crossunder")},
+    "ta.min": (("source",), 1),
+    "ta.max": (("source",), 1),
     "ta.barssince": (("condition",), 1),
     "ta.valuewhen": (("condition", "source", "occurrence"), 3),
     "ta.atr": (("length",),1),

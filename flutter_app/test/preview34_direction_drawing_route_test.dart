@@ -393,6 +393,61 @@ void main() {
       await tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
       expect(lines().last, same(locked));
 
+      for (final (kind, name) in [
+        (PineWitnessDrawingKind.horizontalRay, ar ? 'شعاع أفقي' : 'Horizontal ray'),
+        (PineWitnessDrawingKind.crossLine, ar ? 'خط متقاطع' : 'Cross line'),
+      ]) {
+        await tools();
+        await tap(find.text(name));
+        await place(.47, .53);
+        final shape = lines().last;
+        expect(shape.kind, kind);
+        expect(shape.first, shape.last);
+        final i = lines().length - 1;
+        await tools();
+        await tap(key('drawing-open-objects'));
+        await tap(key('drawing-object-select-$i'));
+        await tap(style);
+        await tap(key('drawing-exact-coordinates'));
+        expect(key('drawing-coordinate-last'), findsNothing);
+        Future<void> enter(String field, String value) async {
+          await tester.enterText(key(field), value);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+
+        final oldIndex = times.indexOf(shape.first.openUtcMs);
+        expect(oldIndex, greaterThanOrEqualTo(0));
+        final index = oldIndex == times.length - 1 ? oldIndex - 1 : oldIndex + 1;
+        final utc = times[index];
+        await enter('drawing-coordinate-time-0',
+            PineDrawingMarketCoordinates.utcLabel(utc + 1));
+        await tap(key('drawing-coordinate-apply'));
+        expect(key('drawing-coordinate-time-0'), findsOneWidget);
+        expect(lines().last, same(shape));
+        await enter('drawing-coordinate-time-0',
+            PineDrawingMarketCoordinates.utcLabel(utc));
+        await enter('drawing-coordinate-price-0', ar ? '١٠٨٫١٢٥' : '108.125');
+        await _capture(tester, figure, '$language-390-exact-$kind');
+        await tap(key('drawing-coordinate-apply'));
+        final changed = lines().last;
+        expect(changed.first, (openUtcMs: utc, price: 108.125));
+        expect(changed.last, changed.first);
+        expect(lines()[1], same(locked));
+        final changedPainter = tester.widget<CustomPaint>(candlePainter).painter!
+            as PineWorkspaceCandlePainter;
+        final plotSize = tester.getSize(candlePainter);
+        expect(changed.endpoints(times, changedPainter.viewport,
+            changedPainter.scale, plotSize), isNotNull);
+        expect(changed.endpoints(times.take(index).toList(), changedPainter.viewport,
+            changedPainter.scale, plotSize), isNull);
+        final saved = PineDrawingShelfCodec.decode(scope,
+            PineDrawingShelfCodec.encode(scope, [changed], times), times).single;
+        expect((saved.kind, saved.first, saved.last),
+            (kind, changed.first, changed.last));
+        await tap(undo);
+        expect(lines().last, same(shape));
+      }
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);

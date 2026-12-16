@@ -250,6 +250,7 @@ void main() {
       bool matchingSession=true;
       Completer<http.Response>? pendingRetirement;
       Completer<http.Response>? pendingHistory;
+      Completer<http.Response>? pendingQuote;
       final historyStarted = Completer<void>();
       final broker=Preview34CTrader(ownerData:true,ownerSelfService:selfService,
         pendingReturnStore:selfService ? _PendingFixture() : null,autoSync:true,dedicatedOrigin:_root,
@@ -279,6 +280,9 @@ void main() {
           }
           if (path == '/v1/owner-read/snapshot') {
             expect(req.url.queryParameters, {'symbol': '12'});
+            expect(req.headers['authorization'], 'Bearer $_token');
+            final waiting = pendingQuote;
+            if (waiting != null) return waiting.future;
           }
           if (path=='/v1/owner-read/history') {
             expect(req.headers['authorization'],'Bearer ${'R' * 43}');
@@ -411,6 +415,29 @@ void main() {
       expect(paths.where((p)=>p=='/v1/owner-read/symbols'),hasLength(1));
       expect(paths.where((p)=>p=='/v1/owner-read/ticket'),hasLength(1));
       expect(paths.where((p)=>p=='/v1/owner-read/snapshot'),hasLength(1));
+      final beforeQuoteOnlyRefresh = paths.length;
+      final heldQuote = Completer<http.Response>();
+      pendingQuote = heldQuote;
+      await hit('preview34-ctrader-refresh-snapshot');
+      final quoteRefresh =
+          find.byKey(const ValueKey('preview34-ctrader-refresh-snapshot'));
+      expect(quoteRefresh, findsOneWidget,
+          reason: 'an in-flight quote does not move adjacent actions');
+      expect(broker.hasSnapshotRefresh, isTrue);
+      expect(broker.canRefreshSnapshot, isFalse);
+      expect(find.text(lang == 'ar'
+          ? 'جارٍ طلب لقطة واحدة…' : 'Requesting one snapshot…'), findsOneWidget);
+      await broker.refreshSnapshot(); // Repeat input cannot issue another call.
+      expect(paths.skip(beforeQuoteOnlyRefresh), ['/v1/owner-read/snapshot']);
+      expect(broker.snapshot?.bid,2301);
+      heldQuote.complete(_json({'symbol':12,'type':'quote',
+        'timestamp':now,'bid':2303,'ask':2305,'spread':2,'gapUnverified':true,
+        'expiresUtcMs':now+1500}));
+      pendingQuote = null;
+      await t.pumpAndSettle();
+      expect(broker.canRefreshSnapshot, isTrue);
+      expect(broker.snapshot?.bid,2303);
+      expect(broker.sync,PreviewCTraderSync.historyReady);
       if (!selfService) await _capture(t,'$lang-linked');
       await hit('preview34-ctrader-open-chart');
       expect(opened.single.code,'GOLD.TEST');

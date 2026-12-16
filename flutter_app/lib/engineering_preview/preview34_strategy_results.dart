@@ -672,7 +672,7 @@ class _ResultTile extends StatelessWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice(this.message);
+  const _Notice(this.message, {super.key});
   final String message;
 
   @override
@@ -1442,6 +1442,14 @@ class _LedgerPane extends StatefulWidget {
   State<_LedgerPane> createState() => _LedgerPaneState();
 }
 
+typedef _LedgerView = ({
+  TextEditingValue search,
+  int filter,
+  int page,
+  int? expandedRow,
+  bool newestFirst,
+});
+
 class _LedgerPaneState extends State<_LedgerPane> {
   static const pageSize = 20;
   bool _closed = true;
@@ -1453,13 +1461,9 @@ class _LedgerPaneState extends State<_LedgerPane> {
   int _filter = 0;
   PineClosedLedgerDirection _direction = PineClosedLedgerDirection.all;
   final _orderSearch = TextEditingController();
-  ({
-    Map<String, Object?> trade,
-    int page,
-    int filter,
-    int row,
-    bool newest,
-  })? _fillTrace;
+  _LedgerView? _closedView;
+  _LedgerView? _fillsView;
+  ({Map<String, Object?> trade, int row})? _fillTrace;
   bool _allTraceCandles = false;
   int _pageEpoch = 0;
 
@@ -1544,35 +1548,51 @@ class _LedgerPaneState extends State<_LedgerPane> {
     });
   }
 
+  _LedgerView _view({int? openedRow}) => (
+    search: _orderSearch.value.copyWith(composing: TextRange.empty),
+    filter: _filter,
+    page: _page,
+    expandedRow: openedRow ?? _expandedRow,
+    newestFirst: _newestFirst,
+  );
+
+  void _restore(_LedgerView? saved) {
+    _orderSearch.value = saved?.search ?? const TextEditingValue();
+    _filter = saved?.filter ?? 0;
+    _page = saved?.page ?? 0;
+    _expandedRow = saved?.expandedRow;
+    _newestFirst = saved?.newestFirst ?? true;
+    _rejectedCandleFocus = null;
+  }
+
   void _select(bool closed) {
     if (_closed == closed && _fillTrace == null) return;
+    FocusScope.of(context).unfocus();
     setState(() {
-      final trace = _fillTrace;
-      if (closed && trace != null) {
-        _closed = true;
-        _filter = trace.filter;
-        _page = trace.page;
-        _expandedRow = trace.row;
-        _newestFirst = trace.newest;
-      } else {
-        _closed = closed;
-        _filter = 0;
-        _page = 0;
-        _expandedRow = null;
+      if (_fillTrace == null) {
+        if (_closed) {
+          _closedView = _view();
+        } else {
+          _fillsView = _view();
+        }
       }
+      _closed = closed;
       _fillTrace = null;
+      _restore(closed ? _closedView : _fillsView);
     });
   }
 
   void _trace(Map<String, Object?> row, int index) {
     FocusScope.of(context).unfocus();
     setState(() {
-      _fillTrace = (trade: row,
-          page: _page, filter: _filter, row: index, newest: _newestFirst);
+      _closedView = _view(openedRow: index);
+      _fillTrace = (trade: row, row: index);
       _allTraceCandles = false;
       _closed = false;
+      _orderSearch.clear();
       _filter = _page = 0;
       _expandedRow = null;
+      _rejectedCandleFocus = null;
     });
   }
 
@@ -1832,6 +1852,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
                     'لا توجد تنفيذات في هذا النطاق.',
                     'No order fills in this range.',
                   ),
+            key: const ValueKey('strategy-ledger-empty'),
           ),
         ] else ...[
           Align(

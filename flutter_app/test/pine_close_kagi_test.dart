@@ -1,3 +1,4 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_event_axis_pinch.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -35,14 +36,23 @@ void main() {
     );
     presets.commit(key, value);
     expect(presets.forScope(key), value);
+    presets.commitZoom(key, 3);
+    presets.commitZoom(key, 4);
+    expect(presets.zoomFor(key), 3);
+    expect(presets.zoomFor((symbol: key.symbol, interval: '5m')),
+        Preview34KagiPresets.defaultZoom);
+    expect(presets.zoomFor((symbol: 'BINANCE:ETHUSDT', interval: key.interval)),
+        Preview34KagiPresets.defaultZoom);
     expect(presets.forScope((symbol: 'BINANCE:BTCUSDT', interval: '5m')),
         preview34DefaultKagiPreset);
     expect(presets.forScope((symbol: 'BINANCE:ETHUSDT', interval: '15m')),
         preview34DefaultKagiPreset);
     for (var i = 0; i < Preview34KagiPresets.capacity; i++) {
       presets.commit((symbol: 'BINANCE:TEST$i', interval: '15m'), value);
+      presets.commitZoom((symbol: 'BINANCE:TEST$i', interval: '15m'), 2);
     }
     expect(presets.forScope(key), preview34DefaultKagiPreset);
+    expect(presets.zoomFor(key), Preview34KagiPresets.defaultZoom);
   });
 
   testWidgets(
@@ -680,10 +690,43 @@ void main() {
     await t.pumpAndSettle();
     expect(t.widget<Text>(summary).data, contains('Reversal 4.0'));
     expect(t.widget<Text>(sourceTime).data, inspectedUtc);
-    await t.tap(find.byKey(const Key('preview34-kagi-exit')));
+    final axis = find.byType(Preview34EventAxisPinch);
+    final plus = find.byKey(const Key('preview34-kagi-zoom-1'));
+    await t.ensureVisible(plus);
+    await t.tap(plus);
     await t.pumpAndSettle();
+    expect(t.widget<Preview34EventAxisPinch>(axis).zoom, 2);
+    expect(t.widget<Text>(sourceTime).data, inspectedUtc);
+
+    Future<void> exit() async {
+      await t.tap(find.byKey(const Key('preview34-kagi-exit')));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> reopen() async {
+      await t.tap(find.byKey(const Key('preview34-chart-more')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(type);
+      await t.tap(type);
+      await t.pumpAndSettle();
+      await t.ensureVisible(tile);
+      await t.tap(tile);
+      await t.pumpAndSettle();
+    }
+
+    await exit();
     expect(t.element(regular), same(element));
     expect(plot, findsNothing);
+    await reopen();
+    expect(t.widget<Preview34EventAxisPinch>(axis).zoom, 2);
+    expect(t.widget<Text>(sourceTime).data, inspectedUtc);
+    expect(t.widget<Text>(summary).data, contains('Reversal 4.0'));
+    await exit();
+    symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
+    await t.pumpAndSettle();
+    await reopen();
+    expect(t.widget<Preview34EventAxisPinch>(axis).zoom,
+        Preview34KagiPresets.defaultZoom);
     expect(t.takeException(), isNull);
   });
   testWidgets('Arabic 320dp Kagi fits only the visible price band on pan',

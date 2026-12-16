@@ -5264,7 +5264,9 @@ enum PineWitnessDrawingKind {
 
   bool get isFibResistance => this == fibSpeedFan || this == fibSpeedArcs;
 
-  bool get hasExactSinglePoint => this == priceLabel || this == pin || this == chartText;
+  bool get hasExactSinglePoint =>
+      this == priceLabel || this == pin || this == chartText ||
+      this == horizontalRay || this == crossLine;
 
   bool get hasExactMarketCoordinates =>
       hasExactSinglePoint || hasExactLeaderPoints ||

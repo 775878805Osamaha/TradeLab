@@ -6,7 +6,8 @@ from itertools import islice
 from dataclasses import replace
 
 
-SERIES_TA_NAMES = frozenset(("barssince","valuewhen","cum","rising","falling"))
+RUNNING_EXTREMA_NAMES = frozenset(("min", "max"))
+SERIES_TA_NAMES = frozenset(("barssince","valuewhen","cum","rising","falling")) | RUNNING_EXTREMA_NAMES
 VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt", "ta.wad", "ta.wvad", "ta.iii", "ta.nvi", "ta.pvi"})
 # Exact child-context variables that advance once per underlying bar; unlike
 # TA calls, ordinary local variables, or dynamic/history-dependent selectors,
@@ -24,10 +25,21 @@ def numeric(v):
 class SeriesCall:
     def __init__(self,name):
         self.name=name
-        self.values=TAScalarWindow(maxlen=1 if name in {"nvi", "pvi"} else MAX_WINDOW)
+        self.values=TAScalarWindow(maxlen=1 if name in RUNNING_EXTREMA_NAMES or name in {"nvi", "pvi"} else MAX_WINDOW)
         self.running=None
 
     def update(self,*args):
+        if self.name in RUNNING_EXTREMA_NAMES:
+            if len(args) != 1:
+                raise ValueError(f"ta.{self.name} takes one numeric source")
+            sample = numeric(args[0])
+            if sample is not None:
+                if self.running is None:
+                    self.running = sample
+                else:
+                    extreme = min if self.name == "min" else max
+                    self.running = extreme(self.running, sample)
+            return None if self.running is None else float(self.running)
         if self.name in {"nvi", "pvi"}:
             close, prior_close, volume = map(numeric, args)
             baseline = self.running or 1.0

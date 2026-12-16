@@ -426,6 +426,18 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
               title: l('لقطة سعر حديثة', 'Fresh price snapshot'),
               subtitle: 'BID ${quote.bid} · ASK ${quote.ask} · SPREAD ${quote.spread}',
             ),
+          if (client.hasSnapshotRefresh)
+            PreviewRow(
+              key: const ValueKey('preview34-ctrader-refresh-snapshot'),
+              title: l('تحديث لقطة BID/ASK', 'Refresh BID/ASK snapshot'),
+              subtitle: client.canRefreshSnapshot
+                  ? l('لقطة واحدة، وليست بثًا مباشرًا.',
+                      'One snapshot, not a live stream.')
+                  : l('جارٍ طلب لقطة واحدة…', 'Requesting one snapshot…'),
+              onTap: client.canRefreshSnapshot
+                  ? () => unawaited(client.refreshSnapshot())
+                  : null,
+            ),
           if (client.canRead && client.sync != PreviewCTraderSync.checking)
             PreviewRow(key: const ValueKey('preview34-ctrader-update'),
               title: l('تحديث بيانات cTrader', 'Refresh cTrader data'),

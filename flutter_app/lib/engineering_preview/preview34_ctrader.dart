@@ -291,6 +291,7 @@ final class Preview34CTrader extends ChangeNotifier {
   PreviewCTraderSync _sync = PreviewCTraderSync.idle;
   int _catalogCount = 0, _sampleCandles = 0, _syncRevision = 0;
   TradeSymbol? _syncedSymbol;
+  int? _snapshotSymbolId, _snapshotInFlightRevision;
   PreviewBidAsk? _snapshot;
   Timer? _snapshotExpiry;
   int? _snapshotUntilMs;
@@ -498,6 +499,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _sync = PreviewCTraderSync.idle;
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
+    _snapshotSymbolId = null;
     _dropSnapshot();
     _accounts = const [];
     _selected = null;
@@ -534,6 +536,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _sync = PreviewCTraderSync.idle;
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
+    _snapshotSymbolId = null;
     _dropSnapshot();
     notifyListeners();
     if (!_current(stamp)) return false;
@@ -917,6 +920,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _sync = PreviewCTraderSync.idle;
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
+    _snapshotSymbolId = null;
     _dropSnapshot();
     _status(Preview34CTraderPhase.ready);
     if (_autoSync && _ownerData) unawaited(syncSelectedAccount());
@@ -933,6 +937,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _sync = PreviewCTraderSync.checking;
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
+    _snapshotSymbolId = null;
     _dropSnapshot();
     notifyListeners();
     if (!current()) return;
@@ -963,6 +968,7 @@ final class Preview34CTrader extends ChangeNotifier {
       // code again against a later catalog during this refresh.
       final symbolId = catalog[symbol.code]!.id;
       _syncedSymbol = symbol;
+      _snapshotSymbolId = symbolId;
       // One optional serverless snapshot. A real stream is still a separate
       // foreground subscription and a snapshot cannot fabricate price bars.
       unawaited(_syncSnapshot(stamp, revision, symbolId));
@@ -991,8 +997,23 @@ final class Preview34CTrader extends ChangeNotifier {
     _snapshot = null;
   }
 
+  bool get hasSnapshotRefresh => _ownerData && canRead &&
+      _snapshotSymbolId != null &&
+      (_sync == PreviewCTraderSync.catalogReady ||
+          _sync == PreviewCTraderSync.historyReady);
+  bool get canRefreshSnapshot =>
+      hasSnapshotRefresh && _snapshotInFlightRevision != _syncRevision;
+
+  Future<void> refreshSnapshot() async {
+    if (!canRefreshSnapshot) return;
+    await _syncSnapshot(_generation, _syncRevision, _snapshotSymbolId!);
+  }
+
   Future<void> _syncSnapshot(int stamp, int revision, int id) async {
     bool current() => _current(stamp) && _syncRevision == revision && canRead;
+    if (!current() || _snapshotInFlightRevision == revision) return;
+    _snapshotInFlightRevision = revision;
+    notifyListeners();
     try {
       if (!current()) return;
       final res = await _client.get(_route(_ownerSnapshotRoute)
@@ -1016,6 +1037,11 @@ final class Preview34CTrader extends ChangeNotifier {
       notifyListeners();
     } on Object {
       // Catalog/history success does not promise a fresh market snapshot.
+    } finally {
+      if (_snapshotInFlightRevision == revision) {
+        _snapshotInFlightRevision = null;
+        if (current()) notifyListeners();
+      }
     }
   }
 

@@ -28,6 +28,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     required this.source,
     this.kind = Preview34HistoricalEventKind.lineBreak,
     this.kagiPreset = preview34DefaultKagiPreset,
+    this.kagiSavedZoom = Preview34KagiPresets.defaultZoom,
+    this.onKagiZoomCommitted,
     this.onKagiPresetCommitted,
     this.kagiWitness,
     this.onKagiWitnessCommitted,
@@ -43,6 +45,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
   final String symbol, interval;
   final Preview34HistoricalEventKind kind;
   final Preview34KagiPreset kagiPreset;
+  final int kagiSavedZoom;
+  final ValueChanged<int>? onKagiZoomCommitted;
   final ValueChanged<Preview34KagiPreset>? onKagiPresetCommitted;
   final KagiRawWitness? kagiWitness;
   final ValueChanged<KagiRawWitness>? onKagiWitnessCommitted;
@@ -121,6 +125,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                         symbol: symbol,
                         interval: interval,
                         preset: kagiPreset,
+                        savedZoom: kagiSavedZoom,
+                        onZoomCommitted: onKagiZoomCommitted,
                         onPresetCommitted: onKagiPresetCommitted,
                         witness: kagiWitness,
                         onWitnessCommitted: onKagiWitnessCommitted,

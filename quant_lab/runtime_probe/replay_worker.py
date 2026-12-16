@@ -125,7 +125,7 @@ class ReplayProtocol:
                 else:
                     kwargs = {"cancelled": cancelled,
                               "validate_response": validate_history_response}
-                    if cmd != "deep_backtest_run" or progress is None:
+                    if cmd != "deep_backtest_run" or (progress is None and pause_requested is None):
                         result = self._history_provider.execute(cmd, request, **kwargs)
                     else:
                         from history_engine.backtest import BACKTEST_PROGRESS_ROWS
@@ -159,13 +159,14 @@ class ReplayProtocol:
                             progress({"version": 1, "event": "backtest_progress",
                                       "generation": generation, "processed": count})
 
+                        if progress is not None:
+                            kwargs["processed"] = report
                         if pause_requested is not None:
                             def poll_pause():
                                 return active and get_ident() == owner and pause_requested()
                             kwargs["pause_requested"] = poll_pause
                         try:
-                            result = self._history_provider.execute(
-                                cmd, request, processed=report, **kwargs)
+                            result = self._history_provider.execute(cmd, request, **kwargs)
                         finally:
                             active = False
                 return envelope | result

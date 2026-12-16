@@ -17,6 +17,8 @@ class Preview34KagiPanel extends StatefulWidget {
     required this.height,
     this.interval,
     this.preset = preview34DefaultKagiPreset,
+    this.savedZoom = Preview34KagiPresets.defaultZoom,
+    this.onZoomCommitted,
     this.onPresetCommitted,
     this.witness,
     this.onWitnessCommitted,
@@ -28,6 +30,8 @@ class Preview34KagiPanel extends StatefulWidget {
   final List<PineChartCandle> source;
   final double height;
   final Preview34KagiPreset preset;
+  final int savedZoom;
+  final ValueChanged<int>? onZoomCommitted;
   final ValueChanged<Preview34KagiPreset>? onPresetCommitted;
   final KagiRawWitness? witness;
   final ValueChanged<KagiRawWitness>? onWitnessCommitted;
@@ -43,7 +47,7 @@ enum _KagiMethod { traditional, atr, percentage }
 typedef _Leg = ({KagiEvent tip, int first, int last});
 
 class _KagiState extends State<Preview34KagiPanel> {
-  static const _steps = [18.0, 30.0, 52.0, 76.0];
+  static const _steps = Preview34KagiPresets.zoomSteps;
   final _scroll = ScrollController();
   final _input = TextEditingController(text: '1');
   double _reversal = 1;
@@ -65,7 +69,7 @@ class _KagiState extends State<Preview34KagiPanel> {
         _KagiMethod.atr => _atrLength.toString(),
         _KagiMethod.percentage => _percentLabel(_percentBps!),
       };
-  var _zoom = 1;
+  var _zoom = Preview34KagiPresets.defaultZoom;
   double _scrollPixels = 0;
 
   void _moved() {
@@ -91,6 +95,10 @@ class _KagiState extends State<Preview34KagiPanel> {
   void _restorePreset() {
     final preset = widget.preset;
     _inspected = widget.witness;
+    final savedZoom = widget.savedZoom;
+    _zoom = savedZoom >= 0 && savedZoom < _steps.length
+        ? savedZoom
+        : Preview34KagiPresets.defaultZoom;
     _reversal = preset.absolute;
     _lastAtrLength = preset.atrLength;
     _atrLength = preset.causalAtr ? preset.atrLength : null;
@@ -234,8 +242,14 @@ class _KagiState extends State<Preview34KagiPanel> {
     });
   }
 
+  void _applyZoom(int next) {
+    if (next < 0 || next >= _steps.length || next == _zoom) return;
+    setState(() => _zoom = next);
+    widget.onZoomCommitted?.call(next);
+  }
+
   void _changeZoom(int n, int selected) {
-    setState(() => _zoom = n);
+    _applyZoom(n);
     _center(selected);
   }
 
@@ -484,7 +498,7 @@ class _KagiState extends State<Preview34KagiPanel> {
                           projection: _legs,
                           zoom: _zoom,
                           steps: _steps,
-                          onZoom: (value) => setState(() => _zoom = value),
+                          onZoom: _applyZoom,
                           builder: (_, physics, suppressTap) =>
                               SingleChildScrollView(
                                 physics: physics,
