@@ -252,38 +252,64 @@ void main() {
       await pump(tester, driver: driver, locale: Locale(language));
       tester.view.physicalSize = const Size(320, 760);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(k('deep-period-custom'));
+      // This page uses a lazy ListView. At phone width controls below the
+      // custom fields may not exist until the user scrolls to them.
+      final list = find.descendant(
+        of: find.byType(ListView).first,
+        matching: find.byType(Scrollable),
+      ).first;
+      Future<void> revealFromTop(Finder target) async {
+        final position = tester.state<ScrollableState>(list).position;
+        position.jumpTo(position.minScrollExtent);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(target, 160, scrollable: list);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+      }
+      await revealFromTop(k('deep-period-custom'));
       await tester.tap(k('deep-period-custom'));
       await tester.pumpAndSettle();
       final isAr = language == 'ar';
+      await revealFromTop(k('deep-custom-start'));
       await tester.enterText(k('deep-custom-start'),
           isAr ? '٢٠٢٦-٠٢-٢٨ ٢٣:٣٠' : '2026-02-28 23:30');
+      await revealFromTop(k('deep-custom-end'));
       await tester.enterText(k('deep-custom-end'),
           isAr ? '٢٠٢٦-٠٣-٠١ ٠٠:٣٠' : '2026-03-01 00:30');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       final cta = k('deep-select-mounted-overlap');
+      await revealFromTop(cta);
       expect(tester.widget<PreviewAction>(cta).label,
           isAr ? 'اختيار الجزء داخل حدود الأرشيف' : 'Select the part within the archive');
-      await tester.ensureVisible(k('deep-preflight'));
+      await revealFromTop(k('deep-preflight'));
       await tester.tap(k('deep-preflight'));
       await tester.pumpAndSettle();
       expect(driver.token!.requested, isFalse);
-      await tester.ensureVisible(cta);
+      await revealFromTop(cta);
       await tester.tap(cta);
       await tester.pumpAndSettle();
       expect(driver.token!.requested, isTrue);
       expect(driver.starts, 0);
+      await revealFromTop(k('deep-custom-start'));
       final start = tester.widget<TextField>(k('deep-custom-start')).controller!.text;
+      await revealFromTop(k('deep-custom-end'));
       final end = tester.widget<TextField>(k('deep-custom-end')).controller!.text;
       expect((start, end), ('2026-03-01 00:00', '2026-03-01 00:30'));
+      final exactCount = find.textContaining(
+        isAr ? 'الشموع المطلوبة: 6' : 'Requested candles: 6',
+      );
+      await revealFromTop(exactCount);
+      expect(exactCount, findsOneWidget);
+      await revealFromTop(k('deep-preflight'));
       expect(cta, findsNothing);
-      expect(find.textContaining(isAr ? 'الشموع المطلوبة: 6' : 'Requested candles: 6'), findsOneWidget);
       driver.answer.complete(PreviewDeepVerifiedPreflight(
         start: DateTime.utc(2026, 2, 28, 23, 30),
         end: DateTime.utc(2026, 3, 1, 0, 30),
         candles: 12, coveredCandles: 6, exceedsBarBudget: false,
       ));
       await tester.pumpAndSettle();
+      await revealFromTop(k('deep-preflight'));
       expect(k('deep-preflight-result'), findsNothing);
       expect(driver.starts, 0);
       expect(tester.takeException(), isNull);
