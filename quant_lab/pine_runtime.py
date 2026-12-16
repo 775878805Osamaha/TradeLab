@@ -2209,6 +2209,37 @@ class PineRuntime:
                 return f"matrix<{value.element_type}>"
             return _SCALAR_TYPE_NAMES.get(type(value))
 
+        def tabular_result_type(namespace, method, args, requested, receiver=None):
+            if namespace == "map" and method == "get":
+                names = MAP_NAMED_PARAMETERS[method]
+            elif namespace == "matrix" and method in ("get", "row", "col"):
+                names = MATRIX_NAMED_PARAMETERS[method]
+            else:
+                return None
+            pos, kw = ([] if receiver is None else [receiver]), {}
+            # Bind syntax nodes, not values. An unselected conditional arm may
+            # contain a stateful call or throw; type recovery must not run it.
+            for arg in args:
+                if arg.tag == "kw":
+                    if arg.value in kw:
+                        return None
+                    kw[arg.value] = arg.args[0]
+                elif kw:
+                    return None
+                else:
+                    pos.append(arg)
+            try:
+                bound = bind_args(pos, kw, names, required=len(names))
+            except ValueError:
+                return None
+            container = inferred_expression(bound["id"], requested)
+            if not container or not container.startswith(namespace+"<"):
+                return None
+            arguments = container[len(namespace)+1:-1]
+            if namespace == "map":
+                return arguments.split(",", 1)[1]
+            return arguments if method == "get" else f"array<{arguments}>"
+
         def inferred_expression(e, requested=False):
             fields={"open":"float","high":"float","low":"float","close":"float","volume":"float",
                     "time":"int","time_close":"int","bar_index":"int",
@@ -2265,6 +2296,15 @@ class PineRuntime:
                 if values <= {"int","float"}:
                     constant_v5_division = v5 and (e.token.line, e.token.column) in self.program.v5_constant_divisions
                     return "float" if "float" in values or (e.value == "/" and not constant_v5_division) else "int"
+            if e.tag == "tabular_ctor":
+                constructor, *parameters = e.value
+                return f"{constructor.split('.', 1)[0]}<{','.join(parameters)}>"
+            if (e.tag == "invoke" and e.value in ("get", "row", "col")
+                    and ("method", e.value) not in self.functions):
+                for namespace in ("map", "matrix"):
+                    dtype = tabular_result_type(namespace, e.value, e.args[1:], requested, e.args[0])
+                    if dtype:
+                        return dtype
             if e.tag == "array_ctor":
                 return f"array<{e.value}>"
             if (e.tag == "invoke" and ("method", e.value) not in self.functions
@@ -2327,15 +2367,19 @@ class PineRuntime:
                     return "float" if len(e.args) == 2 else "int"
                 if e.value in {"str.length","str.pos","time","time_close","math.floor","math.ceil","ta.barssince"}:
                     return "int"
-                if e.value=="map.get" and e.args:
-                    container=inferred_expression(e.args[0],requested)
-                    if container and container.startswith("map<"):
-                        return container[4:-1].split(",",1)[1]
-                if e.value.endswith(".get") and "." in e.value:
-                    receiver=e.value.rsplit(".",1)[0]
-                    container=types.get(receiver) or infer(current.get(receiver))
-                    if container and container.startswith("map<"):
-                        return container[4:-1].split(",",1)[1]
+                if "." in e.value and ("function", e.value) not in self.functions:
+                    target, method = e.value.rsplit(".", 1)
+                    if method in ("get", "row", "col"):
+                        if target in ("map", "matrix") and target not in current:
+                            dtype = tabular_result_type(target, method, e.args, requested)
+                            if dtype:
+                                return dtype
+                        elif ("method", method) not in self.functions:
+                            receiver = replace(e, tag="name", value=target, args=())
+                            for namespace in ("map", "matrix"):
+                                dtype = tabular_result_type(namespace, method, e.args, requested, receiver)
+                                if dtype:
+                                    return dtype
                 if e.value=="math.sum":
                     return "float"
                 if e.value in {"math.min","math.max"}:

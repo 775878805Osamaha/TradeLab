@@ -124,8 +124,8 @@ final class _PineDrawingObjects extends StatelessWidget {
                     PreviewRow(
                       key: const Key('drawing-object-open-batch'),
                       title: l('تحديد عدة رسومات', 'Select multiple drawings'),
-                      subtitle: l('إخفاء أو إظهار المحدد دفعة واحدة',
-                          'Hide or show the selection together'),
+                      subtitle: l('تعديل الظهور أو قفل الموضع دفعة واحدة',
+                          'Change visibility or position lock together'),
                       onTap: openBatch,
                     ),
                   for (final (index, drawing) in drawings.indexed)
@@ -212,9 +212,19 @@ final class _PineDrawingObjects extends StatelessWidget {
   }
 }
 
-typedef _DrawingVisibilityBatch = ({
+
+enum _DrawingBatchProperty {
+  visibility,
+  position;
+
+  bool valueOf(PineWitnessTrend drawing) =>
+      this == visibility ? drawing.hidden : drawing.positionLocked;
+}
+
+typedef _DrawingBatchChange = ({
   List<PineWitnessTrend> targets,
-  bool hidden,
+  _DrawingBatchProperty property,
+  bool value,
 });
 
 final class _DrawingBatchPanel extends StatefulWidget {
@@ -228,14 +238,16 @@ final class _DrawingBatchPanel extends StatefulWidget {
 final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
   final _selected = <int>{};
 
-  void _submit(bool hidden) {
+  var _property = _DrawingBatchProperty.visibility;
+
+  void _submit(bool value) {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final targets = List<PineWitnessTrend>.unmodifiable([
       for (final (i, drawing) in widget.drawings.indexed)
         if (_selected.contains(i)) drawing,
     ]);
-    if (targets.any((d) => d.hidden != hidden)) {
-      Navigator.pop(context, (targets: targets, hidden: hidden));
+    if (targets.any((d) => _property.valueOf(d) != value)) {
+      Navigator.pop(context, (targets: targets, property: _property, value: value));
     }
   }
 
@@ -243,8 +255,9 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
-    bool canChangeTo(bool hide) =>
-        _selected.any((i) => widget.drawings[i].hidden != hide);
+    final visibility = _property == _DrawingBatchProperty.visibility;
+    bool canChangeTo(bool value) =>
+        _selected.any((i) => _property.valueOf(widget.drawings[i]) != value);
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -252,18 +265,48 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
           l('المحدد: ${_selected.length}', 'Selected: ${_selected.length}'),
           key: const Key('drawing-batch-count'),
         )),
-        Text(l('تتغيّر رؤية العناصر المحددة فقط. إخفاء جميع الرسومات لا يتغيّر.',
-            'Changes individual visibility only. The hide-all switch stays unchanged.'),
+        Wrap(spacing: 4, runSpacing: 4, children: [
+          for (final (property, id, ar, en) in [
+            (_DrawingBatchProperty.visibility, 'visibility', 'الظهور', 'Visibility'),
+            (_DrawingBatchProperty.position, 'position', 'قفل الموضع', 'Position lock'),
+          ])
+            PreviewAction(
+              key: ValueKey('drawing-batch-mode-$id'),
+              label: l(ar, en), showLabel: true,
+              selected: _property == property,
+              onPressed: () => setState(() => _property = property),
+            ),
+        ]),
+        Text(visibility
+            ? l('يتغيّر ظهور كل عنصر فقط؛ إعداد إخفاء الكل يبقى كما هو.',
+                'Changes individual visibility only; Hide all stays unchanged.')
+            : l('يمنع القفل تحريك الرسم ونقاطه، ولا يغيّر ظهوره.',
+                'Lock prevents moving the drawing or its anchors, not its visibility.'),
             style: TextStyle(color: p.muted)),
+        Wrap(spacing: 4, runSpacing: 4, children: [
+          PreviewAction(
+            key: const Key('drawing-batch-select-all'),
+            label: l('تحديد الكل', 'Select all'), showLabel: true,
+            onPressed: _selected.length == widget.drawings.length ? null
+                : () => setState(() => _selected.addAll(
+                    Iterable<int>.generate(widget.drawings.length))),
+          ),
+          PreviewAction(
+            key: const Key('drawing-batch-clear'),
+            label: l('إلغاء التحديد', 'Clear selection'), showLabel: true,
+            onPressed: _selected.isEmpty ? null : () => setState(_selected.clear),
+          ),
+        ]),
         for (final (i, drawing) in widget.drawings.indexed)
           Builder(builder: (context) {
             final label = '${_drawingObjectLabel(context, drawing.kind)} ${i + 1}';
             final shown = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
+            final locked = drawing.positionLocked ? l('مقفل', 'Locked') : l('غير مقفل', 'Unlocked');
             final checked = _selected.contains(i);
             return PreviewAction(
               key: ValueKey('drawing-batch-item-$i'),
-              label: '$label · $shown',
-              visibleLabel: '$label · $shown',
+              label: '$label · $shown · $locked',
+              visibleLabel: visibility ? '$label · $shown' : '$label · $locked',
               icon: checked ? Icons.check : Icons.circle_outlined,
               showLabel: true,
               selected: checked,
@@ -279,16 +322,18 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
         const SizedBox(height: 6),
         Wrap(spacing: 4, runSpacing: 4, children: [
           PreviewAction(
-            key: const Key('drawing-batch-hide'),
-            label: l('إخفاء المحدد', 'Hide selected'),
-            icon: Icons.visibility_off_outlined,
+            key: Key(visibility ? 'drawing-batch-hide' : 'drawing-batch-lock'),
+            label: visibility ? l('إخفاء المحدد', 'Hide selected')
+                : l('قفل موضع المحدد', 'Lock selected positions'),
+            icon: visibility ? Icons.visibility_off_outlined : null,
             showLabel: true,
             onPressed: canChangeTo(true) ? () => _submit(true) : null,
           ),
           PreviewAction(
-            key: const Key('drawing-batch-show'),
-            label: l('إظهار المحدد', 'Show selected'),
-            icon: Icons.visibility_outlined,
+            key: Key(visibility ? 'drawing-batch-show' : 'drawing-batch-unlock'),
+            label: visibility ? l('إظهار المحدد', 'Show selected')
+                : l('فك قفل موضع المحدد', 'Unlock selected positions'),
+            icon: visibility ? Icons.visibility_outlined : null,
             showLabel: true,
             onPressed: canChangeTo(false) ? () => _submit(false) : null,
           ),

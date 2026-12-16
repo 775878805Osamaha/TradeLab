@@ -2353,9 +2353,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final source = _axisTimes;
       final candidates = List<PineWitnessTrend>.unmodifiable(items());
       if (candidates.length < 2) return;
-      final choice = await showPreviewPanel<_DrawingVisibilityBatch>(
+      final choice = await showPreviewPanel<_DrawingBatchChange>(
         context,
-        previewLabel(context, 'رؤية الرسومات المحددة', 'Selected drawing visibility'),
+        previewLabel(context, 'إدارة الرسومات المحددة', 'Manage selected drawings'),
         _DrawingBatchPanel(candidates),
         fitContent: true,
       );
@@ -2371,19 +2371,25 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (targets.isEmpty || targets.length != choice.targets.length ||
           targets.any((d) => !current.contains(d) || !_drawingRevealed(d))) return;
       final changed = Set<PineWitnessTrend>.identity()
-        ..addAll(targets.where((d) => d.hidden != choice.hidden));
+        ..addAll(targets.where((d) => choice.property.valueOf(d) != choice.value));
       if (changed.isEmpty) return;
       setState(() {
         _interruptInput(notify: false);
         _recordDrawingChange();
         final selected = _selectedDrawing;
-        if (selected != null && changed.contains(observed[selected])) {
+        if (choice.property == _DrawingBatchProperty.visibility &&
+            selected != null && changed.contains(observed[selected])) {
           _selectedDrawing = null;
         }
         _drawings = [
           for (final d in observed)
             if (changed.contains(d))
-              _fencePlotTextUpdate(d.copyWith(hidden: choice.hidden))
+              switch (choice.property) {
+                _DrawingBatchProperty.visibility =>
+                  _fencePlotTextUpdate(d.copyWith(hidden: choice.value)),
+                _DrawingBatchProperty.position =>
+                  d.copyWith(positionLocked: choice.value),
+              }
             else d,
         ];
       });
