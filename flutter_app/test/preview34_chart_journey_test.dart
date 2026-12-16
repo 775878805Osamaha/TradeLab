@@ -457,6 +457,7 @@ void main() {
     final symbols = ValueNotifier<TradeSymbol?>(null);
     final oldHistory = Completer<http.Response>();
     final oldStarted = Completer<void>();
+    final replacementHistory = Completer<http.Response>();
     var newHistory = 0;
     http.Response json(Object row) => http.Response(jsonEncode(row), 200);
     http.Response bars(int price) => json({
@@ -482,7 +483,7 @@ void main() {
               return oldHistory.future;
             }
             newHistory++;
-            return bars(2400+(newHistory-1)*100);
+            return newHistory == 1 ? replacementHistory.future : bars(2500);
           default:
             throw StateError('Unexpected mock route: ${request.url.path}');
         }
@@ -513,24 +514,40 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(oldStarted.isCompleted,isTrue);
+    final priceChart = find.byType(PineWorkspaceChart);
+    void expectClosedPrice(double price) {
+      expect(priceChart, findsOneWidget);
+      final plot = tester.widget<PineWorkspaceChart>(priceChart);
+      // The current historical route does not use Replay's supplied series.
+      expect(plot.historicalCandles, hasLength(1));
+      final witness = plot.historicalCandles.single;
+      expect(witness.openUtcMs, now - 300000);
+      expect(witness.closeUtcMs, now);
+      expect(witness.candle.close, price);
+    }
+
     await tester.pumpWidget(chart(second));
-    await tester.pumpAndSettle();
-    expect(newHistory,1);
-    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
-      .supplied.single.candle.close,2401);
+    await tester.pump();
+    expect(newHistory, 1);
+    expect(priceChart, findsNothing,
+        reason: 'loading a new controller must not display the retired series');
     oldHistory.complete(bars(2100));
+    await tester.pump();
+    expect(priceChart, findsNothing,
+        reason: 'a late old-account reply must not appear while the new one loads');
+    replacementHistory.complete(bars(2400));
     await tester.pumpAndSettle();
-    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
-      .supplied.single.candle.close,2401);
+    expectClosedPrice(2401);
     await tester.tap(find.byKey(const Key('preview34-chart-more')));
     await tester.pumpAndSettle();
     final reload = find.text('Reload candles');
     await tester.ensureVisible(reload);
-    await tester.tap(reload.hitTestable());
+    await tester.pumpAndSettle();
+    expect(reload.hitTestable(), findsOneWidget);
+    await tester.tap(reload);
     await tester.pumpAndSettle();
     expect(newHistory,2);
-    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
-      .supplied.single.candle.close,2501);
+    expectClosedPrice(2501);
   });
 
   testWidgets('delayed first symbol cannot overwrite the current chart', (
