@@ -155,6 +155,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
           index: _tab,
           children: [
             Preview34Markets(
+              active: _tab == 0,
               watch: _watch,
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
@@ -196,6 +197,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
               onLocale: widget.onLocale,
             ),
             Preview34MarketsBrowse(
+              active: _tab == 3,
               watch: _watch,
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
@@ -250,6 +252,7 @@ class Preview34Markets extends StatefulWidget {
     required this.refreshing,
     required this.onRefresh,
     required this.onSelected,
+    this.active = true,
     this.clock = DateTime.now,
   });
   final WatchlistController watch;
@@ -258,6 +261,7 @@ class Preview34Markets extends StatefulWidget {
   final VoidCallback onRefresh;
   final ValueChanged<TradeSymbol> onSelected;
   final DateTime Function() clock;
+  final bool active;
   @override
   State<Preview34Markets> createState() => _Preview34MarketsState();
 }
@@ -576,13 +580,25 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   }
 
   Future<void> _inspectQuote(TradeSymbol chosen) async {
-    if (!mounted || !_inspectableRows().any(
-      (s) => s.source == chosen.source && s.code == chosen.code,
-    )) return;
-    await showPreview34PublicQuoteDetails(
+    bool matches(TradeSymbol row) =>
+        row.source == chosen.source && row.code == chosen.code;
+    if (!mounted || !widget.active || !_inspectableRows().any(matches)) return;
+    final watch = widget.watch;
+    final scope = (_query, _category, _only, _activeListId, _broadenedSearch);
+    final requested = await showPreview34PublicQuoteDetails(
       context, symbol: chosen, quotes: widget.quotes,
-      sampledAt: widget.clock().millisecondsSinceEpoch,
+      sampledAt: widget.clock().millisecondsSinceEpoch, offerChart: true,
     );
+    if (!mounted || !widget.active || !requested ||
+        !identical(widget.watch, watch) ||
+        scope != (_query, _category, _only, _activeListId, _broadenedSearch) ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    for (final eligible in _inspectableRows()) {
+      if (matches(eligible)) {
+        _openSearchResult(eligible);
+        return;
+      }
+    }
   }
 
   Future<void> _chooseQuote() async {

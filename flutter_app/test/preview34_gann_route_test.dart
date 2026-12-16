@@ -181,6 +181,54 @@ void main() {
           isNot((original as dynamic).gannMask));
       await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
       expect(lines().single, same(original));
+      Future<void> openGannAppearance() async {
+        await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+        await tap(key('drawing-open-appearance'));
+      }
+      dynamic drawingPainter() => tester.widget<CustomPaint>(plot).painter;
+      Future<void> plotTap(Offset local) async {
+        await tester.tapAt(tester.getTopLeft(plot) + local);
+        await tester.pumpAndSettle(const Duration(milliseconds: 350));
+      }
+      await tools();
+      await tap(key('drawing-open-objects'));
+      await tap(key('drawing-object-select-0'));
+      await openGannAppearance();
+      await tap(key('drawing-appearance-gann-price'));
+      await tap(key('drawing-appearance-gann-time'));
+      await tap(key('drawing-appearance-apply'));
+      final filled = lines().single;
+      expect(filled.gannMask & 3, 0);
+      expect(filled.fillEnabled, isTrue);
+      final hitLayout = drawingPainter().layout as PineWitnessDrawingLayout;
+      final boxProjection = hitLayout.forDrawing(filled)!;
+      final bounds = Rect.fromPoints(boxProjection.first, boxProjection.last);
+      expect(bounds.width, greaterThan(24));
+      expect(bounds.height, greaterThan(24));
+      final plotSize = tester.getSize(plot);
+      // Stay left of the box and away from the right-side price ruler.
+      final empty = Offset(plotSize.width * .04, plotSize.height * .72);
+      expect(bounds.inflate(12).contains(empty), isFalse);
+      await plotTap(empty);
+      expect(drawingPainter().selected, isNull);
+      await plotTap(bounds.center);
+      expect(drawingPainter().selected, 0);
+      await _capture(tester, figure, '$language-390-gann-fill-selected');
+      await openGannAppearance();
+      await tap(key('drawing-appearance-fill-none'));
+      await tap(key('drawing-appearance-apply'));
+      expect(lines().single.fillEnabled, isFalse);
+      await plotTap(empty);
+      expect(drawingPainter().selected, isNull);
+      await plotTap(bounds.center);
+      expect(drawingPainter().selected, isNull);
+      await _capture(tester, figure, '$language-390-gann-outline-not-selected');
+      final drawingUndo = find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing');
+      await tap(drawingUndo);
+      expect(lines().single, same(filled));
+      await tap(drawingUndo);
+      expect(lines().single, same(original));
+
       await tools();
       await tap(find.text(ar ? 'مروحة غان' : 'Gann fan'));
       await place(.22, .72);

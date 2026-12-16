@@ -1039,14 +1039,35 @@ class PineRuntime:
                     if (gaps not in ("off","on") or lookahead not in ("off","on")
                             or max(nominal,context[1])%min(nominal,context[1])):
                         raise ValueError("invalid live requested lookahead or resolution")
-                    if security and context[1]<nominal:
-                        raise ValueError("live lower-frame scalar merge is unsupported; use lower_tf")
                     asof=request_observation.asof_ms
                     preview=request_observation.developing.get(FeedIdentity(*context))
+                    caller_width=(timeframe_seconds(self.chart_timeframe)*1000
+                                  if security and self.chart_timeframe else nominal)
+                    lower_scalar=security and context[1]<caller_width
+                    if lower_scalar:
+                        # Realtime scalar security selects the current intrabar
+                        # for either lookahead mode. Only the verified fixed grid
+                        # has unambiguous boundaries here; security_lower_tf
+                        # remains the path for actual-edge arrays.
+                        if (self.observed_chart or type(feed) is not FixedTimeframeFeed
+                                or nominal!=caller_width or bar.time%nominal
+                                or bar.time_close-bar.time!=nominal):
+                            raise ValueError("live lower-frame scalar requests require aligned fixed grids")
+                        if preview is not None:
+                            width=context[1]
+                            if preview.time%width or preview.time_close-preview.time!=width:
+                                raise ValueError("live lower-frame preview is off the requested fixed grid")
+                            # At the chart's closing revision a preview may
+                            # start precisely at the next chart window. Its
+                            # value is not the current window's last intrabar.
+                            if preview.time==bar.time_close:
+                                preview=None
                     result=[]
                     for item in items:
                         field_name=item.value[0] if item.tag=="history" else item.value
                         if item.tag not in {"name","history"} or field_name not in REMOTE_FIELDS:
+                            if lower_scalar:
+                                raise ValueError("live lower-frame scalar requests support raw fields only")
                             if not security:
                                 if bar.time_close-bar.time>nominal:
                                     raise ValueError("live calculated intrabars exceed the nominal chart interval")

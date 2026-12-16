@@ -6,7 +6,7 @@ then require the same strict structural/row validation as the offline path.
 """
 from contextlib import ExitStack, contextmanager
 import hashlib
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead
 import json
 import os
 import re
@@ -192,14 +192,28 @@ def _partial_response(response, previous):
 
 class _ChunkReader:
 
-    def __init__(self, response, check):
+    def __init__(self, response, check, *, retain_partial=False):
+        self._retain_partial = retain_partial
+        self._interrupted = False
         self._read = getattr(response, "read1", response.read)
         self._check = check
 
     def read(self, size):
         self._check()
+        if self._interrupted:
+            raise _Interrupted("public history transfer interrupted")
         try:
             return self._read(size)
+        except IncompleteRead as exc:
+            if not self._retain_partial or not exc.partial:
+                raise _Interrupted("public history transfer interrupted") from exc
+            if not isinstance(exc.partial, bytes) or len(exc.partial) > size:
+                raise BinanceArchiveError("public history response exceeds declared length") from exc
+            # Preserve only bytes actually returned by this interrupted read.
+            # The staging writer separately checks the declared suffix length.
+            # Do not read the dead response again or treat this as EOF/success.
+            self._interrupted = True
+            return exc.partial
         except (OSError, TimeoutError, URLError, HTTPException) as exc:
             raise _Interrupted("public history transfer interrupted") from exc
 
@@ -207,7 +221,7 @@ class _ChunkReader:
 def _staging_bytes(response, raw, size, total, check):
     raw.seek(_HEADER + size)
     synced = size
-    reader = _ChunkReader(response, check)
+    reader = _ChunkReader(response, check, retain_partial=True)
     try:
         while True:
             chunk = reader.read(min(_CHUNK, total-size+1))

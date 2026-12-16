@@ -49,6 +49,45 @@ void main() {
     }
   });
 
+  test('Gann fill is selectable exactly where painted, without widening bare rails',
+      () {
+    const canvas = Size(420, 420);
+    const view = ChartViewport(barWidth: 40, rightMarginBars: 2);
+    const box = PineWitnessTrend(a, (openUtcMs: 40, price: 260.0),
+        kind: PineWitnessDrawingKind.gannBox, gannMask: 0);
+    const fan = PineWitnessTrend(a, b, kind: PineWitnessDrawingKind.gannFan,
+        gannMask: (1 << 4) | (1 << 5));
+    for (final scale in const [
+      ChartPriceScale(50, 410, 420),
+      ChartPriceScale(50, 410, 420, logarithmic: true, inverted: true),
+    ]) {
+      PineGannGeometry project(PineWitnessTrend object, List<int> source) =>
+          PineWitnessDrawingProjection.project(object, source, view, scale, canvas)!.gann!;
+      double x(int i, List<int> source) => view.chartX(
+          index: i, candleCount: source.length, plotWidth: canvas.width);
+
+      final boxInside = Offset((x(1, times) + x(3, times))/2,
+          (scale.y(100) + scale.y(260))/2);
+      final paintedBox = project(box, times);
+      final outlineBox = project(box.copyWith(fill: PineWitnessFill.none), times);
+      expect(paintedBox.hit(boxInside), isTrue);
+      expect(outlineBox.hit(boxInside), isFalse);
+      expect(outlineBox.hit(Offset(x(1, times), boxInside.dy)), isTrue);
+
+      // Index 5 is four bars from the origin; calibrated 1x1 and 2x1
+      // intersect this candle at raw 140 and 180, respectively.
+      final fanInside = Offset(x(5, times), (scale.y(140) + scale.y(180))/2);
+      final paintedFan = project(fan, times);
+      final outlineFan = project(fan.copyWith(fill: PineWitnessFill.none), times);
+      expect(paintedFan.hit(fanInside), isTrue);
+      expect(outlineFan.hit(fanInside), isFalse);
+      expect(paintedFan.hit(Offset(fanInside.dx, scale.y(120))), isFalse);
+      final prefix = times.take(5).toList();
+      expect(project(fan, prefix).hit(
+          Offset(x(4, prefix) + 10, fanInside.dy)), isFalse);
+    }
+  });
+
   test(
       '1×1 hits its calibration point; fan clips every segment to the revealed tape',
       () {

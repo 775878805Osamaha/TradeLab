@@ -406,7 +406,8 @@ void main() {
       final admitted = PreviewMarketStat.decode('ETHUSDT', raw, now);
       final quotes = ValueNotifier<Map<String, PreviewMarketStat>>({'ETHUSDT': admitted});
       addTearDown(quotes.dispose);
-      var refreshes = 0, chartOpens = 0;
+      var refreshes = 0;
+      final chartOpens = <(TradeSource, String)>[];
       await t.pumpWidget(RepaintBoundary(
         key: _capturer,
         child: MaterialApp(
@@ -425,7 +426,7 @@ void main() {
             valueListenable: quotes,
             builder: (context, data, _) => Preview34MarketsBrowse(
               quotes: data, refreshing: false, onRefresh: () => refreshes++,
-              onChart: (_) => chartOpens++, clock: () => DateTime.fromMillisecondsSinceEpoch(now, isUtc: true),
+              onChart: (s) => chartOpens.add((s.source, s.code)), clock: () => DateTime.fromMillisecondsSinceEpoch(now, isUtc: true),
             ),
           )),
         ),
@@ -499,7 +500,16 @@ void main() {
       expect(_key('preview34-quote-unavailable'), findsOneWidget);
       expect(_key('preview34-quote-last'), findsNothing);
       expect(refreshes, 0);
-      expect(chartOpens, 0);
+      expect(chartOpens, isEmpty);
+      final open = _key('preview34-quote-open-chart');
+      expect(open.hitTestable(), findsOneWidget);
+      expect(t.getSize(open).height, greaterThanOrEqualTo(44));
+      await t.tap(open);
+      await t.pumpAndSettle();
+      expect(_key('preview34-quote-detail'), findsNothing);
+      expect(chartOpens, [(TradeSource.binance, 'ETHUSDT')]);
+      expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
+      expect(refreshes, 0);
       expect(t.takeException(), isNull);
     });
   }
@@ -640,6 +650,27 @@ void main() {
       expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
       await tap('preview34-market-open-ETHUSDT');
       expect(chart, [(TradeSource.binance, 'ETHUSDT')]);
+      chart.clear();
+
+      // Mutation outside the drawer must not activate an out-of-scope row.
+      await t.longPress(row);
+      await t.pumpAndSettle();
+      watch.toggleFavorite('ETHUSDT');
+      await t.pumpAndSettle();
+      await tap('preview34-quote-open-chart');
+      expect(chart, isEmpty);
+      expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
+      watch.toggleFavorite('ETHUSDT');
+      await t.pumpAndSettle();
+
+      await t.longPress(row);
+      await t.pumpAndSettle();
+      await tap('preview34-quote-open-chart');
+      expect(_key('preview34-quote-detail'), findsNothing);
+      expect(chart, [(TradeSource.binance, 'ETHUSDT')]);
+      expect(watch.activeCollectionId, group);
+      expect(watch.favorites, {'ETHUSDT'});
+      expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
       expect(refreshes, 0);
       expect(t.takeException(), isNull);
     });

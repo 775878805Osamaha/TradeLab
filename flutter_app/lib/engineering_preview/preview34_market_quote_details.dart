@@ -8,30 +8,46 @@ bool preview34CanInspectPublicQuote(TradeSymbol symbol) =>
     symbol.source == TradeSource.binance &&
     const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code);
 
-Future<void> showPreview34PublicQuoteDetails(
+Future<bool> showPreview34PublicQuoteDetails(
   BuildContext context, {
   required TradeSymbol symbol,
   required Map<String, PreviewMarketStat> quotes,
   required int sampledAt,
+  bool offerChart = false,
 }) async {
-  if (!preview34CanInspectPublicQuote(symbol)) return;
+  if (!preview34CanInspectPublicQuote(symbol)) return false;
   FocusManager.instance.primaryFocus?.unfocus();
   final row = previewMarketSnapshot(
     [symbol], quotes, sampledAt, sort: PreviewMarketSort.listed, descending: false,
   ).single;
-  await showPreviewPanel<void>(
+  final open = await showPreviewPanel<bool>(
     context, previewLabel(context, 'تفاصيل السوق', 'Quote details'),
-    Preview34QuoteDetails(symbol: row.symbol, admitted: row.stat),
+    Builder(builder: (panel) => Preview34QuoteDetails(
+      symbol: row.symbol,
+      admitted: row.stat,
+      requestChart: offerChart ? () {
+        if (ModalRoute.of(panel)?.isCurrent == true) {
+          Navigator.of(panel).pop(true);
+        }
+      } : null,
+    )),
     fitContent: true,
   );
+  return open == true;
 }
 
-/// Frozen, already-admitted Binance Spot ticker snapshot. There is no refresh,
-/// trading quote, chart opening, storage, or owner/account action here.
+/// Frozen, already-admitted Binance Spot ticker snapshot. Explicit chart
+/// intent is returned to the owning route; no request starts from this panel.
 class Preview34QuoteDetails extends StatelessWidget {
-  const Preview34QuoteDetails({super.key, required this.symbol, required this.admitted});
+  const Preview34QuoteDetails({
+    super.key,
+    required this.symbol,
+    required this.admitted,
+    this.requestChart,
+  });
   final TradeSymbol symbol;
   final PreviewMarketStat? admitted;
+  final VoidCallback? requestChart;
 
   static String _utc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
       .toIso8601String().replaceFirst('T', ' ').replaceFirst('Z', ' UTC');
@@ -74,6 +90,17 @@ class Preview34QuoteDetails extends StatelessWidget {
             textAlign: Directionality.of(context) == TextDirection.rtl
               ? TextAlign.right : TextAlign.left,
             style: TextStyle(color: p.ink, fontSize: 17, fontWeight: FontWeight.w700)),
+          if (requestChart != null && preview34CanInspectPublicQuote(symbol))
+            PreviewAction(
+              key: const Key('preview34-quote-open-chart'),
+              label: l('افتح شارت ${symbol.code}', 'Open ${symbol.code} chart'),
+              visibleLabel: l('فتح الشارت', 'Open chart'),
+              showLabel: true,
+              icon: Icons.show_chart,
+              contentAlignment: AlignmentDirectional.centerStart,
+              horizontalPadding: 0,
+              onPressed: requestChart,
+            ),
           if (stat == null)
             Padding(
               padding: const EdgeInsets.only(top: 10),

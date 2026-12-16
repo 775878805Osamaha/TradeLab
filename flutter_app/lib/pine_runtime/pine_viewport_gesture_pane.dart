@@ -7156,11 +7156,8 @@ final class _TrendPainter extends CustomPainter {
           }
         } else if (projected.gann case final gann?) {
           if (gann.bands.isNotEmpty) {
-            final band = Path();
-            for (final poly in gann.bands) {
-              band.addPolygon(poly, true);
-            }
-            canvas.drawPath(band, Paint()..color = drawingColor.withAlpha(line.fillAlpha(25)));
+            canvas.drawPath(gann.fillPath(),
+                Paint()..color = drawingColor.withAlpha(line.fillAlpha(25)));
           }
           final placedTags = <Offset>[];
           for (final path in gann.paths) {

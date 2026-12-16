@@ -37,6 +37,7 @@ class Preview34MarketsBrowse extends StatefulWidget {
     required this.onRefresh,
     required this.onChart,
     this.watch,
+    this.active = true,
     this.clock = DateTime.now,
   });
 
@@ -45,6 +46,7 @@ class Preview34MarketsBrowse extends StatefulWidget {
   final VoidCallback onRefresh;
   final ValueChanged<TradeSymbol> onChart;
   final WatchlistController? watch;
+  final bool active;
   final DateTime Function() clock;
 
   @override
@@ -186,10 +188,22 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
     );
   }
 
-  Future<void> _details(TradeSymbol symbol) => showPreview34PublicQuoteDetails(
-    context, symbol: symbol, quotes: widget.quotes,
-    sampledAt: widget.clock().millisecondsSinceEpoch,
-  );
+  Future<void> _details(TradeSymbol symbol) async {
+    if (!widget.active || !preview34CanInspectPublicQuote(symbol)) return;
+    final query = _query;
+    final requested = await showPreview34PublicQuoteDetails(
+      context, symbol: symbol, quotes: widget.quotes,
+      sampledAt: widget.clock().millisecondsSinceEpoch, offerChart: true,
+    );
+    if (!mounted || !widget.active || !requested || _query != query ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    for (final eligible in _search(query)) {
+      if (eligible.source == symbol.source && eligible.code == symbol.code) {
+        _open(eligible);
+        return;
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

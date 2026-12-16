@@ -40,8 +40,24 @@ final class PineGannGeometry {
 
   bool get visible =>
       paths.any((p) => p.strokes.isNotEmpty) || bands.isNotEmpty;
-  bool hit(Offset point) => paths.any((p) => p.strokes.any((segment) =>
-      PineWitnessTrend.distanceToSegment(point, segment.$1, segment.$2) <= 6));
+  bool hit(Offset point) {
+    if (!point.isFinite) return false;
+    if (paths.any((p) => p.strokes.any((segment) =>
+        PineWitnessTrend.distanceToSegment(point, segment.$1, segment.$2) <= 6))) {
+      return true;
+    }
+    // Bands are present only when fill is enabled. Test the same clipped
+    // polygons the painter uses, never the bounding box of a sloping fan.
+    return bands.isNotEmpty && fillPath().contains(point);
+  }
+
+  Path fillPath() {
+    final path = Path();
+    for (final polygon in bands) {
+      path.addPolygon(polygon, true);
+    }
+    return path;
+  }
 
   static PineGannGeometry? project(
     PineWitnessTrend drawing,

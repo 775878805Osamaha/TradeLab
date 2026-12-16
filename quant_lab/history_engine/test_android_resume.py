@@ -104,6 +104,58 @@ class AndroidArchiveResumeTest(TestCase):
         self.assertEqual(b.calls[1][1]["range"],f"bytes={BREAK_AT}-")
 
 
+    def test_incomplete_read_keeps_bounded_partial_bytes_and_resumes_exact_offset(self):
+        from http.client import IncompleteRead
+
+        class ShortResponse(Response):
+            def read1(self, size):
+                raise IncompleteRead(super().read(min(size, BREAK_AT)), size)
+
+        class PartialOrigin(Origin):
+            def open(self, request, *, timeout):
+                original = super().open(request, timeout=timeout)
+                if request.full_url != KEY.url:
+                    return original
+                data = original.getvalue()
+                original.close()
+                return ShortResponse(original.url, data, original.code, original.headers)
+
+        for offset in (0, BREAK_AT):
+            origin = PartialOrigin()
+            with self.assertRaisesRegex(BinanceArchiveError, "transfer interrupted"):
+                with self.open(origin):
+                    self.fail("incomplete response was published")
+            if offset:
+                self.assertEqual(origin.calls[1][1]["range"], f"bytes={offset}-")
+            self.assertEqual(self.path.stat().st_size, 512 + offset + BREAK_AT)
+        final = Origin()
+        with self.open(final) as verified:
+            self.assertEqual((verified.sha256, verified.row_count), (PIN, 1440))
+            rows = tuple(verified.iter_rows())
+        self.assertEqual(final.calls[1][1]["range"], f"bytes={2 * BREAK_AT}-")
+        self.assertEqual((rows[0][0], rows[-1][0]), (FROM//1000, FROM//1000 + 1439*60000))
+        self.assertFalse(self.path.exists())
+
+    def test_oversize_incomplete_read_never_retains_prefix(self):
+        from http.client import IncompleteRead
+
+        class Oversize(Response):
+            def read1(self, size):
+                raise IncompleteRead(b"x" * (size + 1), size)
+
+        class BadOrigin(Origin):
+            def open(self, request, *, timeout):
+                response = super().open(request, timeout=timeout)
+                if request.full_url != KEY.url:
+                    return response
+                response.close()
+                return Oversize(response.url, b"", response.code, response.headers)
+
+        with self.assertRaisesRegex(BinanceArchiveError, "exceeds declared length"):
+            with self.open(BadOrigin()):
+                self.fail("malformed partial response was published")
+        self.assertFalse(self.path.exists())
+
     @skipUnless(hasattr(os,"fork"),"requires Linux process-death simulation")
     def test_killed_process_resumes_written_prefix(self):
         class DyingResponse(Response):
