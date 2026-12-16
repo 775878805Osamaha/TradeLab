@@ -108,6 +108,8 @@ class NativeRuntimeTest(unittest.TestCase):
             # bootstrap to install this owned fixture and deterministic barrier.
             original_wire = HERE / "native_wire.py"
             boundary = path / "boundary"
+            reopen_hold = path / "reopen_hold"
+            reopen_entered = path / "reopen_entered"
             expiry = path / "expire"
             unexpected = path / "unexpected_dispatch"
             bootstraps = path / "bootstraps"
@@ -132,6 +134,13 @@ def new_replay_checked():
         symbol_mintick="0.01", wall_budget_seconds=10)
     class Fixture:
         def seek_strategy(self, request, **kwargs):
+            if request.get("command") == "deep_replay_reopen_latest" and Path({str(reopen_hold)!r}).exists():
+                Path({str(reopen_entered)!r}).touch()
+                deadline = monotonic() + 5
+                while not kwargs["cancelled"]():
+                    if monotonic() >= deadline:
+                        raise RuntimeError("fixture reopen cancellation timeout")
+                    sleep(.005)
             return history.seek_strategy(request, **kwargs)
         def execute(self, cmd, request, *, cancelled, processed=None, **kwargs):
             if cmd != "deep_backtest_run":

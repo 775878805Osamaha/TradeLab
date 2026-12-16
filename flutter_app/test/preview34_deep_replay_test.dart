@@ -97,6 +97,43 @@ final class StrategyDriver extends Driver
 }
 
 void main() {
+  for (final reopen in [false, true]) {
+    testWidgets('background retires protected checkpoint action (reopen=$reopen)',
+        (tester) async {
+      final driver = StrategyDriver()..canReopenCheckpoint = true;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+      ));
+      Finder by(String value) => find.byKey(ValueKey(value));
+      await tester.tap(by('preview34-deep-replay-date'));
+      await tester.pumpAndSettle();
+      await tester.enterText(by('preview34-history-date-input'), '2026-12-13 13:35');
+      await tester.pumpAndSettle();
+      await tester.tap(by('preview34-history-date-submit'));
+      await tester.pumpAndSettle();
+      driver.outcome = (cursor: 3, anchor: null, checkpointSaved: false, equity: '100.50');
+      driver.requests.single.$2.complete([bar(stop)]);
+      await tester.pumpAndSettle();
+      await tester.tap(by(reopen ? 'preview34-strategy-replay-reopen'
+          : 'preview34-strategy-replay-save'));
+      await tester.pump();
+      final cancellations = driver.cancels;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(driver.cancels, cancellations + 1);
+      driver.outcome = (cursor: 2, anchor: 2, checkpointSaved: true, equity: '99.00');
+      driver.requests.last.$2.complete([bar(reopen ? stop - step : stop)]);
+      await tester.pumpAndSettle();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(driver.requests, hasLength(2));
+      final chart = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+      expect(chart.historicalCandles.single.closeUtcMs, stop);
+      expect(find.text('100.50'), findsOneWidget);
+      expect(find.text('99.00'), findsNothing);
+    });
+  }
+
   testWidgets('reopen is explicit and retains the previous frame when no point verifies', (tester) async {
     final driver = StrategyDriver()..canReopenCheckpoint = true;
     await tester.pumpWidget(MaterialApp(

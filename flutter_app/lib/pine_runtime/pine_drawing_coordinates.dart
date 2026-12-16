@@ -13,7 +13,7 @@ abstract final class PineDrawingMarketCoordinates {
           ? PineWaveGeometry.anchors(drawing)
           : [
               drawing.first,
-              drawing.last,
+              if (!drawing.kind.hasExactSinglePoint) drawing.last,
               if (drawing.kind.hasExactThirdPoint)
                 if (drawing.channelAnchor case final basis?) basis,
               if (drawing.kind.hasExactFourthPoint)
@@ -23,6 +23,11 @@ abstract final class PineDrawingMarketCoordinates {
   static bool validAnchors(PineWitnessDrawingKind kind,
       List<PineWitnessAnchor> points, List<int> revealed,
       {required bool logarithmic}) {
+    if (kind.hasExactSinglePoint) {
+      return points.length == 1 && points.single.price.isFinite &&
+          (!logarithmic || points.single.price > 0) &&
+          PineWitnessTrend._indexOfTime(revealed, points.single.openUtcMs) != null;
+    }
     if (kind.hasExactThirdPoint) {
       if (points.length != (kind.hasExactFourthPoint ? 4 : 3) ||
           !_validPair(kind, (first: points[0], last: points[1]), revealed,
@@ -117,7 +122,7 @@ abstract final class PineDrawingMarketCoordinates {
   static bool valid(PineWitnessDrawingKind kind,
       PineMarketCoordinatePair coords, List<int> revealed,
       {required bool logarithmic}) =>
-      !kind.hasExactThirdPoint &&
+      !kind.hasExactThirdPoint && !kind.hasExactSinglePoint &&
       _validPair(kind, coords, revealed, logarithmic: logarithmic);
 
   static bool _validPair(PineWitnessDrawingKind kind,
@@ -217,7 +222,7 @@ final class _DrawingCoordinateEditorState
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(l('عدّل سعر النقطة ووقت افتتاح شمعة معروضة فقط.',
             'Edit the raw price and open time of an already revealed candle.')),
-        Wrap(spacing: 8, children: [
+        if (times.length > 1) Wrap(spacing: 8, children: [
           for (final (i, id, ar, en) in widget.line.kind.isWave
               ? [
                   for (var i = 0; i < times.length; i++)

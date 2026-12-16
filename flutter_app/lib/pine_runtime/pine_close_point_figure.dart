@@ -14,6 +14,19 @@ typedef PointFigureRun = ({
   int lastBox,
 });
 
+/// One revealed column summarized without materializing individual boxes.
+typedef PointFigureColumnReceipt = ({
+  int column,
+  bool rising,
+  int lowBox,
+  int highBox,
+  int boxes,
+  int firstEventIndex,
+  int lastEventIndex,
+  MarketEventAddress firstWitness,
+  MarketEventAddress lastWitness,
+});
+
 /// Traditional (fixed box size, fixed reversal count) Point & Figure from
 /// confirmed closes. Grid origin and first-column initialization are explicit
 /// TradeLab conventions, not unverified claims about another chart engine.
@@ -28,8 +41,8 @@ typedef PointFigureRun = ({
 /// Missing candles terminate the current path and reseed; highs/lows and
 /// unfinished closes never infer a crossing. One-step-back is not supported.
 final class PineClosePointFigure {
-  PineClosePointFigure._(
-      this.tape, this.boxUnits, this.reversalBoxes, this.calibrationBars, this.gapLedger);
+  PineClosePointFigure._(this.tape, this.boxUnits, this.reversalBoxes,
+      this.calibrationBars, this.gapLedger);
   final CausalMarketEventTape<PineChartCandle, PointFigureRun> tape;
   final int boxUnits;
   final int reversalBoxes;
@@ -68,6 +81,49 @@ final class PineClosePointFigure {
     return '$sign$whole.${fraction.replaceFirst(RegExp(r'0+$'), '')}';
   }
 
+  int _lowerBound(int from, int to, bool Function(PointFigureRun) precedes) {
+    while (from < to) {
+      final middle = from + (to - from) ~/ 2;
+      if (precedes(tape.events[middle])) {
+        from = middle + 1;
+      } else {
+        to = middle;
+      }
+    }
+    return from;
+  }
+
+  /// Report only the admitted prefix of the selected column. Grid bounds
+  /// are synthetic; each endpoint separately proves a raw source close.
+  PointFigureColumnReceipt? columnReceipt(MarketEventAddress address,
+      {required int revealedSourceCount}) {
+    final selected =
+        tape.resolve(address, revealedSourceCount: revealedSourceCount);
+    if (selected == null) return null;
+    final column = selected.display.column;
+    final first =
+        _lowerBound(0, selected.eventIndex + 1, (run) => run.column < column);
+    final last = _lowerBound(
+            selected.eventIndex,
+            tape.visibleCount(revealedSourceCount),
+            (run) => run.column <= column) -
+        1;
+    final begin = tape.events[first], end = tape.events[last];
+    return (
+      column: column,
+      rising: begin.rising,
+      lowBox: begin.rising ? begin.firstBox : end.lastBox,
+      highBox: begin.rising ? end.lastBox : begin.firstBox,
+      boxes: (begin.firstBox - end.lastBox).abs() + 1,
+      firstEventIndex: first,
+      lastEventIndex: last,
+      firstWitness:
+          tape.addressAt(first, revealedSourceCount: revealedSourceCount)!,
+      lastWitness:
+          tape.addressAt(last, revealedSourceCount: revealedSourceCount)!,
+    );
+  }
+
   /// Resolve one displayed box into its exact raw source close, without
   /// expanding the synthetic grid or seeking into hidden source rows.
   MarketEventAddress? addressForBox({
@@ -77,23 +133,11 @@ final class PineClosePointFigure {
   }) {
     final count = tape.visibleCount(revealedSourceCount);
     if (column < 0 || boxIndex <= 0 || count == 0) return null;
-    int lowerBound(int from, int to, bool Function(PointFigureRun) precedes) {
-      while (from < to) {
-        final middle = from + (to - from) ~/ 2;
-        if (precedes(tape.events[middle])) {
-          from = middle + 1;
-        } else {
-          to = middle;
-        }
-      }
-      return from;
-    }
-
-    final first = lowerBound(0, count, (run) => run.column < column);
+    final first = _lowerBound(0, count, (run) => run.column < column);
     if (first == count || tape.events[first].column != column) return null;
     final ascending = tape.events[first].rising;
-    final end = lowerBound(first, count, (run) => run.column <= column);
-    final i = lowerBound(first, end,
+    final end = _lowerBound(first, count, (run) => run.column <= column);
+    final i = _lowerBound(first, end,
         (run) => ascending ? run.lastBox < boxIndex : run.lastBox > boxIndex);
     if (i == end) return null;
     final run = tape.events[i];

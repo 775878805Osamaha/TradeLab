@@ -14,6 +14,28 @@ PineChartCandle row(int n, double price, {bool confirmed = true}) =>
     );
 
 void main() {
+  test('column endpoints honor revealed cutoff and never expand the box grid',
+      () {
+    final source = [
+      row(0, 1.0),
+      row(1, 10.0),
+      row(2, 12.0),
+    ];
+    final model = PineClosePointFigure.fromRevealed(source, source.length,
+        boxSize: .00000001, reversalBoxes: 3);
+    final addr = model.tape.addressAt(0, revealedSourceCount: 2)!;
+    final before = model.columnReceipt(addr, revealedSourceCount: 2)!;
+    expect(before.boxes, 900000000);
+    expect(before.lastWitness.sourceOrdinal, 1);
+    final more = model.columnReceipt(addr, revealedSourceCount: 3)!;
+    expect(more.boxes, 1100000000);
+    expect(more.lastWitness.sourceOrdinal, 2);
+    expect(model.columnReceipt(addr, revealedSourceCount: 1), isNull);
+    final other = PineClosePointFigure.fromRevealed(source, source.length,
+        boxSize: 1, reversalBoxes: 3);
+    expect(other.columnReceipt(addr, revealedSourceCount: 3), isNull);
+  });
+
   test('ruler grid prints all decimal digits beyond binary-double precision',
       () {
     final model = PineClosePointFigure.fromRevealed(const [], 0,

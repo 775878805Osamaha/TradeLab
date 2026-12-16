@@ -372,7 +372,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         !identical(_drawings[index], observed)) return;
     if (listEquals(value, PineDrawingMarketCoordinates.anchors(observed))) return;
     final updated = observed.copyWith(
-        first: value[0], last: value[1],
+        first: value[0],
+        last: observed.kind.hasExactSinglePoint ? value[0] : value[1],
         channelAnchor: observed.kind.hasExactThirdPoint ? value[2] : null,
         fourthAnchor: observed.kind.hasExactFourthPoint ? value[3] : null,
         extraPathAnchors: observed.kind.isWave
@@ -387,6 +388,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     setState(() {
       _endGesture();
       _recordDrawingChange();
+      if (identical(_openPin, observed)) _openPin = null;
       _drawings = [..._drawings]..[index] = updated;
     });
   }
@@ -3210,6 +3212,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   ? previewLabel(panel, 'ألغِ القفل لتغيير الموضع', 'Unlock to change coordinates')
                   : observed.kind.isWave
                       ? previewLabel(panel, 'تعديل جميع نقاط الموجة', 'Edit every wave pivot')
+                      : observed.kind.hasExactSinglePoint
+                          ? previewLabel(panel, 'تعديل نقطة الرسم بدقة', 'Edit the anchor exactly')
                       : observed.kind.hasExactFourthPoint
                           ? previewLabel(panel, 'تعديل النقاط الأربع بدقة', 'Edit all four points exactly')
                       : observed.kind.hasExactThirdPoint
@@ -5210,8 +5214,10 @@ enum PineWitnessDrawingKind {
 
   bool get isFibResistance => this == fibSpeedFan || this == fibSpeedArcs;
 
+  bool get hasExactSinglePoint => this == priceLabel || this == pin || this == chartText;
+
   bool get hasExactMarketCoordinates =>
-      this == trend || this == ray || this == extendedLine ||
+      hasExactSinglePoint || this == trend || this == ray || this == extendedLine ||
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
       this == ellipse || this == circle || isFibResistance || isGann ||

@@ -1,12 +1,17 @@
 """Streaming Pine series helpers with bounded sample windows."""
 from pine_ta_window import TAScalarWindow
+from pine_primitives import REQUEST_BAR_FIELDS
 from math import fsum, isfinite
 from itertools import islice
 from dataclasses import replace
 
 
 SERIES_TA_NAMES = frozenset(("barssince","valuewhen","cum","rising","falling"))
-CURRENT_FIELDS = frozenset(("open","high","low","close","volume","time","time_close","bar_index"))
+VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt", "ta.wad", "ta.wvad"})
+# Exact child-context variables that advance once per underlying bar; unlike
+# TA calls, ordinary local variables, or dynamic/history-dependent selectors,
+# re-reading them at a distinct lexical site does not change their state.
+CURRENT_FIELDS = REQUEST_BAR_FIELDS | VOLUME_SERIES | {"ta.tr"}
 MAX_WINDOW = 5000
 
 

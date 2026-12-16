@@ -201,6 +201,24 @@ void main() {
     expect(t.widget<Text>(market).data, 'Original market close: 105.4');
     expect(t.widget<Text>(level).data, 'Synthetic box level: 105',
         reason: 'stepping selects the terminal box of this witnessed run');
+    final details =
+        find.byKey(const Key('preview34-point-figure-column-receipt'));
+    await t.ensureVisible(details);
+    await t.tap(details);
+    await t.pumpAndSettle();
+    expect(find.text('Column X 1 · 5 synthetic boxes'), findsOneWidget);
+    expect(find.text('Synthetic grid range: 101 – 105'), findsOneWidget);
+    for (final (end, raw) in [('first', '101.0'), ('last', '105.4')]) {
+      final button = find.byKey(Key('preview34-point-figure-column-$end'));
+      await t.ensureVisible(button);
+      await t.tap(button);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(market).data, 'Original market close: $raw');
+    }
+    await t.ensureVisible(details);
+    await t.tap(details);
+    await t.pumpAndSettle();
+
     await t.ensureVisible(size);
     await t.enterText(size, '2.5');
     await t.enterText(reversal, '2');
@@ -516,17 +534,19 @@ void main() {
         painter.model.exactPriceForBox(painter.top) as String;
     expect(exactAxisLevel.split('.').last, hasLength(8));
 
-    Future<void> record(String? file) async {
+    Future<void> record(String? file, {bool fromTop = true}) async {
       final scroll = t.state<ScrollableState>(find
           .descendant(
               of: find.byType(SingleChildScrollView),
               matching: find.byType(Scrollable))
           .first);
-      scroll.position.jumpTo(0);
-      await t.pumpAndSettle();
-      expect(scroll.position.pixels, 0);
-      expect(t.getTopLeft(p('mode')).dy,
-          lessThan(t.getTopLeft(p('atr-length')).dy));
+      if (fromTop) {
+        scroll.position.jumpTo(0);
+        await t.pumpAndSettle();
+        expect(scroll.position.pixels, 0);
+        expect(t.getTopLeft(p('mode')).dy,
+            lessThan(t.getTopLeft(p('atr-length')).dy));
+      }
       if (file == null) return;
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {
@@ -549,6 +569,23 @@ void main() {
         'إغلاق السوق الأصلي: ${exact.candle.close}');
     expect(t.widget<TextField>(p('atr-length')).controller!.text, '14');
     await record(evidence?.replaceFirst(RegExp(r'\.png$'), '-AR.png'));
+    final receiptAction = p('column-receipt');
+    await t.ensureVisible(receiptAction);
+    await t.tap(receiptAction);
+    await t.pumpAndSettle();
+    final observed = <int>[];
+    for (final end in ['first', 'last']) {
+      final text = t.widget<Text>(p('column-$end-source')).data!.split(' · ');
+      final close = DateTime.parse(text.last).millisecondsSinceEpoch;
+      final original = source.singleWhere((bar) => bar.closeUtcMs == close);
+      expect(double.parse(text.first), original.candle.close);
+      observed.add(close);
+    }
+    expect(observed[0], lessThanOrEqualTo(observed[1]));
+    await t.ensureVisible(p('column-last-source'));
+    await t.pumpAndSettle();
+    await record(evidence?.replaceFirst(RegExp(r'\.png$'), '-Column-AR.png'),
+        fromTop: false);
     expect(t.takeException(), isNull);
   }, skip: receipt == null);
 }

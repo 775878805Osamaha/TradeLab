@@ -67,7 +67,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
   int _box = 0, _column = -1;
   int _priceCenter = 1, _right = 0;
   int _minBox = 1, _maxBox = 1;
-  bool _invalid = false, _restoreFailed = false;
+  bool _invalid = false, _restoreFailed = false, _showColumn = false;
   late Preview34PointFigurePreset _committed;
   var _drag = Offset.zero;
   ({double column, double row, double cell, double scale})? _pinch;
@@ -84,6 +84,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     if (widget.symbol != oldWidget.symbol ||
         !identical(widget.source, oldWidget.source)) {
       _model = null;
+      _showColumn = false;
       _selected = _inspected = null;
       _inspectedPriceUnits = null;
       _pinch = null;
@@ -348,6 +349,57 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     _rememberZoom();
   }
 
+  Widget _columnReceipt(BuildContext context, PineClosePointFigure model,
+      PointFigureColumnReceipt receipt, int selectedEvent) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final low = model.exactPriceForBox(receipt.lowBox);
+    final high = model.exactPriceForBox(receipt.highBox);
+    final mark = receipt.rising ? 'X' : 'O';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(
+          l('عمود $mark ${receipt.column + 1} · ${receipt.boxes} صندوقًا محسوبًا',
+              'Column $mark ${receipt.column + 1} · ${receipt.boxes} synthetic boxes'),
+          key: const Key('preview34-point-figure-column-summary')),
+      Text(
+          l('نطاق الشبكة المحسوب: $low – $high',
+              'Synthetic grid range: $low – $high'),
+          key: const Key('preview34-point-figure-column-range')),
+      for (final (id, index, witness, ar, en) in [
+        (
+          'first',
+          receipt.firstEventIndex,
+          receipt.firstWitness,
+          'أول إغلاق مساهم',
+          'First contributing close'
+        ),
+        (
+          'last',
+          receipt.lastEventIndex,
+          receipt.lastWitness,
+          'آخر إغلاق مساهم',
+          'Last contributing close'
+        ),
+      ]) ...[
+        PreviewAction(
+          key: Key('preview34-point-figure-column-$id'),
+          label: l(ar, en),
+          showLabel: true,
+          onPressed: selectedEvent == index || !identical(model, _model)
+              ? null
+              : () {
+                  if (identical(model, _model)) _inspectRun(index);
+                },
+        ),
+        Text(
+            '${model.tape.source[witness.sourceOrdinal].candle.close} · ${DateTime.fromMillisecondsSinceEpoch(witness.sourceUtcMs, isUtc: true).toIso8601String()}',
+            key: Key('preview34-point-figure-column-$id-source'),
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: p.muted, fontSize: 12)),
+      ],
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -358,6 +410,19 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     final selection = tape == null || address == null
         ? null
         : tape.resolve(address, revealedSourceCount: tape.source.length);
+    final column = _showColumn && model != null && address != null
+        ? model.columnReceipt(address, revealedSourceCount: tape!.source.length)
+        : null;
+    final narrow = MediaQuery.sizeOf(context).width < 250;
+    final toggleColumn = PreviewAction(
+      key: const Key('preview34-point-figure-column-receipt'),
+      label: l('إغلاقات العمود الأصلية', 'Column source closes'),
+      icon: Icons.list_alt,
+      selected: _showColumn,
+      onPressed: selection == null
+          ? null
+          : () => setState(() => _showColumn = !_showColumn),
+    );
     return Padding(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -465,6 +530,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
                 l('اعرض الصندوق المحدد', 'Show selected box'),
                 l('المحدد', 'Selected'),
                 selection == null ? null : _showInspection),
+            if (narrow) toggleColumn,
           ]),
           Row(children: [
             _nav('zoom-out', l('تصغير شبكة الصناديق', 'Zoom out grid'), '-',
@@ -491,6 +557,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
                   ? () => _inspectRun(selection.eventIndex + 1)
                   : null,
             ),
+            if (!narrow) toggleColumn,
           ]),
           SizedBox(
             height: widget.height,
@@ -608,6 +675,8 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
               textDirection: TextDirection.ltr,
               key: const Key('preview34-point-figure-source-time'),
               style: TextStyle(color: palette.muted, fontSize: 12)),
+          if (column != null)
+            _columnReceipt(context, model, column, selection.eventIndex),
         ],
       ]),
     );

@@ -78,7 +78,7 @@ void main() {
     testWidgets(
         'Preview chart draws price labels and note pins over synthetic candles (${ar ? 'ar' : 'en'})',
         (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -160,7 +160,7 @@ void main() {
           (tester.widget<CustomPaint>(plot).painter as dynamic).lines
               as List<PineWitnessTrend>;
 
-      await _capture(tester, figure, '$language-390-candles');
+      await _capture(tester, figure, '$language-320-candles');
       await tools();
       final priceLabel = find.text(ar ? 'ملصق السعر' : 'Price label');
       expect(priceLabel, findsOneWidget);
@@ -207,6 +207,40 @@ void main() {
       expect(copy.last.first, copy.last.last);
       expect(copy.last.note, memo);
 
+      for (var i = 0; i < 2; i++) {
+        final before = lines()[i];
+        await select(i);
+        await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+        await tap(key('drawing-exact-coordinates'));
+        expect(key('drawing-coordinate-last'), findsNothing);
+        const utc = 1700000000000 + 20 * 300000;
+        Future<void> enter(Finder field, String value) async {
+          await tester.enterText(field, value);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+        await enter(key('drawing-coordinate-time-0'),
+            PineDrawingMarketCoordinates.utcLabel(utc + 1));
+        await tap(key('drawing-coordinate-apply'));
+        expect(key('drawing-coordinate-time-0'), findsOneWidget);
+        expect(lines()[i], same(before));
+        await enter(key('drawing-coordinate-time-0'),
+            PineDrawingMarketCoordinates.utcLabel(utc));
+        await enter(key('drawing-coordinate-price-0'), ar ? '١٠٧٫١٢٥' : '107.125');
+        await _capture(tester, figure, '$language-320-exact-anchor-$i');
+        await tap(key('drawing-coordinate-apply'));
+        final anchor = lines()[i];
+        expect(anchor.first, (openUtcMs: utc, price: 107.125));
+        expect(anchor.last, anchor.first);
+        expect(anchor.note, before.note);
+        expect(anchor.strokeWidth, before.strokeWidth);
+        final edited = (tester.widget<CustomPaint>(plot).painter as dynamic).layout
+            as PineWitnessDrawingLayout;
+        expect(edited.forDrawing(anchor)?.annotation, isNotNull);
+        await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
+        expect(lines()[i], same(before));
+      }
+
       final dynamic paint = tester.widget<CustomPaint>(plot).painter;
       final layout = paint.layout as PineWitnessDrawingLayout;
       final model = layout.forDrawing(withNote)!;
@@ -225,12 +259,12 @@ void main() {
                 .getSemanticsData()
                 .hasAction(ui.SemanticsAction.tap),
             isTrue);
-        await _capture(tester, figure, '$language-390-collapsed');
+        await _capture(tester, figure, '$language-320-collapsed');
         await tester.tapAt(origin + model.first.translate(0, -7));
         await tester.pumpAndSettle(const Duration(milliseconds: 350));
         expect(hide, findsOneWidget);
         expect(find.semantics.byLabel(memo), findsOneWidget);
-        await _capture(tester, figure, '$language-390-expanded');
+        await _capture(tester, figure, '$language-320-expanded');
         await tester.tapAt(origin + model.first.translate(0, -7));
         await tester.pumpAndSettle(const Duration(milliseconds: 350));
         expect(show, findsOneWidget);

@@ -62,10 +62,13 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     if (_foreground == foreground) return;
     setState(() {
       _foreground = foreground;
-      // An already-dispatched seek can retire normally; never schedule another
-      // while backgrounded, or restart playback automatically on resume.
+      // Ordinary seeks may retire normally. No playback can start while
+      // backgrounded, and foregrounding never restarts it automatically.
       if (!_foreground) _stopPlayback();
     });
+    // The visible frame is the user's authority for these explicit actions.
+    // Do not publish a newly saved or reopened frame from an inactive pane.
+    if (!foreground && (_saving || _reopening)) _cancel();
   }
 
   void _stopPlayback() {

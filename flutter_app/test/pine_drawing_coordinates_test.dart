@@ -202,6 +202,34 @@ void main() {
     }
   });
 
+  test('single-point annotation coordinates round trip in v1 without changing note', () {
+    const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+    final source = (openUtcMs: starts[1], price: 109.125678);
+    for (final kind in [
+      PineWitnessDrawingKind.priceLabel,
+      PineWitnessDrawingKind.pin,
+      PineWitnessDrawingKind.chartText,
+    ]) {
+      bool valid(List<PineWitnessAnchor> points, {bool log = false}) =>
+          PineDrawingMarketCoordinates.validAnchors(kind, points, starts,
+              logarithmic: log);
+      expect(valid([source]), isTrue);
+      expect(valid([source, source]), isFalse);
+      expect(valid([(openUtcMs: source.openUtcMs + 1, price: source.price)]), isFalse);
+      expect(valid([(openUtcMs: source.openUtcMs, price: double.infinity)]), isFalse);
+      expect(valid([(openUtcMs: source.openUtcMs, price: 0.0)], log: true), isFalse);
+      final item = PineWitnessTrend(source, source, kind: kind, palette: 2,
+          note: kind == PineWitnessDrawingKind.priceLabel ? '' : 'existing note');
+      final encoded = PineDrawingShelfCodec.encode(scope, [item], starts);
+      final restored = PineDrawingShelfCodec.decode(scope, encoded, starts).single;
+      expect(PineDrawingMarketCoordinates.anchors(restored), [source]);
+      expect(restored.last, source);
+      expect(restored.palette, item.palette);
+      expect(restored.note, item.note);
+    }
+    expect(PineWitnessDrawingKind.anchoredText.hasExactMarketCoordinates, isFalse);
+  });
+
   test('all Elliott pivots must be revealed, ordered and valid together', () {
     final opens = [for (var i = 0; i < 8; i++) 1000000 + i * 5000];
     final points = [

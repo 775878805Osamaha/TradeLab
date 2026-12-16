@@ -9,7 +9,7 @@ from pine_ta import TA_NAMES
 from pine_ta_extended import TA_EXTENDED_NAMES
 from pine_ta_stage12 import TA_STAGE12_NAMES
 from pine_ta_statistics import TA_STATISTICS_NAMES
-from pine_series_ops import SERIES_TA_NAMES
+from pine_series_ops import SERIES_TA_NAMES, VOLUME_SERIES
 from pine_alerts import ALERT_FREQUENCIES
 from pine_table_point import TABLE_OPERATIONS, TABLE_POINT_CONSTANTS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS
 from pine_tabular_collections import MAP_METHODS, MATRIX_METHODS
@@ -153,7 +153,6 @@ NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_
           "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
 NATIVE.update({name: (1, 2) for name in CALENDAR_PARTS})
 NATIVE.update({name: (1, 65) for name in LOG_CALLS})
-VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt", "ta.wad", "ta.wvad"})
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
             "barstate.ishistory", "barstate.isrealtime"} | PRICE_AVERAGE_FIELDS | VOLUME_SERIES | set(WEEKDAY_CONSTANTS)

@@ -567,6 +567,21 @@ plot(close)
           openedFrame['frame_sha256'] == sha,
       'reopen did not return the exact signed earlier checkpoint',
     );
+    final held = File('$directory/reopen_hold')..writeAsStringSync('hold');
+    final entered = File('$directory/reopen_entered');
+    final blocked = checkpointHost
+        .deepReplayReopenLatest(
+          {...identity, 'close_ms': 180000},
+          source: script,
+          inputs: const {},
+          archiveSha256: pin,
+        )
+        .then((_) => false, onError: (Object error) => error is StateError);
+    await waitFor(entered.existsSync);
+    await checkpointHost.dispose();
+    require(await blocked, 'retired checkpoint reopen exposed a reply');
+    held.deleteSync();
+    entered.deleteSync();
   } finally {
     await checkpointHost.dispose();
   }
