@@ -1305,8 +1305,12 @@ class PineRuntime:
             current.update(binding)
             function_depth+=1
             callsites.append((t.line,t.column))
-            for n in binding:
+            for n,dtype,_ in f.body:
                 local_keys[n]=("param",tuple(callsites),n)
+                # An explicitly typed missing parameter otherwise has no
+                # value from which assignment/tuple binding can infer type.
+                if binding[n] is None and dtype in {"int","float","string","color"}:
+                    types[n]=dtype
             try:
                 if f.expr.tag=="function_block":
                     result=[None]

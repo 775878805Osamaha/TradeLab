@@ -405,6 +405,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   _Run _state = _Run.idle;
   int _processed = 0, _target = 0, _epoch = 0;
   bool _observedProgress = false;
+  bool _confirmingBack = false;
   final _clock = Stopwatch();
   Timer? _ticks;
   PreviewDeepCancellation? _cancellation;
@@ -545,6 +546,50 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   void _cancel() {
     _cancellation?.cancel();
     if (mounted && _busy) setState(() => _state = _Run.cancelling);
+  }
+
+  Future<void> _backWhileRunning() async {
+    final job = _cancellation;
+    if (_confirmingBack || job == null || job.requested ||
+        _state != _Run.running) return;
+    final epoch = _epoch;
+    _confirmingBack = true;
+    try {
+      final stop = await showPreviewPanel<bool>(
+        context,
+        previewLabel(context, 'الاختبار ما زال يعمل', 'Backtest still running'),
+        Builder(builder: (panel) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PreviewRow(
+              key: const ValueKey('deep-back-keep-running'),
+              title: previewLabel(panel, 'متابعة التشغيل', 'Keep simulation running'),
+              subtitle: previewLabel(panel,
+                'العودة إلى تقدم هذا الاختبار.',
+                'Return to this run’s progress.'),
+              onTap: () => Navigator.of(panel).pop(false),
+            ),
+            PreviewRow(
+              key: const ValueKey('deep-back-confirm-cancel'),
+              title: previewLabel(panel, 'إلغاء هذا التشغيل', 'Cancel this run'),
+              subtitle: previewLabel(panel,
+                'لن يُنشر تقرير عند الإلغاء.',
+                'A cancelled run publishes no report.'),
+              onTap: () => Navigator.of(panel).pop(true),
+            ),
+          ],
+        )),
+        compact: true,
+        fitContent: true,
+      );
+      if (mounted && stop == true && _epoch == epoch &&
+          identical(_cancellation, job) && !job.requested &&
+          _state == _Run.running) {
+        _cancel();
+      }
+    } finally {
+      _confirmingBack = false;
+    }
   }
 
   Future<void> _run(PreviewDeepWindow window, int count) async {
@@ -758,7 +803,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     return PopScope(
       canPop: !_busy,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _busy) _cancel();
+        if (!didPop && _busy) unawaited(_backWhileRunning());
       },
       child: Scaffold(
         backgroundColor: colors.surface,
@@ -770,11 +815,12 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                 allowTwoTitleLines: true,
                 actions: [
                   PreviewAction(
+                    key: const ValueKey('deep-back'),
                     label: l('رجوع', 'Back'),
                     icon: Icons.arrow_back,
                     onPressed: () {
                       if (_busy) {
-                        _cancel();
+                        unawaited(_backWhileRunning());
                       } else {
                         Navigator.of(context).maybePop();
                       }

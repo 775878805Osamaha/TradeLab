@@ -318,6 +318,9 @@ class Preview34TpoPilot extends StatefulWidget {
 class _TpoState extends State<Preview34TpoPilot> {
   final _scroll = ScrollController();
   late final TextEditingController _rowInput;
+  final _areaInput = TextEditingController(text: '70');
+  late BinanceTpoValueArea _valueArea;
+  bool _editArea = false, _invalidArea = false;
   late List<List<BinanceTpoCell?>> _rows;
   late BinanceTpoCell _selected;
   late BinanceTpoPrint _inspected;
@@ -339,6 +342,9 @@ class _TpoState extends State<Preview34TpoPilot> {
 
   void _takeReceipt() {
     _profile = widget.receipt.profile;
+    _valueArea = _profile.defaultValueArea;
+    _areaInput.text = '${_valueArea.percent}';
+    _editArea = _invalidArea = false;
     _rowInput.text = '${_profile.rowTicks}';
     _invalidRow = false;
     _rows = _grid(_profile);
@@ -395,6 +401,7 @@ class _TpoState extends State<Preview34TpoPilot> {
       final grid = _grid(projected);
       setState(() {
         _profile = projected;
+        _valueArea = projected.valueArea(percent: _valueArea.percent);
         _selected = anchored;
         _rows = grid;
         _invalidRow = false;
@@ -406,9 +413,29 @@ class _TpoState extends State<Preview34TpoPilot> {
     }
   }
 
+  void _applyArea() {
+    final percent = int.tryParse(_ascii(_areaInput.text).trim());
+    if (percent == null || percent < 1 || percent > 100) {
+      setState(() => _invalidArea = true);
+      return;
+    }
+    setState(() {
+      _valueArea = _profile.valueArea(percent: percent);
+      _areaInput.text = '$percent';
+      _invalidArea = false;
+    });
+  }
+
+  void _focusAreaBoundary(BinanceTradeTpo profile, BinanceTpoCell cell) {
+    if (!identical(profile, _profile)) return;
+    _inspect(cell);
+    _centerAfterLayout();
+  }
+
   @override
   void dispose() {
     _rowInput.dispose();
+    _areaInput.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -446,7 +473,9 @@ class _TpoState extends State<Preview34TpoPilot> {
     final profile = _profile;
     final poc = profile.pointOfControl;
     final pocBand = _band(profile, poc.firstCell.row);
-    final va = profile.defaultValueArea;
+    final va = _valueArea;
+    final lowCell = profile.firstCellInRow(va.lowRow);
+    final highCell = profile.firstCellInRow(va.highRow);
     final val = _price(profile.rowFloorUnits(va.lowRow));
     final vah = _price(profile.rowCeilingUnits(va.highRow));
     final witness = _inspected;
@@ -583,6 +612,64 @@ class _TpoState extends State<Preview34TpoPilot> {
                             textDirection: TextDirection.ltr,
                             style: TextStyle(color: p.accent, fontSize: 12),
                           ),
+                          Wrap(
+                            spacing: 4,
+                            children: [
+                              PreviewAction(
+                                key: const Key('preview34-tpo-edit-value-area'),
+                                label: l('تعديل نسبة منطقة القيمة',
+                                    'Change value-area percentage'),
+                                visibleLabel: '${va.percent}%',
+                                icon: Icons.tune,
+                                showLabel: true,
+                                selected: _editArea,
+                                onPressed: () => setState(
+                                    () => _editArea = !_editArea),
+                              ),
+                              for (final (id, cell) in [
+                                ('VAL', lowCell),
+                                ('VAH', highCell),
+                              ])
+                                PreviewAction(
+                                  key: Key('preview34-tpo-focus-$id'),
+                                  label: l('انتقل إلى أول فترة مثبتة عند $id',
+                                      'Go to earliest witnessed block at $id'),
+                                  visibleLabel: id,
+                                  showLabel: true,
+                                  onPressed: cell == null ? null
+                                      : () => _focusAreaBoundary(profile, cell),
+                                ),
+                            ],
+                          ),
+                          if (_editArea)
+                            Row(children: [
+                              Expanded(child: TextField(
+                                key: const Key('preview34-tpo-value-area-percent'),
+                                controller: _areaInput,
+                                textDirection: TextDirection.ltr,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  labelText: l('نسبة الخلايا الزمنية',
+                                      'Occupied cells (%)'),
+                                ),
+                              )),
+                              PreviewAction(
+                                key: const Key('preview34-tpo-value-area-apply'),
+                                label: l('تطبيق', 'Apply'),
+                                showLabel: true,
+                                onPressed: () {
+                                  _applyArea();
+                                  FocusScope.of(context).unfocus();
+                                },
+                              ),
+                            ]),
+                          if (_editArea && _invalidArea)
+                            Text(
+                              l('أدخل نسبة بين 1 و100. بقيت المنطقة السابقة.',
+                                  'Use 1–100%. The previous area is unchanged.'),
+                              key: const Key('preview34-tpo-value-area-invalid'),
+                            ),
                           if (_invalidRow)
                             Text(
                               l(

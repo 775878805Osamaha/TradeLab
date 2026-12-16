@@ -312,7 +312,7 @@ class HistoryStore:
             if completed is None:
                 db.execute("INSERT INTO completed_parts VALUES(?,?,?,?,?,?,?,?,?)",(*identity,*expected))
 
-    def part_digest(self,key,provenance_id,*,expected_coverage=None,check_cancelled=None):
+    def part_digest(self,key,provenance_id,*,expected_coverage=None,within=None,check_cancelled=None):
         """Return the pinned source digest only for verified, complete coverage."""
         self._validate_edition(key,provenance_id)
         identity = (*key.identity(),provenance_id)
@@ -321,6 +321,11 @@ class HistoryStore:
         if row is None:
             return None
         require(expected_coverage is None or row == expected_coverage,"history_part_changed")
+        if within is not None:
+            # An edition may be sparse, but cannot claim another period's rows.
+            first, end = row[:2]
+            require(type(first) is int and type(end) is int
+                    and within[0] <= first < end <= within[1], "history_part_window")
         pin = self._conn.execute("SELECT sha FROM editions WHERE "+WHERE+" AND logical_id=?",identity).fetchone()
         require(pin is not None and type(pin[0]) is str and SHA.fullmatch(pin[0]),"history_edition_missing_or_changed")
         self._verify_part(key,*row,check_cancelled=check_cancelled)

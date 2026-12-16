@@ -124,6 +124,44 @@ class HistoryJobsTest(unittest.TestCase):
         self.assertEqual(tuple(downloads), retried.published)
         self.assertEqual(tuple(self.store.iter_rows(self.key))[-600:], known)
 
+    def test_late_outside_utc_partition_rolls_back_all_rows_and_resume_marker(self):
+        day_end = START + 1440*FRAME
+        good = self.rows
+        # The first transfer batch is valid. Only the final sorted candle is
+        # from the next day, despite the adapter naming the correct edition.
+        self.rows = good[:-1] + (good[-1]._replace(open_ms=day_end, end_ms=day_end+FRAME),)
+        with self.assertRaisesRegex(ValueError, "outside Binance UTC archive period"):
+            sync_binance_archives(self.store, self.key, ("2025-01-01",),
+                                  bucket="daily", downloader=self.download)
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), ())
+        self.assertIsNone(self.store.part_digest(self.key, self.network[0]))
+        self.rows = good
+        retry = sync_binance_archives(self.store, self.key, ("2025-01-01",),
+                                    bucket="daily", downloader=self.download)
+        self.assertEqual(retry.newly_verified_rows, 600)
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), good)
+
+    def test_existing_edition_outside_its_named_period_cannot_resume(self):
+        from hashlib import sha256
+        from history_engine.schema import update_row_digest
+
+        # A self-consistent old local receipt, populated through the normal
+        # generic store API, legitimately passes the store's row digest check.
+        logical = "binance-spot-klines/daily/BTCUSDT-1m-2025-01-02"
+        self.store.ingest(self.key, self.rows, provenance_id=logical, sha256=PIN)
+        digest = sha256()
+        for row in self.rows:
+            update_row_digest(digest, row)
+        self.store.complete_part(self.key, logical, PIN, first_open_ms=self.rows[0].open_ms,
+                                 end_ms=self.rows[-1].end_ms, row_count=len(self.rows),
+                                 row_sha256=digest.hexdigest())
+        self.assertEqual(self.store.part_digest(self.key, logical), PIN)
+        with self.assertRaisesRegex(ValueError, "history_part_window"):
+            sync_binance_archives(self.store, self.key, ("2025-01-01", "2025-01-02"),
+                                  bucket="daily", downloader=self.download)
+        self.assertEqual(self.network, [])
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), self.rows)
+
     def test_cancel_rolls_back_partial_then_reverifies_before_resuming(self):
         original = self.store.ingest
         ingested = 0

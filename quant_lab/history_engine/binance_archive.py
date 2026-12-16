@@ -81,6 +81,12 @@ class BinanceArchiveKey:
         return date(first.year, first.month + 1, 1)
 
     @property
+    def period_bounds_ms(self):
+        """Canonical UTC half-open window shared by validation and admission."""
+        return ((self.start_date - _EPOCH).days * 86_400_000,
+                (self.end_date - _EPOCH).days * 86_400_000)
+
+    @property
     def interval_ms(self):
         return INTERVAL_MS[self.interval]
 
@@ -172,8 +178,7 @@ def _inspect_eocd(source):
 
 
 def _rows(key, source, check):
-    start = (key.start_date - _EPOCH).days * 86_400_000
-    end = (key.end_date - _EPOCH).days * 86_400_000
+    start, end = key.period_bounds_ms
     width = key.interval_ms
     unit = 1000 if key.start_date >= _MICROSECOND_CUTOVER else 1
     max_rows = (end - start) // width

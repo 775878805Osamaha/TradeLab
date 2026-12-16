@@ -558,6 +558,60 @@ void main() {
     expect(receipts, isEmpty);
   });
 
+  for (final lang in ['ar', 'en']) {
+    testWidgets('back is an explicit choice for an active run ($lang)',
+        (tester) async {
+      final driver = _Driver(mounted());
+      final receipts = <PreviewDeepReceipt>[];
+      await pump(tester,
+          driver: driver, locale: Locale(lang), onVerified: receipts.add);
+      await tester.tap(k('deep-run'));
+      await tester.pumpAndSettle();
+      driver.processed(9);
+      await tester.tap(k('deep-back'));
+      await tester.pumpAndSettle();
+      expect(k('deep-back-keep-running'), findsOneWidget);
+      expect(driver.cancellation.requested, isFalse);
+      await tester.tap(k('deep-back-keep-running'));
+      await tester.pumpAndSettle();
+      expect(driver.cancellation.requested, isFalse);
+      expect(driver.starts, 1);
+      expect(k('deep-cancel'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(k('deep-back-confirm-cancel'), findsOneWidget);
+      expect(driver.cancellation.requested, isFalse);
+      await tester.tap(k('deep-back-confirm-cancel'));
+      await tester.pumpAndSettle();
+      expect(driver.cancellation.requested, isTrue);
+      driver.finish();
+      await tester.pumpAndSettle();
+      expect(receipts, isEmpty);
+      expect(find.text(lang == 'ar' ? 'أُلغي التشغيل، ولم يُنشر تقرير' :
+        'Canceled; no report published'), findsOneWidget);
+    });
+  }
+
+  testWidgets('an old Back prompt cannot cancel an already verified report',
+      (tester) async {
+    final driver = _Driver(mounted());
+    final receipts = <PreviewDeepReceipt>[];
+    await pump(tester, driver: driver, onVerified: receipts.add);
+    await tester.tap(k('deep-run'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('deep-back'));
+    await tester.pumpAndSettle();
+    expect(k('deep-back-confirm-cancel'), findsOneWidget);
+    driver.finish();
+    await tester.pumpAndSettle();
+    expect(receipts, hasLength(1));
+    await tester.tap(k('deep-back-confirm-cancel'));
+    await tester.pumpAndSettle();
+    expect(driver.cancellation.requested, isFalse);
+    expect(receipts, hasLength(1));
+    expect(find.text('Completed with a verified receipt'), findsOneWidget);
+  });
+
   testWidgets('cancellation wins over a late transport error', (tester) async {
     final driver = _Driver(mounted());
     final receipts = <PreviewDeepReceipt>[];

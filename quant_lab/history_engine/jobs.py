@@ -73,7 +73,8 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
     pending, resumed = [], []
     for archive_key, part_id, expected in plan:
         _check(cancelled)
-        digest = store.part_digest(key, part_id, check_cancelled=lambda: _check(cancelled))
+        digest = store.part_digest(key, part_id, within=archive_key.period_bounds_ms,
+                                   check_cancelled=lambda: _check(cancelled))
         if digest is not None:
             if expected is not None and expected != digest:
                 raise ValueError("committed archive edition differs from expected SHA-256")
@@ -84,6 +85,7 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
     published, processed = [], 0
     for archive_key, part_id, expected in pending:
         _check(cancelled)
+        period_start, period_end = archive_key.period_bounds_ms
         with ExitStack() as archive_scope:
             # Acquire/verify the download before taking the database write lock.
             archive = archive_scope.enter_context(downloader(
@@ -121,6 +123,9 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
                             first = batch[0].open_ms
                         end = batch[-1].end_ms
                         for row in batch:
+                            if (type(row.open_ms) is not int or type(row.end_ms) is not int
+                                    or not period_start <= row.open_ms < row.end_ms <= period_end):
+                                raise ValueError("candle outside Binance UTC archive period")
                             update_row_digest(checksum, row)
                         store.ingest(key, batch, provenance_id=part_id,
                                      sha256=archive.sha256, allow_gaps=True)

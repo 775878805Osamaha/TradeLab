@@ -594,6 +594,53 @@ void main() {
     if (evidenceVa != null && public != null) {
       await _snapArabic(t, evidenceVa);
     }
+    Future<void> tapArea(String id) async {
+      final target = find.byKey(Key('preview34-tpo-$id'));
+      await t.ensureVisible(target);
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+    await tapArea('edit-value-area');
+    final entry = find.byKey(const Key('preview34-tpo-value-area-percent'));
+    final pocWitnessText = t.widget<Text>(witnessKey).data;
+    await t.enterText(entry, '١٠١');
+    await tapArea('value-area-apply');
+    expect(find.byKey(const Key('preview34-tpo-value-area-invalid')),
+        findsOneWidget);
+    expect(t.widget<Text>(areaCoverage).data, contains('${va.occupied}/${va.total}'));
+    await t.enterText(entry, '١٠٠');
+    await tapArea('value-area-apply');
+    expect(find.byKey(const Key('preview34-tpo-value-area-invalid')), findsNothing);
+    expect(t.widget<Text>(areaCoverage).data, contains('${va.total}/${va.total}'));
+    expect(t.widget<Text>(witnessKey).data, pocWitnessText);
+    for (final (name, row) in [
+      ('VAL', receipt.profile.firstRow),
+      ('VAH', receipt.profile.lastRow),
+    ]) {
+      final observed = marks.where((mark) => mark.row == row).reduce(
+          (a, b) => a.block < b.block ? a : b);
+      await tapArea('focus-$name');
+      final exact = receipt.profile.witness(observed);
+      if (public != null) {
+        // Independent decimal grouping of the public window: each occupied
+        // cell uses its first actual print, not the price-band midpoint.
+        expect((row, exact.aggregateId, exact.utcMs), name == 'VAL'
+            ? (28395, 1818733760, 1764583200110)
+            : (28465, 1818737239, 1764583567337));
+      }
+      expect(t.widget<Text>(witnessKey).data, contains('#${exact.aggregateId}'));
+      expect(t.widget<Text>(witnessTime).data, DateTime.fromMillisecondsSinceEpoch(
+          exact.utcMs, isUtc: true).toIso8601String());
+      if (evidenceVa != null && public != null) {
+        await t.ensureVisible(witnessTime);
+        await t.pumpAndSettle();
+        await _snapArabic(t, evidenceVa.replaceFirst(RegExp(r'\.png$'), '-100pct-$name.png'));
+      }
+    }
+    final highWitness = t.widget<Text>(witnessKey).data;
+    await apply('١٠٠٠٠٠');
+    expect(t.widget<Text>(areaCoverage).data, contains('100'));
+    expect(t.widget<Text>(witnessKey).data, highWitness);
     expect(t.takeException(), isNull);
   });
 }

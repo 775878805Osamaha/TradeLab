@@ -644,10 +644,20 @@ def compile_pine(source):
             tuple_arm_shape(tail.alternative,width,tail.token)
         elif not tail.mode and tail.name is None and tail.expr.tag == "switch":
             tuple_switch_shape(tail,width)
-        elif tail.mode or tail.name is not None or tail.expr.tag != "tuple":
-            raise tail.token.error("conditional tuple arm must end in an explicit tuple")
-        elif len(tail.expr.args) != width:
-            raise tail.token.error("conditional tuple arm arity does not match its binding")
+        else:
+            expr=tail.expr
+            if tail.mode or tail.name is not None:
+                arity=None
+            elif expr.tag=="tuple":
+                arity=len(expr.args)
+            elif expr.tag=="call":
+                arity=tuple_function_width.get(expr.value)
+            else:
+                arity=None
+            if arity is None:
+                raise tail.token.error("conditional tuple arm must end in an explicit tuple or an arity-known non-overloaded function")
+            if arity != width:
+                raise tail.token.error("conditional tuple arm arity does not match its binding")
 
     def tuple_switch_shape(statement, width):
         if statement.alternative[-1].expr.tag != "default":
@@ -693,10 +703,6 @@ def compile_pine(source):
                 condition=rhs.args[0]
                 proto,i=branch(Stmt(rhs.token,condition,mode="if"),i,indent)
                 statement=replace(statement,body=proto.body,alternative=proto.alternative)
-                if conditional_tuple:
-                    width=len(statement.expr.value)
-                    tuple_arm_shape(proto.body,width,rhs.token)
-                    tuple_arm_shape(proto.alternative,width,rhs.token)
             if rhs.tag=="switch":
                 arms=[]
                 default=False
@@ -731,8 +737,6 @@ def compile_pine(source):
                 if not arms:
                     raise statement.token.error("expected switch arms")
                 statement=replace(statement,alternative=tuple(arms))
-                if conditional_tuple:
-                    tuple_switch_shape(statement,len(statement.expr.value))
             if statement.mode in {"if","while","for"}:
                 statement,i=branch(statement,i,indent)
             if statement.mode in {"function","method"} and statement.expr.tag=="function_block":
@@ -747,6 +751,19 @@ def compile_pine(source):
     constants = set()
     types = {}
     functions=[]
+    # Evaluate no function to prove a tuple shape. Any overload defeats
+    # this conservative proof, even if declared later in the source.
+    tuple_function_width={}
+    for declaration in statements:
+        if declaration.mode != "function":
+            continue
+        name=declaration.name
+        result=declaration.expr
+        if result.tag=="function_block":
+            tail=declaration.alternative[-1] if declaration.alternative else None
+            result=(tail.expr if tail is not None and not tail.mode and tail.name is None else None)
+        tuple_function_width[name]=(len(result.args)
+            if name not in tuple_function_width and result is not None and result.tag=="tuple" else None)
     requesting_functions=set()
     current_function=None
     current_function_parameters=frozenset()
@@ -1230,6 +1247,13 @@ def compile_pine(source):
                     raise stmt.token.error(f"{stmt.mode} outside loop")
                 continue
             rhs = stmt.expr.args[0] if stmt.mode=="destructure" else stmt.expr
+            if stmt.mode=="destructure":
+                width=len(stmt.expr.value)
+                if rhs.tag=="if_value":
+                    tuple_arm_shape(stmt.body,width,rhs.token)
+                    tuple_arm_shape(stmt.alternative,width,rhs.token)
+                elif rhs.tag=="switch":
+                    tuple_switch_shape(stmt,width)
             if rhs.tag=="if_value":
                 validate(stmt.body,set(visible),True,loop,read_only,in_function,values=True)
                 validate(stmt.alternative,set(visible),True,loop,read_only,in_function,values=True)

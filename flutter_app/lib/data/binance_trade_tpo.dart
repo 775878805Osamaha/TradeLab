@@ -232,6 +232,14 @@ final class BinanceTpoWindowAdmission {
 /// https://www.tradingview.com/support/solutions/43000725590-time-price-opportunity-charts-explained/
 /// This is a trade-witnessed TradeLab profile, not TV matching or an OHLC
 /// approximation. Cells become visible only once this whole profile qualifies.
+typedef BinanceTpoValueArea = ({
+  int lowRow,
+  int highRow,
+  int occupied,
+  int total,
+  int percent,
+});
+
 final class BinanceTradeTpo {
   BinanceTradeTpo._(
       this.firstRow,
@@ -298,8 +306,7 @@ final class BinanceTradeTpo {
   /// count; closest to POC on a tie; higher row if still tied. The starting
   /// POC uses this project's explicitly disclosed tie-break above.
   /// Traversed empty bands contribute zero and never become witnesses.
-  ({int lowRow, int highRow, int occupied, int total, int percent}) valueArea(
-      {int percent = 70}) {
+  BinanceTpoValueArea valueArea({int percent = 70}) {
     RangeError.checkValueInInterval(percent, 1, 100, 'percent');
     final counts = List<int>.filled(lastRow - firstRow + 1, 0);
     for (final stamp in stamps) {
@@ -334,6 +341,16 @@ final class BinanceTradeTpo {
   }
 
   late final defaultValueArea = valueArea();
+
+  /// Earliest occupied block on this grid row, not a manufactured witness.
+  BinanceTpoCell? firstCellInRow(int row) {
+    if (row < firstRow || row > lastRow) return null;
+    for (var block = 0; block < blockCount; block++) {
+      final cell = _cellIndex[(block, row)];
+      if (cell != null) return cell;
+    }
+    return null;
+  }
 
   int rowCeilingUnits(int row) {
     final floor = rowFloorUnits(row);
