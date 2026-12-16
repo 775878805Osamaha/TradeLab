@@ -26,7 +26,13 @@ void main() {
       () {
     final presets = Preview34KagiPresets();
     const key = (symbol: 'BINANCE:BTCUSDT', interval: '15m');
-    const value = (causalAtr: true, absolute: 500.0, atrLength: 6);
+    const value = (
+      causalAtr: true,
+      causalPercentage: false,
+      absolute: 500.0,
+      atrLength: 6,
+      percentBps: 100
+    );
     presets.commit(key, value);
     expect(presets.forScope(key), value);
     expect(presets.forScope((symbol: 'BINANCE:BTCUSDT', interval: '5m')),
@@ -74,6 +80,38 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Original market close: 110.0'), findsOneWidget);
     expect(stored.single, PineCloseKagi.rawWitness(source.last));
+  });
+
+  test('causal percentage uses previous raw close, no suffix or gap inference',
+      () {
+    final source = [
+      bar(0, 100),
+      bar(1, 100.99),
+      bar(2, 101.5),
+      bar(3, 102.01),
+      bar(4, 101.0),
+      bar(5, 100.99),
+      bar(8, 500),
+      bar(9, 503),
+      bar(10, 506),
+      bar(11, 900, confirmed: false),
+    ];
+    final all = PineCloseKagi.fromCausalPercentage(source, source.length,
+        basisPoints: 100);
+    // Row 5 uses the skipped 101.0 close, not the leg endpoint 102.01:
+    // it exactly clears a threshold of 1.01 by moving 1.02.
+    expect(all.tape.events.map((event) => (event.sourceOrdinal, event.tip)),
+        [(2, 101.5), (3, 102.01), (5, 100.99), (8, 506.0)]);
+    for (var n = 0; n <= source.length; n++) {
+      final prefix =
+          PineCloseKagi.fromCausalPercentage(source, n, basisPoints: 100);
+      expect(prefix.tape.events,
+          all.tape.events.where((event) => event.sourceOrdinal < n));
+    }
+    expect(
+        () => PineCloseKagi.fromCausalPercentage(source, source.length,
+            basisPoints: 0),
+        throwsFormatException);
   });
 
   test('fixed reversal oracle: seed, extensions, exact threshold and gaps', () {
@@ -435,6 +473,32 @@ void main() {
           tester.getTopLeft(byKey(methods[1])).dy);
       await capture(arEvidence);
     }
+    if (arEvidence != null) {
+      locale.value = const Locale('en');
+      await tester.pumpAndSettle();
+    }
+    await tap('preview34-kagi-percentage');
+    expect(
+        read('preview34-kagi-applied-setting'), 'Applied causal reversal: 1%');
+    expect(find.textContaining('Not TradingView LTP.'), findsOneWidget);
+    await tester.enterText(byKey('preview34-kagi-reversal'), '٠٫٥');
+    await tap('preview34-kagi-apply');
+    expect(read('preview34-kagi-applied-setting'),
+        'Applied causal reversal: 0.5%');
+    await tester.enterText(byKey('preview34-kagi-reversal'), '0.551');
+    await tap('preview34-kagi-apply');
+    expect(byKey('preview34-kagi-invalid'), findsOneWidget);
+    expect(read('preview34-kagi-applied-setting'),
+        'Applied causal reversal: 0.5%');
+    await tap('preview34-kagi-exit');
+    await openKagi();
+    expect(read('preview34-kagi-applied-setting'),
+        'Applied causal reversal: 0.5%');
+    await tap('preview34-kagi-atr');
+    expect(read('preview34-kagi-applied-setting'), 'Applied ATR length: 6');
+    await tap('preview34-kagi-percentage');
+    expect(read('preview34-kagi-applied-setting'),
+        'Applied causal reversal: 0.5%');
     expect(tester.takeException(), isNull);
   }, skip: public5 == null || public15 == null);
 

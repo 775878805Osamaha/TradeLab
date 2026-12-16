@@ -34,6 +34,8 @@ class Preview34KagiPanel extends StatefulWidget {
   State<Preview34KagiPanel> createState() => _KagiState();
 }
 
+enum _KagiMethod { traditional, atr, percentage }
+
 typedef _Leg = ({KagiEvent tip, int first, int last});
 
 class _KagiState extends State<Preview34KagiPanel> {
@@ -43,6 +45,22 @@ class _KagiState extends State<Preview34KagiPanel> {
   double _reversal = 1;
   int? _atrLength;
   int _lastAtrLength = 14;
+  int? _percentBps;
+  int _lastPercentBps = 100;
+  _KagiMethod get _method => _percentBps != null
+      ? _KagiMethod.percentage
+      : _atrLength != null
+          ? _KagiMethod.atr
+          : _KagiMethod.traditional;
+  String _percentLabel(int bps) => (bps / 100)
+      .toStringAsFixed(2)
+      .replaceFirst(RegExp(r'0+$'), '')
+      .replaceFirst(RegExp(r'\.$'), '');
+  String get _appliedText => switch (_method) {
+        _KagiMethod.traditional => _reversal.toString(),
+        _KagiMethod.atr => _atrLength.toString(),
+        _KagiMethod.percentage => _percentLabel(_percentBps!),
+      };
   var _zoom = 1;
   double _scrollPixels = 0;
 
@@ -72,15 +90,19 @@ class _KagiState extends State<Preview34KagiPanel> {
     _reversal = preset.absolute;
     _lastAtrLength = preset.atrLength;
     _atrLength = preset.causalAtr ? preset.atrLength : null;
-    _input.text = _atrLength?.toString() ?? _reversal.toString();
-    _apply(_reversal, atrLength: _atrLength);
+    _lastPercentBps = preset.percentBps;
+    _percentBps = preset.causalPercentage ? preset.percentBps : null;
+    _input.text = _appliedText;
+    _apply(_reversal, atrLength: _atrLength, percentBps: _percentBps);
   }
 
   void _savePreset() => widget.onPresetCommitted?.call(
         (
           causalAtr: _atrLength != null,
+          causalPercentage: _percentBps != null,
           absolute: _reversal,
-          atrLength: _lastAtrLength
+          atrLength: _lastAtrLength,
+          percentBps: _lastPercentBps
         ),
       );
 
@@ -96,7 +118,7 @@ class _KagiState extends State<Preview34KagiPanel> {
       if (newScope) {
         _restorePreset();
       } else {
-        _apply(_reversal, atrLength: _atrLength);
+        _apply(_reversal, atrLength: _atrLength, percentBps: _percentBps);
       }
     }
   }
@@ -109,13 +131,16 @@ class _KagiState extends State<Preview34KagiPanel> {
     super.dispose();
   }
 
-  bool _apply(double reversal, {int? atrLength}) {
+  bool _apply(double reversal, {int? atrLength, int? percentBps}) {
     try {
-      final view = atrLength == null
-          ? PineCloseKagi.fromRevealed(widget.source, widget.source.length,
-              reversal: reversal)
-          : PineCloseKagi.fromCausalAtr(widget.source, widget.source.length,
-              length: atrLength);
+      final view = percentBps != null
+          ? PineCloseKagi.fromCausalPercentage(
+              widget.source, widget.source.length, basisPoints: percentBps)
+          : atrLength == null
+              ? PineCloseKagi.fromRevealed(widget.source, widget.source.length,
+                  reversal: reversal)
+              : PineCloseKagi.fromCausalAtr(widget.source, widget.source.length,
+                  length: atrLength);
       final tape = view.tape;
       final legs = <_Leg>[];
       // Only one x-axis slot per directional leg; the selectable tip retains
@@ -147,6 +172,8 @@ class _KagiState extends State<Preview34KagiPanel> {
       _reversal = reversal;
       _atrLength = atrLength;
       if (atrLength != null) _lastAtrLength = atrLength;
+      _percentBps = percentBps;
+      if (percentBps != null) _lastPercentBps = percentBps;
       _invalid = false;
       if (event != null && pinned != null) {
         final leg = _legFor(event.eventIndex);
@@ -239,25 +266,29 @@ class _KagiState extends State<Preview34KagiPanel> {
         ),
         const SizedBox(height: 6),
         Row(children: [
-          for (final useAtr in [false, true])
+          for (final (method, key, ar, en) in const [
+            (_KagiMethod.traditional, 'traditional', 'تقليدي', 'Traditional'),
+            (_KagiMethod.atr, 'atr', 'ATR سببي', 'Causal ATR'),
+            (_KagiMethod.percentage, 'percentage', '٪ سببية', 'Causal %'),
+          ])
             Expanded(
                 child: PreviewAction(
-              key: Key(
-                  useAtr ? 'preview34-kagi-atr' : 'preview34-kagi-traditional'),
-              label: useAtr
-                  ? l('ATR سببي', 'Causal ATR')
-                  : l('تقليدي', 'Traditional'),
+              key: Key('preview34-kagi-$key'),
+              label: l(ar, en),
               showLabel: true,
               size: 48,
               horizontalPadding: 4,
-              selected: useAtr == (_atrLength != null),
+              selected: method == _method,
               onPressed: () {
-                if (useAtr == (_atrLength != null)) return;
+                if (method == _method) return;
                 setState(() {
                   if (_apply(_reversal,
-                      atrLength: useAtr ? _lastAtrLength : null)) {
-                    _input.text =
-                        useAtr ? '$_lastAtrLength' : _reversal.toString();
+                      atrLength:
+                          method == _KagiMethod.atr ? _lastAtrLength : null,
+                      percentBps: method == _KagiMethod.percentage
+                          ? _lastPercentBps
+                          : null)) {
+                    _input.text = _appliedText;
                     _savePreset();
                   }
                 });
@@ -266,14 +297,24 @@ class _KagiState extends State<Preview34KagiPanel> {
             )),
         ]),
         Text(
-          _atrLength == null
-              ? l('الانعكاس المعتمد: $_reversal',
-                  'Applied reversal: $_reversal')
-              : l('فترة ATR المعتمدة: $_atrLength',
-                  'Applied ATR length: $_atrLength'),
+          switch (_method) {
+            _KagiMethod.traditional =>
+              l('الانعكاس المعتمد: $_reversal', 'Applied reversal: $_reversal'),
+            _KagiMethod.atr => l('فترة ATR المعتمدة: $_atrLength',
+                'Applied ATR length: $_atrLength'),
+            _KagiMethod.percentage => l(
+                'النسبة السببية المعتمدة: $_appliedText٪',
+                'Applied causal reversal: $_appliedText%'),
+          },
           key: const Key('preview34-kagi-applied-setting'),
           style: TextStyle(color: p.muted, fontSize: 12),
         ),
+        if (_percentBps != null)
+          Text(
+              l('من الإغلاق المؤكد السابق؛ الإغلاقات اللاحقة لا تعيد رسمه. ليس LTP في TradingView.',
+                  'Uses the previous confirmed close; later closes do not repaint it. Not TradingView LTP.'),
+              key: const Key('preview34-kagi-percentage-scope'),
+              style: TextStyle(color: p.muted, fontSize: 12)),
         if (_atrLength != null)
           Text(
               l('عتبة ATR من الشموع الأصلية السابقة فقط؛ تبدأ التهيئة من جديد بعد الفجوة.',
@@ -290,9 +331,13 @@ class _KagiState extends State<Preview34KagiPanel> {
             textDirection: TextDirection.ltr,
             decoration: InputDecoration(
                 isDense: true,
-                labelText: _atrLength == null
-                    ? l('مقدار الانعكاس السعري', 'Absolute reversal')
-                    : l('فترة ATR', 'ATR length')),
+                labelText: switch (_method) {
+                  _KagiMethod.traditional =>
+                    l('مقدار الانعكاس السعري', 'Absolute reversal'),
+                  _KagiMethod.atr => l('فترة ATR', 'ATR length'),
+                  _KagiMethod.percentage =>
+                    l('نسبة الانعكاس ٪', 'Reversal percent'),
+                }),
           )),
           PreviewAction(
             key: const Key('preview34-kagi-apply'),
@@ -301,7 +346,7 @@ class _KagiState extends State<Preview34KagiPanel> {
             onPressed: () {
               final value = _enteredReversal();
               setState(() {
-                if (value == null) {
+                if (value == null || !value.isFinite) {
                   _invalid = true;
                   return;
                 }
@@ -314,10 +359,18 @@ class _KagiState extends State<Preview34KagiPanel> {
                   _invalid = true;
                   return;
                 }
-                if (_apply(usingAtr ? _reversal : value,
-                    atrLength: usingAtr ? value.toInt() : null)) {
-                  final standard =
-                      usingAtr ? value.toInt().toString() : value.toString();
+                final usingPercent = _percentBps != null;
+                final bps = usingPercent && value >= .01 && value <= 100
+                    ? (value * 100).round()
+                    : null;
+                if (usingPercent && (bps == null || bps / 100 != value)) {
+                  _invalid = true;
+                  return;
+                }
+                if (_apply(usingAtr || usingPercent ? _reversal : value,
+                    atrLength: usingAtr ? value.toInt() : null,
+                    percentBps: bps)) {
+                  final standard = _appliedText;
                   _input.value = TextEditingValue(
                       text: standard,
                       selection:
@@ -338,11 +391,14 @@ class _KagiState extends State<Preview34KagiPanel> {
         ]),
         if (_invalid)
           Text(
-              _atrLength == null
-                  ? l('السعر غير صالح أو تعذر التحقق من النافذة التاريخية.',
-                      'Invalid price precision or unverifiable historical window.')
-                  : l('يجب أن تكون فترة ATR عددًا صحيحًا بين 2 و100.',
-                      'ATR length must be a whole number from 2 to 100.'),
+              _percentBps != null
+                  ? l('أدخل نسبة من 0.01 إلى 100 بمنزلتين عشريتين على الأكثر.',
+                      'Enter 0.01–100 percent with at most two decimals.')
+                  : _atrLength == null
+                      ? l('السعر غير صالح أو تعذر التحقق من النافذة التاريخية.',
+                          'Invalid price precision or unverifiable historical window.')
+                      : l('يجب أن تكون فترة ATR عددًا صحيحًا بين 2 و100.',
+                          'ATR length must be a whole number from 2 to 100.'),
               key: const Key('preview34-kagi-invalid')),
         if (_legs.isEmpty && data != null)
           Text(l('لم يكتمل أي ضلع ضمن النافذة.',
@@ -368,11 +424,17 @@ class _KagiState extends State<Preview34KagiPanel> {
                   )),
             Expanded(
                 child: Text(
-                    _atrLength == null
-                        ? l('انعكاس $_reversal · ${_legs.length} ضلع',
-                            'Reversal $_reversal · ${_legs.length} legs')
-                        : l('ATR $_atrLength · ${_legs.length} ضلع',
-                            'ATR $_atrLength · ${_legs.length} legs'),
+                    switch (_method) {
+                      _KagiMethod.traditional => l(
+                          'انعكاس $_reversal · ${_legs.length} ضلع',
+                          'Reversal $_reversal · ${_legs.length} legs'),
+                      _KagiMethod.atr => l(
+                          'ATR $_atrLength · ${_legs.length} ضلع',
+                          'ATR $_atrLength · ${_legs.length} legs'),
+                      _KagiMethod.percentage => l(
+                          '$_appliedText٪ سببية · ${_legs.length} ضلع',
+                          'Causal $_appliedText% · ${_legs.length} legs'),
+                    },
                     key: const Key('preview34-kagi-leg-count'),
                     style: TextStyle(color: p.muted, fontSize: 12))),
           ]),

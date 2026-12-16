@@ -102,9 +102,34 @@ final class PineCloseKagi {
     return PineCloseKagi._project(source, revealedCount, atrLength: length);
   }
 
+  /// Causal TradeLab alternative, not TradingView Percentage (LTP).
+  /// TradingView applies one latest-price threshold across past bars; here
+  /// each evaluation uses only the preceding confirmed close in its segment.
+  /// Round up to the existing 1e-8 fixed grid; no exchange tick is inferred.
+  factory PineCloseKagi.fromCausalPercentage(
+    List<PineChartCandle> source,
+    int revealedCount, {
+    required int basisPoints,
+  }) {
+    if (basisPoints < 1 || basisPoints > 10000) {
+      throw const FormatException('Unsupported causal Kagi percentage');
+    }
+    return PineCloseKagi._project(source, revealedCount,
+        percentBps: basisPoints);
+  }
+
+  static int _percentageThreshold(int rawPrice, int basisPoints) {
+    // Exact ceil(rawPrice*bps/10000) without overflowing a full product.
+    const denominator = 10000;
+    final quotient = rawPrice ~/ denominator;
+    final remainder = rawPrice % denominator;
+    return quotient * basisPoints +
+        (remainder * basisPoints + denominator - 1) ~/ denominator;
+  }
+
   factory PineCloseKagi._project(
       List<PineChartCandle> source, int revealedCount,
-      {int? fixedThreshold, int? atrLength}) {
+      {int? fixedThreshold, int? atrLength, int? percentBps}) {
     if (revealedCount < 0 ||
         revealedCount > source.length ||
         revealedCount > 100000) {
@@ -115,7 +140,7 @@ final class PineCloseKagi {
     final events = <KagiEvent>[];
     final gaps = PineConfirmedGapRecorder();
     var leg = -1, segment = 0, direction = 0;
-    int? priorOpen, priorClose, endpoint;
+    int? priorOpen, priorClose, endpoint, previousPrice;
     double? origin, tip;
     var needSeed = true;
 
@@ -138,10 +163,16 @@ final class PineCloseKagi {
         if (!needSeed) segment++;
         needSeed = true;
         atr?.reset();
+        previousPrice = null;
       }
       final price = row.candle.close;
       final units = _units(price);
-      final threshold = fixedThreshold ?? atr!.prior;
+      final threshold = percentBps == null
+          ? fixedThreshold ?? atr?.prior
+          : previousPrice == null
+              ? null
+              : _percentageThreshold(previousPrice, percentBps);
+      previousPrice = units;
       atr?.add(_units(row.candle.high), _units(row.candle.low), units);
       if (threshold == null || threshold == 0) {
         // Warmup bars are not synthetic legs. Their latest observed close
