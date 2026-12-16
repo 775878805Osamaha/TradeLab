@@ -131,7 +131,7 @@ _METHOD_ARITIES = {
     "clear": 0, "size": 0, "remove": 1, "insert": 2, "first": 0, "last": 0,
     "copy": 0, "reverse": 0, "includes": 1, "indexof": 1, "lastindexof": 1,
     "fill": (1, 3), "join": 1, "sort": (0, 1), "sort_indices": (0, 1),
-    "avg": 0, "sum": 0, "min": 0, "max": 0, "range": 0,
+    "avg": 0, "sum": 0, "min": (0, 1), "max": (0, 1), "range": 0,
     "concat": 1, "stdev": (0, 1), "variance": (0, 1), "abs": 0, "some": 0, "every": 0,
     "covariance": (1, 2), "mode": 0, "percentile_nearest_rank": 1,
     "percentile_linear_interpolation": 1, "percentrank": 1, "standardize": 0,
@@ -140,14 +140,15 @@ _METHOD_ARITIES = {
 
 ARRAY_METHODS = frozenset(_METHOD_ARITIES)
 # These calls produce the stored element, including a typed na cell.
-ARRAY_VALUE_ARITIES = {name: _METHOD_ARITIES[name]
-                      for name in ("get", "first", "last", "pop", "shift", "remove")}
+ARRAY_VALUE_ARITIES = {name: (0, 1) if name in {"min", "max"} else (_METHOD_ARITIES[name],)
+                      for name in ("get", "first", "last", "pop", "shift", "remove", "min", "max")}
 ARRAY_ORDER_METHODS = frozenset({"sort", "sort_indices"})
 ARRAY_DISPERSION_METHODS = frozenset({"stdev", "variance"})
 _ARRAY_SEARCH_METHODS = frozenset({
     "binary_search", "binary_search_leftmost", "binary_search_rightmost",
 })
 ARRAY_OPTION_SIGNATURES = {
+    **{method: (("id", "nth"), 1) for method in ("min", "max")},
     **{method: (("id", "order", "sort_field"), 1) for method in ARRAY_ORDER_METHODS},
     **{method: (("id", "biased"), 1) for method in ARRAY_DISPERSION_METHODS},
     **{method: (("id", "val"), 2) for method in _ARRAY_SEARCH_METHODS},
@@ -424,6 +425,20 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
         expected = str(low) if low == high else f"{low} to {high}"
         raise PineCollectionError(f"array.{method} expects {expected} argument(s) after ID")
     if method in _NUMERIC_REDUCTIONS:
+        if method in {"min", "max"} and args:
+            nth = _integer(args[0], "nth")
+            if nth < 0:
+                raise PineCollectionError("nth must be nonnegative")
+            if nth:
+                if receiver.element_type not in {"int", "float"}:
+                    raise PineCollectionError(f"array.{method} requires a numeric array")
+                ranked = sorted((v for v in receiver._items if v is not None),
+                                reverse=method == "max")
+                if not ranked:
+                    return None
+                if nth >= len(ranked):
+                    raise PineCollectionError("nth exceeds the number of present array elements")
+                return ranked[nth]
         return _reduce_numeric(method, receiver)
     if method in {"some","every"}:
         if receiver.element_type not in {"bool","int","float"} or any(x is None for x in receiver._items):

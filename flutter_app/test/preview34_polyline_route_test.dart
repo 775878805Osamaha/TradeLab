@@ -257,6 +257,42 @@ void main() {
           ((lines().last as dynamic).extraPathAnchors as List), hasLength(1));
       await tap(undo);
       expect(lines(), hasLength(2));
+      final style = find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style');
+      for (var i=0;i<2;i++) {
+        final before = lines()[i];
+        final other = lines()[1-i];
+        final points = PinePolylineGeometry.anchors(before);
+        await select(i);
+        await tap(style);
+        await tap(key('drawing-remove-chain-point'));
+        final apply = key('drawing-remove-chain-apply');
+        expect(tester.widget<PreviewAction>(apply).onPressed,isNull);
+        expect(key('drawing-remove-chain-choice-0'),findsNothing);
+        expect(key('drawing-remove-chain-choice-' + (points.length-1).toString()),findsNothing);
+        await tap(key('drawing-remove-chain-choice-2'));
+        expect(lines()[i],same(before));
+        await _capture(tester,figure,'$language-390-remove-vertex-$i');
+        await tap(apply);
+        final updated=lines()[i];
+        expect(PinePolylineGeometry.anchors(updated),
+            orderedEquals([...points]..removeAt(2)));
+        expect(updated.pathArrows,before.pathArrows);
+        expect(updated.polyClosed,before.polyClosed);
+        expect(lines()[1-i],same(other));
+        const scope=(symbol:'BTCUSDT',timeframe:'5m');
+        final source=tester.widget<PineViewportGesturePane>(pane).revealedOpenUtcMs;
+        final restored=PineDrawingShelfCodec.decode(scope,
+            PineDrawingShelfCodec.encode(scope,[updated],source),source).single;
+        expect(PinePolylineGeometry.anchors(restored),
+            orderedEquals(PinePolylineGeometry.anchors(updated)));
+        await tap(undo);
+        expect(lines()[i],same(before));
+      }
+      await select(0);
+      await tap(style);
+      await tap(find.text(ar?'قفل موضع الرسم':'Lock drawing position'));
+      await tap(style);
+      expect(tester.widget<PreviewRow>(key('drawing-remove-chain-point')).onTap,isNull);
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);

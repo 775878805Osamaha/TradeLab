@@ -13,6 +13,22 @@ enum PreviewMarketSort { listed, symbol, price, change }
 typedef WatchlistCollection = ({int id, String name, Set<String> symbols});
 typedef PublicWatchlistTarget = ({int? id, String? name, bool saved});
 
+/// A single explicit move between two independent local memberships.
+/// Null is the built-in Favorites list, not a missing/deleted collection.
+final class PublicWatchlistMove {
+  PublicWatchlistMove._(this._owner, this._revision, this.code, this.sourceId,
+      this.sourceName, Iterable<PublicWatchlistTarget> targets)
+      : targets = List.unmodifiable(targets);
+
+  final WatchlistController _owner;
+  final int _revision;
+  final String code;
+  final int? sourceId;
+  final String? sourceName;
+  final List<PublicWatchlistTarget> targets;
+}
+
+
 /// A read-only edit lease for one active named collection, not symbol data.
 final class WatchlistOrderDraft {
   WatchlistOrderDraft._(this._owner, this._revision, this.id, this.name,
@@ -183,6 +199,47 @@ class WatchlistController extends ChangeNotifier {
       members = _collections[index].symbols;
     }
     if (saved ? members.add(code) : members.remove(code)) _changed();
+    return true;
+  }
+
+  /// Only offer explicit destinations that do not already hold this exact
+  /// public instrument. This does not alter either watchlist or request data.
+  PublicWatchlistMove? draftPublicMove(TradeSymbol symbol) {
+    final code = _unambiguousPublicCode(symbol);
+    if (code == null || !_activeFavorites.contains(code)) return null;
+    final targets = publicTargets(symbol).where(
+        (row) => row.id != _activeCollection && !row.saved).toList();
+    if (targets.isEmpty) return null;
+    return PublicWatchlistMove._(this, _revision, code, _activeCollection,
+        activeCollectionName, targets);
+  }
+
+  /// Commit both membership changes in one update/write, preserving the
+  /// active list and all remaining orders. Never substitute a stale target.
+  bool commitPublicMove(PublicWatchlistMove draft, int? destinationId) {
+    if (_disposed ||
+        !identical(draft._owner, this) ||
+        draft._revision != _revision ||
+        draft.sourceId != _activeCollection ||
+        draft.sourceName != activeCollectionName ||
+        draft.sourceId == destinationId ||
+        !_activeFavorites.contains(draft.code)) return false;
+    final target = draft.targets.where((item) => item.id == destinationId)
+        .firstOrNull;
+    if (target == null) return false;
+    final source = _activeFavorites;
+    final Set<String> destination;
+    if (destinationId == null) {
+      destination = _favorites;
+    } else {
+      final index = _collections.indexWhere((item) => item.id == destinationId);
+      if (index < 0 || _collections[index].name != target.name) return false;
+      destination = _collections[index].symbols;
+    }
+    if (identical(source, destination) || destination.contains(draft.code)) return false;
+    destination.add(draft.code);
+    source.remove(draft.code);
+    _changed();
     return true;
   }
 

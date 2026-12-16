@@ -1343,6 +1343,14 @@ class PineRuntime:
                     and method in ("get", "set", "insert", "remove")
                     and args and type(args[0]) is int and args[0] < 0):
                 raise PineCollectionError(f"array.{method} negative index requires Pine v6")
+            if (dispatch is dispatch_array and isinstance(receiver,PineArray)
+                    and method in {"min", "max"} and args and type(args[0]) is int
+                    and args[0] > 0):
+                size=len(receiver)
+                work=size*max(1,size.bit_length())
+                if work > remaining:
+                    raise PineCollectionError(f"array.{method} rank exceeds the per-update statement budget")
+                remaining-=work
             if dispatch is dispatch_matrix and method == "mult" and len(args) == 1:
                 work=matrix_product_work(receiver,args[0])
                 if work > remaining:
@@ -2538,21 +2546,25 @@ class PineRuntime:
             if e.tag == "array_ctor":
                 return f"array<{e.value}>"
             if (e.tag == "invoke" and ("method", e.value) not in self.functions
-                    and len(e.args) - 1 == ARRAY_VALUE_ARITIES.get(e.value)):
+                    and len(e.args) - 1 in ARRAY_VALUE_ARITIES.get(e.value, ())):
                 container = inferred_expression(e.args[0], requested)
                 if container and container.startswith("array<"):
                     return container[6:-1]
             if e.tag == "call" and "." in e.value:
                 target, method = e.value.rsplit(".", 1)
-                arity = ARRAY_VALUE_ARITIES.get(method)
+                arities = ARRAY_VALUE_ARITIES.get(method, ())
                 if target == "array" and "array" not in current and ("function", e.value) not in self.functions:
                     if e.value[6:] in ARRAY_FACTORIES and method.startswith("new_"):
                         return f"array<{method[4:]}>"
-                    if arity is not None and len(e.args) == arity + 1:
-                        container = inferred_expression(e.args[0], requested)
+                    if len(e.args) - 1 in arities:
+                        receiver = e.args[0]
+                        if method in {"min", "max"}:
+                            receiver = next((arg.args[0] for arg in e.args
+                                             if arg.tag=="kw" and arg.value=="id"), receiver)
+                        container = inferred_expression(receiver, requested)
                         if container and container.startswith("array<"):
                             return container[6:-1]
-                elif (arity is not None and len(e.args) == arity
+                elif (len(e.args) in arities
                       and ("function", e.value) not in self.functions
                       and ("method", method) not in self.functions):
                     container = inferred_expression(replace(e, tag="name", value=target, args=()), requested)

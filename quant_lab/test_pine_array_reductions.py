@@ -16,7 +16,7 @@ class ArrayReductionsTest(unittest.TestCase):
             with self.assertRaises(PineCollectionError):
                 dispatch_array(method, PineArray("string", ("1",)))
             with self.assertRaises(PineCollectionError):
-                dispatch_array(method, data, 1)
+                dispatch_array(method, data, *((1, 2) if method in {"min", "max"} else (1,)))
         self.assertEqual(data.values, (None, 7, -2, None, 1))
 
     def test_preserve_integer_precision_and_fail_closed_float_overflow(self):

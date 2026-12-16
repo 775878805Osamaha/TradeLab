@@ -39,6 +39,50 @@ void main() {
     expect(restored.publicTargets(eth).singleWhere((row) => row.id == null).saved, isTrue);
   });
 
+  test('moves an exact public symbol atomically and rejects stale or foreign moves', () async {
+    final watch = WatchlistController();
+    addTearDown(watch.dispose);
+    final eth = tradeSymbols.singleWhere((item) => item.code == 'ETHUSDT');
+    const lookalike = TradeSymbol('ETHUSDT', 'wrong source',
+        InstrumentKind.crypto, TradeSource.ctrader);
+    final origin = watch.createCollection('Source list')!;
+    watch.toggleFavorite(eth.code);
+    watch.toggleFavorite('BTCUSDT');
+    final dest = watch.createCollection('Destination list')!;
+    watch.toggleFavorite('XAUUSD');
+    final duplicate = watch.createCollection('Other list')!;
+    watch.toggleFavorite(eth.code);
+    expect(watch.selectCollection(origin), isTrue);
+    expect(watch.draftPublicMove(lookalike), isNull);
+    final lease = watch.draftPublicMove(eth)!;
+    expect(lease.targets.map((row) => row.id), [null, dest]);
+    expect(watch.commitPublicMove(lease, duplicate), isFalse);
+    expect(watch.renameCollection(dest, 'Renamed destination'), isTrue);
+    expect(watch.commitPublicMove(lease, dest), isFalse);
+    expect(watch.favorites, {'BTCUSDT', 'ETHUSDT'});
+    final fresh = watch.draftPublicMove(eth)!;
+    var changes = 0;
+    watch.addListener(() => changes++);
+    expect(watch.commitPublicMove(fresh, dest), isTrue);
+    expect(changes, 1);
+    expect(watch.activeCollectionId, origin);
+    expect(watch.favorites, {'BTCUSDT'});
+    expect(watch.collections.singleWhere((row) => row.id == dest).symbols,
+        {'XAUUSD', 'ETHUSDT'});
+    expect(watch.collections.singleWhere((row) => row.id == duplicate).symbols, {'ETHUSDT'});
+    expect(watch.commitPublicMove(fresh, dest), isFalse);
+    expect(changes, 1);
+    await watch.pendingWrites;
+    final restored = WatchlistController();
+    addTearDown(restored.dispose);
+    await restored.load();
+    expect(restored.activeCollectionId, origin);
+    expect(restored.favorites, {'BTCUSDT'});
+    expect(restored.collections.singleWhere((row) => row.id == dest).symbols,
+        {'XAUUSD', 'ETHUSDT'});
+    expect(restored.commitPublicMove(fresh, null), isFalse);
+  });
+
   test('named order is a checked permutation isolated to the active collection', () async {
     final watch = WatchlistController();
     addTearDown(watch.dispose);

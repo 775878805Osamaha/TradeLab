@@ -4,6 +4,59 @@ import '../data/watchlist_controller.dart';
 import 'preview34_glyph.dart';
 import 'preview34_ui.dart';
 
+enum PreviewWatchlistMoveResult { moved, cancelled, stale }
+
+/// A selected destination is wrapped so null Favorites is never confused
+/// with a dismissed dialog.
+Future<PreviewWatchlistMoveResult> showPreviewWatchlistMove(
+  BuildContext context,
+  WatchlistController watch,
+  PublicWatchlistMove move, {
+  required bool Function() current,
+}) async {
+  String l(BuildContext c, String ar, String en) => previewLabel(c, ar, en);
+  if (!current()) return PreviewWatchlistMoveResult.stale;
+  final destination = await showPreviewPanel<({int? id})>(
+    context,
+    l(context, 'نقل رمز إلى قائمة', 'Move symbol to watchlist'),
+    Builder(builder: (panel) {
+      final source = move.sourceName ?? l(panel, 'المفضلة', 'Favorites');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PreviewRow(
+            key: const ValueKey('preview34-watchlist-move-source'),
+            title: move.code,
+            titleDirection: TextDirection.ltr,
+            subtitle: l(panel, 'من: $source · Binance Spot',
+                'From: $source · Binance Spot'),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 5, 14, 8),
+            child: Text(l(panel, 'يُزال الرمز من القائمة الحالية ويُضاف إلى القائمة المختارة.',
+              'Removes the symbol from the current list and adds it to the chosen list.')),
+          ),
+          for (final target in move.targets)
+            PreviewRow(
+              key: ValueKey(('preview34-watchlist-move-destination', target.id)),
+              title: target.name ?? l(panel, 'المفضلة', 'Favorites'),
+              onTap: () => Navigator.of(panel).pop((id: target.id,)),
+            ),
+        ],
+      );
+    }),
+    fitContent: true,
+    waitForDismissal: true,
+  );
+  if (destination == null) return PreviewWatchlistMoveResult.cancelled;
+  if (!context.mounted || !current() ||
+      ModalRoute.of(context)?.isCurrent != true) {
+    return PreviewWatchlistMoveResult.stale;
+  }
+  return watch.commitPublicMove(move, destination.id)
+      ? PreviewWatchlistMoveResult.moved : PreviewWatchlistMoveResult.stale;
+}
+
 /// Owns private local collections, not quote transport or broker watchlists.
 Future<bool> showPreviewWatchlistCollections(
   BuildContext context,

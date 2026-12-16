@@ -228,8 +228,27 @@ void main() {
               ? 'اكتمل بقرينة متحققة'
               : 'Completed with a verified receipt'),
           findsOneWidget);
-      final fraction = witnessed == null ? 7 / 58 : 31 / 60;
-      await plotAt('deep-equity-curve', fraction, delta: 130);
+      final observed = witnessed == null
+          ? DateTime.utc(2026, 1, 8) : DateTime.utc(2026, 1, 31);
+      final observedKey = key(
+          'deep-curve-lookup-point-${observed.millisecondsSinceEpoch}');
+      await tap('deep-curve-sample-lookup');
+      await t.enterText(key('deep-curve-lookup-query'), '2026-02-31');
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      expect(text('deep-curve-lookup-count'), locale == 'ar'
+          ? 'لا توجد عينة بهذا الوقت.' : 'No observed sample at this time.');
+      expect(observedKey, findsNothing);
+      await t.enterText(key('deep-curve-lookup-query'),
+          observed.toIso8601String());
+      await t.pumpAndSettle();
+      await t.ensureVisible(observedKey);
+      expect(observedKey.hitTestable(), findsOneWidget);
+      expect(t.getSize(observedKey).height, greaterThanOrEqualTo(44));
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      await expose('deep-equity-sample', delta: -120);
+      expect(text('deep-equity-sample'), contains(observed.toIso8601String()));
       await tap('deep-curve-measure');
       expect(key('deep-curve-measure-pending'), findsOneWidget);
       await plotAt('deep-equity-curve', 1);
@@ -282,8 +301,24 @@ void main() {
       expect(key('deep-curve-measured-span'), findsNothing);
       await tap('deep-curve-measure');
       expect(key('deep-curve-measure-pending'), findsOneWidget);
+      await tap('deep-curve-sample-lookup', delta: -110);
+      await t.enterText(key('deep-curve-lookup-query'), observed.toIso8601String());
+      await t.pumpAndSettle();
       await t.pumpWidget(app(_Fixture()));
       await t.pumpAndSettle();
+      if (observedKey.evaluate().isNotEmpty) {
+        await t.ensureVisible(observedKey);
+        await t.tap(observedKey);
+        await t.pumpAndSettle();
+        expect(key('deep-curve-lookup-retired'), findsOneWidget);
+      }
+      if (key('deep-curve-lookup-retired').evaluate().isNotEmpty ||
+          key('deep-curve-lookup-query').evaluate().isNotEmpty) {
+        expect(key('deep-curve-lookup-retired'), findsOneWidget);
+        expect(key('deep-curve-lookup-query'), findsNothing);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+      }
       expect(key('deep-curve-measure-pending'), findsNothing);
       expect(key('deep-curve-measured-span'), findsNothing);
       expect(t.takeException(), isNull);

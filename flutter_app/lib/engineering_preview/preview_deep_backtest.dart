@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../pine_runtime/deep_backtest_window_bounds.dart';
+import '../pine_runtime/deep_curve_sample_lookup.dart';
 import '../pine_runtime/preview_host_backtest_control.dart';
 import '../pine_runtime/pine_strategy_report.dart' show PineMonthlyRisk;
 import 'preview_monthly_risk.dart';
@@ -1258,6 +1259,7 @@ class _EquityCurve extends StatefulWidget {
 
 class _EquityCurveState extends State<_EquityCurve> {
   int? _selection, _anchor;
+  bool _lookingUp = false;
   bool _drawdown = false;
   List<PreviewDeepEquityPoint> get points => widget.points;
 
@@ -1273,6 +1275,36 @@ class _EquityCurveState extends State<_EquityCurve> {
   void _select(int index) {
     final target = index.clamp(0, points.length - 1);
     if (target != _selection) setState(() => _selection = target);
+  }
+
+  Future<void> _lookupSample() async {
+    if (_lookingUp || points.isEmpty ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    _lookingUp = true;
+    final receipt = points;
+    if (receipt.indexed.any((entry) {
+      final (i, sample) = entry;
+      return sample.openMs < 0 || sample.openMs > 253402300799999 ||
+          (i > 0 && sample.openMs <= receipt[i - 1].openMs);
+    })) {
+      _lookingUp = false;
+      return;
+    }
+    bool owns() => mounted && identical(points, receipt);
+    try {
+      final selected = await showPreviewPanel<int>(
+        context,
+        previewLabel(context, 'عينات التشغيل · UTC', 'Run samples · UTC'),
+        _CurveSampleBrowser(points: receipt, owns: owns, selected: _selection),
+        fitContent: true,
+      );
+      if (selected == null || !owns() || selected < 0 ||
+          selected >= receipt.length ||
+          ModalRoute.of(context)?.isCurrent != true) return;
+      _select(selected);
+    } finally {
+      _lookingUp = false;
+    }
   }
 
   void _pick(double dx, double width) {
@@ -1466,6 +1498,16 @@ class _EquityCurveState extends State<_EquityCurve> {
               ],
             ),
           ),
+          PreviewAction(
+            key: const Key('deep-curve-sample-lookup'),
+            label: l('البحث عن عينة مرصودة بتوقيت UTC',
+                'Find an observed sample in UTC'),
+            visibleLabel: l('بحث عن عينة · UTC', 'Find sample · UTC'),
+            icon: Icons.search,
+            showLabel: true,
+            labelLines: 2,
+            onPressed: _lookupSample,
+          ),
           if (points.length > 1 && selected != null) ...[
             const SizedBox(height: 4),
             OutlinedButton(
@@ -1489,6 +1531,107 @@ class _EquityCurveState extends State<_EquityCurve> {
                   style: TextStyle(color: colors.muted)),
             if (measurement != null) _MeasuredSamples(measurement),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _CurveSampleBrowser extends StatefulWidget {
+  const _CurveSampleBrowser({
+    required this.points, required this.owns, required this.selected,
+  });
+  final List<PreviewDeepEquityPoint> points;
+  final bool Function() owns;
+  final int? selected;
+
+  @override
+  State<_CurveSampleBrowser> createState() => _CurveSampleBrowserState();
+}
+
+class _CurveSampleBrowserState extends State<_CurveSampleBrowser> {
+  late final _times = [for (final point in widget.points) point.openMs];
+  String _query = '';
+  bool _retired = false;
+
+  void _choose(int? index) {
+    if (!widget.owns()) {
+      setState(() => _retired = true);
+      return;
+    }
+    if (index != null && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop(index);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final lookup = deepCurveSampleLookup(_times, _query);
+    if (_retired || !widget.owns()) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(
+          l('تغيّر التشغيل. أغلق اللوحة وافتح العينات الحالية.',
+              'The run changed. Close this panel and open the current samples.'),
+          key: const Key('deep-curve-lookup-retired'),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l('لا تظهر إلا العينات التي أصدرها العامل. لا توجد قيم بين العينات.',
+              'Only samples emitted by the worker are listed. Nothing between samples is inferred.')),
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('deep-curve-lookup-query'),
+            textDirection: TextDirection.ltr,
+            textInputAction: TextInputAction.search,
+            enableIMEPersonalizedLearning: false,
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (query) => setState(() => _query = query),
+            onSubmitted: (query) =>
+                _choose(deepCurveSampleLookup(_times, query).exact),
+            decoration: previewFieldDecoration(
+              context, label: l('تاريخ أو وقت UTC', 'UTC date or time'),
+            ).copyWith(hintText: 'YYYY-MM-DD'),
+          ),
+          const SizedBox(height: 6),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              lookup.count == 0
+                  ? l('لا توجد عينة بهذا الوقت.', 'No observed sample at this time.')
+                  : l('العينات: ${lookup.indices.length} من ${lookup.count}',
+                      'Samples: ${lookup.indices.length} of ${lookup.count}'),
+              key: const Key('deep-curve-lookup-count'),
+              style: TextStyle(color: p.muted),
+            ),
+          ),
+          if (lookup.count > lookup.indices.length)
+            Text(l('ضيّق البحث لإظهار عينات أخرى.',
+                'Narrow the search to find other samples.')),
+          for (final index in lookup.indices)
+            PreviewRow(
+              key: ValueKey('deep-curve-lookup-point-${_times[index]}'),
+              title: DateTime.fromMillisecondsSinceEpoch(
+                  _times[index], isUtc: true).toIso8601String(),
+              titleDirection: TextDirection.ltr,
+              subtitle: l('الرصيد: ${widget.points[index].equity}',
+                  'Equity: ${widget.points[index].equity}'),
+              trailing: index == widget.selected
+                  ? const Padding(
+                      padding: EdgeInsetsDirectional.only(end: 12),
+                      child: Icon(Icons.check, size: 18),
+                    )
+                  : null,
+              onTap: () => _choose(index),
+            ),
         ],
       ),
     );

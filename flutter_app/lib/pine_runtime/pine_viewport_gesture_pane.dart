@@ -296,6 +296,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   static const _editResistance = 76;
   static const _editExactCoordinates = 77;
   static const _editAngle = 78;
+  static const _removeInteriorPoint = 79;
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
@@ -3256,6 +3257,71 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     });
   }
 
+  bool _canRemoveChainPoint(PineWitnessTrend drawing) =>
+      drawing.kind.isChain && !drawing.positionLocked &&
+      Iterable<int>.generate(drawing.extraPathAnchors.length + 2)
+          .any((i) => PinePolylineGeometry.withoutInteriorPoint(drawing, i) != null);
+
+  Future<void> _chooseChainPointRemoval(PineWitnessTrend observed) async {
+    bool active() => mounted && _tickerVisible && _appInteractive &&
+        widget.drawingWitness && widget.witnessStyle?.editDrawings == true &&
+        _drawingEditStart == null && _pending == null && _drawingRevealed(observed);
+    if (!active() || !_canRemoveChainPoint(observed)) return;
+    final scope = _drawingObjectScopes;
+    final reveal = _visibleInspectorEpoch;
+    final revision = ++_coordinateEditEpoch;
+    final source = _axisTimes;
+    final entries = PinePolylineGeometry.anchors(observed);
+    int? selected;
+    final choice = await showPreviewPanel<int>(
+      context, previewLabel(context, 'إزالة نقطة داخلية', 'Remove an interior point'),
+      StatefulBuilder(builder: (panel, refresh) => Column(children: [
+        for (var i = 1; i < entries.length - 1; i++)
+          Semantics(
+            selected: selected == i,
+            child: PreviewRow(
+              key: ValueKey('drawing-remove-chain-choice-$i'),
+              title: previewLabel(panel, 'النقطة ' + (i + 1).toString(),
+                  'Point ' + (i + 1).toString()),
+              subtitle: PineDrawingMarketCoordinates.utcLabel(entries[i].openUtcMs)
+                  + ' UTC · ' + entries[i].price.toString(),
+              trailing: selected == i
+                  ? const Padding(padding: EdgeInsetsDirectional.only(end: 10),
+                      child: Icon(Icons.check, size: 18))
+                  : null,
+              onTap: PinePolylineGeometry.withoutInteriorPoint(observed, i) == null
+                  ? null : () => refresh(() => selected = i),
+            ),
+          ),
+        PreviewAction(
+          key: const Key('drawing-remove-chain-apply'),
+          label: previewLabel(panel, 'إزالة النقطة المحددة', 'Remove selected point'),
+          showLabel: true,
+          onPressed: selected == null ? null : () => Navigator.pop(panel, selected),
+        ),
+      ])),
+      fitContent: true,
+      waitForDismissal: true,
+    );
+    if (choice == null || !active() || scope != _drawingObjectScopes ||
+        reveal != _visibleInspectorEpoch || revision != _coordinateEditEpoch ||
+        !identical(source, _axisTimes) || ModalRoute.of(context)?.isCurrent != true) return;
+    final index = _selectedDrawing;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed) || observed.positionLocked) return;
+    final updated = PinePolylineGeometry.withoutInteriorPoint(observed, choice);
+    final layout = _drawingLayout;
+    if (updated == null || layout == null || PineWitnessDrawingProjection.project(
+        updated, _axisTimes, _viewport, layout._scale, layout._size) == null) return;
+    setState(() {
+      _endGesture();
+      _recordDrawingChange();
+      _drawings = [..._drawings]..[index] = updated;
+    });
+    _drawingObjectsRevision.value++;
+    _refreshDrawingObjects();
+  }
+
   Future<void> _chooseDrawingStyle(PineWitnessTrend observed) async {
     final option = await showPreviewPanel<int>(
       context,
@@ -3268,6 +3334,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
             onTap: () => Navigator.pop(panel, _togglePositionLock),
           ),
+          if (observed.kind.isChain)
+            PreviewRow(
+              key: const Key('drawing-remove-chain-point'),
+              title: previewLabel(panel, 'إزالة نقطة داخلية', 'Remove an interior point'),
+              subtitle: observed.positionLocked
+                  ? previewLabel(panel, 'ألغِ القفل لتغيير النقاط', 'Unlock to change points')
+                  : previewLabel(panel, 'تبقى نقطتا الطرف كما هما', 'Keeps both endpoints'),
+              onTap: !_canRemoveChainPoint(observed) ? null
+                  : () => Navigator.pop(panel, _removeInteriorPoint),
+            ),
           if (observed.kind.hasExactMarketCoordinates || observed.kind.isWave || observed.kind.isHarmonic)
             PreviewRow(
               key: const Key('drawing-exact-coordinates'),
@@ -3380,6 +3456,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       await _editDrawingAppearance(observed);
     } else if (option == _editAnnotation) {
       await _editAnnotationText(observed);
+    } else if (option == _removeInteriorPoint) {
+      await _chooseChainPointRemoval(observed);
     } else if (option == _editExactCoordinates) {
       await _editDrawingCoordinates(observed);
     } else if (option == _editAngle) {

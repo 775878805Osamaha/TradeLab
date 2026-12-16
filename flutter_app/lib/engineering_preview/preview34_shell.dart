@@ -585,13 +585,16 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     if (!mounted || !widget.active || !_inspectableRows().any(matches)) return;
     final watch = widget.watch;
     final scope = (_query, _category, _only, _activeListId, _broadenedSearch);
+    bool owned() => mounted && widget.active && identical(widget.watch, watch) &&
+        scope == (_query, _category, _only, _activeListId, _broadenedSearch);
+    final move = watch.draftPublicMove(chosen);
     final requested = await showPreview34PublicQuoteDetails(
       context, symbol: chosen, quotes: widget.quotes,
       sampledAt: widget.clock().millisecondsSinceEpoch, offerChart: true,
+      moveToWatchlist: move == null ? null : (panel) =>
+          showPreviewWatchlistMove(panel, watch, move, current: owned),
     );
-    if (!mounted || !widget.active || !requested ||
-        !identical(widget.watch, watch) ||
-        scope != (_query, _category, _only, _activeListId, _broadenedSearch) ||
+    if (!owned() || !requested ||
         ModalRoute.of(context)?.isCurrent != true) return;
     for (final eligible in _inspectableRows()) {
       if (matches(eligible)) {

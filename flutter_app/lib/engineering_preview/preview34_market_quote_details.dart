@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/tradelab_data.dart';
 import 'preview34_market_table.dart';
 import 'preview34_ui.dart';
+import 'preview34_watchlist_collections.dart' show PreviewWatchlistMoveResult;
 
 bool preview34CanInspectPublicQuote(TradeSymbol symbol) =>
     symbol.source == TradeSource.binance &&
@@ -14,6 +15,7 @@ Future<bool> showPreview34PublicQuoteDetails(
   required Map<String, PreviewMarketStat> quotes,
   required int sampledAt,
   bool offerChart = false,
+  Future<PreviewWatchlistMoveResult> Function(BuildContext)? moveToWatchlist,
 }) async {
   if (!preview34CanInspectPublicQuote(symbol)) return false;
   FocusManager.instance.primaryFocus?.unfocus();
@@ -22,18 +24,67 @@ Future<bool> showPreview34PublicQuoteDetails(
   ).single;
   final open = await showPreviewPanel<bool>(
     context, previewLabel(context, 'تفاصيل السوق', 'Quote details'),
-    Builder(builder: (panel) => Preview34QuoteDetails(
+    _QuoteDetailsRoute(
       symbol: row.symbol,
       admitted: row.stat,
-      requestChart: offerChart ? () {
-        if (ModalRoute.of(panel)?.isCurrent == true) {
-          Navigator.of(panel).pop(true);
-        }
-      } : null,
-    )),
+      offerChart: offerChart,
+      moveToWatchlist: moveToWatchlist,
+    ),
     fitContent: true,
+    waitForDismissal: true,
   );
   return open == true;
+}
+
+class _QuoteDetailsRoute extends StatefulWidget {
+  const _QuoteDetailsRoute({
+    required this.symbol,
+    required this.admitted,
+    required this.offerChart,
+    required this.moveToWatchlist,
+  });
+
+  final TradeSymbol symbol;
+  final PreviewMarketStat? admitted;
+  final bool offerChart;
+  final Future<PreviewWatchlistMoveResult> Function(BuildContext)? moveToWatchlist;
+
+  @override
+  State<_QuoteDetailsRoute> createState() => _QuoteDetailsRouteState();
+}
+
+class _QuoteDetailsRouteState extends State<_QuoteDetailsRoute> {
+  bool _choosing = false;
+  PreviewWatchlistMoveResult? _result;
+
+  Future<void> _move() async {
+    final action = widget.moveToWatchlist;
+    if (action == null || _result != null || _choosing ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    _choosing = true;
+    try {
+      final result = await action(context);
+      if (mounted && result != PreviewWatchlistMoveResult.cancelled) {
+        setState(() => _result = result);
+      }
+    } finally {
+      _choosing = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Preview34QuoteDetails(
+    symbol: widget.symbol,
+    admitted: widget.admitted,
+    requestChart: widget.offerChart && _result == null ? () {
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop(true);
+      }
+    } : null,
+    requestMove: widget.moveToWatchlist == null || _result != null ? null : _move,
+    moved: _result == PreviewWatchlistMoveResult.moved,
+    moveStale: _result == PreviewWatchlistMoveResult.stale,
+  );
 }
 
 /// Frozen, already-admitted Binance Spot ticker snapshot. Explicit chart
@@ -44,10 +95,14 @@ class Preview34QuoteDetails extends StatelessWidget {
     required this.symbol,
     required this.admitted,
     this.requestChart,
+    this.requestMove,
+    this.moved = false,
+    this.moveStale = false,
   });
   final TradeSymbol symbol;
   final PreviewMarketStat? admitted;
-  final VoidCallback? requestChart;
+  final VoidCallback? requestChart, requestMove;
+  final bool moved, moveStale;
 
   static String _utc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
       .toIso8601String().replaceFirst('T', ' ').replaceFirst('Z', ' UTC');
@@ -101,6 +156,26 @@ class Preview34QuoteDetails extends StatelessWidget {
               horizontalPadding: 0,
               onPressed: requestChart,
             ),
+          if (requestMove != null)
+            PreviewAction(
+              key: const ValueKey('preview34-quote-move-symbol'),
+              label: l('نقل إلى قائمة مراقبة', 'Move to watchlist'),
+              showLabel: true,
+              icon: Icons.drive_file_move_outlined,
+              contentAlignment: AlignmentDirectional.centerStart,
+              onPressed: requestMove,
+            ),
+          if (moved)
+            Semantics(liveRegion: true, child: Text(
+              l('نُقل الرمز إلى القائمة المختارة.', 'Symbol moved to the chosen list.'),
+              key: const ValueKey('preview34-quote-symbol-moved'),
+            )),
+          if (moveStale)
+            Semantics(liveRegion: true, child: Text(
+              l('تغيّرت القائمة. أعد فتح تفاصيل الرمز.',
+                'The watchlist changed. Reopen quote details.'),
+              key: const Key('preview34-quote-move-stale'),
+            )),
           if (stat == null)
             Padding(
               padding: const EdgeInsets.only(top: 10),

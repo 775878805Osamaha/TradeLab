@@ -56,6 +56,23 @@ void main() {
     expect(restored.last.extraPathAnchors, [c, d]);
   });
 
+  test('removing an interior vertex preserves endpoints and rejects invalid closure', () {
+    const path = PineWitnessTrend(a, b,
+        kind: PineWitnessDrawingKind.path, extraPathAnchors: [c, d], pathArrows: 3);
+    final updated = PinePolylineGeometry.withoutInteriorPoint(path, 1)!;
+    expect(PinePolylineGeometry.anchors(updated), [a, c, d]);
+    expect(updated.pathArrows, 3);
+    expect(PinePolylineGeometry.anchors(path), [a, b, c, d]);
+    expect(PinePolylineGeometry.withoutInteriorPoint(path, 0), isNull);
+    expect(PinePolylineGeometry.withoutInteriorPoint(path, 3), isNull);
+    const closed = PineWitnessTrend(a, b, kind: PineWitnessDrawingKind.polyline,
+        extraPathAnchors: [c], polyClosed: true);
+    expect(PinePolylineGeometry.withoutInteriorPoint(closed, 1), isNull);
+    const returning = PineWitnessTrend(a, b,
+        kind: PineWitnessDrawingKind.path, extraPathAnchors: [a]);
+    expect(PinePolylineGeometry.withoutInteriorPoint(returning, 1), isNull);
+  });
+
   test(
       'local parser bounds vertex count, rejects duplicates and unknown coordinates',
       () {

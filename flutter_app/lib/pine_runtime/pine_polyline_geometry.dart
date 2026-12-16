@@ -34,6 +34,18 @@ final class PinePolylineGeometry {
     return true;
   }
 
+  static PineWitnessTrend? withoutInteriorPoint(PineWitnessTrend drawing, int i) {
+    if (!drawing.kind.isChain) return null;
+    final points = anchors(drawing);
+    if (i <= 0 || i >= points.length - 1) return null;
+    points.removeAt(i);
+    if (!valid(drawing.kind, points, closed: drawing.polyClosed,
+        arrows: drawing.pathArrows)) return null;
+    return drawing.copyWith(
+        first: points[0], last: points[1],
+        extraPathAnchors: points.skip(2).toList(growable: false));
+  }
+
   static PinePolylineGeometry? project(
       PineWitnessTrend drawing,
       List<int> times,

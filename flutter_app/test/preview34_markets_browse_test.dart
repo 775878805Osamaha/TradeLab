@@ -672,6 +672,37 @@ void main() {
       expect(watch.favorites, {'ETHUSDT'});
       expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
       expect(refreshes, 0);
+
+      // Moving from the same real frozen quote changes both lists without
+      // switching the collection, requesting a quote, or opening a chart.
+      await t.longPress(row);
+      await t.pumpAndSettle();
+      await tap('preview34-quote-move-symbol');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(watch.favorites, {'ETHUSDT'});
+      expect(_key('preview34-quote-move-symbol'), findsOneWidget);
+      await tap('preview34-quote-move-symbol');
+      expect(find.text(ar ? 'من: مراقبة فورية · Binance Spot'
+          : 'From: Spot watch · Binance Spot'), findsOneWidget);
+      final destination = find.byKey(const ValueKey(('preview34-watchlist-move-destination', null)));
+      await t.ensureVisible(destination);
+      expect(destination.hitTestable(), findsOneWidget);
+      await t.tap(destination);
+      await t.pumpAndSettle();
+      expect(_key('preview34-quote-symbol-moved'), findsOneWidget);
+      expect(_key('preview34-quote-move-symbol'), findsNothing);
+      expect(_key('preview34-quote-open-chart'), findsNothing);
+      expect(watch.activeCollectionId, group);
+      expect(watch.favorites, isEmpty);
+      final eth = tradeSymbols.singleWhere((s) => s.code == 'ETHUSDT');
+      expect(watch.publicTargets(eth).singleWhere((t) => t.id == null).saved, isTrue);
+      expect(chart, [(TradeSource.binance, 'ETHUSDT')]);
+      expect(refreshes, 0);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(row, findsNothing);
+      expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
       expect(t.takeException(), isNull);
     });
   }
