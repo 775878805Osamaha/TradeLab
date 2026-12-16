@@ -1142,6 +1142,7 @@ void main() {
       ], cutoff);
       expect(admitted.trades, hasLength(80));
       const root = Key('focal-evidence-root');
+      final committedTicks = <int>[];
       final visualDir = Platform.environment['TRADELAB_TRADE_PINCH_EVIDENCE'];
       if (visualDir != null) {
         t.view.physicalSize = const Size(390, 750);
@@ -1161,7 +1162,11 @@ void main() {
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
               fontFamily: visualDir == null ? null : 'RangeFocalEvidence'),
-          home: Preview34BinanceTradeChart(snapshot: admitted, kind: kind),
+          home: Preview34BinanceTradeChart(
+            snapshot: admitted,
+            kind: kind,
+            onTicksCommitted: committedTicks.add,
+          ),
         ),
       ));
       await t.pumpAndSettle();
@@ -1227,9 +1232,23 @@ void main() {
       await capture('after');
       // Reprojection may run while the two fingers remain down. It retires
       // the prior visual scope rather than transferring its ongoing gesture.
-      await t.enterText(key('ticks'), '200');
-      await t.tap(key('apply'));
-      await t.pumpAndSettle();
+      Future<void> applyProjection(int ticks) async {
+        final field = key('ticks');
+        final apply = key('apply');
+        await t.ensureVisible(field);
+        await t.enterText(field, '$ticks');
+        await t.pumpAndSettle();
+        await t.ensureVisible(apply);
+        await t.pumpAndSettle();
+        expect(apply.hitTestable(), findsOneWidget);
+        final previous = view().projection;
+        await t.tap(apply);
+        await t.pumpAndSettle();
+        expect(committedTicks.last, ticks);
+        expect(view().projection, isNot(same(previous)));
+      }
+
+      await applyProjection(200);
       final afterApply = zoom();
       await a.moveTo(origin + const Offset(131, 90));
       await b.moveTo(origin + const Offset(159, 90));
@@ -1238,12 +1257,14 @@ void main() {
       await b.up();
       await t.pumpAndSettle();
       expect(zoom(), afterApply);
-      await t.enterText(key('ticks'), '100');
-      await t.tap(key('apply'));
-      await t.pumpAndSettle();
+      await applyProjection(100);
+      expect(committedTicks, [200, 100]);
       expect(t.widget<Text>(key('trade')).data, raw);
       expect(t.widget<Text>(key('time')).data, utc);
       expect(t.widget<Text>(key('close')).data, price);
+      await t.ensureVisible(plot);
+      await t.pumpAndSettle();
+      expect(plot.hitTestable(), findsOneWidget);
       final beforeDrag = scroll.offset;
       await t.drag(plot, const Offset(-110, 0));
       await t.pumpAndSettle();
