@@ -35,6 +35,7 @@ import 'preview_fixture.dart';
 import 'preview34_session.dart';
 import 'preview34_closed_candles.dart' show Preview34ClosedCandles, preview34Timeframes;
 import 'preview34_closed_bar_replay.dart';
+import 'preview34_timeframe_favorites.dart';
 import 'preview34_history_window.dart';
 import 'preview34_history_jump.dart';
 import 'preview34_public_history.dart';
@@ -107,6 +108,7 @@ class Preview34ChartScreen extends StatefulWidget {
     this.researchWorkspace,
     this.paperQuoteProvider,
     this.paperJournalStore,
+    this.frameFavoriteStore = const Preview34FrameFavoriteStore(),
   });
 
   final bool active;
@@ -127,6 +129,7 @@ class Preview34ChartScreen extends StatefulWidget {
   final Future<Preview34PineSession> Function()? openPine;
   final PaperQuoteProvider? paperQuoteProvider;
   final PaperJournalStore? paperJournalStore;
+  final Preview34FrameFavoriteStore frameFavoriteStore;
   final PreviewStrategyEditor? editScript;
   final Future<PreviewFixture?> Function(PreviewPrivateStrategy)? importLocal;
 
@@ -1519,14 +1522,50 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     await _selectSymbol(result);
   }
 
+  bool _timeframeMenuBusy = false;
+
   Future<void> _timeframe() async {
+    if (_timeframeMenuBusy || !widget.active) return;
+    _timeframeMenuBusy = true;
     final symbol = _symbol;
+    final generation = _context;
+    final replay = _replay;
+    final broker = widget.cTrader;
+    final brokerGeneration = broker?.generation;
+    final store = widget.frameFavoriteStore;
     final intervals = _intervalsFor(symbol);
+    bool current() => _current(generation) && identical(_symbol, symbol) &&
+        identical(_replay, replay) && identical(widget.frameFavoriteStore, store) &&
+        (symbol.source != TradeSource.ctrader ||
+          (identical(broker, widget.cTrader) && broker?.generation == brokerGeneration));
+    try {
+      await _chooseTimeframe(symbol, intervals, store, current);
+    } finally {
+      _timeframeMenuBusy = false;
+    }
+  }
+
+  Future<void> _chooseTimeframe(
+      TradeSymbol symbol, Map<String, int> intervals,
+      Preview34FrameFavoriteStore store, bool Function() current) async {
+    Future<List<String>> readFavorites() async {
+      try {
+        final raw = await store.read(symbol.source).timeout(const Duration(milliseconds: 600));
+        return Preview34FrameFavorites.decode(raw, intervals.keys);
+      } on Object {
+        // A local settings error cannot disable the normal frame picker.
+        return const [];
+      }
+    }
+    final favoriteRead = readFavorites();
+    const manage = 'manage-frame-favorites';
     final result = await showPreviewPanel<String>(
       context,
       previewLabel(context, 'الإطار الزمني', 'Time interval'),
-      Builder(
-        builder: (panel) {
+      FutureBuilder<List<String>>(
+        future: favoriteRead,
+        builder: (panel, saved) {
+          final favorites = saved.data ?? const <String>[];
           final labels = (
             previewLabel(panel, 'دقائق', 'Minutes'),
             previewLabel(panel, 'ساعات', 'Hours'),
@@ -1541,6 +1580,28 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             key: const Key('preview34-interval-groups'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (favorites.isNotEmpty)
+                _ChartChoiceGroup(
+                  key: const Key('preview34-interval-favorites'),
+                  title: previewLabel(panel, 'الأطر المفضلة', 'Favorite intervals'),
+                  compact: true,
+                  options: [
+                    for (final frame in favorites)
+                      _ChartChoice(
+                        key: Key('preview34-interval-favorite-$frame'),
+                        label: frame,
+                        selected: frame == _interval,
+                        ltr: true,
+                        onTap: () => Navigator.pop(panel, frame),
+                      ),
+                  ],
+                ),
+              PreviewRow(
+                key: const Key('preview34-manage-frame-favorites'),
+                title: previewLabel(panel, 'تعديل الأطر المفضلة', 'Edit favorite intervals'),
+                onTap: saved.connectionState == ConnectionState.done
+                    ? () => Navigator.pop(panel, manage) : null,
+              ),
               for (final (title, suffix) in groups)
                 if (intervals.keys.any((frame) => frame.endsWith(suffix)))
                 _ChartChoiceGroup(
@@ -1562,14 +1623,37 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           );
         },
       ),
+      fitContent: true,
     );
-    if (!mounted || !widget.active || result == null ||
-        _symbol.source != symbol.source || !intervals.containsKey(result) ||
-        result == _interval) {
+    if (result == null || !current()) return;
+    if (result == manage) {
+      final favorites = await favoriteRead;
+      if (!current()) return;
+      final changed = await showPreviewPanel<List<String>>(
+        context,
+        previewLabel(context, 'الأطر المفضلة', 'Favorite intervals'),
+        Preview34FrameFavoriteEditor(
+          frames: intervals.keys.toList(growable: false), initial: favorites,
+        ),
+        fitContent: true,
+      );
+      if (changed == null || !current()) return;
+      try {
+        final raw = Preview34FrameFavorites.encode(changed, intervals.keys);
+        await store.write(symbol.source, raw);
+      } on Object {
+        if (current()) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+            content: Text(previewLabel(context,
+              'تعذّر حفظ الأطر المفضلة.', 'Could not save favorite intervals.')),
+          ));
+        }
+      }
       return;
     }
+    if (!intervals.containsKey(result) || result == _interval) return;
     _interval = result;
-    await _selectSymbol(_symbol);
+    await _selectSymbol(symbol);
   }
 
   static const _priceStyles = [
@@ -3312,6 +3396,7 @@ class _PriceStyleTile extends StatelessWidget {
 
 class _ChartChoiceGroup extends StatelessWidget {
   const _ChartChoiceGroup({
+    super.key,
     required this.title,
     required this.options,
     this.compact = false,

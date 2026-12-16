@@ -134,9 +134,7 @@ abstract final class ChartSeriesRenderer {
       ..strokeWidth = 1.7..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
     if (kind == ChartKind.baseline) {
-      final level = baselineLevel.isFinite
-          ? baselineLevel.clamp(0.0, 1.0).toDouble() : .5;
-      final base = scale.height * (1 - level);
+      final base = scale.yForPriceFraction(baselineLevel);
       final fill = Path.from(main)..lineTo(x(end - 1), base)
         ..lineTo(x(start), base)..close();
       void drawSide(Rect clip, Color color) {

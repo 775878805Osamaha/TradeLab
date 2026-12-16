@@ -103,6 +103,7 @@ TA_NAMED_SIGNATURES = {
     "ta.percentile_nearest_rank": (("source", "length", "percentage"), 3),
     "ta.percentile_linear_interpolation": (("source", "length", "percentage"), 3),
     "ta.variance": (("source","length","biased"),2),
+    "ta.mode": (("source", "length"), 2),
 }
 MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                     for a in ("top","middle","bottom") for b in ("left","center","right")},

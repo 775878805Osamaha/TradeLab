@@ -20,6 +20,23 @@ void main() {
     expect(ChartSeriesRenderer.allowsPriceInput(ChartKind.hlcArea), isFalse);
   });
 
+  test('baseline fraction preserves raw prices across axis orientation', () {
+    for (final inverted in [false, true]) {
+      final logarithmic =
+          ChartPriceScale(16, 256, 120, logarithmic: true, inverted: inverted);
+      final y = logarithmic.yForPriceFraction(.25);
+      expect(y, inverted ? 30 : 90);
+      expect(logarithmic.price(y), closeTo(32, 1e-10));
+      final percent = ChartPriceScale(100, 200, 120,
+          referenceMode: ChartPriceReferenceMode.percent,
+          referencePrice: 125,
+          inverted: inverted);
+      expect(percent.price(percent.yForPriceFraction(.25)), 125);
+      expect(percent.axisValue(percent.price(percent.yForPriceFraction(.25))),
+          0);
+    }
+  });
+
   test('Columns are price heights independent of volume; baseline moves in pane', () async {
     const width = 100.0, height = 100.0;
     const axis = ChartPriceScale(0, 100, height);
@@ -29,9 +46,10 @@ void main() {
       TradeCandle(30, 90, 20, 80, sourceVolume: 1),
     ];
     Future<ByteData?> pixels(ChartKind kind, {double level = .5,
-        ChartPriceInput input = ChartPriceInput.close}) async {
+        ChartPriceInput input = ChartPriceInput.close,
+        ChartPriceScale scale = axis}) async {
       final recorder = ui.PictureRecorder();
-      ChartSeriesRenderer.paint(Canvas(recorder), kind, c, view, axis,
+      ChartSeriesRenderer.paint(Canvas(recorder), kind, c, view, scale,
           const ChartSymbolSettings(), width, 0, c.length,
           lineColor: const Color(0xff2244cc), baselineLevel: level, priceInput: input);
       final picture = recorder.endRecording();
@@ -58,5 +76,10 @@ void main() {
     expect(alpha(half, 10, 24), 0);
     expect(alpha(raised, 10, 24), greaterThan(0));
     expect(alpha(raised, 10, 49), 0);
+    final inverted = await pixels(ChartKind.baseline, level: .75,
+        scale: const ChartPriceScale(0, 100, height, inverted: true));
+    // The same 75%-price threshold crosses y=75 instead of y=25.
+    expect(alpha(inverted, 10, 74), greaterThan(0));
+    expect(alpha(inverted, 10, 24), 0);
   });
 }

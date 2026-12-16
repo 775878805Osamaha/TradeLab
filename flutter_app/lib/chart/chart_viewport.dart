@@ -147,6 +147,14 @@ class ChartPriceScale {
       maximum - f * (maximum - minimum);
   }
 
+  /// A chart-relative level is measured from the low-price end of this
+  /// axis, not the bottom edge of the screen. Inverting the axis mirrors
+  /// its position without changing the price represented by the level.
+  double yForPriceFraction(double fraction) {
+    final level = fraction.isFinite ? fraction.clamp(0.0, 1.0) : .5;
+    return height * (inverted ? level : 1 - level);
+  }
+
   double? translatedPrice(double marketPrice, double deltaY) {
     if (!marketPrice.isFinite || !deltaY.isFinite || height <= 0 ||
         !height.isFinite || maximum <= minimum ||

@@ -200,7 +200,7 @@ def make_ta_call(name, *, dynamic=False):
     if name in DYNAMIC_MOMENTUM and dynamic:
         return DynamicMomentumCall(name)
     if name in TA_STATISTICS_NAMES:
-        return TAStatisticsCall(name)
+        return TAStatisticsCall(name,dynamic=dynamic)
     if name=="macd":
         return MACDCall()
     if name in DYNAMIC_EXTREMA and dynamic:

@@ -1,20 +1,23 @@
 """Bounded, copyable Pine TA numerical kernels (no model or network access).
 
 See https://www.tradingview.com/pine-script-reference/v6/ and TradingView's
-Directional Movement article. Fixed lengths only. Sparse DMI and degenerate
-regression behavior are explicitly defined below, not native-verified.
+Directional Movement article. Fixed lengths except bounded dynamic mode.
+Sparse DMI and degenerate regression behavior are explicitly defined below,
+not native-verified.
 """
-from collections import deque
+from collections import Counter, deque
 from fractions import Fraction
 from itertools import islice
 from math import exp, floor, frexp, fsum, isfinite, ldexp, sqrt
 from sys import float_info
 
 from pine_ta import _Average
+from pine_ta_window import TAScalarWindow
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode"})
 _MAX_LENGTH = 10_000
+_MAX_DYNAMIC_MODE_LENGTH = 5_000
 
 
 def _number(x):
@@ -162,11 +165,11 @@ class TAStatisticsCall:
     Correlation uses only complete pairs in its fixed window; this missing
     observation policy is a local profile, not sparse-session native parity.
     """
-    def __init__(self, name):
+    def __init__(self, name, *, dynamic=False):
         if name not in TA_STATISTICS_NAMES:
             raise ValueError(f"unsupported statistics kernel: {name}")
         self.name = name
-        self._sizes = None
+        self._sizes = () if name == "mode" and dynamic else None
         self._window = None
         self._smoothers = None
         self._previous = (None, None, None)
@@ -315,13 +318,35 @@ class TAStatisticsCall:
             raise ValueError("Keltner width result must be finite")
         return width
 
+    def _mode(self, source, length):
+        value = _number(source)
+        if self._sizes == ():
+            if type(length) is not int or not 1 <= length <= _MAX_DYNAMIC_MODE_LENGTH:
+                raise ValueError("dynamic mode length must be an integer in [1, 5000]")
+            capacity = _MAX_DYNAMIC_MODE_LENGTH
+        else:
+            self._lengths((length,))
+            capacity = length
+        if self._window is None:
+            self._window = TAScalarWindow(maxlen=capacity)
+        if value is not None:
+            self._window.append(value)
+        if len(self._window) < length:
+            return None
+        # Compare the admitted numbers themselves (no price rounding/bins).
+        # Pine chooses the smallest observation among equally frequent modes.
+        counts = Counter(islice(reversed(self._window), length))
+        return min(counts, key=lambda sample: (-counts[sample], sample))
+
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
                  "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,),
-                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,)}
+                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,), "mode": (2,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
+        if name == "mode":
+            return self._mode(*args)
         if name in {"kc", "kcw"}:
             return self._keltner(args)
         if name == "cmo":

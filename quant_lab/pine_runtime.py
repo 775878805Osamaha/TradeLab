@@ -1400,6 +1400,13 @@ class PineRuntime:
                 v=(condition(v[0],t),self.count)
             if fn in {"supertrend","dmi"}:
                 v=(bar.high,bar.low,bar.close,*v)
+            if fn == "mode" and len(v) == 2:
+                length = next((arg.args[0] for arg in e.args
+                               if arg.tag == "kw" and arg.value == "length"), e.args[1])
+                result = ta_call(t, fn, v, dynamic=length.tag != "number")
+                if result is not None and inferred_expression(ta_source(e, 0)) == "float":
+                    return float(result)
+                return result
             dynamic=(fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number" or
                      fn in DYNAMIC_PIVOTS and (t.line,t.column) in self.program.dynamic_pivot_sites or
                      fn in DYNAMIC_MOMENTUM and (t.line,t.column) in self.program.dynamic_momentum_sites)
@@ -2222,7 +2229,7 @@ class PineRuntime:
                 if (e.value=="ta.valuewhen" and len(e.args)==3 and "ta" not in current
                         and ("function",e.value) not in self.functions):
                     return inferred_expression(ta_source(e,1),requested)
-                if (e.value=="ta.range" and len(e.args)==2 and "ta" not in current
+                if (e.value in {"ta.range", "ta.mode"} and len(e.args)==2 and "ta" not in current
                         and ("function",e.value) not in self.functions):
                     source_type = inferred_expression(ta_source(e,0), requested)
                     return "int" if source_type == "int" else "float"
