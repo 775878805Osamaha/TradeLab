@@ -121,6 +121,27 @@ void main() {
         logarithmic: false), isTrue);
   });
 
+  test('manual triangle validates three exact revealed vertices and shelf round trip', () {
+    const kind = PineWitnessDrawingKind.triangle;
+    final a = (openUtcMs: starts[0], price: 100.0);
+    final b = (openUtcMs: starts[1], price: 104.0);
+    final c = (openUtcMs: starts[2], price: 103.125);
+    bool valid(List<PineWitnessAnchor> points, List<int> times, {bool log=false}) =>
+        PineDrawingMarketCoordinates.validAnchors(kind, points, times, logarithmic: log);
+    expect(valid([a,b,c], starts), isTrue);
+    expect(valid([a,b,c], starts, log:true), isTrue);
+    expect(valid([a,b,c], starts.take(2).toList()), isFalse);
+    expect(valid([a,b,b], starts), isFalse);
+    expect(valid([a,b,(openUtcMs: c.openUtcMs, price:108.0)], starts), isFalse);
+    expect(valid([a,b,(openUtcMs: c.openUtcMs, price:0.0)], starts,log:true), isFalse);
+    const scope = (symbol:'BTCUSDT', timeframe:'5m');
+    final triangle = PineWitnessTrend(a,b,kind:kind,channelAnchor:c,palette:2);
+    final restored = PineDrawingShelfCodec.decode(scope,
+        PineDrawingShelfCodec.encode(scope,[triangle],starts),starts).single;
+    expect(PineDrawingMarketCoordinates.anchors(restored), [a,b,c]);
+    expect(restored.palette,2);
+  });
+
   test('all Elliott pivots must be revealed, ordered and valid together', () {
     final opens = [for (var i = 0; i < 8; i++) 1000000 + i * 5000];
     final points = [

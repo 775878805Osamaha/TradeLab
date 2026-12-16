@@ -1,7 +1,7 @@
 """Bounded, copyable Pine TA numerical kernels (no model or network access).
 
 See https://www.tradingview.com/pine-script-reference/v6/ and TradingView's
-Directional Movement article. Fixed lengths except bounded dynamic mode.
+Directional Movement article. Fixed lengths except bounded dynamic mode and stochastic.
 Sparse DMI and degenerate regression behavior are explicitly defined below,
 not native-verified.
 """
@@ -18,7 +18,7 @@ from pine_ta_window import TAScalarWindow
 # Registered dispersion functions always yield one float or a missing sample,
 # unlike the tuple-returning bands and the source-typed mode/range overloads.
 TA_DISPERSION_ARITIES = {"stdev": (2, 3), "variance": (2, 3), "dev": (2,), "bbw": (3,)}
-TA_STATISTICS_NAMES = frozenset(TA_DISPERSION_ARITIES) | frozenset({"dmi", "bb", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode"})
+TA_STATISTICS_NAMES = frozenset(TA_DISPERSION_ARITIES) | frozenset({"dmi", "bb", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode", "stoch"})
 _MAX_LENGTH = 10_000
 _MAX_DYNAMIC_MODE_LENGTH = 5_000
 
@@ -172,7 +172,7 @@ class TAStatisticsCall:
         if name not in TA_STATISTICS_NAMES:
             raise ValueError(f"unsupported statistics kernel: {name}")
         self.name = name
-        self._sizes = () if name == "mode" and dynamic else None
+        self._sizes = () if name in {"mode", "stoch"} and dynamic else None
         self._window = None
         self._smoothers = None
         self._previous = (None, None, None)
@@ -341,15 +341,53 @@ class TAStatisticsCall:
         counts = Counter(islice(reversed(self._window), length))
         return min(counts, key=lambda sample: (-counts[sample], sample))
 
+    def _stochastic(self, source, peak, valley, period):
+        source, peak, valley = map(_number, (source, peak, valley))
+        if self._sizes == ():
+            if type(period) is not int or not 1 <= period <= _MAX_DYNAMIC_MODE_LENGTH:
+                raise ValueError("dynamic stochastic period must be an integer in [1, 5000]")
+            capacity = _MAX_DYNAMIC_MODE_LENGTH
+        else:
+            self._lengths((period,))
+            capacity = period
+        if self._window is None:
+            self._window = deque(maxlen=capacity)
+        self._window.append((peak, valley))
+        # Match the engine's causal extrema warm-up: full positional window,
+        # omit missing extrema without moving their bars forward. No signal
+        # is substituted for an absent source or flat/undefined range.
+        if source is None or len(self._window) < period:
+            return None
+        high = low = None
+        for upper, lower in islice(reversed(self._window), period):
+            if upper is not None and (high is None or upper > high):
+                high = upper
+            if lower is not None and (low is None or lower < low):
+                low = lower
+        if high is None or low is None or high <= low:
+            return None
+        span, delta = high-low, source-low
+        if not isfinite(span) or not isfinite(delta):
+            # Normalize finite inputs before subtracting opposite extremes.
+            exponent = frexp(max(abs(high), abs(low), abs(source)))[1]
+            scaled_high, scaled_low, scaled_source = (ldexp(x,-exponent) for x in (high,low,source))
+            span, delta = scaled_high-scaled_low, scaled_source-scaled_low
+            if not span:
+                return None
+        result = (delta/span)*100.0
+        return result if isfinite(result) else None
+
     def update(self, *args):
         name = self.name
         arity = {**TA_DISPERSION_ARITIES, "dmi": (5,), "bb": (3,),
                  "linreg": (3,), "wma": (2,), "roc": (2,), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,),
-                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,), "mode": (2,)}
+                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,), "mode": (2,), "stoch": (4,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
         if name == "mode":
             return self._mode(*args)
+        if name == "stoch":
+            return self._stochastic(*args)
         if name in {"kc", "kcw"}:
             return self._keltner(args)
         if name == "cmo":

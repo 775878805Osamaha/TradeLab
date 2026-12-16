@@ -243,6 +243,27 @@ void main() {
       await tap(undo);
       expect(lines().last, same(range));
 
+      await tools();
+      await tap(find.text(ar ? 'مثلث' : 'Triangle'));
+      await fast(.22,.53);
+      await fast(.49,.64);
+      await fast(.65,.42);
+      final triangle = lines().last;
+      expect(triangle.kind,PineWitnessDrawingKind.triangle);
+      await select(2);
+      await editor();
+      await tap(key('drawing-coordinate-basis'));
+      await enter(key('drawing-coordinate-time-2'),at(20));
+      await enter(key('drawing-coordinate-price-2'), ar ? '١٠٩٫١٢٥' : '109.125');
+      await _capture(tester, figure, '$language-390-triangle-coordinate-editor');
+      await tap(key('drawing-coordinate-apply'));
+      final exact = lines().last;
+      expect(exact.first,triangle.first);
+      expect(exact.last,triangle.last);
+      expect(exact.channelAnchor,(openUtcMs:_open(20),price:109.125));
+      await tap(undo);
+      expect(lines().last,same(triangle));
+
       await select(0);
       await tap(style);
       await tap(find.text(ar ? 'قفل موضع الرسم' : 'Lock drawing position'));

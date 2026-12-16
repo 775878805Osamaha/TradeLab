@@ -44,6 +44,18 @@ final class BinanceTradeRange {
   final int cutoffUtcMs;
   final List<BinanceRangeTrade> trades;
 
+  /// Exact raw witness in this admitted, contiguous trade snapshot.
+  /// The offset can change between rolling responses, even at the same UTC.
+  int? ordinalOfExactTrade(
+      {required int id, required int utcMs, required int priceUnits}) {
+    if (id < trades.first.id || id > trades.last.id) return null;
+    final offset = id - trades.first.id;
+    final row = trades[offset];
+    return row.id == id && row.utcMs == utcMs && row.priceUnits == priceUnits
+        ? offset
+        : null;
+  }
+
   static int _decimalUnits(Object? raw) {
     if (raw is! String ||
         raw.length > 24 ||

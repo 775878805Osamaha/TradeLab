@@ -179,6 +179,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   bool _drawing = false;
+  bool _trendAngleSnap = false;
   bool _mobileDrawingRailOpen = false;
   bool _railPreferencesReady = false;
   bool _railPreferencesBusy = false;
@@ -346,6 +347,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final series = widget.seriesIdentity;
     final sourceTimes = _axisTimes;
     final epoch = ++_coordinateEditEpoch;
+    final revealLease = _visibleInspectorEpoch;
     bool usesLog() => _manualPrice?.usesLogarithmic ?? _logarithmic;
     final wasLogarithmic = usesLog();
     final value = await showPreviewPanel<List<PineWitnessAnchor>>(
@@ -354,6 +356,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           logarithmic: wasLogarithmic),
     );
     if (!mounted || value == null || epoch != _coordinateEditEpoch ||
+        revealLease != _visibleInspectorEpoch ||
         scope != _drawingObjectScopes || series != widget.seriesIdentity ||
         !identical(sourceTimes, _axisTimes) || usesLog() != wasLogarithmic ||
         !_drawingRevealed(observed) || !_tickerVisible || !_appInteractive ||
@@ -365,15 +368,21 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (index == null || index >= _drawings.length ||
         !identical(_drawings[index], observed)) return;
     if (listEquals(value, PineDrawingMarketCoordinates.anchors(observed))) return;
+    final updated = observed.copyWith(
+        first: value[0], last: value[1],
+        channelAnchor: observed.kind.hasExactThirdPoint ? value[2] : null,
+        extraPathAnchors: observed.kind.isWave
+            ? value.skip(2).toList(growable: false)
+            : null);
+    if (observed.kind == PineWitnessDrawingKind.triangle) {
+      final layout = _drawingLayout;
+      if (layout == null || PineWitnessDrawingProjection.project(updated,
+          _axisTimes, _viewport, layout._scale, layout._size) == null) return;
+    }
     setState(() {
       _endGesture();
       _recordDrawingChange();
-      _drawings = [..._drawings]..[index] = observed.copyWith(
-          first: value[0], last: value[1],
-          channelAnchor: observed.kind.hasExactThirdPoint ? value[2] : null,
-          extraPathAnchors: observed.kind.isWave
-              ? value.skip(2).toList(growable: false)
-              : null);
+      _drawings = [..._drawings]..[index] = updated;
     });
   }
 
@@ -1028,7 +1037,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final bookmarkScopeChanged = oldWidget.viewportBookmarkScope != widget.viewportBookmarkScope ||
         oldWidget.seriesIdentity != widget.seriesIdentity ||
         !identical(oldWidget.viewportBookmarkStore, widget.viewportBookmarkStore);
-    if (bookmarkScopeChanged) _retireViewportBookmark();
+    if (bookmarkScopeChanged) {
+      _retireViewportBookmark();
+      _trendAngleSnap = false;
+    }
     if (!_canShowMobileDrawingRail || bookmarkScopeChanged ||
         oldWidget.drawingShelfScope != widget.drawingShelfScope ||
         !identical(oldWidget.drawingRailStore, widget.drawingRailStore)) {
@@ -1076,6 +1088,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       // Discard unfinished creation, but keep committed annotations and pan.
       _interruptInput(notify: false);
       if (oldStyle?.editDrawings == true && style?.editDrawings != true) {
+        _trendAngleSnap = false;
         _drawing = false;
         _pending = null;
         _patternDraft.clear();
@@ -1084,6 +1097,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       }
     }
     if (oldWidget.drawingWitness && !widget.drawingWitness) {
+      _trendAngleSnap = false;
       _drawingObjectScopes++;
       _refreshDrawingObjects();
       _interruptInput(notify: false);
@@ -1644,6 +1658,37 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     });
   }
 
+  PineWitnessAnchor? _pickTrendAngle(
+    PineWitnessAnchor fixed, Offset pointer, Size plot, ChartPriceScale scale,
+  ) {
+    final fixedIndex = PineWitnessTrend._indexOfTime(_axisTimes, fixed.openUtcMs);
+    final index = _viewport.indexAt(x: pointer.dx, plotWidth: plot.width,
+        candleCount: _axisTimes.length);
+    if (fixedIndex == null || index == null || !pointer.isFinite ||
+        !(Offset.zero & plot).contains(pointer)) return null;
+    double xFor(int i) => _viewport.chartX(index: i, plotWidth: plot.width,
+        candleCount: _axisTimes.length);
+    final fixedX = xFor(fixedIndex);
+    final fixedY = scale.y(fixed.price);
+    if (!(Offset.zero & plot).contains(Offset(fixedX, fixedY))) return null;
+    final dx = pointer.dx - fixedX;
+    final dy = pointer.dy - fixedY;
+    if (dx.abs() < .001 && dy.abs() < .001) return null;
+    final sector = (math.atan2(dy, dx) / (math.pi / 4)).round();
+    final vertical = sector.abs() == 2;
+    final diagonal = sector.isOdd;
+    final targetIndex = vertical ? fixedIndex : index;
+    final targetX = xFor(targetIndex);
+    if (!vertical && targetIndex == fixedIndex) return null;
+    final targetY = vertical ? pointer.dy :
+        diagonal ? fixedY + dy.sign * (targetX - fixedX).abs() : fixedY;
+    if (!(Offset.zero & plot).contains(Offset(targetX, targetY))) return null;
+    final price = vertical || diagonal ? scale.price(targetY) : fixed.price;
+    return price.isFinite
+        ? (openUtcMs: _axisTimes[targetIndex], price: price)
+        : null;
+  }
+
   void _tap(Offset point, Size plot, ChartPriceScale scale) {
     if (_placingAnnotation || !point.isFinite || !(Offset.zero & plot).contains(point)) return;
     if (_drawingKind == PineWitnessDrawingKind.positionScenario && _pending != null) {
@@ -1797,7 +1842,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       return;
     }
     final last = _drawingKind == PineWitnessDrawingKind.signpost
-        ? (openUtcMs: first.openUtcMs, price: next.price) : next;
+        ? (openUtcMs: first.openUtcMs, price: next.price)
+        : _trendAngleSnap && _drawingKind == PineWitnessDrawingKind.trend
+        ? _pickTrendAngle(first, point, plot, scale)
+        : next;
+    if (last == null) return;
     if (PineWitnessTrend.hasArea(_drawingKind, first, last)) {
       final candidate = PineWitnessTrend(first, last, kind: _drawingKind);
       if (candidate.kind.requiresAnnotationText) {
@@ -2007,6 +2056,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 price.isFinite
             ? (openUtcMs: old.first.openUtcMs, price: price)
             : null)
+        : _trendAngleSnap && old.kind == PineWitnessDrawingKind.trend
+        ? _pickTrendAngle(endpoint == 0 ? old.last : old.first, point, plot, scale)
         : PineWitnessTrend.pick(point, _axisTimes, _viewport, scale, plot);
     if (next == null) return;
     final baseNext = old.kind == PineWitnessDrawingKind.regression
@@ -3401,6 +3452,23 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         onPressed: !_canRedoDrawing
                             ? null
                             : () => setState(() => _restoreDrawingState(redo: true)),
+                      ),
+                    if (ownedToolbar && editable &&
+                        (_drawing && _drawingKind == PineWitnessDrawingKind.trend ||
+                         selectedTool?.kind == PineWitnessDrawingKind.trend &&
+                         selectedTool?.positionLocked == false &&
+                         selectedTool?.hidden == false))
+                      PreviewAction(
+                        key: const ValueKey('drawing-trend-angle-snap'),
+                        label: previewLabel(context, 'محاذاة خط الاتجاه ٤٥°',
+                            'Trend line 45° alignment'),
+                        visibleLabel: '45°',
+                        showLabel: true,
+                        horizontalPadding: 3,
+                        selected: _trendAngleSnap,
+                        onPressed: () => setState(() {
+                          _trendAngleSnap = !_trendAngleSnap;
+                        }),
                       ),
                     if (editable && selectedTool != null)
                       PreviewAction(
@@ -5120,9 +5188,10 @@ enum PineWitnessDrawingKind {
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
       this == ellipse || this == circle || isFibResistance || isGann ||
-      this == fibonacci || isFibTime || this == fibExtension;
+      this == fibonacci || isFibTime || this == fibExtension || this == triangle;
 
-  bool get hasExactThirdPoint => this == fibExtension || this == trendFibTime;
+  bool get hasExactThirdPoint =>
+      this == fibExtension || this == trendFibTime || this == triangle;
 
   String get waveLabels => switch (this) {
     elliottImpulse => '012345',

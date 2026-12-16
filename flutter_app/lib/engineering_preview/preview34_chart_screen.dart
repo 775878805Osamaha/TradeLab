@@ -2182,6 +2182,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         key: key, snapshot: view.snapshot, kind: view.kind,
         inlineExit: _closeBinanceTradeView,
         savedTicks: _binanceTradePresets.read(view.kind, view.snapshot),
+        savedPin: _binanceTradePresets.readPin(
+            view.kind, view.snapshot, view.interval),
+        onPinCommitted: (pin) {
+          if (_binanceTradeView == view && _current(view.generation)) {
+            _binanceTradePresets.commitPin(
+                view.kind, view.snapshot, view.interval, pin);
+          }
+        },
         onTicksCommitted: (ticks) {
           if (_binanceTradeView == view && _current(view.generation)) {
             _binanceTradePresets.commit(view.kind, view.snapshot, ticks);

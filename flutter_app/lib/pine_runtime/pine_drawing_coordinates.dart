@@ -26,9 +26,17 @@ abstract final class PineDrawingMarketCoordinates {
           !_validPair(kind, (first: points[0], last: points[1]), revealed,
               logarithmic: logarithmic)) return false;
       final basis = points[2];
-      return basis.price.isFinite &&
-          (!logarithmic || basis.price > 0) &&
-          PineWitnessTrend._indexOfTime(revealed, basis.openUtcMs) != null;
+      final x2 = PineWitnessTrend._indexOfTime(revealed, basis.openUtcMs);
+      if (!basis.price.isFinite || (logarithmic && basis.price <= 0) ||
+          x2 == null) return false;
+      if (kind != PineWitnessDrawingKind.triangle) return true;
+      final x0 = PineWitnessTrend._indexOfTime(revealed, points[0].openUtcMs)!;
+      final x1 = PineWitnessTrend._indexOfTime(revealed, points[1].openUtcMs)!;
+      double y(PineWitnessAnchor p) => logarithmic ? math.log(p.price) : p.price;
+      final y0 = y(points[0]);
+      final area = (x1 - x0) * (y(basis) - y0) -
+          (x2 - x0) * (y(points[1]) - y0);
+      return area.isFinite && area != 0;
     }
     if (!kind.isWave) {
       return points.length == 2 &&
@@ -197,7 +205,10 @@ final class _DrawingCoordinateEditorState
                   (0, 'first', 'النقطة الأولى', 'First point'),
                   (1, 'last', 'النقطة الثانية', 'Second point'),
                   if (times.length == 3)
-                    (2, 'basis', 'نقطة الإسقاط', 'Projection anchor'),
+                    if (widget.line.kind == PineWitnessDrawingKind.triangle)
+                      (2, 'basis', 'الرأس الثالث', 'Third vertex')
+                    else
+                      (2, 'basis', 'نقطة الإسقاط', 'Projection anchor'),
                 ])
             IntrinsicWidth(
                 child: PreviewAction(

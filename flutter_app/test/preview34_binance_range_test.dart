@@ -80,6 +80,18 @@ void main() {
     expect(prefs.read(Preview34BinanceTradeKind.renko, eth), isNull);
     expect(prefs.read(Preview34BinanceTradeKind.renko, repriced), isNull);
     expect(prefs.read(Preview34BinanceTradeKind.range, btc), isNull);
+    final selected = btc.trades.last;
+    final pin = (
+      id: selected.id, utcMs: selected.utcMs, priceUnits: selected.priceUnits,
+      displayClose: selected.priceUnits
+    );
+    prefs.commitPin(Preview34BinanceTradeKind.renko, btc, '15m', pin);
+    expect(prefs.readPin(Preview34BinanceTradeKind.renko, btc, '15m'), pin);
+    expect(prefs.readPin(Preview34BinanceTradeKind.renko, btc, '5m'), isNull);
+    expect(prefs.readPin(Preview34BinanceTradeKind.range, btc, '15m'), isNull);
+    expect(prefs.readPin(Preview34BinanceTradeKind.renko, eth, '15m'), isNull);
+    expect(prefs.readPin(Preview34BinanceTradeKind.renko, repriced, '15m'), isNull);
+
   });
 
 
@@ -240,6 +252,27 @@ void main() {
       await witness('renko', 'latest');
       expect(trade('renko'), 'Market trade #1023: 120.55');
       expect(field('renko', 'inspection-unavailable'), findsNothing);
+      final recordedSourceTime = t.widget<Text>(field('renko', 'time')).data;
+      await exit('renko');
+      snapshot = _snapshot([
+        _trade(21, 10853), _trade(22, 10024), _trade(23, 12055), _trade(24, 15055),
+      ]);
+      await open('renko');
+      expect(ticks('renko'), '1000');
+      expect(trade('renko'), 'Market trade #1023: 120.55');
+      expect(t.widget<Text>(field('renko', 'time')).data, recordedSourceTime);
+      await exit('renko');
+
+      snapshot = _snapshot([
+        _trade(22, 10024), _trade(23, 12056), _trade(24, 15055),
+      ]);
+      await open('renko');
+      expect(field('renko', 'trade'), findsNothing);
+      expect(find.text('The selected trade is not in this verified trade window.'),
+          findsOneWidget);
+      await witness('renko', 'latest');
+      expect(trade('renko'), 'Market trade #1024: 150.55',
+          reason: 'user explicitly selects newest witnessed market trade');
       expect(t.takeException(), isNull);
     },
   );

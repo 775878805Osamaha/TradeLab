@@ -10,11 +10,39 @@ import 'preview34_event_witness_navigation.dart';
 
 enum Preview34BinanceTradeKind { range, renko, footprint, volumeCandles }
 
-/// Mounted workspace preferences only. Trade windows, selected addresses and
-/// axis positions are never persisted. Tick counts have no time-frame meaning.
+/// An explicitly selected market print and its preferred synthetic display
+/// level. Never carries old source ordinals or authorizes a market read.
+typedef Preview34TradeChartPin = ({
+  int id,
+  int utcMs,
+  int priceUnits,
+  int displayClose
+});
+
+/// Mounted workspace preferences only. Tick sizes are timeframe-independent.
+/// Point inspection uses an exact raw witness scoped to the chart timeframe;
+/// trade windows, event addresses and axis positions are not retained.
 class Preview34TradeChartPresets {
   static const _limit = 16;
   final _ticks = <(Preview34BinanceTradeKind, String, int), int>{};
+
+  final _pins = <(Preview34BinanceTradeKind, String, int, String),
+      Preview34TradeChartPin>{};
+
+  Preview34TradeChartPin? readPin(Preview34BinanceTradeKind kind,
+          BinanceTradeRange snapshot, String interval) =>
+      _pins[(kind, snapshot.symbol, snapshot.tickUnits, interval)];
+
+  void commitPin(Preview34BinanceTradeKind kind, BinanceTradeRange snapshot,
+      String interval, Preview34TradeChartPin value) {
+    if (snapshot.ordinalOfExactTrade(
+            id: value.id, utcMs: value.utcMs, priceUnits: value.priceUnits) ==
+        null) return;
+    final key = (kind, snapshot.symbol, snapshot.tickUnits, interval);
+    _pins.remove(key);
+    _pins[key] = value;
+    if (_pins.length > _limit) _pins.remove(_pins.keys.first);
+  }
 
   int? read(Preview34BinanceTradeKind kind, BinanceTradeRange snapshot) =>
       _ticks[(kind, snapshot.symbol, snapshot.tickUnits)];
@@ -36,11 +64,15 @@ class Preview34BinanceTradeChart extends StatefulWidget {
     this.inlineExit,
     this.savedTicks,
     this.onTicksCommitted,
+    this.savedPin,
+    this.onPinCommitted,
   });
   final BinanceTradeRange snapshot;
   final VoidCallback? inlineExit;
   final int? savedTicks;
   final ValueChanged<int>? onTicksCommitted;
+  final Preview34TradeChartPin? savedPin;
+  final ValueChanged<Preview34TradeChartPin>? onPinCommitted;
   final Preview34BinanceTradeKind kind;
 
   @override
@@ -60,7 +92,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   double _pixels = 0;
   late CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar> _model;
   MarketEventAddress? _selected;
-  ({int ordinal, int utcMs, int id, int close})? _inspected;
+  Preview34TradeChartPin? _inspected;
+  bool _missingTrade = false;
   int _generation = 0;
   List<BinanceTradeRangeBar> _bars = const [];
 
@@ -87,6 +120,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
 
   void _loadPreset() {
     final saved = widget.savedTicks;
+    _inspected = widget.savedPin;
     _unavailablePreset = null;
     _ticks = _defaultTicks;
     if (!_project(saved ?? _defaultTicks) &&
@@ -123,19 +157,21 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       _bars = model.events.sublist(first);
       _generation++;
       final pin = _inspected;
+      final ordinal = pin == null
+          ? null
+          : snapshot.ordinalOfExactTrade(
+              id: pin.id, utcMs: pin.utcMs, priceUnits: pin.priceUnits);
+      _missingTrade = pin != null && ordinal == null;
       var show = -1;
       if (pin == null) {
         show = model.events.length - 1;
-      } else if (pin.ordinal < model.source.length) {
-        final trade = model.source[pin.ordinal];
-        if (trade.id == pin.id && trade.utcMs == pin.utcMs) {
-          for (var i = model.events.length - 1; i >= first; i--) {
-            final bar = model.events[i];
-            if (bar.sourceOrdinal < pin.ordinal) break;
-            if (bar.sourceOrdinal != pin.ordinal) continue;
-            if (show < 0 || bar.close == pin.close) show = i;
-            if (bar.close == pin.close) break;
-          }
+      } else if (ordinal != null) {
+        for (var i = model.events.length - 1; i >= first; i--) {
+          final bar = model.events[i];
+          if (bar.sourceOrdinal < ordinal) break;
+          if (bar.sourceOrdinal != ordinal) continue;
+          if (show < 0 || bar.close == pin.displayClose) show = i;
+          if (bar.close == pin.displayClose) break;
         }
       }
       _selected =
@@ -176,15 +212,18 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
         revealedSourceCount: _model.source.length);
     if (address == null) return;
     final trade = _model.source[address.sourceOrdinal];
+    final pin = (
+      id: trade.id,
+      utcMs: trade.utcMs,
+      priceUnits: trade.priceUnits,
+      displayClose: _bars[visible].close,
+    );
     setState(() {
       _selected = address;
-      _inspected = (
-        ordinal: address.sourceOrdinal,
-        utcMs: trade.utcMs,
-        id: trade.id,
-        close: _bars[visible].close,
-      );
+      _inspected = pin;
+      _missingTrade = false;
     });
+    widget.onPinCommitted?.call(pin);
     if (focus) _center(visible);
   }
 
@@ -467,11 +506,14 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                 !_invalid &&
                 !_capacity)
               Text(
-                _renko
-                    ? l('الصفقة المحددة لا تقابل لبنة معروضة بهذا الحجم.',
-                        'The selected trade has no displayed brick at this size.')
-                    : l('الصفقة المحددة لا تقابل شمعة مدى معروضة بهذا الإعداد.',
-                        'The selected trade has no displayed range bar at this setting.'),
+                _missingTrade
+                    ? l('الصفقة المحددة غير موجودة في نافذة الصفقات المثبتة الحالية.',
+                        'The selected trade is not in this verified trade window.')
+                    : _renko
+                        ? l('الصفقة المحددة لا تقابل لبنة معروضة بهذا الحجم.',
+                            'The selected trade has no displayed brick at this size.')
+                        : l('الصفقة المحددة لا تقابل شمعة مدى معروضة بهذا الإعداد.',
+                            'The selected trade has no displayed range bar at this setting.'),
                 key: Key('$prefix-inspection-unavailable'),
               ),
             if (selection != null) ...[

@@ -97,6 +97,8 @@ TA_NAMED_SIGNATURES = {
     "ta.wpr": (("length",),1),
     "ta.alma": (("source","length","offset","sigma","floor"),4),
     "ta.swma": (("source",),1),
+    "ta.stoch": (("source","peak","valley","period"),4),
+    "ta.dev": (("source","length"),2),
     "ta.macd": (("source","fastlen","slowlen","siglen"),4),
     "ta.correlation": (("source1","source2","length"),3),
     "ta.linreg": (("source","length","offset"),3),
