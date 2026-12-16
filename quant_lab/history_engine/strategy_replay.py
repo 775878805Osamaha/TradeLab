@@ -20,6 +20,7 @@ from pine_replay_session import ReplayCancelled
 from pine_runtime import PineRuntime
 from runtime_probe.contract import MAX_MESSAGE, MAX_ROWS, MAX_SOURCE, encode, require, to_wire
 
+from .schema import HistoryError
 from .backtest import (BacktestScope, _backtest_price_parser, _bar,
                        _owned_history_iterator, _owned_history_lease, _price)
 
@@ -173,6 +174,8 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                 return initial if initial is not None else seed()
 
             engines, rows, anchor, anchor_candle = None, (), 0, None
+            reopened_visible = None
+            unavailable_visible = False
             if checkpoint_store is not None:
                 try:
                     candidates = checkpoint_store.candidates(route, cursor, cancelled=expired,
@@ -192,20 +195,39 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
                         candidate = checkpoint_store.get(route, saved, cancelled=expired)
                         opening = first + (saved - 1) * period
                         item, = _iter_bars(lease, opening, opening + period, period, check)
-                        engines, rows = restore(candidate, saved, take_seed(), item[1], context=context,
-                                                cancelled=expired)
-                        anchor, anchor_candle = saved, item[0]
-                        break
+                        restored_engines, restored_rows = restore(
+                            candidate, saved, take_seed(), item[1], context=context, cancelled=expired)
                     except (CheckpointCancelled, ReplayCancelled):
                         raise
                     except _CACHE_ERRORS:
                         # Corrupt checkpoint is never a substitute for exact
                         # clean-origin evaluation (nor an excuse to skip data).
                         continue
+                    if reopening:
+                        # A valid graph and anchor alone do not qualify its
+                        # chart result. Verify the bounded saved prefix before
+                        # selecting the candidate, then reuse those exact rows.
+                        prefix_start = max(first, opening + period - _VISIBLE_ROWS * period)
+                        try:
+                            prefix = [row for row, _ in _iter_bars(
+                                lease, prefix_start, opening, period, check)]
+                        except HistoryError as error:
+                            if str(error) != "history_seal_corrupt_data":
+                                raise
+                            # This is a local block digest failure under an
+                            # already authenticated manifest, not a new pin.
+                            unavailable_visible = True
+                            continue
+                        reopened_visible = prefix + [item[0]]
+                    engines, rows = restored_engines, restored_rows
+                    anchor, anchor_candle = saved, item[0]
+                    break
             if reopening:
                 # A bookmark result is an actual restored checkpoint, never
                 # an origin replay mislabeled as reopening.
-                require(engines is not None, "no verified sealed Replay checkpoint")
+                require(engines is not None,
+                        "checkpoint visible history unavailable" if unavailable_visible
+                        else "no verified sealed Replay checkpoint")
                 cursor = anchor
                 target = first + anchor * period
             if engines is None:
@@ -230,11 +252,14 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             # this lease. Reuse it rather than decoding its block a second time.
             include_anchor = anchor_candle is not None and anchor_candle[0] >= visible_from
             earlier_end = anchor_candle[0] if include_anchor else evaluated_from
-            visible = [] if earlier_end <= visible_from else [row for row, _ in _iter_bars(
-                lease, visible_from, earlier_end, period, check,
-            )]
-            if include_anchor:
-                visible.append(anchor_candle)
+            if reopened_visible is not None:
+                visible = reopened_visible
+            else:
+                visible = [] if earlier_end <= visible_from else [row for row, _ in _iter_bars(
+                    lease, visible_from, earlier_end, period, check,
+                )]
+                if include_anchor:
+                    visible.append(anchor_candle)
             visible.extend(evaluated_visible)
             require(len(visible) == min(cursor, _VISIBLE_ROWS), "unverified sealed Replay frame")
             frame = identity | {

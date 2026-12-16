@@ -159,6 +159,12 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
                 () => _draft = _draft.copyWith(
                     channelExtendRight: !_draft.channelExtendRight)),
           ]),
+        if (_draft.kind == PineWitnessDrawingKind.fibonacci)
+          group(l('تصحيح فيبوناتشي', 'Fib retracement'), [
+            option('fib-reverse', l('عكس الاتجاه', 'Reverse'),
+                _draft.fibReverse,
+                () => _draft = _draft.copyWith(fibReverse: !_draft.fibReverse)),
+          ]),
         if (_draft.kind == PineWitnessDrawingKind.fibExtension || _draft.kind.isFibTime)
           group(_draft.kind.isFibTime
               ? l('مستويات الوقت', 'Time levels') : l('امتداد فيبوناتشي', 'Fib extension'), [

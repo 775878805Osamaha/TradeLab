@@ -226,6 +226,12 @@ void main() {
       expect(trade('range'), 'Market trade #1023: 120.55');
       await witness('range', 'previous');
       expect(trade('range'), 'Market trade #1022: 100.24');
+      await change('range', '1000');
+      expect(field('range', 'inspection-unavailable'), findsOneWidget);
+      expect(trade('range'), 'Market trade #1022: 100.24');
+      expect(field('range', 'close'), findsNothing);
+      await change('range', '100');
+      expect(field('range', 'close'), findsOneWidget);
       await witness('range', 'next');
       expect(trade('range'), 'Market trade #1023: 120.55');
       await exit('range');
@@ -248,7 +254,17 @@ void main() {
       await witness('renko', 'previous');
       await change('renko', '1000');
       expect(field('renko', 'inspection-unavailable'), findsOneWidget);
-      expect(field('renko', 'trade'), findsNothing);
+      expect(trade('renko'), 'Market trade #1022: 100.24');
+      expect(t.widget<Text>(field('renko', 'time')).data, time);
+      expect(field('renko', 'close'), findsNothing);
+      expect(field('renko', 'brick'), findsNothing);
+      final receipt = field('renko', 'toggle-receipt');
+      await t.ensureVisible(receipt);
+      await t.tap(receipt);
+      await t.pumpAndSettle();
+      expect(field('renko', 'receipt-quantity'), findsOneWidget);
+      expect(field('renko', 'receipt-side'), findsOneWidget);
+      expect(field('renko', 'receipt-brick-count'), findsNothing);
       await witness('renko', 'latest');
       expect(trade('renko'), 'Market trade #1023: 120.55');
       expect(field('renko', 'inspection-unavailable'), findsNothing);
@@ -986,8 +1002,12 @@ void main() {
       expect(t.widget<Text>(close).data, 'Synthetic brick close: 106.03');
       await change('700');
       expect(plot, findsOneWidget);
-      expect(unavailable, findsOneWidget);
-      expect(trace, findsNothing);
+      expect(t.widget<Text>(unavailable).data,
+          'The selected trade has no displayed brick at this size.');
+      expect(t.widget<Text>(trace).data, traceBefore);
+      expect(t.widget<Text>(time).data, timeBefore);
+      expect(close, findsNothing,
+          reason: 'no synthetic brick is emitted for the retained market trade');
     }
     await change('100');
     expect(t.widget<Text>(trace).data, traceBefore);

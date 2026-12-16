@@ -1607,15 +1607,31 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     super.dispose();
   }
 
+  bool _symbolsMenuBusy = false;
+
   Future<void> _symbols() async {
+    if (_symbolsMenuBusy || !widget.active) return;
+    _symbolsMenuBusy = true;
+    final openingSymbol = _symbol;
+    final openingContext = _context;
+    final openingIntent = _marketSelectionEpoch;
     final broker = widget.cTrader;
     final generation = broker?.generation;
-    final result = await showPreviewSymbolPicker(
-      context,
-      brokerIndices: broker?.supportedMarkets(),
-      authoritativeBrokerCatalog: broker?.hasAuthoritativeBrokerCatalog == true,
-    );
-    if (!mounted || !widget.active || result == null) return;
+    TradeSymbol? result;
+    try {
+      result = await showPreviewSymbolPicker(
+        context,
+        currentSymbol: openingSymbol,
+        brokerIndices: broker?.supportedMarkets(),
+        authoritativeBrokerCatalog: broker?.hasAuthoritativeBrokerCatalog == true,
+      );
+    } finally {
+      _symbolsMenuBusy = false;
+    }
+    if (!_current(openingContext) || result == null ||
+        _marketSelectionEpoch != openingIntent ||
+        !identical(_symbol, openingSymbol) ||
+        ModalRoute.of(context)?.isCurrent != true) return;
     final brokerDiscovered = result.kind == InstrumentKind.equityIndex ||
         result.kind == InstrumentKind.brokerMarket ||
         (result.source == TradeSource.ctrader && broker?.hasAuthoritativeBrokerCatalog == true);
@@ -1625,6 +1641,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             broker?.canRead != true)) {
       return; // Never carry catalog selections between broker accounts.
     }
+    // Preserve a loaded or actively loading chart on reselect. An
+    // unpopulated/failed chart can still retry the same exact symbol.
+    if (result.source == _symbol.source && result.code == _symbol.code &&
+        (_fixture != null || _loading)) return;
     await _selectSymbol(result);
   }
 

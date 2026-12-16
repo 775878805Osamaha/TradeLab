@@ -942,6 +942,30 @@ class PineRuntime:
                 dtype=infer(next((value for value in values if value is not None),None)) or "float"
             return PineArray(dtype,values,reference_type=ref_type)
 
+        # A destructuring evaluation owns at most one result hint. Hints
+        # are not script values, cannot leak across a nested destructure,
+        # and never enter Replay/checkpoint state.
+        tuple_hint = None
+
+        def tuple_result(values, items, *, requested=False):
+            nonlocal tuple_hint
+            values = tuple(values)
+            if tuple_hint is not None and any(value is None for value in values):
+                hints = []
+                for value, item in zip(values, items):
+                    dtype = None
+                    if value is None:
+                        raw_name = (item.value[0] if item.tag == "history" else
+                                    item.value if item.tag == "name" else None)
+                        # Remote UDFs/calculated expressions have an
+                        # independent type scope; only use exact raw fields
+                        # here unless ordinary chart-scope inference applies.
+                        if not requested or raw_name in REMOTE_FIELDS:
+                            dtype = inferred_expression(item, requested=requested)
+                    hints.append(dtype if dtype in {"int", "float", "string", "color"} else None)
+                tuple_hint = values, tuple(hints)
+            return values
+
         def request(e):
             nonlocal requests_truncated
             if measured is not None:
@@ -1026,7 +1050,9 @@ class PineRuntime:
                         unavailable_requests.append((t.line,t.column,symbol,frame,state))
                     if tuple_arity:
                         return (None,)*tuple_arity
-                    return tuple(missing) if selection.tag=="tuple" else missing[0]
+                    if selection.tag=="tuple":
+                        return tuple_result(missing, items, requested=True) if security else tuple(missing)
+                    return missing[0]
                 if feed is None:
                     raise ValueError("requested feed unavailable; no fallback")
                 if live:
@@ -1098,7 +1124,9 @@ class PineRuntime:
                             typ="int" if field in {"bar_index","time","time_close"} else "float"
                             val=PineArray(typ,val,reference_type=ref_type)
                         result.append(val)
-                    return tuple(result) if selection.tag=="tuple" else result[0]
+                    if selection.tag=="tuple":
+                        return tuple_result(result, items, requested=True) if security else tuple(result)
+                    return result[0]
                 if isinstance(ticker,PineTicker):
                     context=(*context,ticker.modifier)
                     if context not in self.remote_series:
@@ -1160,7 +1188,9 @@ class PineRuntime:
                     values.append(v)
                 if tuple_arity and values[0] is None:
                     return (None,)*tuple_arity
-                return tuple(values) if selection.tag=="tuple" else values[0]
+                if selection.tag=="tuple":
+                    return tuple_result(values, items, requested=True) if security else tuple(values)
+                return values[0]
             except (ValueError,OverflowError) as err:
                 raise t.error(str(err)) from err
 
@@ -1932,7 +1962,7 @@ class PineRuntime:
                 except PineCollectionError as error:
                     raise t.error(str(error)) from error
             if tag == "tuple":
-                return tuple(map(evaluate,e.args))
+                return tuple_result(map(evaluate,e.args), e.args)
             if tag == "call" and e.value in CALENDAR_PARTS:
                 try:
                     args, kwargs = args_values(e.args, t)
@@ -2668,6 +2698,7 @@ class PineRuntime:
         native_batch = _native_scalar_batch
 
         def block(statements, local=False, result=None):
+            nonlocal tuple_hint
             plan_at = None
             batch_end = 0
             if (native_batch is not None and (not local or native_batch[2]) and result is None
@@ -2713,17 +2744,23 @@ class PineRuntime:
                         continue
                     capture=result if result is not None and ix==len(statements)-1 else None
                     if mode == "destructure":
-                        values=evaluate(stmt.expr.args[0])
+                        previous_hint = tuple_hint
+                        tuple_hint = ()
+                        try:
+                            values=evaluate(stmt.expr.args[0])
+                            hints = tuple_hint[1] if tuple_hint and tuple_hint[0] is values else ()
+                        finally:
+                            tuple_hint = previous_hint
                         keys=stmt.expr.value
                         # A requested tuple has na per component when gaps_on.
                         if not isinstance(values,tuple) or len(values)!=len(keys):
                             raise stmt.token.error("tuple arity mismatch")
-                        for key,value in zip(keys,values):
+                        for index, (key,value) in enumerate(zip(keys,values)):
                             if key=="_":
                                 continue
                             if local:
                                 local_binding(key)
-                            k=types.get(key) or infer(value)
+                            k=types.get(key) or infer(value) or (hints[index] if hints else None)
                             if k is not None:
                                 value=typed(value,k,stmt.token)
                                 types[key]=k

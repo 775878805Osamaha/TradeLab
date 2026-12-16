@@ -190,6 +190,22 @@ void main() {
     expect(styled.fibonacci(a, b, scale).single.ratio, .5);
     expect(styled.strokeWidth, 3);
     expect(fib.fibonacci(a, b, scale).length, 7);
+    final reversed = fib.copyWith(fibReverse: true);
+    final mirrored = reversed.fibonacci(a, b, scale).toList();
+    expect(mirrored[0].price, 100);
+    expect(mirrored[1].price, closeTo(114.16, 1e-9));
+    expect(mirrored[1].from.dy, closeTo(scale.y(114.16), 1e-9));
+    expect(mirrored[3].price, 130);
+    expect(mirrored.last.price, 160);
+    expect(reversed.distanceTo(mirrored[1].from, a, b, scale: scale), 0);
+    expect(reversed.first, fib.first);
+    expect(reversed.last, fib.last);
+    const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+    const times = [0, 60000];
+    final saved = PineDrawingShelfCodec.decode(scope,
+        PineDrawingShelfCodec.encode(scope, [reversed], times), times).single;
+    expect(saved.fibReverse, isTrue);
+    expect(saved.fibonacci(a, b, scale).toList(), mirrored);
     final moved = styled.copyWith(last: (openUtcMs: 0, price: 90));
     expect(moved.strokeWidth, 3);
     expect(moved.levelMask, 1 << 3);

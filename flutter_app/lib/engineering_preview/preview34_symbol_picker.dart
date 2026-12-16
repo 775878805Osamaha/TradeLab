@@ -83,12 +83,16 @@ List<TradeSymbol> previewFindSymbols(
   return List.unmodifiable(matches.map((entry) => entry.symbol));
 }
 
+bool _sameMarket(TradeSymbol? current, TradeSymbol result) =>
+    current?.source == result.source && current?.code == result.code;
+
 /// An owned full-height chart route. Results scroll separately from search
 /// controls, so opening the keyboard does not drag the input off-screen.
 Future<TradeSymbol?> showPreviewSymbolPicker(
   BuildContext context, {
   Future<List<TradeSymbol>>? brokerIndices,
   bool authoritativeBrokerCatalog = false,
+  TradeSymbol? currentSymbol,
 }) => Navigator.of(context).push<TradeSymbol>(
   PageRouteBuilder<TradeSymbol>(
     fullscreenDialog: true,
@@ -97,6 +101,7 @@ Future<TradeSymbol?> showPreviewSymbolPicker(
     pageBuilder: (_, __, ___) =>
         Preview34SymbolPicker(
           brokerIndices: brokerIndices,
+          currentSymbol: currentSymbol,
           authoritativeBrokerCatalog: authoritativeBrokerCatalog,
         ),
   ),
@@ -104,10 +109,14 @@ Future<TradeSymbol?> showPreviewSymbolPicker(
 
 class Preview34SymbolPicker extends StatefulWidget {
   const Preview34SymbolPicker({
-    super.key, this.brokerIndices, this.authoritativeBrokerCatalog = false,
+    super.key,
+    this.brokerIndices,
+    this.authoritativeBrokerCatalog = false,
+    this.currentSymbol,
   });
   final Future<List<TradeSymbol>>? brokerIndices;
   final bool authoritativeBrokerCatalog;
+  final TradeSymbol? currentSymbol;
   @override
   State<Preview34SymbolPicker> createState() => _Preview34SymbolPickerState();
 }
@@ -271,7 +280,13 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
       category: _category,
       extra: _extra,
       showLocalBroker: !widget.authoritativeBrokerCatalog,
-    );
+    ).toList();
+    // Prefer the active admitted instrument only for the empty search. Do
+    // not synthesize a catalog entry or override exact typed-match ranking.
+    if (_query.trim().isEmpty) {
+      final active = choices.indexWhere((s) => _sameMarket(widget.currentSymbol, s));
+      if (active > 0) choices.insert(0, choices.removeAt(active));
+    }
     final codeCounts = <String, int>{};
     for (final symbol in choices) {
       codeCounts.update(
@@ -413,6 +428,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                               : 'preview34-pick-${symbol.source.name}-${symbol.code}',
                         ),
                         symbol: symbol,
+                        current: _sameMarket(widget.currentSymbol, symbol),
                         onSelect: () => _select(symbol),
                       );
                     },
@@ -431,9 +447,11 @@ class _SymbolResult extends StatelessWidget {
   const _SymbolResult({
     super.key,
     required this.symbol,
+    required this.current,
     required this.onSelect,
   });
   final TradeSymbol symbol;
+  final bool current;
   final VoidCallback onSelect;
 
   @override
@@ -447,8 +465,11 @@ class _SymbolResult extends StatelessWidget {
         if (category != symbol.brokerAssetClass) category,
     ].join(' · ');
     final classification = kind.isEmpty ? previewKind(context, symbol.kind) : kind;
+    final currentLabel = previewLabel(context, 'الرمز الحالي', 'Current symbol');
+    final identityLabel = '${symbol.code} · $name · $venue · $classification';
     return PreviewTapRegion(
-      label: '${symbol.code} · $name · $venue · $classification',
+      label: current ? '$identityLabel · $currentLabel' : identityLabel,
+      selected: current,
       onTap: onSelect,
       child: LayoutBuilder(
         builder: (context, bounds) {
@@ -483,6 +504,16 @@ class _SymbolResult extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: p.muted, fontSize: 12),
               ),
+              if (current)
+                Text(
+                  currentLabel,
+                  key: const Key('preview34-symbol-current-marker'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.accent, fontSize: 11, fontWeight: FontWeight.w600,
+                  ),
+                ),
               if (stacked) ...[
                 const SizedBox(height: 3),
                 Wrap(
@@ -542,7 +573,11 @@ class _SymbolResult extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(width: 8),
-                    PreviewGlyph(Icons.chevron_right, color: p.muted, size: 15),
+                    PreviewGlyph(
+                      current ? Icons.check : Icons.chevron_right,
+                      color: current ? p.accent : p.muted,
+                      size: 15,
+                    ),
                   ],
                 ),
               ),

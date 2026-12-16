@@ -185,7 +185,8 @@ abstract final class PineDrawingShelfCodec {
           gannMask is! int || !PineGannGeometry.validMask(kind, gannMask) ||
           fibPrices is! bool ||
           (!kind.isFibTime && kind != PineWitnessDrawingKind.fibExtension &&
-              (fibReverse || !fibGuide || !fibPrices)) ||
+              ((fibReverse && kind != PineWitnessDrawingKind.fibonacci) ||
+                  !fibGuide || !fibPrices)) ||
           vwapSource == null ||
           (kind != PineWitnessDrawingKind.anchoredVwap &&
               vwapSource != PineAnchoredVwapSource.hlc3) ||

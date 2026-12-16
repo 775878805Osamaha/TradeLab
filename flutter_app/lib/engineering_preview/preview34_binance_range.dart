@@ -94,7 +94,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   late CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar> _model;
   MarketEventAddress? _selected;
   Preview34TradeChartPin? _inspected;
-  bool _missingTrade = false, _showTradeReceipt = false;
+  bool _showTradeReceipt = false;
   int _generation = 0;
   List<BinanceTradeRangeBar> _bars = const [];
 
@@ -163,7 +163,6 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
           ? null
           : snapshot.ordinalOfExactTrade(
               id: pin.id, utcMs: pin.utcMs, priceUnits: pin.priceUnits);
-      _missingTrade = pin != null && ordinal == null;
       var show = -1;
       if (pin == null) {
         show = model.events.length - 1;
@@ -223,7 +222,6 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     setState(() {
       _selected = address;
       _inspected = pin;
-      _missingTrade = false;
     });
     widget.onPinCommitted?.call(pin);
     if (focus) _center(visible);
@@ -274,13 +272,13 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       })));
 
   Widget _tradeReceipt(BuildContext context, String prefix,
-      BinanceRangeTrade trade, int selected) {
+      BinanceRangeTrade trade, int? selected) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final units = widget.snapshot.assets;
     final amount = BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
     final notional =
         BinanceSpotQuoteNotional.label(BigInt.from(trade.priceUnits) * amount);
-    final bounds = _retainedWitness(selected);
+    final bounds = selected == null ? null : _retainedWitness(selected);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -301,7 +299,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
               : l('شراء مبادر', 'Aggressor buy'),
           key: Key('$prefix-receipt-side'),
         ),
-        if (_renko)
+        if (_renko && bounds != null && selected != null)
           Row(children: [
             for (final (direction, label, glyph) in [
               (
@@ -348,6 +346,15 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     final selection = address == null
         ? null
         : _model.resolve(address, revealedSourceCount: _model.source.length);
+    // A valid new box size can remove a shape, but not the witnessed trade.
+    // The fallback is exact current-window identity, never a nearest print.
+    final pin = _inspected;
+    final admittedOrdinal = pin == null || selection != null
+        ? null
+        : snapshot.ordinalOfExactTrade(
+            id: pin.id, utcMs: pin.utcMs, priceUnits: pin.priceUnits);
+    final rawTrade = selection?.market ??
+        (admittedOrdinal == null ? null : snapshot.trades[admittedOrdinal]);
     final selected = selection == null ? -1 : selection.eventIndex - _offset;
     final previous = _adjacentWitness(selected, -1);
     final next = _adjacentWitness(selected, 1);
@@ -586,7 +593,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                 !_invalid &&
                 !_capacity)
               Text(
-                _missingTrade
+                rawTrade == null
                     ? l('الصفقة المحددة غير موجودة في نافذة الصفقات المثبتة الحالية.',
                         'The selected trade is not in this verified trade window.')
                     : _renko
@@ -604,18 +611,20 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                       : l('إغلاق شمعة المدى: ${snapshot.formatPrice(selection.display.close)}',
                           'Range bar close: ${snapshot.formatPrice(selection.display.close)}'),
                   key: Key('$prefix-close')),
-              Text(
-                  l('صفقة السوق #${selection.market.id}: ${snapshot.formatPrice(selection.market.priceUnits)}',
-                      'Market trade #${selection.market.id}: ${snapshot.formatPrice(selection.market.priceUnits)}'),
-                  key: Key('$prefix-trade')),
               if (_renko)
                 Text(
                     l('لبنة ${(address?.intraSourceOrdinal ?? 0) + 1} من الصفقة نفسها · ليست سعر تنفيذ',
                         'Brick ${(address?.intraSourceOrdinal ?? 0) + 1} from this trade · not an execution price'),
                     key: Key('$prefix-brick'),
                     style: TextStyle(color: p.muted, fontSize: 12)),
+            ],
+            if (rawTrade != null) ...[
               Text(
-                  DateTime.fromMillisecondsSinceEpoch(selection.market.utcMs,
+                  l('صفقة السوق #${rawTrade.id}: ${snapshot.formatPrice(rawTrade.priceUnits)}',
+                      'Market trade #${rawTrade.id}: ${snapshot.formatPrice(rawTrade.priceUnits)}'),
+                  key: Key('$prefix-trade')),
+              Text(
+                  DateTime.fromMillisecondsSinceEpoch(rawTrade.utcMs,
                           isUtc: true)
                       .toIso8601String(),
                   textDirection: TextDirection.ltr,
@@ -634,8 +643,9 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                       setState(() => _showTradeReceipt = !_showTradeReceipt),
                 ),
               ),
-              if (_showTradeReceipt && selected >= 0)
-                _tradeReceipt(context, prefix, selection.market, selected),
+              if (_showTradeReceipt)
+                _tradeReceipt(
+                    context, prefix, rawTrade, selected < 0 ? null : selected),
             ],
             const SizedBox(height: 8),
             Text(

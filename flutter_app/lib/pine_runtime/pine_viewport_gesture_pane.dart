@@ -5746,11 +5746,13 @@ final class PineWitnessTrend {
     for (var index = 0; index < levels.ratios.length; index++) {
       if (!hasLevel(index)) continue;
       final ratio = levels.ratios[index];
+      final start = fibReverse ? last.price : first.price;
+      final end = fibReverse ? first.price : last.price;
       final price = ratio == 0
-          ? first.price
+          ? start
           : ratio == 1
-              ? last.price
-              : first.price * (1 - ratio) + last.price * ratio;
+              ? end
+              : start * (1 - ratio) + end * ratio;
       final y = scale.y(price);
       if (y.isFinite) {
         yield (

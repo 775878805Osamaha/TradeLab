@@ -257,6 +257,63 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertEqual(restored["processed"], 0)
             self.assertEqual(restored["frame_sha256"], original["frame_sha256"])
 
+    def test_reopen_falls_back_only_to_older_checkpoint_with_intact_visible_prefix(self):
+        earlier, latest = 100, 330
+        path = self.directory / "prices"
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=store)
+            earlier_frame = self.result(worker, earlier, persist=True)
+            self.result(worker, latest, persist=True)
+        with SealedHistory(path, secret=SECRET, series=SERIES,
+                           expected_manifest_sha256=self.history.archive_sha256) as mounted:
+            offsets = tuple(item[2] for item in mounted._offsets)
+
+        def flip(offset):
+            with path.open("r+b") as fixture:
+                fixture.seek(offset)
+                byte = fixture.read(1)
+                fixture.seek(offset)
+                fixture.write(bytes((byte[0] ^ 1,)))
+
+        # The latest anchor is in block 2, but its visible frame includes
+        # block 1. The earlier signed frame uses only intact block 0.
+        flip(offsets[1])
+        request = self.command(350) | {
+            "command": "deep_replay_reopen_latest",
+            "archive_sha256": self.history.archive_sha256,
+        }
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=store)
+            with patch.object(ReplayCheckpointSegmentStore, "put",
+                              side_effect=AssertionError("reopen does not write")):
+                reply = worker.handle(request)
+                self.assertTrue(reply["ok"], reply)
+                frame = reply["sealed_frame"]
+                self.assertEqual((frame["cursor"], frame["checkpoint_cursor"], frame["processed"]),
+                                 (earlier, earlier, 0))
+                self.assertEqual(frame["frame_sha256"], earlier_frame["frame_sha256"])
+                self.assertTrue(frame["checkpoint_saved"])
+                exact = worker.handle(self.command(latest))
+                self.assertFalse(exact["ok"], exact)
+                self.assertNotIn("sealed_frame", exact)
+
+                # No intact candidate remains. Never evaluate from origin,
+                # return a partial frame, or claim the later frame was saved.
+                flip(offsets[0])
+                exhausted = worker.handle(request)
+                self.assertFalse(exhausted["ok"], exhausted)
+                self.assertNotIn("sealed_frame", exhausted)
+                self.assertIn("checkpoint visible history unavailable", exhausted["error"]["message"])
+
+                # A broken authenticated footer is a mount-level failure,
+                # not a candidate-level fallback condition.
+                flip(path.stat().st_size - 1)
+                rejected = worker.handle(request)
+                self.assertFalse(rejected["ok"], rejected)
+                self.assertEqual(rejected["error"]["message"], "history_seal_not_authenticated")
+
     def test_reopen_latest_selects_exact_authenticated_checkpoint_below_ceiling(self):
         old, last = 129, 220
         with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
