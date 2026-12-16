@@ -698,6 +698,7 @@ class PineRuntime:
             current["barstate.islastconfirmedhistory"]=last_confirmed_history
 
         def ta_call(t, fn,args, *, dynamic=False):
+            nonlocal tuple_hint
             if measured is not None:
                 measured["ta_calls"]=measured.get("ta_calls",0)+1
             site=(tuple(callsites),t.line,t.column)
@@ -712,6 +713,14 @@ class PineRuntime:
             except (ValueError,OverflowError) as err:
                 raise t.error(str(err)) from err
             ta_updates[site]=call
+            # These documented TA overloads return tuples of series float.
+            # Preserve that type on a missing component without substituting
+            # a value or carrying hints between nested destructures.
+            if (tuple_hint is not None and type(out) is tuple and len(out)==3
+                    and (fn in {"bb", "kc", "dmi", "macd"}
+                         or fn=="vwap" and len(args)==4)
+                    and any(value is None for value in out)):
+                tuple_hint = out, ("float",)*3
             return out
 
         for name in self._volume_inputs:

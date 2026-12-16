@@ -167,6 +167,80 @@ class HistoryStoreTests(TestCase):
         with self.assertRaisesRegex(HistoryError,"page_limit"):
             self.store.coverage(KEY,start_ms=0,end_ms=10*STEP,gap_limit=129)
 
+    def test_coverage_breakdown_classifies_only_locally_anchored_holes(self):
+        for i in (2, 3, 6, 8, 128):
+            self.add(i, i + 1, allow_gaps=True)
+        other = SeriesKey("binance", "ETHUSDT", STEP)
+        self.store.ingest(other, rows(0, 1), provenance_id="elsewhere", sha256=pin("elsewhere"))
+        for key, first, end, expected in (
+            (KEY, 0, 132, (2, 3, 122, 0, 5)),
+            (KEY, 4, 6, (0, 0, 2, 0, 0)),
+            (KEY, 0, 2, (2, 0, 0, 0, 0)),
+            (KEY, 129, 132, (0, 3, 0, 0, 0)),
+            (KEY, 2, 4, (0, 0, 0, 0, 2)),
+            (other, 0, 2, (0, 1, 0, 0, 1)),
+            (SeriesKey("binance", "SOLUSDT", STEP), 0, 132, (0, 0, 0, 132, 0)),
+        ):
+            with self.subTest(key=key, first=first, end=end):
+                report = self.store.coverage_breakdown(key, start_ms=first*STEP,
+                                                       end_ms=end*STEP, gap_limit=1)
+                self.assertEqual((report.before_local_slots, report.after_local_slots,
+                                  report.internal_missing_slots, report.unanchored_slots,
+                                  report.coverage.stored_rows), expected)
+                self.assertEqual(sum(expected), report.coverage.expected_slots)
+                self.assertEqual(report.coverage, self.store.coverage(
+                    key, start_ms=first*STEP, end_ms=end*STEP, gap_limit=1))
+                if key == KEY:
+                    self.assertEqual((report.first_stored_open_ms, report.last_stored_end_ms),
+                                     (2*STEP, 129*STEP))
+        self.assertIsNone(report.first_stored_open_ms)
+        self.assertIsNone(report.last_stored_end_ms)
+        self.assertFalse(self.store._conn.in_transaction)
+
+    def test_coverage_breakdown_does_not_trust_corrupt_frontier_and_releases_snapshot(self):
+        self.add(0, 4)
+        self.add(128, 132, allow_gaps=True)
+        with sqlite3.connect(self.path) as writer:
+            writer.execute("UPDATE partitions SET sha='' WHERE bucket=1")
+        self.assertEqual(self.store.coverage(KEY, start_ms=0, end_ms=4*STEP).stored_rows, 4)
+        with self.assertRaisesRegex(HistoryError, "history_partition_digest"):
+            self.store.coverage_breakdown(KEY, start_ms=0, end_ms=4*STEP)
+        self.assertFalse(self.store._conn.in_transaction)
+
+    def test_coverage_breakdown_preserves_caller_owned_archive_transaction(self):
+        self.add(0, 2)
+        with self.assertRaisesRegex(RuntimeError, "abort caller"):
+            with self.store.atomic_archive():
+                self.add(2, 4, edition="pending")
+                got = self.store.coverage_breakdown(KEY, start_ms=0, end_ms=5*STEP)
+                self.assertEqual((got.after_local_slots, got.coverage.stored_rows), (1, 4))
+                self.assertTrue(self.store._conn.in_transaction)
+                raise RuntimeError("abort caller")
+        got = self.store.coverage_breakdown(KEY, start_ms=0, end_ms=5*STEP)
+        self.assertEqual((got.after_local_slots, got.coverage.stored_rows), (3, 2))
+        self.assertFalse(self.store._conn.in_transaction)
+
+    def test_coverage_breakdown_cli_keeps_legacy_counts_and_bounded_preview(self):
+        import json
+        import subprocess
+        import sys
+
+        for i in (2, 3, 6, 8):
+            self.add(i, i+1, allow_gaps=True)
+        child = subprocess.run([
+            sys.executable, "-m", "history_engine", "--db", str(self.path),
+            "coverage", "--first", "1970-01-01T00:00Z", "--end-exclusive", "1970-01-01T00:10Z",
+        ], cwd=Path(__file__).resolve().parents[1], timeout=10,
+           check=True, text=True, capture_output=True)
+        doc = json.loads(child.stdout)
+        self.assertEqual(doc["scope"], "local_store_only")
+        self.assertEqual((doc["expected_slots"], doc["stored_rows"], doc["gap_ranges"]), (10, 4, 4))
+        self.assertEqual(doc["local_breakdown"], {
+            "first_stored_open_ms": 2*STEP, "last_stored_end_ms": 9*STEP,
+            "before_local_slots": 2, "after_local_slots": 1,
+            "internal_missing_slots": 3, "unanchored_slots": 0,
+        })
+
     def test_archive_transaction_only_exposes_committed_history_to_other_readers(self):
         self.add(0,9)
         with HistoryStore(self.path) as reader:

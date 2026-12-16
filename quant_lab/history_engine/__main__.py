@@ -121,10 +121,14 @@ def main(argv=None):
                 store,key,month,rejected_month_sha256=args.rejected_month_sha256,daily_pins=pins,
                 downloader=download_binance_keepalive,publish=args.publish_verified))
         elif args.command == "coverage":
-            report = store.coverage(key, start_ms=args.first, end_ms=args.end_exclusive)
+            breakdown = store.coverage_breakdown(key, start_ms=args.first, end_ms=args.end_exclusive)
+            report = breakdown.coverage
+            details = asdict(breakdown)
+            del details["coverage"]
             payload = {"scope": "local_store_only", "start_ms": args.first,
                        "end_ms": args.end_exclusive, **report._asdict(),
-                       "gap_preview_truncated": report.gap_ranges > len(report.gap_preview)}
+                       "gap_preview_truncated": report.gap_ranges > len(report.gap_preview),
+                       "local_breakdown": details}
         elif args.command == "seek":
             newest = store.read_page(key, limit=1)
             covered = newest.rows[-1].end_ms if newest.rows else 0

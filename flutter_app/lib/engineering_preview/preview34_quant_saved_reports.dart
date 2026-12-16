@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'preview34_quant_report_store.dart';
+import 'preview34_quant_report_comparison.dart';
 import 'preview34_ui.dart';
 
 String _time(int ms) {
@@ -29,7 +30,25 @@ class Preview34QuantSavedReports extends StatelessWidget {
           child: Column(children: [
         PreviewChromeBar(
             title: l('التقارير المحفوظة', 'Saved reports'),
+            allowTwoTitleLines: true,
             actions: [
+              ListenableBuilder(
+                listenable: reports,
+                builder: (context, _) => PreviewAction(
+                  key: const Key('preview-quant-saved-compare'),
+                  label: l('مقارنة تقريرين', 'Compare two reports'),
+                  icon: Icons.compare_arrows,
+                  onPressed: reports.reports.length < 2 || reports.writing
+                      ? null
+                      : () {
+                          if (ModalRoute.of(context)?.isCurrent != true ||
+                              reports.reports.length < 2 || reports.writing) return;
+                          Navigator.of(context).push<void>(MaterialPageRoute(
+                            builder: (_) => Preview34QuantReportComparison(store: reports),
+                          ));
+                        },
+                ),
+              ),
               PreviewAction(
                   key: const Key('preview-quant-saved-back'),
                   label: l('رجوع', 'Back'),

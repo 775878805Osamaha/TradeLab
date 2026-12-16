@@ -24,7 +24,7 @@ PARTITION_BYTES = 64 * 1024
 MAX_MS = 253402300799999  # last representable UTC millisecond in year 9999
 APP_ID = 0x544C4831
 from .schema import (
-    Candle, HistoryError, HistoryPage, IngestResult, LocalCoverage, SeriesKey, SHA, EDITION, PAGE_ROWS,
+    Candle, HistoryError, HistoryPage, IngestResult, LocalCoverage, LocalCoverageBreakdown, SeriesKey, SHA, EDITION, PAGE_ROWS,
     _bound, _row, require, update_row_digest,
 )
 
@@ -261,6 +261,34 @@ class HistoryStore:
         gap(next_open,end)
         expected = (end-first)//frame
         return LocalCoverage(expected,observed,expected-observed,gap_ranges,tuple(gaps))
+
+    def coverage_breakdown(self,key,*,start_ms,end_ms,gap_limit=PAGE_ROWS):
+        """Classify missing requested slots against this local series only.
+
+        The first and last stored rows are checked using the same partition
+        decoder as the window scan. Internal means bracketed by local rows,
+        not an exchange outage or a signed archive's coverage guarantee.
+        """
+        db = self._conn
+        owns_snapshot = not db.in_transaction
+        if owns_snapshot:
+            db.execute("BEGIN")
+        try:
+            report = self.coverage(key,start_ms=start_ms,end_ms=end_ms,gap_limit=gap_limit)
+            earliest = self._neighbor(key,0,MAX_MS+1)
+            if earliest is None:
+                return LocalCoverageBreakdown(report,None,None,0,0,0,report.unstored_slots)
+            newest = self._neighbor(key,0,MAX_MS+1,reverse=True)
+            first, end, frame = earliest.open_ms, newest.end_ms, key.timeframe_ms
+            before = max(0,min(first,end_ms)-start_ms)//frame
+            after = max(0,end_ms-max(end,start_ms))//frame
+            internal = report.unstored_slots-before-after
+            return LocalCoverageBreakdown(report,first,end,before,after,internal,0)
+        finally:
+            if owns_snapshot and db.in_transaction:
+                # End the read-only snapshot on success and failure without
+                # retiring or making writes in a caller-owned transaction.
+                db.execute("ROLLBACK")
 
     def _neighbor(self,key,start,end,reverse=False):
         with closing(self._rows(key,start,end,reverse=reverse)) as it:

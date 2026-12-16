@@ -613,21 +613,28 @@ Future<T?> showPreviewPanel<T>(
   bool fitContent = false,
   // Some transactional editors own their scroller so actions stay visible.
   bool bodyOwnsScroll = false,
+  // Consumers that check route ownership can opt in to waiting until the
+  // reverse transition is complete, not just until pop returns a value.
+  bool waitForDismissal = false,
 }) {
   assert(!bodyOwnsScroll || fitContent);
   final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
   final barrier = MaterialLocalizations.of(context).modalBarrierDismissLabel;
-  return Navigator.of(context).push<T>(
-    _PreviewPanelRoute<T>(
-      title: title,
-      child: child,
-      barrier: barrier,
-      reducedMotion: reduced,
-      compact: compact,
-      fitContent: fitContent,
-      bodyOwnsScroll: bodyOwnsScroll,
-    ),
+  final route = _PreviewPanelRoute<T>(
+    title: title,
+    child: child,
+    barrier: barrier,
+    reducedMotion: reduced,
+    compact: compact,
+    fitContent: fitContent,
+    bodyOwnsScroll: bodyOwnsScroll,
   );
+  final result = Navigator.of(context).push<T>(route);
+  if (!waitForDismissal) return result;
+  return result.then((value) async {
+    await route.completed;
+    return value;
+  });
 }
 
 class _PreviewPanelRoute<T> extends PopupRoute<T> {

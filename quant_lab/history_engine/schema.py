@@ -70,6 +70,17 @@ class LocalCoverage(NamedTuple):
     gap_preview: tuple[tuple[int,int], ...]
 
 
+@dataclass(frozen=True, slots=True)
+class LocalCoverageBreakdown:
+    coverage: LocalCoverage
+    first_stored_open_ms: int | None
+    last_stored_end_ms: int | None
+    before_local_slots: int
+    after_local_slots: int
+    internal_missing_slots: int
+    unanchored_slots: int
+
+
 class IngestResult(NamedTuple):
     inserted: int
     duplicate: int

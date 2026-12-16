@@ -14,12 +14,15 @@ import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
+import 'support/quant_report_compare_cases.dart';
+
 const _capture = Key('quant-saved-witness');
 const _root = 1764547200000;
 const _step = 300000;
 Finder _key(String value) => find.byKey(Key(value));
 
 void main() {
+  registerQuantReportComparisonCases();
   final folder = Platform.environment['TRADELAB_QUANT_REPORT_EVIDENCE'];
   final path = Platform.environment['TRADELAB_QUANT_REPORT_PUBLIC_RECEIPT'];
   final receipt =
