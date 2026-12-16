@@ -165,6 +165,49 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertNotIn("sealed_frame", denied)
         self.assertEqual(opens, [True, True])
 
+    def test_authenticated_lease_teardown_does_not_replace_primary_outcome(self):
+        history = self.history
+        real_rows = SealedHistory._rows
+        for mode in ("cancel+failure", "cancel+suppression", "success+failure"):
+            for use_replay in (True, False):
+                with self.subTest(mode=mode, replay=use_replay):
+                    touched = []
+
+                    def rows(archive, index, check_cancelled=None):
+                        decoded = real_rows(archive, index, check_cancelled)
+                        touched.append(index)
+                        return decoded
+
+                    @contextmanager
+                    def lease(check):
+                        try:
+                            with history.open_history(check) as mounted:
+                                yield mounted
+                        except ValueError:
+                            if mode != "cancel+suppression":
+                                raise ValueError("trusted lease teardown failed")
+                        else:
+                            raise ValueError("trusted lease teardown failed")
+
+                    mount = replace(history, open_history=lease)
+                    worker = ReplayProtocol(history_provider=mount)
+                    request = self.command(220)
+                    if not use_replay:
+                        request = dict(version=1, generation=0, command="deep_backtest_run",
+                                       scope={k: v for k,v in request["scope"].items() if k != "close_ms"}
+                                           | {"start_ms": FIRST, "end_ms": FIRST + 220*PERIOD},
+                                       source=SOURCE, inputs={})
+                    with patch.object(SealedHistory, "_rows", rows):
+                        result = worker.handle(request, cancelled=lambda: mode.startswith("cancel")
+                                               and bool(touched))
+                    self.assertFalse(result["ok"], result)
+                    self.assertNotIn("receipt", result)
+                    self.assertNotIn("sealed_frame", result)
+                    expected = ("ReplayCancelled" if use_replay else "BacktestCancelled") \
+                        if mode.startswith("cancel") else "ValueError"
+                    self.assertEqual(result["error"]["type"], expected)
+                    self.assertEqual(touched, [0] if mode.startswith("cancel") else [0, 1])
+
     def test_real_pine_and_broker_restore_then_rewind_without_partial_warmup(self):
         oracle = PineReplaySession(
             [Bar(t, end, *map(float, fields)) for t, end, *fields in self.rows],

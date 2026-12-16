@@ -35,7 +35,7 @@ void main() {
     });
   }
   for (final ar in [false, true]) {
-    testWidgets('bulk position lock and copy preserve revealed drawing identity ar=$ar', (t) async {
+    testWidgets('bulk lock, copy and deletion preserve drawing identity ar=$ar', (t) async {
       t.view.physicalSize = const Size(320, 754);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.resetPhysicalSize);
@@ -228,6 +228,45 @@ void main() {
       await t.pumpAndSettle();
       await tap(duplicate);
       expect(lines(), orderedEquals(originals), reason: 'Stale selection cannot add copies.');
+      expect(painter().viewport,viewport);
+
+      final delete = key('drawing-batch-delete');
+      final confirmDelete = key('drawing-batch-confirm-delete');
+      await tap(key('drawing-object-select-1'));
+      expect(overlay().selected, 1);
+      await manager();
+      await tap(batch);
+      expect(t.widget<PreviewAction>(delete).onPressed, isNull);
+      await tap(key('drawing-batch-item-2'));
+      await tap(key('drawing-batch-item-0'));
+      await tap(delete);
+      expect(lines(), orderedEquals(originals));
+      await tap(key('drawing-batch-cancel-delete'));
+      expect(lines(), orderedEquals(originals));
+      expect(t.widget<PreviewAction>(delete).onPressed, isNotNull);
+      await tap(delete);
+      await photo('delete');
+      await tap(confirmDelete);
+      expect(lines(), orderedEquals([originals[1]]));
+      expect(overlay().selected, 0);
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await t.pumpAndSettle();
+      await photo('after-delete');
+      await tap(undo);
+      expect(lines(), orderedEquals(originals));
+      await tap(find.byTooltip(ar ? 'إعادة تغيير الرسم' : 'Redo drawing change'));
+      expect(lines(), orderedEquals([originals[1]]));
+      await tap(undo);
+      await manager();
+      await tap(batch);
+      await tap(all);
+      await tap(delete);
+      cursor.value=95;
+      await t.pumpAndSettle();
+      cursor.value=130;
+      await t.pumpAndSettle();
+      await tap(confirmDelete);
+      expect(lines(), orderedEquals(originals), reason: 'Stale confirmation cannot delete.');
       expect(painter().viewport,viewport);
 
       if (!ar) {

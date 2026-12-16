@@ -14,7 +14,7 @@ import re
 from runtime_probe.contract import MAX_ROWS, MAX_SOURCE, require, to_wire
 
 from .backtest import (BacktestCancelled, BacktestDeadline, BacktestScope,
-                       _owned_history_iterator, bounded_history_pages, run_backtest)
+                       _owned_history_iterator, _owned_history_lease, bounded_history_pages, run_backtest)
 
 _IDENTITY = {"provider", "venue", "symbol", "timeframe_ms"}
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -134,7 +134,7 @@ class PreviewHistory:
                 type(k) is str and 0 < len(k) <= 256 and
                 (type(v) in (str, bool, int) or type(v) is float and math.isfinite(v)) for k,v in inputs.items()),
                 "expected scalar input overrides")
-        with self.open_history(check) as lease:
+        with _owned_history_lease(self.open_history(check)) as lease:
             first, last = lease.first_open_ms, lease.end_ms
             require(type(first) is int and type(last) is int and 0 <= first < last <= self.closed_at_ms
                     and first % self.timeframe_ms == last % self.timeframe_ms == 0, "invalid sealed history range")

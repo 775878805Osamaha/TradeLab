@@ -218,12 +218,13 @@ const _drawingObjectLimit = 64;
 enum _DrawingBatchProperty {
   visibility,
   position,
-  duplicate;
+  duplicate,
+  delete;
 
   bool valueOf(PineWitnessTrend drawing) => switch (this) {
     visibility => drawing.hidden,
     position => drawing.positionLocked,
-    duplicate => false,
+    duplicate || delete => false,
   };
 }
 
@@ -246,6 +247,38 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
   final _selected = <int>{};
 
   var _property = _DrawingBatchProperty.visibility;
+
+  Future<void> _confirmDelete() async {
+    if (_selected.isEmpty || ModalRoute.of(context)?.isCurrent != true) return;
+    final count = _selected.length;
+    final selection = Set<int>.of(_selected);
+    final approved = await showPreviewPanel<bool>(
+      context,
+      previewLabel(context, 'حذف الرسومات المحددة', 'Delete selected drawings'),
+      Builder(builder: (panel) => Column(children: [
+        PreviewRow(
+          title: previewLabel(panel, 'عدد الرسومات: $count',
+              'Drawings selected: $count'),
+          subtitle: previewLabel(panel, 'يمكنك استعادتها بخطوة تراجع واحدة.',
+              'One Undo restores all selected drawings.'),
+        ),
+        PreviewRow(
+          key: const Key('drawing-batch-confirm-delete'),
+          title: previewLabel(panel, 'حذف المحدد', 'Delete selected'),
+          onTap: () => Navigator.pop(panel, true),
+        ),
+        PreviewRow(
+          key: const Key('drawing-batch-cancel-delete'),
+          title: previewLabel(panel, 'إلغاء', 'Cancel'),
+          onTap: () => Navigator.pop(panel, false),
+        ),
+      ])),
+      fitContent: true,
+    );
+    if (!mounted || approved != true || _selected.length != count ||
+        !_selected.containsAll(selection)) return;
+    _submit(true, property: _DrawingBatchProperty.delete);
+  }
 
   void _submit(bool value, {_DrawingBatchProperty? property}) {
     if (ModalRoute.of(context)?.isCurrent != true) return;
@@ -347,6 +380,13 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
             icon: visibility ? Icons.visibility_outlined : null,
             showLabel: true,
             onPressed: canChangeTo(false) ? () => _submit(false) : null,
+          ),
+          PreviewAction(
+            key: const Key('drawing-batch-delete'),
+            label: l('حذف المحدد', 'Delete selected'),
+            icon: Icons.delete_outline,
+            showLabel: true,
+            onPressed: _selected.isEmpty ? null : _confirmDelete,
           ),
           PreviewAction(
             key: const Key('drawing-batch-duplicate'),

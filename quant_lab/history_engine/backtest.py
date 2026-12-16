@@ -254,6 +254,28 @@ def _bar(row, expected_open, period, *, parse_price=_price):
 
 
 @contextmanager
+def _owned_history_lease(context):
+    """A trusted lease may veto success, never replace or suppress failure."""
+    primary = None
+    try:
+        with context as lease:
+            try:
+                yield lease
+            except BaseException as error:
+                primary = error
+                raise
+    except Exception as teardown:
+        if primary is None or teardown is primary:
+            raise
+        primary.add_note("historical lease teardown also failed")
+        raise primary from None
+    if primary is not None:
+        # Context managers may return true from __exit__; no failed job can
+        # publish a checkpoint or receipt through that path.
+        raise primary from None
+
+
+@contextmanager
 def _owned_history_iterator(iterator):
     """Release provider cursors deterministically before any receipt escapes."""
     close = getattr(iterator, "close", None)

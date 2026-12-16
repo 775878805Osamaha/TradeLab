@@ -2372,6 +2372,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (targets.isEmpty || targets.length != choice.targets.length ||
           targets.any((d) => !current.contains(d) || !_drawingRevealed(d))) return;
       final duplicate = choice.property == _DrawingBatchProperty.duplicate;
+      final delete = choice.property == _DrawingBatchProperty.delete;
+      if (delete && !choice.value) return;
       if (duplicate &&
           (!choice.value || observed.length + targets.length > _drawingObjectLimit)) {
         return;
@@ -2382,6 +2384,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       setState(() {
         _interruptInput(notify: false);
         _recordDrawingChange();
+        if (delete) {
+          final selected = _selectedDrawing;
+          final selectedObject = selected == null ? null : observed[selected];
+          _drawings = [for (final d in observed) if (!targets.contains(d)) d];
+          final i = selectedObject == null ? -1 :
+              _drawings.indexWhere((d) => identical(d, selectedObject));
+          _selectedDrawing = i < 0 ? null : i;
+          return;
+        }
         if (duplicate) {
           // Copy original drawings in their actual stacking order. Every
           // copy gets an independent text-edit lease without offsetting time.
@@ -2405,7 +2416,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   _fencePlotTextUpdate(d.copyWith(hidden: choice.value)),
                 _DrawingBatchProperty.position =>
                   d.copyWith(positionLocked: choice.value),
-                _DrawingBatchProperty.duplicate => d,
+                _DrawingBatchProperty.duplicate ||
+                  _DrawingBatchProperty.delete => d,
               }
             else d,
         ];

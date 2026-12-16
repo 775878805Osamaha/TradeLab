@@ -20,7 +20,7 @@ from pine_runtime import PineRuntime
 from runtime_probe.contract import MAX_MESSAGE, MAX_ROWS, MAX_SOURCE, encode, require, to_wire
 
 from .backtest import (BacktestScope, _backtest_price_parser, _bar,
-                       _owned_history_iterator, _price)
+                       _owned_history_iterator, _owned_history_lease, _price)
 
 _REPLAY_KEY = "archive"
 _VISIBLE_ROWS = 128
@@ -123,7 +123,7 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
     check()
     payload = None
     try:
-        with history.open_history(check) as lease:
+        with _owned_history_lease(history.open_history(check)) as lease:
             first, end, period = lease.first_open_ms, lease.end_ms, history.timeframe_ms
             require(type(first) is int and type(end) is int and
                     0 <= first < target <= end <= history.closed_at_ms and first % period == end % period == 0,
