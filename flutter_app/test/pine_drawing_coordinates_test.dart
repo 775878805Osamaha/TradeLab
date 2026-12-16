@@ -70,6 +70,33 @@ void main() {
             logarithmic: true),
         isFalse);
   });
+  test('all Elliott pivots must be revealed, ordered and valid together', () {
+    final opens = [for (var i = 0; i < 8; i++) 1000000 + i * 5000];
+    final points = [
+      for (var i = 0; i < 6; i++) (openUtcMs: opens[i], price: 100.0 + i),
+    ];
+    const kind = PineWitnessDrawingKind.elliottTripleCombo;
+    bool valid(List<PineWitnessAnchor> p, {List<int>? visible, bool log = false}) =>
+        PineDrawingMarketCoordinates.validAnchors(kind, p, visible ?? opens,
+            logarithmic: log);
+    expect(valid(points), isTrue);
+    expect(valid(points, visible: opens.take(5).toList()), isFalse);
+    expect(valid(points.take(4).toList()), isFalse);
+    expect(valid([...points]..[2] = points[1]), isFalse);
+    expect(valid([...points]..[2] = (openUtcMs: opens[2] + 1, price: 102.0)),
+        isFalse);
+    expect(valid([...points]..[2] = (openUtcMs: opens[2], price: 0.0), log: true),
+        isFalse);
+    final source = PineWitnessTrend(points.first, points[1], kind: kind,
+        extraPathAnchors: points.skip(2).toList(), palette: 2);
+    expect(PineDrawingMarketCoordinates.anchors(source), points);
+    const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+    final restored = PineDrawingShelfCodec.decode(scope,
+        PineDrawingShelfCodec.encode(scope, [source], opens), opens).single;
+    expect(PineDrawingMarketCoordinates.anchors(restored), points);
+    expect(restored.palette, 2);
+  });
+
   test(
       'accepted exact edits keep v1 candle prices and style without a new format',
       () {

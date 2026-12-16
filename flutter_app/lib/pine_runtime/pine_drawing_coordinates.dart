@@ -8,6 +8,25 @@ typedef PineMarketCoordinatePair = ({
 /// The exact coordinate editor uses original revealed candle opens, never
 /// a rounded timestamp, chart ordinal, or an estimated bucket.
 abstract final class PineDrawingMarketCoordinates {
+  static List<PineWitnessAnchor> anchors(PineWitnessTrend drawing) =>
+      drawing.kind.isWave
+          ? PineWaveGeometry.anchors(drawing)
+          : [drawing.first, drawing.last];
+
+  static bool validAnchors(PineWitnessDrawingKind kind,
+      List<PineWitnessAnchor> points, List<int> revealed,
+      {required bool logarithmic}) {
+    if (!kind.isWave) {
+      return points.length == 2 &&
+          valid(kind, (first: points[0], last: points[1]), revealed,
+              logarithmic: logarithmic);
+    }
+    return PineWaveGeometry.valid(kind, points) &&
+        points.every((point) =>
+            (!logarithmic || point.price > 0) &&
+            PineWitnessTrend._indexOfTime(revealed, point.openUtcMs) != null);
+  }
+
   static String utcLabel(int openUtcMs) =>
       DateTime.fromMillisecondsSinceEpoch(openUtcMs, isUtc: true)
           .toIso8601String()
@@ -78,12 +97,12 @@ final class _DrawingCoordinateEditor extends StatefulWidget {
 final class _DrawingCoordinateEditorState
     extends State<_DrawingCoordinateEditor> {
   late final times = [
-    for (final p in [widget.line.first, widget.line.last])
+    for (final p in PineDrawingMarketCoordinates.anchors(widget.line))
       TextEditingController(
           text: PineDrawingMarketCoordinates.utcLabel(p.openUtcMs)),
   ];
   late final prices = [
-    for (final p in [widget.line.first, widget.line.last])
+    for (final p in PineDrawingMarketCoordinates.anchors(widget.line))
       TextEditingController(text: p.price.toString()),
   ];
   int anchor = 0;
@@ -106,19 +125,31 @@ final class _DrawingCoordinateEditorState
   }
 
   void submit() {
-    final a = PineDrawingMarketCoordinates.parse(
-        times[0].text, prices[0].text, widget.times);
-    final b = PineDrawingMarketCoordinates.parse(
-        times[1].text, prices[1].text, widget.times);
-    final value = a == null || b == null ? null : (first: a, last: b);
-    if (value == null ||
-        !PineDrawingMarketCoordinates.valid(
-            widget.line.kind, value, widget.times,
-            logarithmic: widget.logarithmic)) {
+    final points = <PineWitnessAnchor>[];
+    for (var i = 0; i < times.length; i++) {
+      final value = PineDrawingMarketCoordinates.parse(
+          times[i].text, prices[i].text, widget.times);
+      if (value == null) {
+        setState(() => invalid = true);
+        return;
+      }
+      points.add(value);
+    }
+    if (!PineDrawingMarketCoordinates.validAnchors(
+        widget.line.kind, points, widget.times,
+        logarithmic: widget.logarithmic)) {
       setState(() => invalid = true);
       return;
     }
-    Navigator.pop(context, value);
+    Navigator.pop(context, List<PineWitnessAnchor>.unmodifiable(points));
+  }
+
+  String _wavePointLabel(int index) {
+    final labels = widget.line.kind.waveLabels;
+    final tag = labels[index];
+    if (tag != 'X') return tag;
+    final occurrence = 'X'.allMatches(labels.substring(0, index + 1)).length;
+    return 'X$occurrence';
   }
 
   @override
@@ -132,10 +163,16 @@ final class _DrawingCoordinateEditorState
         Text(l('عدّل سعر النقطة ووقت افتتاح شمعة معروضة فقط.',
             'Edit the raw price and open time of an already revealed candle.')),
         Wrap(spacing: 8, children: [
-          for (final (i, id, ar, en) in const [
-            (0, 'first', 'النقطة الأولى', 'First point'),
-            (1, 'last', 'النقطة الثانية', 'Second point'),
-          ])
+          for (final (i, id, ar, en) in widget.line.kind.isWave
+              ? [
+                  for (var i = 0; i < times.length; i++)
+                    (i, 'pivot-$i', 'نقطة ${_wavePointLabel(i)}',
+                        'Point ${_wavePointLabel(i)}'),
+                ]
+              : const [
+                  (0, 'first', 'النقطة الأولى', 'First point'),
+                  (1, 'last', 'النقطة الثانية', 'Second point'),
+                ])
             IntrinsicWidth(
                 child: PreviewAction(
               key: ValueKey('drawing-coordinate-$id'),
@@ -193,8 +230,11 @@ final class _DrawingCoordinateEditorState
           },
         ),
         if (invalid)
-          Text(l('أدخل وقت افتتاح مطابقًا لشمعة معروضة وسعرًا صالحًا لكل نقطة.',
-              'Enter an exact revealed candle open and a valid price for each point.')),
+          Text(widget.line.kind.isWave
+              ? l('استخدم أسعارًا صالحة وأوقات شموع معروضة بترتيب زمني دون تكرار.',
+                  'Use valid prices and strictly ordered revealed candle opens.')
+              : l('أدخل وقت افتتاح مطابقًا لشمعة معروضة وسعرًا صالحًا لكل نقطة.',
+                  'Enter an exact revealed candle open and a valid price for each point.')),
         Wrap(spacing: 8, children: [
           IntrinsicWidth(
               child: PreviewAction(

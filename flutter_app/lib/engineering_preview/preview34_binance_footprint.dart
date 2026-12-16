@@ -24,6 +24,8 @@ class Preview34BinanceFootprint extends StatefulWidget {
 enum _FootprintCells { sides, total, delta }
 
 class _FootprintState extends State<Preview34BinanceFootprint> {
+  static const _levelHeight = 44.0;
+  final _grid = GlobalKey();
   final _bands = TextEditingController(text: '20');
   final _rows = ScrollController();
   final _times = ScrollController();
@@ -94,6 +96,24 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
 
   String _v(BigInt amount) => BinanceTradeFootprint.quantityLabel(amount);
 
+  void _focusPointOfControl(FootprintInterval interval) {
+    if (!_rows.hasClients ||
+        !identical(_model.tape.events.elementAtOrNull(_selected), interval)) {
+      return;
+    }
+    final poc = interval.pointOfControl;
+    if (poc == null) return;
+    final index = interval.levels.indexOf(poc);
+    if (index < 0) return;
+    final scroll = _rows.position;
+    _rows.jumpTo(((_levelHeight * (index + .5)) - scroll.viewportDimension / 2)
+        .clamp(0.0, scroll.maxScrollExtent));
+    // Move the outer panel to its grid, not the lazy row's render object
+    // (which needn't exist before the inner scroll jumps).
+    final grid = _grid.currentContext;
+    if (grid != null) Scrollable.ensureVisible(grid, alignment: .15);
+  }
+
   void _openBand(
       FootprintInterval interval, FootprintLevel band, String label) {
     final tape = _model.tape;
@@ -106,13 +126,13 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
       final symbol = widget.snapshot.symbol;
       if (widget.openInlineBand case final open?) {
         open((close) => _FootprintBandRoute(
-          symbol: symbol,
-          band: label,
-          start: interval.startUtcMs,
-          end: interval.endUtcMs,
-          trades: prints,
-          inlineExit: close,
-        ));
+              symbol: symbol,
+              band: label,
+              start: interval.startUtcMs,
+              end: interval.endUtcMs,
+              trades: prints,
+              inlineExit: close,
+            ));
       } else {
         Navigator.of(context).push<void>(MaterialPageRoute(
           builder: (_) => _FootprintBandRoute(
@@ -336,11 +356,22 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                           : l('الصافي: شراء − بيع', 'Delta: buy - sell'))),
                 ]),
               if (control != null)
-                Text(
-                    l('أعلى حجم (POC): ${bandLabel(control)} · ${_v(control.buy + control.sell)}',
-                        'POC: ${bandLabel(control)} · ${_v(control.buy + control.sell)}'),
-                    key: const Key('preview34-binance-footprint-poc'),
-                    style: TextStyle(color: palette.accent, fontSize: 11)),
+                Row(children: [
+                  Expanded(
+                    child: Text(
+                        l('أعلى حجم (POC): ${bandLabel(control)} · ${_v(control.buy + control.sell)}',
+                            'POC: ${bandLabel(control)} · ${_v(control.buy + control.sell)}'),
+                        key: const Key('preview34-binance-footprint-poc'),
+                        style: TextStyle(color: palette.accent, fontSize: 11)),
+                  ),
+                  PreviewAction(
+                    key: const Key('preview34-binance-footprint-focus-poc'),
+                    label: l(
+                        'انتقل إلى صف أعلى حجم', 'Go to Point of Control row'),
+                    icon: Icons.my_location,
+                    onPressed: () => _focusPointOfControl(selected),
+                  ),
+                ]),
               PreviewAction(
                 key: const Key('preview34-binance-footprint-toggle-imbalance'),
                 label: l('اختلال الحجم بين الصفوف', 'Diagonal imbalance'),
@@ -369,6 +400,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                   style: TextStyle(color: palette.muted, fontSize: 11)),
               const SizedBox(height: 5),
               DecoratedBox(
+                key: _grid,
                 decoration: BoxDecoration(
                     border: Border(
                         top: BorderSide(color: palette.line),
@@ -381,7 +413,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                         key: const Key('preview34-binance-footprint-levels'),
                         controller: _rows,
                         itemCount: levels.length,
-                        itemExtent: 44,
+                        itemExtent: _levelHeight,
                         itemBuilder: (context, i) {
                           final level = levels[i];
                           final isPoc = control?.priceFloor == level.priceFloor;

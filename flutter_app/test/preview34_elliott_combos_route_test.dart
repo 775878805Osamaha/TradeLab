@@ -233,6 +233,40 @@ void main() {
       expect(lines().last, same(tripleCombo));
 
       await select(1);
+      await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+      await tap(key('drawing-exact-coordinates'));
+      await tap(key('drawing-coordinate-pivot-2'));
+      expect(find.text(ar ? 'نقطة X1' : 'Point X1'), findsOneWidget);
+      expect(find.text(ar ? 'نقطة X2' : 'Point X2'), findsOneWidget);
+      final firstX = tripleCombo.extraPathAnchors[0];
+      final secondX = tripleCombo.extraPathAnchors[2];
+      await tester.enterText(key('drawing-coordinate-time-2'),
+          PineDrawingMarketCoordinates.utcLabel(tripleCombo.last.openUtcMs));
+      await tester.pump();
+      await tap(key('drawing-coordinate-apply'));
+      expect(lines().last, same(tripleCombo));
+      expect(key('drawing-coordinate-time-2'), findsOneWidget);
+      await tester.enterText(key('drawing-coordinate-time-2'),
+          PineDrawingMarketCoordinates.utcLabel(firstX.openUtcMs));
+      await tester.enterText(key('drawing-coordinate-price-2'), ar ? '١٠٤٫١٢٥' : '104.125');
+      await tester.pump();
+      await tap(key('drawing-coordinate-pivot-4'));
+      await tester.enterText(key('drawing-coordinate-price-4'), ar ? '١٠٦٫٢٥' : '106.25');
+      await tester.pump();
+      await _capture(tester, figure, '$language-390-wave-exact-coordinates');
+      await tap(key('drawing-coordinate-apply'));
+      final numericallyEdited = lines().last;
+      expect(numericallyEdited.extraPathAnchors[0], (openUtcMs: firstX.openUtcMs, price: 104.125));
+      expect(numericallyEdited.extraPathAnchors[2], (openUtcMs: secondX.openUtcMs, price: 106.25));
+      expect(numericallyEdited.extraPathAnchors[1], tripleCombo.extraPathAnchors[1]);
+      expect(numericallyEdited.extraPathAnchors[3], tripleCombo.extraPathAnchors[3]);
+      expect(numericallyEdited.first, tripleCombo.first);
+      expect(numericallyEdited.last, tripleCombo.last);
+      expect(numericallyEdited.palette, tripleCombo.palette);
+      await tap(undo);
+      expect(lines().last, same(tripleCombo));
+
+      await select(1);
       await appearance();
       await tap(key('drawing-appearance-wave-connectors'));
       await tap(key('drawing-appearance-color-2'));

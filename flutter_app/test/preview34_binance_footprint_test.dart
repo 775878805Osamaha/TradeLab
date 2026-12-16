@@ -11,6 +11,7 @@ import 'package:tradelab_flutter/data/binance_trade_footprint.dart';
 import 'package:tradelab_flutter/data/binance_trade_range.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_binance_footprint.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
@@ -234,11 +235,58 @@ void main() {
     }
   });
 
+  testWidgets('locate an unmounted exact POC row and inspect only its prints',
+      (t) async {
+    t.view.physicalSize = const Size(320, 690);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final snapshot = _admit([
+      _trade(0, 999, 10203, '1000', false),
+      for (var i = 0; i < 40; i++)
+        _trade(i + 1, 1000 + 20 * i, 10003 + 20 * i,
+            i == 10 ? '29.75000001' : '0.25', i.isEven),
+      _trade(41, 2000, 10203, '1000', false),
+    ]);
+    await t.pumpWidget(MaterialApp(
+      home: Preview34BinanceFootprint(snapshot: snapshot),
+    ));
+    await t.pumpAndSettle();
+    Finder footprint(String name) =>
+        find.byKey(Key('preview34-binance-footprint-$name'));
+    final ladder = footprint('levels');
+    final row = footprint('band-10200000000');
+    final jump = footprint('focus-poc');
+    expect(
+        t.widget<Text>(footprint('poc')).data, 'POC: 102–102.19 · 29.75000001');
+    expect(row, findsNothing, reason: 'POC is beyond lazy paint/cache range');
+    final list = t.widget<ListView>(ladder);
+    final before = t.widget<Text>(footprint('witness')).data;
+    await t.ensureVisible(jump);
+    await t.tap(jump);
+    await t.pumpAndSettle();
+    expect(list.controller!.offset, greaterThan(1000));
+    expect(row.hitTestable(), findsOneWidget);
+    expect(t.getCenter(row).dy, closeTo(t.getCenter(ladder).dy, 1));
+    expect(t.widget<Text>(footprint('witness')).data, before);
+    await t.tap(row);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-footprint-band-trade-1011')),
+        findsOneWidget);
+    expect(find.byKey(const Key('preview34-footprint-band-trade-1000')),
+        findsNothing);
+    expect(find.byKey(const Key('preview34-footprint-band-trade-1041')),
+        findsNothing);
+    expect(find.text('Base quantity: 29.75000001'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets(
       'qualified real route shows side ladders and witnesses; empty interval settings never guess',
       (t) async {
     const root = Key('footprint-evidence');
     final evidence = Platform.environment['TRADELAB_FOOTPRINT_EVIDENCE'];
+    final pocEvidence = Platform.environment['TRADELAB_FOOTPRINT_POC_EVIDENCE'];
     final public = Platform.environment['TRADELAB_RANGE_PUBLIC'];
     BinanceTradeRange snapshot;
     if (public != null) {
@@ -257,7 +305,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
-    if (evidence != null) {
+    if (evidence != null || pocEvidence != null) {
       final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
           .readAsBytesSync();
       for (final font in ['FootprintEvidence', 'sans-serif']) {
@@ -278,7 +326,9 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
-              fontFamily: evidence == null ? null : 'FootprintEvidence'),
+              fontFamily: evidence == null && pocEvidence == null
+                  ? null
+                  : 'FootprintEvidence'),
           home: Scaffold(
               body: Preview34ChartScreen(
             active: true,
@@ -318,8 +368,10 @@ void main() {
     await t.tap(tile);
     await t.pumpAndSettle();
     expect(ordinary, findsNothing);
-    expect(t.element(find.byKey(
-      const Key('preview34-canvas-area'), skipOffstage: false)), same(original));
+    expect(
+        t.element(find.byKey(const Key('preview34-canvas-area'),
+            skipOffstage: false)),
+        same(original));
     expect(ModalRoute.of(t.element(inline)), same(rawRoute));
     final ladder = find.byKey(const Key('preview34-binance-footprint-levels'));
     final total = find.byKey(const Key('preview34-binance-footprint-total'));
@@ -470,6 +522,30 @@ void main() {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(t.widget<Text>(witness).data, unchangedWitness);
+    final pointJump =
+        find.byKey(const Key('preview34-binance-footprint-focus-poc'));
+    await t.ensureVisible(pointJump);
+    await t.tap(pointJump);
+    await t.pumpAndSettle();
+    expect(
+        find
+            .byKey(const Key('preview34-binance-footprint-poc-row'))
+            .hitTestable(),
+        findsOneWidget);
+    expect(t.widget<Text>(witness).data, unchangedWitness);
+    if (pocEvidence != null && public != null) {
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      await t.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File(pocEvidence).writeAsBytesSync(
+              png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
+        } finally {
+          image.dispose();
+        }
+      });
+    }
     if (evidence != null) {
       await applyBand('100');
       final route = find

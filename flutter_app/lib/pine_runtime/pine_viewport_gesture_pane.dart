@@ -330,31 +330,43 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     });
   }
 
+  int _coordinateEditEpoch = 0;
+
   Future<void> _editDrawingCoordinates(PineWitnessTrend observed) async {
-    if (observed.positionLocked || !observed.kind.hasExactMarketCoordinates ||
-        !_drawingRevealed(observed)) return;
+    if (observed.positionLocked ||
+        !(observed.kind.hasExactMarketCoordinates || observed.kind.isWave) ||
+        !_tickerVisible || !_appInteractive || !_drawingRevealed(observed)) return;
     final scope = _drawingObjectScopes;
     final series = widget.seriesIdentity;
+    final sourceTimes = _axisTimes;
+    final epoch = ++_coordinateEditEpoch;
     bool usesLog() => _manualPrice?.usesLogarithmic ?? _logarithmic;
-    final value = await showPreviewPanel<PineMarketCoordinatePair>(
+    final wasLogarithmic = usesLog();
+    final value = await showPreviewPanel<List<PineWitnessAnchor>>(
       context, previewLabel(context, 'إحداثيات الرسم', 'Drawing coordinates'),
-      _DrawingCoordinateEditor(observed, _axisTimes, logarithmic: usesLog()),
+      _DrawingCoordinateEditor(observed, sourceTimes,
+          logarithmic: wasLogarithmic),
     );
-    if (!mounted || value == null || scope != _drawingObjectScopes ||
-        series != widget.seriesIdentity || !_drawingRevealed(observed) ||
-        !_appInteractive || _drawingEditStart != null || !widget.drawingWitness ||
+    if (!mounted || value == null || epoch != _coordinateEditEpoch ||
+        scope != _drawingObjectScopes || series != widget.seriesIdentity ||
+        !identical(sourceTimes, _axisTimes) || usesLog() != wasLogarithmic ||
+        !_drawingRevealed(observed) || !_tickerVisible || !_appInteractive ||
+        _drawingEditStart != null || !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true ||
-        !PineDrawingMarketCoordinates.valid(observed.kind, value, _axisTimes,
-            logarithmic: usesLog())) return;
+        !PineDrawingMarketCoordinates.validAnchors(observed.kind, value, _axisTimes,
+            logarithmic: wasLogarithmic)) return;
     final index = _selectedDrawing;
     if (index == null || index >= _drawings.length ||
         !identical(_drawings[index], observed)) return;
-    if (value.first == observed.first && value.last == observed.last) return;
+    if (listEquals(value, PineDrawingMarketCoordinates.anchors(observed))) return;
     setState(() {
       _endGesture();
       _recordDrawingChange();
-      _drawings = [..._drawings]..[index] =
-          observed.copyWith(first: value.first, last: value.last);
+      _drawings = [..._drawings]..[index] = observed.copyWith(
+          first: value[0], last: value[1],
+          extraPathAnchors: observed.kind.isWave
+              ? value.skip(2).toList(growable: false)
+              : null);
     });
   }
 
@@ -952,6 +964,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     super.didChangeDependencies();
     _tickerVisible = TickerMode.of(context);
     if (!_tickerVisible) {
+      _coordinateEditEpoch++;
       _retireViewportBookmark();
       _interruptInput(notify: false);
     }
@@ -961,6 +974,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appInteractive = state == AppLifecycleState.resumed;
     if (!_appInteractive) {
+      _coordinateEditEpoch++;
       _retireViewportBookmark();
       _interruptInput();
     }
@@ -2802,13 +2816,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
             onTap: () => Navigator.pop(panel, _togglePositionLock),
           ),
-          if (observed.kind.hasExactMarketCoordinates)
+          if (observed.kind.hasExactMarketCoordinates || observed.kind.isWave)
             PreviewRow(
               key: const Key('drawing-exact-coordinates'),
               title: previewLabel(panel, 'وقت الشمعة والسعر الأصلي', 'Candle time and raw price'),
               subtitle: observed.positionLocked
                   ? previewLabel(panel, 'ألغِ القفل لتغيير الموضع', 'Unlock to change coordinates')
-                  : previewLabel(panel, 'تعديل نقطتي الرسم بدقة', 'Edit both points exactly'),
+                  : observed.kind.isWave
+                      ? previewLabel(panel, 'تعديل جميع نقاط الموجة', 'Edit every wave pivot')
+                      : previewLabel(panel, 'تعديل نقطتي الرسم بدقة', 'Edit both points exactly'),
               onTap: observed.positionLocked
                   ? null : () => Navigator.pop(panel, _editExactCoordinates),
             ),
