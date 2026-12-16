@@ -5225,11 +5225,14 @@ enum PineWitnessDrawingKind {
   bool get hasExactSinglePoint => this == priceLabel || this == pin || this == chartText;
 
   bool get hasExactMarketCoordinates =>
-      hasExactSinglePoint || this == trend || this == ray || this == extendedLine ||
+      hasExactSinglePoint || hasExactLeaderPoints ||
+      this == trend || this == ray || this == extendedLine ||
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
       this == ellipse || this == circle || isFibResistance || isGann ||
       this == fibonacci || isFibTime || this == fibExtension || this == triangle || isRawChannel || isCurved;
+
+  bool get hasExactLeaderPoints => this == priceNote || this == callout;
 
   bool get hasExactThirdPoint =>
       this == fibExtension || this == trendFibTime || this == triangle || isRawChannel || isCurved;

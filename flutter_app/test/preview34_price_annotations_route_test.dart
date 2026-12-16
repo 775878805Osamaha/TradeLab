@@ -78,7 +78,7 @@ void main() {
     testWidgets(
         'Preview chart draws price notes and text callouts over synthetic candles (${ar ? 'ar' : 'en'})',
         (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -244,7 +244,50 @@ void main() {
       expect(copy.last.note, original.note);
       expect(copy.first.first, currentNote.first);
       expect(copy.first.last, currentNote.last);
-      await _capture(tester, figure, '$language-390-annotations');
+      final undo = find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing');
+      for (var i = 0; i < 2; i++) {
+        final before = lines()[i];
+        final untouched = lines()[1 - i];
+        await chooseObject(i);
+        await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+        await tap(key('drawing-exact-coordinates'));
+        await tap(key('drawing-coordinate-last'));
+        Future<void> enter(String field, String value) async {
+          await tester.enterText(key(field), value);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+
+        final utc = before.first.openUtcMs;
+        await enter('drawing-coordinate-time-1',
+            PineDrawingMarketCoordinates.utcLabel(utc + 1));
+        await tap(key('drawing-coordinate-apply'));
+        expect(key('drawing-coordinate-time-1'), findsOneWidget);
+        expect(lines()[i], same(before));
+        await enter('drawing-coordinate-time-1',
+            PineDrawingMarketCoordinates.utcLabel(utc));
+        final newPrice = before.first.price == 105.125 ? 106.125 : 105.125;
+        await enter('drawing-coordinate-price-1', ar
+            ? (newPrice == 105.125 ? '١٠٥٫١٢٥' : '١٠٦٫١٢٥')
+            : newPrice.toString());
+        await _capture(tester, figure, '$language-320-exact-leader-$i');
+        await tap(key('drawing-coordinate-apply'));
+        final changed = lines()[i];
+        expect(changed.first, before.first);
+        expect(changed.last, (openUtcMs: utc, price: newPrice));
+        expect(changed.note, before.note);
+        expect(lines()[1 - i], same(untouched));
+        final geometry = (tester.widget<CustomPaint>(plot).painter as dynamic)
+            .layout as PineWitnessDrawingLayout;
+        expect(geometry.forDrawing(changed)?.annotation, isNotNull);
+        final encoded = PineDrawingShelfCodec.encode(scope, lines(), times);
+        final saved = PineDrawingShelfCodec.decode(scope, encoded, times)[i];
+        expect((saved.first, saved.last, saved.note),
+            (changed.first, changed.last, changed.note));
+        await tap(undo);
+        expect(lines()[i], same(before));
+      }
+      await _capture(tester, figure, '$language-320-annotations');
       final semantics = tester.ensureSemantics();
       try {
         await chooseObject(0);

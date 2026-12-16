@@ -243,8 +243,13 @@ final class _DrawingCoordinateEditorState
                         'Point ${_wavePointLabel(i)}'),
                 ]
               : [
-                  (0, 'first', 'النقطة الأولى', 'First point'),
-                  (1, 'last', 'النقطة الثانية', 'Second point'),
+                  if (widget.line.kind.hasExactLeaderPoints) ...[
+                    (0, 'first', 'نقطة الإشارة', 'Annotation point'),
+                    (1, 'last', 'موضع النص', 'Text box position'),
+                  ] else ...[
+                    (0, 'first', 'النقطة الأولى', 'First point'),
+                    (1, 'last', 'النقطة الثانية', 'Second point'),
+                  ],
                   if (times.length >= 3)
                     if (widget.line.kind.isCurved)
                       (2, 'basis', 'نقطة الانحناء الأولى', 'First bend')

@@ -64,6 +64,10 @@ _REFERENCE_FIELD_TYPES = frozenset(("line", "box", "label", "table", "chart.poin
 _INPUT_CACHE_TYPES = frozenset((int, float, str, bool, PineColor))
 _SCALAR_TYPE_NAMES = {int: "int", float: "float", bool: "bool", str: "string", PineColor: "color"}
 _NAME_STRATEGY = object()
+_STRATEGY_COUNT_VALUES = frozenset({
+    "strategy.opentrades", "strategy.closedtrades", "strategy.eventrades",
+    "strategy.wintrades", "strategy.losstrades",
+})
 _NAME_TRUE_RANGE = object()
 _native_scalar = None  # Isolated opt-in diagnostic only.
 _native_scalar_batch = None
@@ -364,6 +368,9 @@ class PineRuntime:
                     raise PineError(f"{k} requires positive finite metadata")
                 self.chart_meta[k]=v
         self.broker=None
+        # Derived, owner-local acceleration; durable checkpoints encode the
+        # original ledger and rebuild this prefix only when first needed.
+        self._strategy_count_prefix = None
         if type(audit_strategy) is not bool:
             raise PineError("audit_strategy must be bool")
         self.audit_strategy=audit_strategy
@@ -561,6 +568,9 @@ class PineRuntime:
             scan = collect = None
         self._volume_inputs = tuple(sorted(volume_inputs))
         self._price_inputs = tuple(sorted(price_inputs))
+        self._strategy_history_names = tuple(
+            sorted(name for name in STRATEGY_VALUES if self._depth.get(name))
+        )
 
     def step(self, bar, *, mode="historical", confirmed=True, dataset_last=None, last_confirmed_history=None,
              request_context=None, request_observation=None, _collect_output=True):
@@ -1468,6 +1478,47 @@ class PineRuntime:
                      fn in DYNAMIC_MOMENTUM and (t.line,t.column) in self.program.dynamic_momentum_sites)
             return ta_call(t,fn,v,dynamic=dynamic)
 
+        prior_count_prefix = self._strategy_count_prefix
+        exact_broker = type(broker) is PineBroker
+        count_prefix = (prior_count_prefix[1:] if exact_broker and
+                        prior_count_prefix is not None and
+                        prior_count_prefix[0] is self.broker._closed else None)
+
+        def strategy_outcomes():
+            nonlocal count_prefix
+            end = broker.closed_trade_count
+            offset, wins, losses = count_prefix or (0, 0, 0)
+            if offset > end:
+                offset, wins, losses = 0, 0, 0
+            for index in range(offset, end):
+                profit = broker.closed_trade_at(index).net_profit
+                wins += profit > 0
+                losses += profit < 0
+            count_prefix = end, wins, losses
+            return wins, losses, end - wins - losses
+
+        def strategy_value(name, token):
+            if broker is None:
+                raise token.error("strategy state unavailable")
+            k = name[9:]
+            if k == "opentrades":
+                return broker.open_trade_count
+            if k == "closedtrades":
+                return broker.closed_trade_count if type(broker) is PineBroker else len(broker.closed_trades)
+            if k == "eventrades":
+                if exact_broker:
+                    return strategy_outcomes()[2]
+                return sum(trade.net_profit == 0 for trade in broker.closed_trades)
+            if k in {"wintrades", "losstrades"}:
+                if exact_broker:
+                    return strategy_outcomes()[k == "losstrades"]
+                return sum(trade.net_profit > 0 if k == "wintrades" else trade.net_profit < 0
+                           for trade in broker.closed_trades)
+            if k == "margin_liquidation_price" and broker.config.margin is None:
+                raise token.error("margin liquidation price requires explicit offline profile")
+            value = getattr(broker, k)
+            return None if value is None else float(value)
+
         current_value = current.get
         native_scalar = _native_scalar
 
@@ -1488,25 +1539,7 @@ class PineRuntime:
                 name = e.value
                 bound = resolve_name(name, MISSING)
                 if bound is _NAME_STRATEGY:
-                    if broker is None:
-                        raise t.error("strategy state unavailable")
-                    k=name[9:]
-                    if k=="opentrades":
-                        return broker.open_trade_count
-                    if k=="closedtrades":
-                        return broker.closed_trade_count if type(broker) is PineBroker else len(broker.closed_trades)
-                    if k=="eventrades":
-                        if type(broker) is PineBroker:
-                            return broker.count_even_closed_trades()
-                        return sum(trade.net_profit==0 for trade in broker.closed_trades)
-                    if k in {"wintrades","losstrades"}:
-                        if type(broker) is PineBroker:
-                            return broker.count_closed_by_profit(winning=k=="wintrades")
-                        return sum(trade.net_profit>0 if k=="wintrades" else trade.net_profit<0 for trade in broker.closed_trades)
-                    if k=="margin_liquidation_price" and broker.config.margin is None:
-                        raise t.error("margin liquidation price requires explicit offline profile")
-                    value=getattr(broker,k)
-                    return None if value is None else float(value)
+                    return strategy_value(name, t)
                 if bound is _NAME_TRUE_RANGE:
                     # Built-in chart SERIES, not a call-site TA accumulator.
                     return current["ta.tr"] if "ta.tr" in current else chart_true_range()
@@ -1619,6 +1652,15 @@ class PineRuntime:
                     name, offset = e.value, evaluate(e.args[0])
                     if type(offset) is not int or not 0 <= offset <= 5000:
                         raise t.error("history offset must be an int in [0, 5000]")
+                if name in STRATEGY_VALUES:
+                    # Do not make an unavailable offline strategy/profile
+                    # appear as an ordinary missing prior bar.
+                    if broker is None or name == "strategy.margin_liquidation_price" and broker.config.margin is None:
+                        return strategy_value(name, t)
+                    if offset == 0:
+                        return strategy_value(name, t)
+                    series = self.history.get(name, ())
+                    return series[-offset] if len(series) >= offset else None
                 if name in VOLUME_SERIES and "ta" in current:
                     raise t.error("history of a shadowed volume-series member is not supported")
                 if name in MATH_CONSTANTS:
@@ -2343,7 +2385,7 @@ class PineRuntime:
                 if e.value in MATH_CONSTANTS:
                     return "float"
                 if e.value in STRATEGY_VALUES:
-                    return "int" if e.value in {"strategy.opentrades","strategy.closedtrades"} else "float"
+                    return "int" if e.value in _STRATEGY_COUNT_VALUES else "float"
                 name,*members=e.value.split(".")
                 dtype=fields.get(name) or types.get(name) or infer(current.get(name))
                 for member in members:
@@ -2381,6 +2423,8 @@ class PineRuntime:
                 if v5 and "." in key and key.split(".",1)[0] in current and key not in current:
                     # Match name inference for supported scalar UDT fields.
                     return inferred_expression(replace(e, tag="name", value=key, args=()), requested)
+                if key in STRATEGY_VALUES:
+                    return "int" if key in _STRATEGY_COUNT_VALUES else "float"
                 return (fields.get(key) or ("float" if key in VOLUME_SERIES else None)
                         or types.get(key) or infer(current.get(key)))
             if e.tag=="expr_history":
@@ -2807,6 +2851,12 @@ class PineRuntime:
                    if isinstance(value,PineArray) for item in value.values):
                 raise PineError("varip arrays of drawing references are not implemented")
             if broker is not None:
+                # These are Pine's evaluated bar-series samples, not the later
+                # process_orders_on_close/immediate fill snapshot. Observe even
+                # when a lexical branch did not read a declared history series.
+                for name in self._strategy_history_names:
+                    if name != "strategy.margin_liquidation_price" or broker.config.margin is not None:
+                        current[name] = strategy_value(name, self.program.statements[0].token)
                 evaluation = broker.snapshot(*self._strategy_evaluation_cursor) if self.audit_strategy else None
                 broker.on_bar_close(self.count,bar.close)
                 if evaluation is not None:
@@ -2847,6 +2897,10 @@ class PineRuntime:
         if confirmed:
             if broker is not None:
                 self.broker=broker
+                self._strategy_count_prefix = (
+                    (broker._closed, *count_prefix)
+                    if exact_broker and count_prefix is not None else None
+                )
                 if evaluation is not None:
                     self._strategy_evaluation_cursor=(evaluation.closed_count, self._strategy_evaluation_cursor[1]+len(evaluation.fills))
                     self._strategy_post_fill_cursor=(post_fill.closed_count, self._strategy_post_fill_cursor[1]+len(post_fill.fills))
