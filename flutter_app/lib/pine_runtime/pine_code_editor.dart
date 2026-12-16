@@ -2140,6 +2140,12 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                               child: CallbackShortcuts(
                                                 bindings: {
                                                   if (widget.enabled) ...{
+                                                    if (diagnostic != null && locationValid)
+                                                      const SingleActivator(LogicalKeyboardKey.f8, includeRepeats: false): () {
+                                                        if (_focus.hasFocus) {
+                                                          _jump(diagnostic, measured.height, style, scaler);
+                                                        }
+                                                      },
                                                     const SingleActivator(LogicalKeyboardKey.f12): () {
                                                       if (_focus.hasFocus) {
                                                         _visitFunction(_rememberCall(), measured.height, style, scaler);
@@ -2274,8 +2280,10 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                           if (locationValid && widget.enabled)
                             PreviewAction(
                               key: const ValueKey('pine-jump-to-error'),
-                              label: l('انتقل إلى السطر $line، العمود ${diagnostic.column}',
-                                  'Go to line $line, column ${diagnostic.column}'),
+                              label: l(
+                                'انتقل إلى السطر $line، العمود ${diagnostic.column} (F8)',
+                                'Go to line $line, column ${diagnostic.column} (F8)',
+                              ),
                               visibleLabel: l('سطر $line', 'Line $line'),
                               showLabel: true,
                               onPressed: () => _jump(
@@ -2316,7 +2324,23 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                 builder: (context, _) => Padding(
                                   padding: const EdgeInsets.all(16),
                                   child: identical(_currentDiagnostic(), diagnostic)
-                                      ? SelectableText(diagnostic.message)
+                                      ? Column(
+                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                          children: [
+                                            SelectableText(diagnostic.message),
+                                            if (widget.enabled && _diagnosticOffset(diagnostic) != null)
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 12),
+                                                child: Text(
+                                                  l(
+                                                    'من حقل الكود اضغط F8 للانتقال إلى الموضع.',
+                                                    'From the code field, press F8 to jump to this location.',
+                                                  ),
+                                                  key: const ValueKey('pine-diagnostic-shortcut'),
+                                                ),
+                                              ),
+                                          ],
+                                        )
                                       : Text(l('لم يعد التشخيص صالحًا لهذا السياق.',
                                           'This diagnostic is no longer current.')),
                                 ),

@@ -219,14 +219,18 @@ class SealedHistory:
         # The closed-at watermark caps open times inclusively. If that cap
         # and the exclusive end leave no possible opens, do not authenticate
         # or inflate any block outside the requested intersection.
-        earliest = 0 if start is None else start
+        # Every authenticated row open is frame-aligned. The requested
+        # lower bound need not be; round the index search to the first
+        # eligible open, not the enclosing (ineligible) candle.
+        frame = key.timeframe_ms
+        earliest = 0 if start is None else ((start + frame - 1) // frame) * frame
         if ((before is not None and before <= earliest)
-                or (closed is not None and closed - key.timeframe_ms < earliest)):
+                or (closed is not None and closed - frame < earliest)):
             return
-        lo = 0 if start is None else bisect_right(self._ends,start)
+        lo = bisect_right(self._ends,earliest)
         hi = len(self._offsets) if before is None else bisect_left(self._starts,before)
         if closed is not None:
-            hi = min(hi,bisect_right(self._starts,closed-key.timeframe_ms))
+            hi = min(hi,bisect_right(self._starts,closed-frame))
         for i in range(lo,hi):
             for row in self._rows(i, check_cancelled):
                 if ((start is None or row.open_ms >= start)

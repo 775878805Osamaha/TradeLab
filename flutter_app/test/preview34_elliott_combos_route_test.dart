@@ -274,6 +274,30 @@ void main() {
       expect(find.text(ar ? 'نقطة X2' : 'Point X2'), findsOneWidget);
       final firstX = tripleCombo.extraPathAnchors[0];
       final secondX = tripleCombo.extraPathAnchors[2];
+      final known = tester.widget<PineViewportGesturePane>(pane).revealedOpenUtcMs;
+      final lower = known.indexOf(tripleCombo.last.openUtcMs);
+      final upper = known.indexOf(tripleCombo.extraPathAnchors[1].openUtcMs);
+      expect(lower, greaterThanOrEqualTo(0));
+      expect(upper - lower, greaterThan(2));
+      final previous = key('drawing-coordinate-previous');
+      final next = key('drawing-coordinate-next');
+      final time = key('drawing-coordinate-time-2');
+      String at(int i) => PineDrawingMarketCoordinates.utcLabel(known[i]);
+      Future<void> prepareStep(int i) async {
+        await tester.enterText(time, at(i));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+
+      await prepareStep(lower + 1);
+      expect(tester.widget<PreviewAction>(previous).onPressed, isNull);
+      await tap(next);
+      expect(tester.widget<TextField>(time).controller!.text, at(lower + 2));
+      await prepareStep(upper - 1);
+      expect(tester.widget<PreviewAction>(next).onPressed, isNull);
+      await tap(previous);
+      expect(tester.widget<TextField>(time).controller!.text, at(upper - 2));
+      expect(lines().last, same(tripleCombo));
       await tester.enterText(key('drawing-coordinate-time-2'),
           PineDrawingMarketCoordinates.utcLabel(tripleCombo.last.openUtcMs));
       await tester.pump();

@@ -483,6 +483,54 @@ void main() {
     expect(t.element(ordinary), same(original));
     expect(t.takeException(), isNull);
   });
+  testWidgets('an earlier exact source print anchors duration regrouping',
+      (t) async {
+    final snapshot = BinanceTradeRange.admit(
+      symbol: 'BTCUSDT',
+      exchangeInfo: meta,
+      cutoffUtcMs: base + 4000,
+      individualTrades: [
+        for (final (i, offset)
+            in [990, 1010, 1300, 1780, 2010, 2010, 2280, 2780, 3010].indexed)
+          trade(i, offset, 10000 + i, '0.01'),
+      ],
+    );
+    t.view.physicalSize = const Size(390, 820);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(MaterialApp(
+        home: Preview34VolumeCandles(snapshot: snapshot)));
+    await t.pumpAndSettle();
+    Finder node(String part) => find.byKey(Key('preview34-binance-volume-$part'));
+    Future<void> tap(String part) async {
+      final target = node(part);
+      await t.ensureVisible(target);
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    expect(t.widget<Text>(node('witness')).data,
+        'Trades #2004–2007 · right witness #2008');
+    await tap('toggle-source');
+    expect(node('source-trade-2008'), findsNothing);
+    await tap('source-trade-2005');
+    expect(t.widget<Text>(node('duration-anchor')).data,
+        'Duration anchor: trade #2005');
+
+    await tap('duration-250');
+    expect(t.widget<Text>(node('witness')).data,
+        'Trades #2004–2005 · right witness #2006');
+    expect(t.widget<Text>(node('duration-anchor')).data,
+        'Duration anchor: trade #2005');
+    await tap('duration-10000');
+    expect(node('witness'), findsNothing);
+    expect(node('duration-anchor'), findsNothing);
+    await tap('duration-250');
+    expect(t.widget<Text>(node('duration-anchor')).data,
+        'Duration anchor: trade #2005');
+  });
+
   final frozenMarket = Platform.environment['TRADELAB_RANGE_PUBLIC'];
   for (final realReceipt in [false, true]) {
     testWidgets(

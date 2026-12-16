@@ -633,6 +633,26 @@ def compile_pine(source):
                 alternate,i=block(i,indent+1)
         return replace(statement,body=nested,alternative=alternate),i
 
+    def tuple_arm_shape(statements, width, token):
+        if not statements:
+            raise token.error("conditional tuple binding requires an explicit else/default")
+        tail = statements[-1]
+        if tail.mode == "if":
+            tuple_arm_shape(tail.body,width,tail.token)
+            tuple_arm_shape(tail.alternative,width,tail.token)
+        elif not tail.mode and tail.name is None and tail.expr.tag == "switch":
+            tuple_switch_shape(tail,width)
+        elif tail.mode or tail.name is not None or tail.expr.tag != "tuple":
+            raise tail.token.error("conditional tuple arm must end in an explicit tuple")
+        elif len(tail.expr.args) != width:
+            raise tail.token.error("conditional tuple arm arity does not match its binding")
+
+    def tuple_switch_shape(statement, width):
+        if statement.alternative[-1].expr.tag != "default":
+            raise statement.token.error("conditional tuple binding requires an explicit else/default")
+        for arm in statement.alternative:
+            tuple_arm_shape(arm.body,width,arm.token)
+
     def block(i, indent):
         body = []
         while i < len(lines) and lines[i][0] >= indent:
@@ -665,11 +685,17 @@ def compile_pine(source):
                 if not fields:
                     raise statement.token.error("type requires indented fields")
                 statement = replace(statement,body=tuple(fields))
-            if statement.expr.tag=="if_value":
-                condition=statement.expr.args[0]
-                proto,i=branch(Stmt(statement.token,condition,mode="if"),i,indent)
+            conditional_tuple = statement.mode == "destructure"
+            rhs = statement.expr.args[0] if conditional_tuple else statement.expr
+            if rhs.tag=="if_value":
+                condition=rhs.args[0]
+                proto,i=branch(Stmt(rhs.token,condition,mode="if"),i,indent)
                 statement=replace(statement,body=proto.body,alternative=proto.alternative)
-            if statement.expr.tag=="switch":
+                if conditional_tuple:
+                    width=len(statement.expr.value)
+                    tuple_arm_shape(proto.body,width,rhs.token)
+                    tuple_arm_shape(proto.alternative,width,rhs.token)
+            if rhs.tag=="switch":
                 arms=[]
                 default=False
                 while i<len(lines) and lines[i][0]==indent+1:
@@ -703,6 +729,8 @@ def compile_pine(source):
                 if not arms:
                     raise statement.token.error("expected switch arms")
                 statement=replace(statement,alternative=tuple(arms))
+                if conditional_tuple:
+                    tuple_switch_shape(statement,len(statement.expr.value))
             if statement.mode in {"if","while","for"}:
                 statement,i=branch(statement,i,indent)
             if statement.mode in {"function","method"} and statement.expr.tag=="function_block":
@@ -1199,18 +1227,19 @@ def compile_pine(source):
                 if not loop:
                     raise stmt.token.error(f"{stmt.mode} outside loop")
                 continue
-            if stmt.expr.tag=="if_value":
+            rhs = stmt.expr.args[0] if stmt.mode=="destructure" else stmt.expr
+            if rhs.tag=="if_value":
                 validate(stmt.body,set(visible),True,loop,read_only,in_function,values=True)
                 validate(stmt.alternative,set(visible),True,loop,read_only,in_function,values=True)
-            if stmt.expr.tag=="switch":
+            if rhs.tag=="switch":
                 for arm in stmt.alternative:
                     check(arm.expr,visible,regular=False,in_function=in_function,local=True)
                     validate(arm.body,set(visible),True,loop,read_only,in_function,values=True)
-                if stmt.name is None:
-                    check(stmt.expr,visible,regular=not local,in_function=in_function,local=local)
+                if stmt.name is None and stmt.mode != "destructure":
+                    check(rhs,visible,regular=not local,in_function=in_function,local=local)
                     continue
             if stmt.mode == "destructure":
-                check(stmt.expr.args[0],visible,regular=not local,in_function=in_function,local=local)
+                check(rhs,visible,regular=not local,in_function=in_function,local=local)
                 seen=set()
                 for name in stmt.expr.value:
                     if name=="_":

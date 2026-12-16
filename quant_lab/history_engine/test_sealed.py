@@ -80,6 +80,31 @@ class SealedArchiveTest(unittest.TestCase):
                 self.assertEqual(tuple(archive.iter_rows(KEY, **kwargs)), ())
             probe.assert_not_called()
 
+    def test_unaligned_window_reads_only_blocks_that_can_contain_eligible_opens(self):
+        first_next_block = CHUNK_ROWS * FRAME
+        with self.open() as archive, patch.object(archive, "_rows", wraps=archive._rows) as probe:
+            cases = (
+                # No grid open exists between the two bounds.
+                (5 * FRAME + 1, 6 * FRAME, None, []),
+                (5 * FRAME + 1, None, 7 * FRAME - 1, []),
+                # The start is inside the last candle of block zero.
+                (first_next_block - 1, first_next_block + 1, None, [1]),
+                (first_next_block - 1, None, first_next_block + FRAME, [1]),
+                # The exact grid start still authenticates both needed blocks.
+                (first_next_block - FRAME, first_next_block + 1, None, [0, 1]),
+            )
+            for first, before, closed, blocks in cases:
+                with self.subTest(first=first, before=before, closed=closed):
+                    probe.reset_mock()
+                    expected = [row for row in rows()
+                                if row.open_ms >= first
+                                and (before is None or row.open_ms < before)
+                                and (closed is None or row.end_ms <= closed)]
+                    self.assertEqual(list(archive.iter_rows(
+                        KEY, from_open_ms=first, before_open_ms=before, closed_at_ms=closed)),
+                        expected)
+                    self.assertEqual([call.args[0] for call in probe.call_args_list], blocks)
+
     def test_key_series_manifest_and_tampering_fail_closed(self):
         wrong = SeriesKey("binance","ETHUSDT",FRAME)
         for secret,key,pin in ((b"x"*32,KEY,self.receipt.manifest_sha256),

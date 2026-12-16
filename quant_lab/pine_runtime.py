@@ -2747,7 +2747,9 @@ class PineRuntime:
                         previous_hint = tuple_hint
                         tuple_hint = ()
                         try:
-                            values=evaluate(stmt.expr.args[0])
+                            rhs=stmt.expr.args[0]
+                            values=(right(replace(stmt,expr=rhs))
+                                    if rhs.tag in {"switch","if_value"} else evaluate(rhs))
                             hints = tuple_hint[1] if tuple_hint and tuple_hint[0] is values else ()
                         finally:
                             tuple_hint = previous_hint

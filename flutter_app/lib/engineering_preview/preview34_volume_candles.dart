@@ -25,6 +25,7 @@ class _VolumeState extends State<Preview34VolumeCandles> {
   late BinanceVolumeCandles _data;
   MarketEventAddress? _picked;
   int? _selectedTrade;
+  bool _explicitTradeAnchor = false;
   bool _previousClose = false, _fixedWidth = false;
   List<BinanceRangeTrade>? _sourceReceiptTrades;
   BigInt _admittedPeak = BigInt.zero;
@@ -70,6 +71,7 @@ class _VolumeState extends State<Preview34VolumeCandles> {
 
   void _project(int intervalMs, {bool retainTrade = false}) {
     final selectedTrade = retainTrade ? _selectedTrade : null;
+    if (!retainTrade) _explicitTradeAnchor = false;
     _duration = intervalMs;
     _sourceReceiptTrades = null;
     _projection++;
@@ -127,12 +129,19 @@ class _VolumeState extends State<Preview34VolumeCandles> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final snapshot = widget.snapshot;
+    final projection = _data;
+    final address = _picked;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(
           l('${trades.length} صفقة أصلية داخل الفترة؛ لا تشمل شاهد الإغلاق.',
               '${trades.length} original trades in the interval; excludes the closing witness.'),
           key: const Key('preview34-binance-volume-source-count'),
           style: TextStyle(fontSize: 12, color: p.muted)),
+      Text(
+        l('المس صفقة لتثبيتها عند تغيير المدة.',
+            'Tap a trade to keep it selected when changing duration.'),
+        style: TextStyle(fontSize: 12, color: p.muted),
+      ),
       SizedBox(
         height: 184,
         child: ListView.builder(
@@ -145,26 +154,46 @@ class _VolumeState extends State<Preview34VolumeCandles> {
             final side = trade.buyerMaker
                 ? l('بيع مبادر', 'Aggressor sell')
                 : l('شراء مبادر', 'Aggressor buy');
-            return Padding(
-              key: Key('preview34-binance-volume-source-trade-${trade.id}'),
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                        '#${trade.id} · ${trade.price}${units == null ? '' : ' ${units.quote}'}',
-                        textDirection: TextDirection.ltr),
-                    Text(
-                        l('الكمية: ${trade.quantity}${units == null ? '' : ' ${units.base}'} · $side',
-                            'Quantity: ${trade.quantity}${units == null ? '' : ' ${units.base}'} · $side'),
-                        style: TextStyle(fontSize: 12, color: p.muted)),
-                    Text(
-                        DateTime.fromMillisecondsSinceEpoch(trade.utcMs,
-                                isUtc: true)
-                            .toIso8601String(),
-                        textDirection: TextDirection.ltr,
-                        style: TextStyle(fontSize: 11, color: p.muted)),
-                  ]),
+            final ordinal = snapshot.ordinalOfExactTrade(
+                id: trade.id, utcMs: trade.utcMs, priceUnits: trade.priceUnits);
+            final pinned = _explicitTradeAnchor && ordinal == _selectedTrade;
+            return Semantics(
+              selected: pinned,
+              button: true,
+              label: l('ثبّت الصفقة #${trade.id} عند تغيير المدة',
+                  'Anchor duration to trade #${trade.id}'),
+              child: InkWell(
+                onTap: ordinal == null ? null : () {
+                  if (!identical(_sourceReceiptTrades, trades) ||
+                      !identical(_data, projection) || _picked != address ||
+                      !identical(widget.snapshot, snapshot)) return;
+                  setState(() {
+                    _selectedTrade = ordinal;
+                    _explicitTradeAnchor = true;
+                  });
+                },
+                child: Padding(
+                  key: Key('preview34-binance-volume-source-trade-${trade.id}'),
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                            '${pinned ? '● ' : ''}#${trade.id} · ${trade.price}${units == null ? '' : ' ${units.quote}'}',
+                            textDirection: TextDirection.ltr),
+                        Text(
+                            l('الكمية: ${trade.quantity}${units == null ? '' : ' ${units.base}'} · $side',
+                                'Quantity: ${trade.quantity}${units == null ? '' : ' ${units.base}'} · $side'),
+                            style: TextStyle(fontSize: 12, color: p.muted)),
+                        Text(
+                            DateTime.fromMillisecondsSinceEpoch(trade.utcMs,
+                                    isUtc: true)
+                                .toIso8601String(),
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(fontSize: 11, color: p.muted)),
+                      ]),
+                ),
+              ),
             );
           },
         ),
@@ -183,6 +212,10 @@ class _VolumeState extends State<Preview34VolumeCandles> {
         ? null
         : tape.resolve(address, revealedSourceCount: tape.source.length);
     final selected = resolved?.display;
+    final ordinal = _selectedTrade;
+    final anchor = _explicitTradeAnchor && ordinal != null
+        ? tape.source.elementAtOrNull(ordinal)
+        : null;
     final assets = snapshot.assets;
     final gap = resolved == null
         ? null
@@ -367,6 +400,7 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                                               return;
                                             setState(() {
                                               _sourceReceiptTrades = null;
+                                              _explicitTradeAnchor = false;
                                               _picked = tape.addressAt(
                                                   _first + i,
                                                   revealedSourceCount:
@@ -469,6 +503,13 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                       'Trades #${snapshot.trades[selected.interval.firstTradeOrdinal].id}–${snapshot.trades[selected.interval.lastTradeOrdinal].id} · right witness #${resolved.market.id}'),
                   key: const Key('preview34-binance-volume-witness'),
                   style: TextStyle(color: p.muted, fontSize: 11)),
+              if (anchor != null)
+                Text(
+                  l('مرجع تغيير المدة: الصفقة #${anchor.id}',
+                      'Duration anchor: trade #${anchor.id}'),
+                  key: const Key('preview34-binance-volume-duration-anchor'),
+                  style: TextStyle(color: p.ink, fontSize: 12),
+                ),
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: PreviewAction(

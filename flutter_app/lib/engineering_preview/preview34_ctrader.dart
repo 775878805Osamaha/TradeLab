@@ -952,17 +952,22 @@ final class Preview34CTrader extends ChangeNotifier {
         throw const FormatException('Broker session changed');
       }
       sessionVerified = true;
-      final markets = await supportedMarkets();
+      final catalog = await _ownerCatalog(stamp, taxonomy: true);
       if (!current()) return;
-      if (markets.isEmpty) throw const FormatException('No broker catalog');
+      if (catalog.isEmpty) throw const FormatException('No broker catalog');
+      final markets = _marketsFromOwnerCatalog(catalog);
       _catalogCount = markets.length;
       final symbol = markets.first;
+      // The signed account's single validated catalog owns this selection.
+      // Both witnesses use its same provider id; never resolve the displayed
+      // code again against a later catalog during this refresh.
+      final symbolId = catalog[symbol.code]!.id;
       _syncedSymbol = symbol;
       // One optional serverless snapshot. A real stream is still a separate
       // foreground subscription and a snapshot cannot fabricate price bars.
-      unawaited(_syncSnapshot(stamp, revision, symbol));
+      unawaited(_syncSnapshot(stamp, revision, symbolId));
       try {
-        final fixture = await load(symbol, '5m');
+        final fixture = await _loadChart(symbol, '5m', ownerSymbolId: symbolId);
         if (!current()) return;
         _sampleCandles = fixture.candles.length;
         _sync = PreviewCTraderSync.historyReady;
@@ -986,11 +991,10 @@ final class Preview34CTrader extends ChangeNotifier {
     _snapshot = null;
   }
 
-  Future<void> _syncSnapshot(int stamp, int revision, TradeSymbol symbol) async {
+  Future<void> _syncSnapshot(int stamp, int revision, int id) async {
     bool current() => _current(stamp) && _syncRevision == revision && canRead;
     try {
-      final id = (await brokerSymbolCatalog())[symbol.code];
-      if (id == null || !current()) return;
+      if (!current()) return;
       final res = await _client.get(_route(_ownerSnapshotRoute)
         .replace(queryParameters:{'symbol':'$id'}), headers:{
           'Authorization':'Bearer ${_token!}', 'Accept':'application/json',
@@ -1076,8 +1080,15 @@ final class Preview34CTrader extends ChangeNotifier {
     final stamp = _generation;
     final catalog = await _ownerCatalog(stamp, taxonomy: true);
     if (!_current(stamp) || !canRead) return const [];
-    if (catalog.isEmpty)
+    if (catalog.isEmpty) {
       throw const FormatException('Owner catalog unavailable');
+    }
+    return _marketsFromOwnerCatalog(catalog);
+  }
+
+  List<TradeSymbol> _marketsFromOwnerCatalog(
+    Map<String, _OwnerCatalogRow> catalog,
+  ) {
     final known = {
       for (final symbol in [...tradeSymbols, ..._indexDescriptors])
         if (symbol.source == TradeSource.ctrader) symbol.code: symbol,
@@ -1202,7 +1213,9 @@ final class Preview34CTrader extends ChangeNotifier {
       previewCTraderOwnerQuotes ? _issueOwnerCapability(symbol) : null;
 
   Future<PreviewQuoteCapability?> _issueOwnerCapability(
-      TradeSymbol symbol) async {
+    TradeSymbol symbol, {
+    int? ownerSymbolId,
+  }) async {
     final origin = _origin;
     if (origin?.origin != _ownerQuoteOrigin ||
         !canRead ||
@@ -1219,9 +1232,9 @@ final class Preview34CTrader extends ChangeNotifier {
         account > 9007199254740991) {
       return null;
     }
-    final catalog = await brokerSymbolCatalog();
-    final id = catalog[symbol.code];
-    if (!_current(stamp) || !canRead || id == null) return null;
+    final id = ownerSymbolId ?? (await brokerSymbolCatalog())[symbol.code];
+    if (!_current(stamp) || !canRead || id == null ||
+        id < 1 || id > 9007199254740991) return null;
     try {
       final response = await _client
           .post(
@@ -1267,6 +1280,13 @@ final class Preview34CTrader extends ChangeNotifier {
     TradeSymbol symbol,
     String interval, {
     int? beforeUtcMs,
+  }) => _loadChart(symbol, interval, beforeUtcMs: beforeUtcMs);
+
+  Future<PreviewFixture> _loadChart(
+    TradeSymbol symbol,
+    String interval, {
+    int? beforeUtcMs,
+    int? ownerSymbolId,
   }) async {
     if (!canRead || !supports(symbol, interval)) {
       throw const FormatException('Preview cTrader chart is not ready');
@@ -1288,7 +1308,8 @@ final class Preview34CTrader extends ChangeNotifier {
     try {
       data = _ownerData
           ? await _loadOwnerHistory(
-              stamp, account.id, symbol, interval, width, upperClose)
+              stamp, account.id, symbol, interval, width, upperClose,
+              ownerSymbolId: ownerSymbolId)
           : await _market.ctraderCandles(
               token: _token!,
               accountId: account.id,
@@ -1335,9 +1356,10 @@ final class Preview34CTrader extends ChangeNotifier {
     TradeSymbol symbol,
     String interval,
     int width,
-    int upperClose,
-  ) async {
-    final capability = await _issueOwnerCapability(symbol);
+    int upperClose, {
+    int? ownerSymbolId,
+  }) async {
+    final capability = await _issueOwnerCapability(symbol, ownerSymbolId: ownerSymbolId);
     if (!_current(stamp) ||
         !canRead ||
         capability == null ||

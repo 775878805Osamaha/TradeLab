@@ -270,8 +270,19 @@ void main() {
             expect(req.headers['authorization'],isNull);
             return _json({...lease,'sessionToken':_token});
           }
+          if (path == '/v1/owner-read/symbols') {
+            expect(req.url.queryParameters, {'taxonomy': '1'},
+                reason: 'each refresh must resolve one exact provider identity');
+          }
+          if (path == '/v1/owner-read/ticket') {
+            expect(jsonDecode(req.body), {'account': 12345678, 'symbol': 12});
+          }
+          if (path == '/v1/owner-read/snapshot') {
+            expect(req.url.queryParameters, {'symbol': '12'});
+          }
           if (path=='/v1/owner-read/history') {
             expect(req.headers['authorization'],'Bearer ${'R' * 43}');
+            expect(req.url.queryParameters['symbol'], '12');
             final waiting = pendingHistory;
             if (waiting != null) {
               historyStarted.complete();
@@ -397,6 +408,9 @@ void main() {
       expect(broker.snapshot?.bid,2301);
       expect(find.byKey(const ValueKey('preview34-ctrader-snapshot')),findsOneWidget);
       expect(paths.where((p)=>p=='/v1/owner-read/history'),hasLength(1));
+      expect(paths.where((p)=>p=='/v1/owner-read/symbols'),hasLength(1));
+      expect(paths.where((p)=>p=='/v1/owner-read/ticket'),hasLength(1));
+      expect(paths.where((p)=>p=='/v1/owner-read/snapshot'),hasLength(1));
       if (!selfService) await _capture(t,'$lang-linked');
       await hit('preview34-ctrader-open-chart');
       expect(opened.single.code,'GOLD.TEST');
@@ -413,6 +427,8 @@ void main() {
       matchingSession=true;
       await hit('preview34-ctrader-update');
       expect(paths.where((p)=>p=='/v1/owner-read/history'),hasLength(2));
+      expect(paths.where((p)=>p=='/v1/owner-read/symbols'),hasLength(2),
+          reason: 'refresh resolves once again, not from a stale cache');
       final chart = find.byKey(const ValueKey('preview34-ctrader-open-chart'));
       expect(chart, findsOneWidget);
       hasClosedHistory=false;

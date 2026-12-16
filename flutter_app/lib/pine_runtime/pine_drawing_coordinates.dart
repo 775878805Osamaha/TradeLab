@@ -247,8 +247,23 @@ final class _DrawingCoordinateEditorState
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
-    final index = PineDrawingMarketCoordinates.candleIndex(
-        times[anchor].text, widget.times);
+    int? admittedIndex(int i) => PineDrawingMarketCoordinates.candleIndex(
+        times[i].text, widget.times);
+    final index = admittedIndex(anchor);
+    final ordered = widget.kind.isWave || widget.kind.isHarmonic;
+    final lower = ordered && anchor > 0 ? admittedIndex(anchor - 1) : null;
+    final upper = ordered && anchor + 1 < times.length
+        ? admittedIndex(anchor + 1) : null;
+    int? adjacent(int delta) {
+      if (index == null) return null;
+      final target = index + delta;
+      if (target < 0 || target >= widget.times.length ||
+          (lower != null && target <= lower) ||
+          (upper != null && target >= upper)) return null;
+      return target;
+    }
+
+    final previous = adjacent(-1), next = adjacent(1);
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -319,17 +334,14 @@ final class _DrawingCoordinateEditorState
             key: const Key('drawing-coordinate-previous'),
             label: l('الشمعة السابقة', 'Previous candle'),
             showLabel: true,
-            onPressed:
-                index == null || index == 0 ? null : () => step(index - 1),
+            onPressed: previous == null ? null : () => step(previous),
           )),
           IntrinsicWidth(
               child: PreviewAction(
             key: const Key('drawing-coordinate-next'),
             label: l('الشمعة التالية', 'Next candle'),
             showLabel: true,
-            onPressed: index == null || index + 1 >= widget.times.length
-                ? null
-                : () => step(index + 1),
+            onPressed: next == null ? null : () => step(next),
           )),
         ]),
         TextField(

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_code_editor.dart';
@@ -69,6 +70,62 @@ void main() {
       expect(find.byKey(details), findsOneWidget);
     }
   });
+
+  for (final (language, width) in [('ar', 240.0), ('en', 320.0)]) {
+    testWidgets('$language F8 jumps to exact leased code point only in code',
+        (tester) async {
+      tester.view.physicalSize = Size(width, 610);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final source = '// heading\r\n${'// more context\r\n' * 40}'
+          '    log.info("😀"), runtime.error("Positioned fixture")\r\n';
+      final offset = source.indexOf('runtime.error');
+      final controller = PineSourceController(text: source);
+      addTearDown(controller.dispose);
+      final diagnostic = PineDiagnostic(
+        'execution', 'Located fixture', line: 42, column: 20,
+      );
+      final lease = PineEditorDiagnosticLease(() => diagnostic);
+      addTearDown(lease.dispose);
+      final field = find.byKey(const ValueKey('pine-code-field'));
+      await tester.pumpWidget(host(controller, lease: lease, language: language));
+      await tester.pumpAndSettle();
+      final focus = tester.widget<TextField>(field).focusNode!;
+      final vertical = tester.widget<TextField>(field).scrollController!;
+      controller.selection = const TextSelection.collapsed(offset: 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.f8);
+      expect(controller.selection.extentOffset, 0);
+
+      focus.requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f8);
+      await tester.pumpAndSettle();
+      expect(controller.selection.extentOffset, offset);
+      expect(controller.text, source);
+      expect(vertical.offset, greaterThan(0));
+      expect(focus.hasFocus, isTrue);
+      await tester.tap(find.byKey(details));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('pine-diagnostic-shortcut')), findsOneWidget);
+      final before = controller.selection;
+      await tester.sendKeyEvent(LogicalKeyboardKey.f8);
+      expect(controller.selection, before);
+      await tester.tap(find.byTooltip(language == 'ar' ? 'إغلاق' : 'Close'));
+      await tester.pumpAndSettle();
+
+      focus.requestFocus();
+      controller.selection = const TextSelection.collapsed(offset: 0);
+      await tester.pumpAndSettle();
+      lease.retire();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f8);
+      await tester.pumpAndSettle();
+      expect(controller.selection.extentOffset, 0);
+      expect(find.byKey(jump), findsNothing);
+      expect(controller.text, source);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   final env = Platform.environment;
   final hasNative = [
@@ -144,6 +201,12 @@ void main() {
         expect(target.hitTestable(), findsOneWidget);
         expect(tester.getSize(target).height, greaterThanOrEqualTo(44));
         await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(edit.selection.extentOffset, source.indexOf('runtime.error'));
+        expect(edit.text, source);
+        edit.selection = const TextSelection.collapsed(offset: 0);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.f8);
         await tester.pumpAndSettle();
         expect(edit.selection.extentOffset, source.indexOf('runtime.error'));
         expect(edit.text, source);
