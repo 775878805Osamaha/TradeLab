@@ -411,7 +411,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         _drawingEditStart != null || !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true ||
         !PineDrawingMarketCoordinates.validAnchors(observed.kind, value, _axisTimes,
-            logarithmic: wasLogarithmic)) return;
+            logarithmic: wasLogarithmic, closed: observed.polyClosed,
+            arrows: observed.pathArrows)) return;
     final index = _selectedDrawing;
     if (index == null || index >= _drawings.length ||
         !identical(_drawings[index], observed)) return;
@@ -424,12 +425,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         fourthAnchor: observed.kind.hasExactFourthPoint || observed.kind.isHarmonic
             ? value[3] : null,
         fifthAnchor: observed.kind.isHarmonic && value.length == 5 ? value[4] : null,
-        extraPathAnchors: observed.kind.isWave
+        extraPathAnchors: observed.kind.isWave || observed.kind.isChain
             ? value.skip(2).toList(growable: false)
             : null);
     if (observed.kind == PineWitnessDrawingKind.triangle ||
         observed.kind == PineWitnessDrawingKind.rotatedRectangle ||
-        observed.kind.isRawChannel || observed.kind.isCurved || observed.kind.isHarmonic) {
+        observed.kind.isRawChannel || observed.kind.isCurved ||
+        observed.kind.isHarmonic || observed.kind.isChain) {
       final layout = _drawingLayout;
       if (layout == null || PineWitnessDrawingProjection.project(updated,
           _axisTimes, _viewport, layout._scale, layout._size) == null) return;
@@ -3350,6 +3352,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               title: previewLabel(panel, 'وقت الشمعة والسعر الأصلي', 'Candle time and raw price'),
               subtitle: observed.positionLocked
                   ? previewLabel(panel, 'ألغِ القفل لتغيير الموضع', 'Unlock to change coordinates')
+                  : observed.kind.isChain
+                      ? previewLabel(panel, 'تعديل نقاط المسار بدقة', 'Edit path points exactly')
                   : observed.kind.isWave
                       ? previewLabel(panel, 'تعديل جميع نقاط الموجة', 'Edit every wave pivot')
                       : observed.kind.isHarmonic
@@ -5383,7 +5387,7 @@ enum PineWitnessDrawingKind {
       this == horizontalRay || this == crossLine;
 
   bool get hasExactMarketCoordinates =>
-      hasExactSinglePoint || hasExactLeaderPoints || this == signpost || isPosition ||
+      hasExactSinglePoint || hasExactLeaderPoints || this == signpost || isPosition || isChain ||
       this == trend || this == ray || this == extendedLine ||
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||

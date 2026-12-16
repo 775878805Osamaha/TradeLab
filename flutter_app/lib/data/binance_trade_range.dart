@@ -43,6 +43,7 @@ final class BinanceTradeRange {
   final ({String base, String quote})? assets;
   final int cutoffUtcMs;
   final List<BinanceRangeTrade> trades;
+  final _rangeProjections = Expando<bool>('Range source receipts');
 
   /// Exact ID from this one admitted contiguous snapshot. No history load or
   /// nearest-trade fallback; a matching ID across windows is not proof alone.
@@ -121,13 +122,36 @@ final class BinanceTradeRange {
       ));
       open = high = low = price;
     }
-    return CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar>(
+    final tape = CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar>(
       source: trades.take(revealed),
       events: bars,
       timestampOfSource: (trade) => trade.utcMs,
       sourceOrdinalOf: (bar) => bar.sourceOrdinal,
       sourceUtcOf: (bar) => bar.utcMs,
     );
+    _rangeProjections[tape] = true;
+    return tape;
+  }
+
+  /// Exact ordered original prints forming this observed Range Bar.
+  /// The prior bar's closing trade also seeds the next bar, so adjacent
+  /// receipts share one boundary trade. These lists are not volume buckets.
+  List<BinanceRangeTrade> rangeBarTrades(
+    CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar> tape,
+    MarketEventAddress address, {
+    required int revealedSourceCount,
+  }) {
+    final hit = _rangeProjections[tape] == true
+        ? tape.resolve(address, revealedSourceCount: revealedSourceCount)
+        : null;
+    if (hit == null) throw const FormatException('Range bar is not witnessed');
+    final index = hit.eventIndex;
+    final first = index == 0 ? 0 : tape.events[index - 1].sourceOrdinal;
+    final last = address.sourceOrdinal;
+    if (first >= last || last >= revealedSourceCount) {
+      throw const FormatException('Invalid Range bar source bounds');
+    }
+    return List.unmodifiable(tape.source.getRange(first, last + 1));
   }
 
   static const maxPreviewRenkoBricks = 4096;

@@ -20,7 +20,7 @@ _MATRIX_ARITY = {
     "row": 1, "col": 1, "copy": 0, "transpose": 0,
     "swap_rows": 2, "swap_columns": 2, "reshape": 2, "submatrix": range(5),
     "fill": range(1, 6), "reverse": 0, "sum": 1, "diff": 1, "mult": 1,
-    "min": 0, "max": 0, "trace": 0, "det": 0, "inv": 0,
+    "min": 0, "max": 0, "trace": 0, "det": 0, "inv": 0, "rank": 0,
 }
 MAP_METHODS = frozenset(_MAP_ARITY)
 MATRIX_METHODS = frozenset(_MATRIX_ARITY)
@@ -34,7 +34,7 @@ MAP_NAMED_PARAMETERS = {
 }
 MATRIX_NAMED_PARAMETERS = {
     **{name: ("id",) for name in ("rows", "columns", "elements_count",
-                                   "copy", "transpose", "reverse", "min", "max", "trace", "det", "inv")},
+                                   "copy", "transpose", "reverse", "min", "max", "trace", "det", "inv", "rank")},
     "get": ("id", "row", "column"),
     "set": ("id", "row", "column", "value"),
     "row": ("id", "row"),
@@ -394,6 +394,41 @@ def _matrix_square_algebra(receiver, method):
     return result
 
 
+def matrix_rank_work(matrix):
+    """Use the same shape bound as exact square algebra, also for rectangles."""
+    if (not isinstance(matrix, PineMatrix) or matrix.element_type not in {"int", "float"}
+            or not 1 <= matrix.row_count <= 8 or not 1 <= matrix.column_count <= 8):
+        raise PineCollectionError("matrix.rank requires a numeric matrix of size 1–8 in each dimension")
+    return matrix.row_count * matrix.column_count * min(matrix.row_count, matrix.column_count)
+
+
+def _matrix_rank(matrix):
+    matrix_rank_work(matrix)
+    if any(sample is None for sample in matrix._items):
+        raise PineCollectionError("matrix.rank requires all elements to be present")
+    rows, cols = matrix.row_count, matrix.column_count
+    work = [[Fraction(sample) for sample in matrix._items[i*cols:(i+1)*cols]]
+            for i in range(rows)]
+    rank = 0
+    for col in range(cols):
+        pivot = next((i for i in range(rank, rows) if work[i][col]), None)
+        if pivot is None:
+            continue
+        work[rank], work[pivot] = work[pivot], work[rank]
+        source = work[rank]
+        for i in range(rank+1, rows):
+            row = work[i]
+            if row[col]:
+                ratio = row[col] / source[col]
+                for j in range(col+1, cols):
+                    row[j] -= ratio * source[j]
+                row[col] = Fraction(0)
+        rank += 1
+        if rank == rows:
+            break
+    return rank
+
+
 def dispatch_matrix(method, receiver, *args):
     if not isinstance(receiver, PineMatrix):
         raise PineCollectionError("matrix operation requires a non-na PineMatrix ID")
@@ -401,6 +436,8 @@ def dispatch_matrix(method, receiver, *args):
     rows, cols, items = receiver._rows, receiver._columns, receiver._items
     if method in {"det", "inv"}:
         return _matrix_square_algebra(receiver, method)
+    if method == "rank":
+        return _matrix_rank(receiver)
     if method in {"sum", "diff"}:
         return _matrix_binary(method, receiver, args[0])
     if method == "mult":

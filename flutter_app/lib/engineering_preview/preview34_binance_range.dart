@@ -97,6 +97,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   MarketEventAddress? _selected;
   Preview34TradeChartPin? _inspected;
   bool _showTradeReceipt = false;
+  List<BinanceRangeTrade>? _rangePrints;
   int _generation = 0;
   List<BinanceTradeRangeBar> _bars = const [];
 
@@ -116,6 +117,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       _selected = null;
       _inspected = null;
       _showTradeReceipt = false;
+      _rangePrints = null;
       _showLookup = _lookupMiss = false;
       _tradeInput.clear();
       _bars = const [];
@@ -160,6 +162,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       final model = _renko ? snapshot.projectRenko(n) : snapshot.project(n);
       final first = math.max(0, model.events.length - _chartBudget);
       _model = model;
+      _rangePrints = null;
       _offset = first;
       _bars = model.events.sublist(first);
       _generation++;
@@ -241,6 +244,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
           revealedSourceCount: _model.source.length);
       _inspected = pin;
       _showTradeReceipt = true;
+      _rangePrints = null;
     });
     widget.onPinCommitted?.call(pin);
     if (event >= 0) _center(event - _offset);
@@ -276,6 +280,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     setState(() {
       _selected = address;
       _inspected = pin;
+      _rangePrints = null;
     });
     widget.onPinCommitted?.call(pin);
     if (focus) _center(visible);
@@ -390,12 +395,55 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     );
   }
 
+  Widget _rangeSource(BuildContext context, String prefix,
+      List<BinanceRangeTrade> prints) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final snapshot = widget.snapshot;
+    final base = snapshot.assets?.base;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(l('${prints.length} صفقة أصلية · افتتاح وإغلاق المدى مشمولان',
+          '${prints.length} original trades · includes opening and closing prints'),
+          key: Key('$prefix-source-count')),
+      Text(l('صفقة الإغلاق تبدأ النطاق التالي أيضًا؛ لا تجمع القوائم كحجم.',
+          'The closing print also opens the next range; do not sum lists as volume.')),
+      SizedBox(
+        height: 168,
+        child: ListView.builder(
+          key: Key('$prefix-source-list'),
+          primary: false,
+          itemCount: prints.length,
+          itemBuilder: (_, i) {
+            final trade = prints[i];
+            final side = trade.buyerMaker
+                ? l('بيع مبادر', 'Aggressor sell')
+                : l('شراء مبادر', 'Aggressor buy');
+            final time = DateTime.fromMillisecondsSinceEpoch(trade.utcMs,
+                isUtc: true).toIso8601String();
+            final amount = base == null ? trade.quantity : '${trade.quantity} $base';
+            return Padding(
+              key: Key('$prefix-source-trade-${trade.id}'),
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('#${trade.id} · ${trade.price}',
+                      textDirection: TextDirection.ltr),
+                  Text(time, textDirection: TextDirection.ltr),
+                  Text('$amount · $side'),
+                ]),
+            );
+          },
+        ),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final prefix = 'preview34-binance-${widget.kind.name}';
     final p = PreviewPalette.of(context);
     final snapshot = widget.snapshot;
+    final observedTape = _model;
     final address = _selected;
     final selection = address == null
         ? null
@@ -712,6 +760,30 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                         'Brick ${(address?.intraSourceOrdinal ?? 0) + 1} from this trade · not an execution price'),
                     key: Key('$prefix-brick'),
                     style: TextStyle(color: p.muted, fontSize: 12)),
+            ],
+            if (!_renko && selection != null && address != null) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: PreviewAction(
+                  key: Key('$prefix-source-toggle'),
+                  label: l('الصفقات التي كوّنت النطاق',
+                      'Trades forming this range'),
+                  showLabel: true,
+                  selected: _rangePrints != null,
+                  onPressed: () {
+                    if (_selected != address ||
+                        !identical(observedTape, _model) ||
+                        !identical(snapshot, widget.snapshot)) return;
+                    final prints = _rangePrints == null
+                        ? snapshot.rangeBarTrades(observedTape, address,
+                            revealedSourceCount: observedTape.source.length)
+                        : null;
+                    setState(() => _rangePrints = prints);
+                  },
+                ),
+              ),
+              if (_rangePrints case final prints?)
+                _rangeSource(context, prefix, prints),
             ],
             if (rawTrade != null) ...[
               Text(

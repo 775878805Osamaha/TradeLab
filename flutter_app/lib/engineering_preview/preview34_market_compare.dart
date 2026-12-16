@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_compare_viewport.dart';
 import 'preview34_ui.dart';
 import 'preview34_quant_workspace.dart';
 import 'preview_fixture.dart';
@@ -32,8 +33,8 @@ enum Preview34CompareFrame {
   }
 }
 
-const _minBars = 8;
-const _maxBars = 256;
+const _minBars = previewCompareMinBars;
+const _maxBars = previewCompareMaxBars;
 const _maxDateMs = 253402300799999;
 const _compareSymbols = {'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'};
 
@@ -382,6 +383,98 @@ class _CompareState extends State<Preview34MarketCompare> {
     );
     if (!mounted || result == null || !identical(pairs, _pairs)) return;
     _visitIndex(result);
+  }
+
+  bool _choosingViewport = false;
+
+  Future<void> _chooseViewport() async {
+    final pairs = _pairs;
+    final selected = _selected;
+    final indexed = _showIndex;
+    final ownerRoute = ModalRoute.of(context);
+    if (_choosingViewport || pairs == null || selected == null ||
+        _retired || !widget.current() || ownerRoute?.isCurrent != true) {
+      return;
+    }
+    _choosingViewport = true;
+    final candidates = {
+      for (final mode in PreviewCompareViewportPreset.values)
+        mode: previewCompareViewport(mode, count: pairs.length, selected: selected),
+    };
+    bool owns() => mounted && !_retired && widget.current() &&
+        identical(pairs, _pairs) && _selected == selected &&
+        _showIndex == indexed && !_showResearch;
+    try {
+      final result = await showPreviewPanel<PreviewCompareViewportPreset>(
+        context,
+        previewLabel(context, 'نطاق الشارتين', 'Shared chart window'),
+        Builder(builder: (panel) {
+          String l(String ar, String en) => previewLabel(panel, ar, en);
+          String title(PreviewCompareViewportPreset mode) => switch (mode) {
+            PreviewCompareViewportPreset.all =>
+              l('كل الشموع المتطابقة', 'Entire matching window'),
+            PreviewCompareViewportPreset.latest =>
+              l('آخر 28 شمعة كحد أقصى', 'Latest up to 28 candles'),
+            PreviewCompareViewportPreset.selection =>
+              l('حول الشمعة المحددة', 'Around selected candle'),
+          };
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 6),
+                child: Text(l(
+                  'يُغيّر النطاق في العرضين. اختيار أحدث نطاق يحدد آخر شمعة.',
+                  'Applies to both panes. The latest range selects the last candle.',
+                )),
+              ),
+              for (final entry in candidates.entries)
+                if (entry.value case final range?)
+                  PreviewTapRegion(
+                    key: ValueKey('preview-compare-viewport-${entry.key.name}'),
+                    label: title(entry.key),
+                    value: l('${range.length} شمعة', '${range.length} candles'),
+                    onTap: () {
+                      if (ModalRoute.of(panel)?.isCurrent == true) {
+                        Navigator.of(panel).pop(owns() ? entry.key : null);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(title(entry.key),
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(l('${range.length} شمعة', '${range.length} candles')),
+                          Text(
+                            '${_date(pairs[range.first].main.openUtcMs)}\n'
+                            '${_date(pairs[range.first + range.length - 1].main.openUtcMs)}',
+                            textDirection: TextDirection.ltr,
+                            textAlign: Directionality.of(panel) == TextDirection.rtl
+                                ? TextAlign.right : TextAlign.left,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+            ],
+          );
+        }),
+        fitContent: true,
+      );
+      final range = result == null ? null : candidates[result];
+      if (range == null || !owns() || ownerRoute?.isCurrent != true) {
+        return;
+      }
+      setState(() {
+        _first = range.first.toDouble();
+        _window = range.length.toDouble();
+        _selected = range.selected;
+      });
+    } finally {
+      _choosingViewport = false;
+    }
   }
 
   String _date(int utc) => _compareDate(utc);
@@ -896,20 +989,40 @@ class _CompareState extends State<Preview34MarketCompare> {
                     ),
                   ),
                 ),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _date(pairs[_selected!].main.openUtcMs),
-                    key: const Key('preview-compare-utc'),
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(color: colors.ink, fontSize: 12),
-                  ),
-                ),
-                Text(
-                  '${_first.floor() + 1}–${(_first + _window).ceil()} / ${pairs.length}',
-                  key: const Key('preview-compare-window'),
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(color: colors.muted, fontSize: 10),
+                Row(
+                  children: [
+                    const SizedBox(width: 44),
+                    Expanded(
+                      child: Column(
+                        children: [
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                _date(pairs[_selected!].main.openUtcMs),
+                                key: const Key('preview-compare-utc'),
+                                textDirection: TextDirection.ltr,
+                                style: TextStyle(color: colors.ink, fontSize: 12),
+                              ),
+                            ),
+                            Text(
+                              '${_first.floor() + 1}–${(_first + _window).ceil()} / ${pairs.length}',
+                              key: const Key('preview-compare-window'),
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(color: colors.muted, fontSize: 10),
+                            ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      width: 44,
+                      child: PreviewAction(
+                        key: const Key('preview-compare-viewport'),
+                        label: l('اختر نطاق الشارتين', 'Choose shared chart window'),
+                        icon: Icons.fit_screen,
+                        onPressed: _chooseViewport,
+                      ),
+                    ),
+                  ],
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,

@@ -27,7 +27,9 @@ abstract final class PineDrawingMarketCoordinates {
           ? PineWaveGeometry.anchors(drawing)
           : drawing.kind.isHarmonic
               ? PineHarmonicGeometry.anchors(drawing)
-              : [
+              : drawing.kind.isChain
+                  ? PinePolylineGeometry.anchors(drawing)
+                  : [
               drawing.first,
               if (!drawing.kind.hasExactSinglePoint) drawing.last,
               if (drawing.kind.hasExactThirdPoint)
@@ -38,7 +40,12 @@ abstract final class PineDrawingMarketCoordinates {
 
   static bool validAnchors(PineWitnessDrawingKind kind,
       List<PineWitnessAnchor> points, List<int> revealed,
-      {required bool logarithmic}) {
+      {required bool logarithmic, bool closed = false, int arrows = 0}) {
+    if (kind.isChain) {
+      return PinePolylineGeometry.valid(kind, points, closed: closed, arrows: arrows) &&
+          points.every((p) => (!logarithmic || p.price > 0) &&
+              PineWitnessTrend._indexOfTime(revealed, p.openUtcMs) != null);
+    }
     if (kind.isHarmonic) {
       return PineHarmonicGeometry.valid(kind, points) && points.every((p) =>
           (!logarithmic || p.price > 0) &&
@@ -175,13 +182,16 @@ final class _DrawingCoordinateEditor extends StatefulWidget {
       {required this.logarithmic})
       : kind = line.kind,
         points = PineDrawingMarketCoordinates.anchors(line),
+        closed = line.polyClosed,
+        arrows = line.pathArrows,
         draft = false;
   const _DrawingCoordinateEditor.waveDraft(this.kind, this.points, this.times,
-      {required this.logarithmic}) : draft = true;
+      {required this.logarithmic}) : draft = true, closed = false, arrows = 0;
 
   final PineWitnessDrawingKind kind;
   final List<PineWitnessAnchor> points;
-  final bool draft;
+  final bool draft, closed;
+  final int arrows;
   final List<int> times;
   final bool logarithmic;
   @override
@@ -236,7 +246,8 @@ final class _DrawingCoordinateEditorState
         ? PineDrawingMarketCoordinates.validCompoundDraft(widget.kind, points,
             widget.times, logarithmic: widget.logarithmic)
         : PineDrawingMarketCoordinates.validAnchors(widget.kind, points,
-            widget.times, logarithmic: widget.logarithmic);
+            widget.times, logarithmic: widget.logarithmic,
+            closed: widget.closed, arrows: widget.arrows);
     if (!valid) {
       setState(() => invalid = true);
       return;
@@ -283,7 +294,23 @@ final class _DrawingCoordinateEditorState
         if (widget.kind.isPosition)
           Text(l('رسم توضيحي فقط؛ لا يرسل أي أمر.',
               'Drawing only. No order is placed.')),
-        if (times.length > 1) Wrap(spacing: 8, children: [
+        if (widget.kind.isChain)
+          DropdownButton<int>(
+            key: const Key('drawing-coordinate-chain-vertex'),
+            value: anchor,
+            isExpanded: true,
+            menuMaxHeight: 280,
+            items: [
+              for (var i=0;i<times.length;i++)
+                DropdownMenuItem(value:i, child:Text(l('النقطة ${i+1}', 'Point ${i+1}'))),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              FocusScope.of(context).unfocus();
+              setState(() => anchor = value);
+            },
+          ),
+        if (times.length > 1 && !widget.kind.isChain) Wrap(spacing: 8, children: [
           for (final (i, id, ar, en) in widget.kind.isHarmonic
               ? [
                   for (var i = 0; i < times.length; i++)

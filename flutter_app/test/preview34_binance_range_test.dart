@@ -51,6 +51,39 @@ BinanceTradeRange _snapshot(List<Map<String, Object>> raw,
         cutoffUtcMs: cutoff);
 
 void main() {
+  testWidgets('Range Bar lists its exact prints, Renko offers no path',
+      (t) async {
+    final snapshot = _snapshot([
+      _trade(0, 10000), _trade(1, 10200), _trade(2, 10270), _trade(3, 10400),
+    ]);
+    await t.pumpWidget(MaterialApp(
+      home: Preview34BinanceTradeChart(
+        snapshot: snapshot, kind: Preview34BinanceTradeKind.range),
+    ));
+    await t.pumpAndSettle();
+    final toggle = find.byKey(const Key('preview34-binance-range-source-toggle'));
+    await t.ensureVisible(toggle);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    final count = find.byKey(const Key('preview34-binance-range-source-count'));
+    expect(t.widget<Text>(count).data,
+        '3 original trades · includes opening and closing prints');
+    for (final id in [1001, 1002, 1003]) {
+      expect(find.byKey(Key('preview34-binance-range-source-trade-$id')),
+          findsOneWidget);
+    }
+    expect(find.byKey(const Key('preview34-binance-range-source-trade-1000')),
+        findsNothing);
+    await t.pumpWidget(MaterialApp(
+      home: Preview34BinanceTradeChart(
+        snapshot: snapshot, kind: Preview34BinanceTradeKind.renko),
+    ));
+    await t.pumpAndSettle();
+    expect(toggle, findsNothing);
+    expect(find.byKey(const Key('preview34-binance-renko-source-list')),
+        findsNothing);
+  });
+
   test('trade preference scope includes exact exchange symbol and tick size', () {
     final raw = [_trade(0, 10000), _trade(1, 11000)];
     final btc = _snapshot(raw);

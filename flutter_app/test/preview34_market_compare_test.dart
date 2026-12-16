@@ -177,6 +177,58 @@ void main() {
   });
 
   for (final locale in ['ar', 'en']) {
+    testWidgets('$locale shared viewport presets preserve observed candle identity',
+        (t) async {
+      final calls = <String>[];
+      await mount(t, ValueNotifier(null), (symbol, scale) async {
+        calls.add('${symbol.code}:$scale');
+        return _fixture(symbol.code, start: symbol.code == 'ETHUSDT' ? 20 : 0);
+      }, locale: locale, scale: 1.25);
+      await openRoute(t);
+      t.view.physicalSize = const Size(240, 700);
+      await t.pumpAndSettle();
+      String value(String field) => t.widget<Text>(key('preview-compare-$field')).data!;
+      Future<void> action(String id) async {
+        final target = key(id);
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget, reason: id);
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+      Future<void> preset(String name) async {
+        await action('preview-compare-viewport');
+        final target = key('preview-compare-viewport-$name');
+        expect(t.getSize(target).height, greaterThanOrEqualTo(44));
+        await action('preview-compare-viewport-$name');
+      }
+
+      await action('preview-compare-locate');
+      await action('preview-compare-locator-earliest');
+      final earliest = value('utc');
+      final originalMain = value('main-ohlc'), originalPeer = value('peer-ohlc');
+      await preset('selection');
+      expect(value('window'), '1–12 / 60');
+      expect(value('utc'), earliest);
+      expect(value('main-ohlc'), originalMain);
+      expect(value('peer-ohlc'), originalPeer);
+      await preset('all');
+      expect(value('window'), '1–60 / 60');
+      expect(value('utc'), earliest);
+      await action('preview-compare-toggle-index');
+      expect(key('preview-compare-index-plot'), findsOneWidget);
+      await preset('latest');
+      expect(value('window'), '33–60 / 60');
+      expect(value('utc'), '2025-12-01 16:35 UTC');
+      expect(key('preview-compare-index-plot'), findsOneWidget);
+      await action('preview-compare-toggle-index');
+      expect(value('window'), '33–60 / 60');
+      expect(value('main-ohlc'), isNot(originalMain));
+      expect(value('peer-ohlc'), isNot(originalPeer));
+      expect(calls, ['BTCUSDT:5m', 'ETHUSDT:5m']);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('$locale UTC locator jumps both panes with unchanged zoom and no fetch', (t) async {
       final calls = <String>[];
       await mount(t, ValueNotifier(null), (symbol, scale) async {

@@ -260,6 +260,37 @@ void main() {
       final style = find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style');
       for (var i=0;i<2;i++) {
         final before = lines()[i];
+        final points = PinePolylineGeometry.anchors(before);
+        await select(i);
+        await tap(style);
+        await tap(key('drawing-exact-coordinates'));
+        await tap(key('drawing-coordinate-chain-vertex'));
+        await tap(find.text(ar ? 'النقطة 3' : 'Point 3'));
+        Future<void> exact(String id,String value) async {
+          await tester.enterText(key(id),value);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+        final time = points[1].openUtcMs;
+        await exact('drawing-coordinate-time-2',PineDrawingMarketCoordinates.utcLabel(time));
+        await exact('drawing-coordinate-price-2',points[1].price.toString());
+        await tap(key('drawing-coordinate-apply'));
+        expect(key('drawing-coordinate-price-2'),findsOneWidget);
+        expect(lines()[i],same(before));
+        final price=points[1].price+2;
+        await exact('drawing-coordinate-price-2',price.toString());
+        await _capture(tester,figure,'$language-390-exact-chain-$i');
+        await tap(key('drawing-coordinate-apply'));
+        final changed=lines()[i];
+        expect(PinePolylineGeometry.anchors(changed),orderedEquals(
+            [...points]..[2]=(openUtcMs:time,price:price)));
+        expect(changed.pathArrows,before.pathArrows);
+        expect(changed.polyClosed,before.polyClosed);
+        await tap(undo);
+        expect(lines()[i],same(before));
+      }
+      for (var i=0;i<2;i++) {
+        final before = lines()[i];
         final other = lines()[1-i];
         final points = PinePolylineGeometry.anchors(before);
         await select(i);
