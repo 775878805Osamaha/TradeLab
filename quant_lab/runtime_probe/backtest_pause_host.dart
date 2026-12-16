@@ -329,6 +329,127 @@ plot(close)
     await disappearing.dispose();
     releaseBoundary.deleteSync();
   }
+  final recoverable = await launch();
+  final mounts = File('$directory/bootstraps');
+  int mountCount() => mounts.readAsLinesSync().length;
+  final mountedBefore = mountCount();
+  try {
+    final controlled = recoverable.startControlledDeepBacktest(
+      archive,
+      source: script,
+      inputs: const {},
+    )!;
+    final cancelled = controlled.result.then(
+      (_) => false,
+      onError: (Object _) => true,
+    );
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.running,
+    );
+    require(controlled.requestPause(true), 'recovery witness pause rejected');
+    releaseBoundary.writeAsStringSync('go');
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.paused,
+    );
+    final followup = recoverable.startControlledDeepBacktest(
+      archive,
+      source: script,
+      inputs: const {},
+    )!;
+    // Observe error early, even on a baseline where cancellation faults the FIFO.
+    final resumed = followup.result.then<Object?>(
+      (value) => value,
+      onError: (Object error) => error,
+    );
+    require(controlled.cancel(), 'explicit cancel was refused');
+    require(
+      await cancelled &&
+          controlled.state.phase == PineEmbeddedBacktestPhase.cancelled,
+      'explicit cancellation did not retire without a receipt',
+    );
+    final next = await resumed;
+    require(
+      next is Map && next['ok'] == true && next['receipt']['processed'] == 620,
+      'clean cancel prevented next verified run: $next',
+    );
+    require(
+      mountCount() == mountedBefore + 2 &&
+          followup.state.phase == PineEmbeddedBacktestPhase.complete,
+      'retry reused old transport or did not publish a completed receipt',
+    );
+    final direct = await recoverable.deepBacktestRun(
+      archive,
+      source: script,
+      inputs: const {},
+    );
+    require(
+      jsonEncode(next) == jsonEncode(direct),
+      'cancellation changed queued receipt',
+    );
+    require(
+      !controlled.requestPause(false) && !controlled.cancel(),
+      'retired control can mutate',
+    );
+  } finally {
+    if (!releaseBoundary.existsSync()) releaseBoundary.writeAsStringSync('go');
+    await recoverable.dispose();
+    releaseBoundary.deleteSync();
+  }
+
+  final mixed = await launch();
+  final mountsBeforeMixed = mountCount();
+  try {
+    final prior = await mixed.deepReplaySeek(
+      {
+        'provider': 'binance',
+        'venue': 'spot',
+        'symbol': 'BTCUSDT',
+        'timeframe_ms': 60000,
+        'close_ms': 120000,
+      },
+      source: script,
+      inputs: const {},
+      persist: false,
+    );
+    require(
+      prior['ok'] == true && prior.containsKey('sealed_frame'),
+      'mixed session did not dispatch real generation-zero Replay',
+    );
+    final controlled = mixed.startControlledDeepBacktest(
+      archive,
+      source: script,
+      inputs: const {},
+    )!;
+    final cancelled = controlled.result.then(
+      (_) => false,
+      onError: (Object _) => true,
+    );
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.running,
+    );
+    require(controlled.requestPause(true), 'mixed session pause rejected');
+    releaseBoundary.writeAsStringSync('go');
+    await waitFor(
+      () => controlled.pauseState == NativeBacktestPauseState.paused,
+    );
+    final queued = mixed.deepBacktestRun(
+      archive,
+      source: script,
+      inputs: const {},
+    );
+    final blocked = queued.then((_) => false, onError: (Object _) => true);
+    require(
+      controlled.cancel() &&
+          await cancelled &&
+          await blocked &&
+          mountCount() == mountsBeforeMixed + 1,
+      'prior generation-zero Replay did not prevent transport rotation',
+    );
+  } finally {
+    if (!releaseBoundary.existsSync()) releaseBoundary.writeAsStringSync('go');
+    await mixed.dispose();
+    releaseBoundary.deleteSync();
+  }
   final timed = await PineEmbeddedReplay.start(
     bridgePath: bridge,
     pythonHome: home,

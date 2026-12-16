@@ -7,6 +7,7 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_point_figure.dart';
 import 'preview34_ui.dart';
+import 'preview34_point_figure_preferences.dart';
 import 'preview34_event_gap_ledger.dart';
 import 'preview34_event_witness_navigation.dart';
 
@@ -16,10 +17,14 @@ class Preview34PointFigurePanel extends StatefulWidget {
     required this.symbol,
     required this.source,
     required this.height,
+    this.preset = preview34DefaultPointFigurePreset,
+    this.onPresetCommitted,
   });
   final String symbol;
   final List<PineChartCandle> source;
   final double height;
+  final Preview34PointFigurePreset preset;
+  final ValueChanged<Preview34PointFigurePreset>? onPresetCommitted;
 
   @override
   State<Preview34PointFigurePanel> createState() => _PointFigurePanelState();
@@ -28,7 +33,7 @@ class Preview34PointFigurePanel extends StatefulWidget {
 typedef _Mark = ({int column, int box, bool rising, int segment});
 
 class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
-  static const _cells = [14.0, 17.0, 20.0, 25.0, 31.0, 39.0];
+  static const _cells = Preview34PointFigurePresets.gridSizes;
   int _zoom = 2;
   double get _cell => _cells[_zoom];
   static const _rulerInset = 5.0;
@@ -62,14 +67,15 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
   int _box = 0, _column = -1;
   int _priceCenter = 1, _right = 0;
   int _minBox = 1, _maxBox = 1;
-  bool _invalid = false;
+  bool _invalid = false, _restoreFailed = false;
+  late Preview34PointFigurePreset _committed;
   var _drag = Offset.zero;
   ({double column, double row, double cell, double scale})? _pinch;
 
   @override
   void initState() {
     super.initState();
-    _apply(1, 3);
+    _restore(widget.preset);
   }
 
   @override
@@ -77,16 +83,62 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     super.didUpdateWidget(oldWidget);
     if (widget.symbol != oldWidget.symbol ||
         !identical(widget.source, oldWidget.source)) {
-      final prior = _model;
       _model = null;
       _selected = _inspected = null;
       _inspectedPriceUnits = null;
-      _apply(
-          prior == null ? 1 : prior.boxUnits / PineClosePointFigure.unitScale,
-          prior?.reversalBoxes ?? 3,
-          atr: prior?.calibrationBars != null,
-          atrLength: prior?.calibrationBars);
+      _pinch = null;
+      _drag = Offset.zero;
+      _restore(widget.symbol == oldWidget.symbol ? _committed : widget.preset);
     }
+  }
+
+  void _restore(Preview34PointFigurePreset preset) {
+    _committed = preset;
+    _wantAtr = preset.atr;
+    _boxInput.text = preset.box
+        .toStringAsFixed(8)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+    _atrInput.text = '${preset.atrLength}';
+    _reversalInput.text = '${preset.reversal}';
+    _zoom = preset.zoom.clamp(0, _cells.length - 1);
+    _restoreFailed = !_apply(preset.box, preset.reversal,
+        atr: preset.atr, atrLength: preset.atrLength);
+    if (_restoreFailed && preset != preview34DefaultPointFigurePreset) {
+      // Preview an honest default but do not overwrite the saved setting.
+      _apply(1, 3);
+    }
+  }
+
+  void _rememberZoom() {
+    if (_restoreFailed || _model == null) return;
+    _save((
+      atr: _committed.atr,
+      box: _committed.box,
+      atrLength: _committed.atrLength,
+      reversal: _committed.reversal,
+      zoom: _zoom,
+    ));
+  }
+
+  void _save(Preview34PointFigurePreset value) {
+    _committed = value;
+    widget.onPresetCommitted?.call(value);
+  }
+
+  void _applyDraft() {
+    final box = double.tryParse(_plain(_boxInput.text.trim()));
+    final atrLength = int.tryParse(_plain(_atrInput.text.trim()));
+    final reversal = int.tryParse(_plain(_reversalInput.text.trim()));
+    if (!_apply(box, reversal, atr: _wantAtr, atrLength: atrLength)) return;
+    _restoreFailed = false;
+    _save((
+      atr: _wantAtr,
+      box: _wantAtr ? _committed.box : box!,
+      atrLength: _wantAtr ? atrLength! : _committed.atrLength,
+      reversal: reversal!,
+      zoom: _zoom,
+    ));
   }
 
   @override
@@ -103,12 +155,12 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         return rune == 0x066b ? 46 : rune;
       }));
 
-  void _apply(double? size, int? reversal, {bool atr = false, int? atrLength}) {
+  bool _apply(double? size, int? reversal, {bool atr = false, int? atrLength}) {
     if ((!atr && size == null) ||
         (atr && atrLength == null) ||
         reversal == null) {
       _invalid = true;
-      return;
+      return false;
     }
     try {
       final model = atr
@@ -135,7 +187,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
       final prior = _inspected;
       if (prior == null) {
         _latest();
-        return;
+        return true;
       }
       final tape = model.tape;
       final exact = tape.addressForSource(
@@ -152,7 +204,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         _column = -1;
         _priceCenter = (centerUnits ~/ model.boxUnits).clamp(_minBox, _maxBox);
         _right = _right.clamp(0, _lastColumn);
-        return;
+        return true;
       }
       final run = hit.display;
       final units = _inspectedPriceUnits!;
@@ -163,11 +215,13 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
       _box = exactBox ? oldGridIndex : run.lastBox;
       _column = run.column;
       _showInspection();
+      return true;
     } on FormatException {
       _invalid = true;
     } on RangeError {
       _invalid = true;
     }
+    return false;
   }
 
   int get _lastColumn => _model?.tape.events.lastOrNull?.column ?? 0;
@@ -271,6 +325,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         _priceCenter = (targetTop - targetRows + 1 + targetRows ~/ 2)
             .clamp(_minBox, _maxBox);
       });
+      _rememberZoom();
       return;
     }
     if (_pinch != null) {
@@ -290,6 +345,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
   void _zoomButton(int delta) {
     _zoom = (_zoom + delta).clamp(0, _cells.length - 1);
     if (_selected != null) _showInspection();
+    _rememberZoom();
   }
 
   @override
@@ -370,15 +426,17 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
             showLabel: true,
             horizontalPadding: 5,
             onPressed: () {
-              setState(() => _apply(
-                  double.tryParse(_plain(_boxInput.text.trim())),
-                  int.tryParse(_plain(_reversalInput.text.trim())),
-                  atr: _wantAtr,
-                  atrLength: int.tryParse(_plain(_atrInput.text.trim()))));
+              setState(_applyDraft);
               FocusScope.of(context).unfocus();
             },
           ),
         ]),
+        if (_restoreFailed && _model != null)
+          Text(
+              l('تعذّر تطبيق الإعداد المحفوظ على هذه النافذة. الشبكة الافتراضية معروضة دون تغيير الإعداد المحفوظ.',
+                  'Saved settings cannot be applied to this window. Showing the default grid without replacing your settings.'),
+              key: const Key('preview34-point-figure-preset-unavailable'),
+              style: TextStyle(color: palette.muted, fontSize: 12)),
         if (_invalid)
           Text(
               _wantAtr

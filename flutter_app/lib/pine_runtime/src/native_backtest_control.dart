@@ -115,16 +115,24 @@ final class NativeControlledBacktest {
     );
   }
 
-  Future<({int status, Object? output})> run(List<int> input) {
-    if (_closed || _started || replayAddress == 0) {
+  /// A FIFO host can resolve its still-owned replacement handle at dispatch.
+  Future<({int status, Object? output})> run(
+    List<int> input, {
+    int? dispatchReplayAddress,
+  }) {
+    final address = dispatchReplayAddress ?? replayAddress;
+    if (_closed || _started || address == 0) {
       throw StateError('backtest requires a new owned job and a replay handle');
     }
     final snapshot = List<int>.unmodifiable(input);
     _started = true;
-    return _execution = _execute(snapshot);
+    return _execution = _execute(snapshot, address);
   }
 
-  Future<({int status, Object? output})> _execute(List<int> snapshot) async {
+  Future<({int status, Object? output})> _execute(
+    List<int> snapshot,
+    int address,
+  ) async {
     final job = _native.create();
     if (job == nullptr) {
       _terminal = NativeBacktestTerminal.failed;
@@ -132,7 +140,6 @@ final class NativeControlledBacktest {
     }
     _active = job;
     final work = (bridge: _path, jobAddress: job.address, input: snapshot);
-    final address = replayAddress;
     try {
       final result = await Isolate.run(() => runReplayJson(address, work));
       final payload = result.output;

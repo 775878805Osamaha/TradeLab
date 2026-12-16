@@ -219,12 +219,13 @@ enum _DrawingBatchProperty {
   visibility,
   position,
   duplicate,
-  delete;
+  delete,
+  stack;
 
   bool valueOf(PineWitnessTrend drawing) => switch (this) {
     visibility => drawing.hidden,
     position => drawing.positionLocked,
-    duplicate || delete => false,
+    duplicate || delete || stack => false,
   };
 }
 
@@ -280,6 +281,19 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
     _submit(true, property: _DrawingBatchProperty.delete);
   }
 
+  bool _canMoveStack(bool front) {
+    var seen = false;
+    for (var i = 0; i < widget.drawings.length; i++) {
+      final selected = _selected.contains(i);
+      if (selected == front) {
+        seen = true;
+      } else if (seen) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void _submit(bool value, {_DrawingBatchProperty? property}) {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final targets = List<PineWitnessTrend>.unmodifiable([
@@ -289,7 +303,9 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
     final operation = property ?? _property;
     final allowed = operation == _DrawingBatchProperty.duplicate
         ? value && targets.isNotEmpty && targets.length <= widget.copyCapacity
-        : targets.any((d) => operation.valueOf(d) != value);
+        : operation == _DrawingBatchProperty.stack
+            ? _canMoveStack(value)
+            : targets.any((d) => operation.valueOf(d) != value);
     if (allowed) {
       Navigator.pop(context, (targets: targets, property: operation, value: value));
     }
@@ -396,6 +412,24 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
             onPressed: _selected.isNotEmpty &&
                     _selected.length <= widget.copyCapacity
                 ? () => _submit(true, property: _DrawingBatchProperty.duplicate)
+                : null,
+          ),
+        ]),
+        Wrap(spacing: 4, runSpacing: 4, children: [
+          PreviewAction(
+            key: const Key('drawing-batch-to-front'),
+            label: l('نقل المحدد إلى الأمام', 'Bring selected to front'),
+            showLabel: true,
+            onPressed: _canMoveStack(true)
+                ? () => _submit(true, property: _DrawingBatchProperty.stack)
+                : null,
+          ),
+          PreviewAction(
+            key: const Key('drawing-batch-to-back'),
+            label: l('نقل المحدد إلى الخلف', 'Send selected to back'),
+            showLabel: true,
+            onPressed: _canMoveStack(false)
+                ? () => _submit(false, property: _DrawingBatchProperty.stack)
                 : null,
           ),
         ]),

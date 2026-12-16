@@ -269,6 +269,78 @@ void main() {
       expect(lines(), orderedEquals(originals), reason: 'Stale confirmation cannot delete.');
       expect(painter().viewport,viewport);
 
+      final toFront = key('drawing-batch-to-front');
+      final toBack = key('drawing-batch-to-back');
+      await tap(key('drawing-object-select-1'));
+      await manager();
+      await tap(batch);
+      expect(t.widget<PreviewAction>(toFront).onPressed, isNull);
+      await tap(all);
+      expect(t.widget<PreviewAction>(toFront).onPressed, isNull);
+      expect(t.widget<PreviewAction>(toBack).onPressed, isNull);
+      await tap(clear);
+      await tap(key('drawing-batch-item-2'));
+      await tap(key('drawing-batch-item-0'));
+      await photo('stack');
+      await tap(toFront);
+      final front = [originals[1], originals[0], originals[2]];
+      expect(lines(), orderedEquals(front));
+      expect(overlay().selected, 0);
+      await tap(batch);
+      await tap(key('drawing-batch-item-1'));
+      await tap(key('drawing-batch-item-2'));
+      expect(t.widget<PreviewAction>(toFront).onPressed, isNull);
+      await tap(toBack);
+      final back = [originals[0], originals[2], originals[1]];
+      expect(lines(), orderedEquals(back));
+      expect(overlay().selected, 2);
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await t.pumpAndSettle();
+      await tap(undo);
+      expect(lines(), orderedEquals(front));
+      await tap(find.byTooltip(ar ? 'إعادة تغيير الرسم' : 'Redo drawing change'));
+      expect(lines(), orderedEquals(back));
+      await tap(undo);
+      await tap(undo);
+      expect(lines(), orderedEquals(originals));
+      await manager();
+      await tap(batch);
+      await tap(key('drawing-batch-item-0'));
+      cursor.value=95;
+      await t.pumpAndSettle();
+      cursor.value=130;
+      await t.pumpAndSettle();
+      await tap(toFront);
+      expect(lines(), orderedEquals(originals));
+      expect(painter().viewport,viewport);
+
+      // Reorder revealed objects in slots 1 and 2 without displacing
+      // original slot 0, whose right anchor has not been revealed.
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await t.pumpAndSettle();
+      final shortAnchors = [
+        for (final d in originals.skip(1)) ...[d.first.openUtcMs, d.last.openUtcMs],
+      ];
+      final lastShort = shortAnchors.reduce((a, b) => a > b ? a : b);
+      final partial = series.indexWhere((bar) => bar.openUtcMs == lastShort) + 1;
+      expect(partial, greaterThan(0));
+      expect(originals[0].last.openUtcMs, greaterThan(lastShort));
+      cursor.value = partial;
+      await t.pumpAndSettle();
+      await manager();
+      await tap(batch);
+      expect(key('drawing-batch-item-2'), findsNothing);
+      await tap(key('drawing-batch-item-0'));
+      await tap(toFront);
+      cursor.value = 130;
+      await t.pumpAndSettle();
+      expect(lines(), orderedEquals([originals[0], originals[2], originals[1]]));
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await t.pumpAndSettle();
+      await tap(undo);
+      expect(lines(), orderedEquals(originals));
+      await manager();
+
       if (!ar) {
         for (final size in [6, 12, 24, 48]) {
           await tap(batch);

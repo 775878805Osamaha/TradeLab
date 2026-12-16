@@ -129,6 +129,8 @@ final class PineEmbeddedControlledBacktest {
     return true;
   }
 
+  bool _cancelledByOwner = false;
+
   bool cancel() {
     if (_state.phase == PineEmbeddedBacktestPhase.queued) {
       _publish((
@@ -139,6 +141,7 @@ final class PineEmbeddedControlledBacktest {
       return true;
     }
     if (!_owner.cancel()) return false;
+    _cancelledByOwner = true;
     _observe();
     return true;
   }
@@ -195,11 +198,12 @@ final class PineEmbeddedReplay
   }
 
   final String _bridge;
-  final int _replay;
+  int _replay;
   final Native _native;
   final Duration commandTimeout;
   bool _closed = false;
   bool _faulted = false;
+  bool _onlyControlledBacktests = true;
   int _generation = 0;
   int _queued = 0;
   Future<void> _tail = Future.value();
@@ -318,6 +322,7 @@ final class PineEmbeddedReplay
       _activeControlled = owner;
       operation._observe();
       var expired = false;
+      int? nativeStatus;
       var progressFailed = false;
       var latest = 0;
       final deadline = Timer(commandTimeout, () {
@@ -338,7 +343,8 @@ final class PineEmbeddedReplay
         }
       });
       try {
-        final result = await owner.run(input);
+        final result = await owner.run(input, dispatchReplayAddress: _replay);
+        nativeStatus = result.status;
         if (expired && !_closed) {
           throw TimeoutException(
             'Embedded Replay deadline exceeded',
@@ -363,6 +369,8 @@ final class PineEmbeddedReplay
         };
         return Map<String, Object?>.unmodifiable(reply);
       } on Object {
+        poll.cancel();
+        deadline.cancel();
         terminalPhase = switch ((expired, progressFailed, owner.terminal)) {
           (true, _, _) => PineEmbeddedBacktestPhase.deadline,
           (false, false, NativeBacktestTerminal.cancelled) =>
@@ -370,6 +378,19 @@ final class PineEmbeddedReplay
           _ => PineEmbeddedBacktestPhase.failed,
         };
         _faulted = true;
+        if (!_closed &&
+            !expired &&
+            !progressFailed &&
+            _onlyControlledBacktests &&
+            operation._cancelledByOwner &&
+            nativeStatus == tlCancelled) {
+          try {
+            await _replaceCancelledSession();
+          } on Object {
+            // Preserve the cancellation. A failed rotation leaves the
+            // transport faulted and every subsequent submission blocked.
+          }
+        }
         rethrow;
       } finally {
         poll.cancel();
@@ -447,6 +468,9 @@ final class PineEmbeddedReplay
       if (_closed || _faulted) throw StateError('Embedded Replay closed');
       final job = _native.create();
       if (job == nullptr) throw StateError('Embedded Replay job unavailable');
+      // Once any regular operation has been dispatched, this handle can
+      // carry state unrelated to the Linux controlled-job lifecycle.
+      _onlyControlledBacktests = false;
       _active = job;
       var expired = false;
       var progressFailed = false;
@@ -529,6 +553,19 @@ final class PineEmbeddedReplay
     return pending;
   }
 
+  Future<void> _replaceCancelledSession() async {
+    // TL_CANCELLED proves no response publication, not reusable transport
+    // state. Retire the previous handle before any queued job can dispatch.
+    final retired = (_bridge, _replay);
+    _replay = 0;
+    await Isolate.run(() => _closeWorker(retired));
+    if (_closed) return;
+    final next = _native.replayCreate();
+    if (next == nullptr) return; // The original cancellation stays a failure.
+    _replay = next.address;
+    _faulted = false;
+  }
+
   @override
   Future<void> dispose() => _shutdown ??= _dispose();
 
@@ -539,6 +576,6 @@ final class PineEmbeddedReplay
     _activeControlled?.cancel();
     await _tail;
     final session = (_bridge, _replay);
-    await Isolate.run(() => _closeWorker(session));
+    if (session.$2 != 0) await Isolate.run(() => _closeWorker(session));
   }
 }

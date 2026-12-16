@@ -51,6 +51,7 @@ import 'preview34_private_strategy_panel.dart';
 import 'preview34_ui.dart';
 import 'preview34_line_break_panel.dart';
 import 'preview34_line_break_preferences.dart';
+import 'preview34_point_figure_preferences.dart';
 import 'preview34_kagi_preferences.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_symbol_details.dart';
@@ -2203,6 +2204,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   final _kagiPresets = Preview34KagiPresets();
   final _lineBreakPresets = Preview34LineBreakPresets();
+  final _pointFigurePresets = Preview34PointFigurePresets();
   ({
     Preview34HistoricalEventKind kind,
     int generation,
@@ -2257,6 +2259,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             _historicalEventView == view && _fixture?.symbol == scope.symbol &&
             _interval == scope.interval) {
           _lineBreakPresets.commit(scope, value);
+        }
+      },
+      pointFigurePreset: _pointFigurePresets.forScope(scope),
+      onPointFigurePresetCommitted:
+          view.kind != Preview34HistoricalEventKind.pointAndFigure ? null : (value) {
+        if (mounted && widget.active && _current(view.generation) &&
+            _historicalEventView == view && _fixture?.symbol == scope.symbol &&
+            _interval == scope.interval) {
+          _pointFigurePresets.commit(scope, value);
         }
       },
       kagiPreset: preset,

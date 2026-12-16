@@ -110,6 +110,7 @@ class NativeRuntimeTest(unittest.TestCase):
             boundary = path / "boundary"
             expiry = path / "expire"
             unexpected = path / "unexpected_dispatch"
+            bootstraps = path / "bootstraps"
             (package / "native_wire.py").write_text(f"""
 exec(compile(open({str(original_wire)!r}, "rb").read(), {str(original_wire)!r}, "exec"))
 from time import monotonic, sleep
@@ -120,11 +121,15 @@ from history_engine.schema import SeriesKey
 from runtime_probe.replay_worker import ReplayProtocol
 preview.monotonic = lambda: 11 if Path({str(expiry)!r}).exists() else 0
 def new_replay_checked():
+    with open({str(bootstraps)!r}, "a") as record:
+        record.write("mounted\\n")
     history = PreviewHistory.from_sealed({str(archive)!r}, secret={secret!r},
         series=SeriesKey("binance", "BTCUSDT", {frame}),
         manifest_sha256={sealed.manifest_sha256!r}, closed_at_ms={620*frame},
         symbol_mintick="0.01", wall_budget_seconds=10)
     class Fixture:
+        def seek_strategy(self, request, **kwargs):
+            return history.seek_strategy(request, **kwargs)
         def execute(self, cmd, request, *, cancelled, processed, **kwargs):
             if "cancelled while queued" in request.get("source", ""):
                 Path({str(unexpected)!r}).touch()
@@ -142,7 +147,8 @@ def new_replay_checked():
 """)
             result = subprocess.run([dart, str(HERE / "backtest_pause_host.dart"), str(library),
                                      str(self.library), sys.base_prefix, str(path), str(path)],
-                                    check=True, capture_output=True, text=True, timeout=30)
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("observed pause, identical resume, deadline and joined retirement exact",
                           result.stdout)
             self.assertIn("controlled FIFO, exact receipt, paused disposal joined", result.stdout)

@@ -14,6 +14,7 @@ import 'preview34_kagi_panel.dart';
 import 'preview34_kagi_preferences.dart';
 import 'preview34_line_break_preferences.dart';
 import 'preview34_point_figure_panel.dart';
+import 'preview34_point_figure_preferences.dart';
 
 enum Preview34HistoricalEventKind { lineBreak, kagi, pointAndFigure }
 
@@ -29,6 +30,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     this.onKagiPresetCommitted,
     this.lineBreakPreset = preview34DefaultLineBreakPreset,
     this.onLineBreakPresetCommitted,
+    this.pointFigurePreset = preview34DefaultPointFigurePreset,
+    this.onPointFigurePresetCommitted,
     this.inlineExit,
   });
 
@@ -38,6 +41,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
   final ValueChanged<Preview34KagiPreset>? onKagiPresetCommitted;
   final Preview34LineBreakPreset lineBreakPreset;
   final ValueChanged<Preview34LineBreakPreset>? onLineBreakPresetCommitted;
+  final Preview34PointFigurePreset pointFigurePreset;
+  final ValueChanged<Preview34PointFigurePreset>? onPointFigurePresetCommitted;
   final VoidCallback? inlineExit;
   final List<PineChartCandle> source;
 
@@ -97,6 +102,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                         symbol: symbol,
                         source: source,
                         height: math.max(235, box.maxHeight - 386),
+                        preset: pointFigurePreset,
+                        onPresetCommitted: onPointFigurePresetCommitted,
                       )
                     else if (kind == Preview34HistoricalEventKind.kagi)
                       Preview34KagiPanel(

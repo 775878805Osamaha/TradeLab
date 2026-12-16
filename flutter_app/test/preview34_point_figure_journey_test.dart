@@ -10,6 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_point_figure_panel.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_point_figure_preferences.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_line_break_panel.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
@@ -200,11 +201,48 @@ void main() {
     expect(t.widget<Text>(market).data, 'Original market close: 105.4');
     expect(t.widget<Text>(level).data, 'Synthetic box level: 105',
         reason: 'stepping selects the terminal box of this witnessed run');
+    await t.ensureVisible(size);
+    await t.enterText(size, '2.5');
+    await t.enterText(reversal, '2');
+    await t.tap(apply);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('preview34-point-figure-zoom-in')));
+    await t.pumpAndSettle();
+    await t.enterText(size, '999'); // Draft only: not applied.
     await t.ensureVisible(find.byKey(const Key('preview34-point-figure-exit')));
     await t.tap(find.byKey(const Key('preview34-point-figure-exit')));
     await t.pumpAndSettle();
     expect(t.element(old), same(ordinary));
     expect(plot, findsNothing);
+    Future<void> reopen() async {
+      await t.tap(find.byKey(const Key('preview34-chart-more')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(type);
+      await t.tap(type);
+      await t.pumpAndSettle();
+      await t.ensureVisible(tile);
+      await t.tap(tile);
+      await t.pumpAndSettle();
+    }
+
+    await reopen();
+    final applied =
+        find.byKey(const Key('preview34-point-figure-applied-grid'));
+    expect(t.widget<TextField>(size).controller!.text, '2.5');
+    expect(t.widget<TextField>(reversal).controller!.text, '2');
+    expect(t.widget<Text>(applied).data, 'Applied grid: Traditional · 2.5');
+    expect(find.text('Grid zoom 125%'), findsOneWidget);
+    expect(t.widget<Text>(time).data, isNot(exactTime),
+        reason: 'no prior candle pin is imported on route reopen');
+    symbols.value =
+        tradeSymbols.firstWhere((symbol) => symbol.code == 'ETHUSDT');
+    await t.pumpAndSettle();
+    expect(plot, findsNothing);
+    await reopen();
+    expect(t.widget<TextField>(size).controller!.text, '1');
+    expect(t.widget<TextField>(reversal).controller!.text, '3');
+    expect(t.widget<Text>(applied).data, 'Applied grid: Traditional · 1');
+    expect(find.text('Grid zoom 100%'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -309,6 +347,47 @@ void main() {
     await t.pumpAndSettle();
     expect(board().left as int, lessThan(leftBeforeDrag));
     expect(t.widget<Text>(p('source-time')).data, pin);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('ineligible saved ATR does not overwrite a checked preference',
+      (t) async {
+    const saved = (atr: true, box: 5.0, atrLength: 14, reversal: 4, zoom: 3);
+    final short = [_row(0, 100), _row(1, 104)];
+    final good = [for (var i = 0; i < 20; i++) _row(i, 100 + i * 4.0)];
+    final prefs = Preview34PointFigurePresets();
+    const scope = (symbol: 'BINANCE:BTCUSDT', interval: '15m');
+    prefs.commit(scope, saved);
+    Future<void> open(List<PineChartCandle> source, String key) async {
+      await t.pumpWidget(MaterialApp(
+          home: Scaffold(
+        body: SingleChildScrollView(
+            child: Preview34PointFigurePanel(
+          key: ValueKey(key),
+          symbol: scope.symbol,
+          source: source,
+          height: 235,
+          preset: prefs.forScope(scope),
+          onPresetCommitted: (value) => prefs.commit(scope, value),
+        )),
+      )));
+      await t.pumpAndSettle();
+    }
+
+    await open(short, 'short');
+    expect(find.byKey(const Key('preview34-point-figure-preset-unavailable')),
+        findsOneWidget);
+    expect(find.text('Applied grid: Traditional · 1'), findsOneWidget);
+    final zoom = find.byKey(const Key('preview34-point-figure-zoom-in'));
+    await t.ensureVisible(zoom);
+    await t.tap(zoom);
+    await t.pumpAndSettle();
+    expect(prefs.forScope(scope), saved);
+    await open(good, 'extended');
+    expect(find.byKey(const Key('preview34-point-figure-preset-unavailable')),
+        findsNothing);
+    expect(find.textContaining('Applied grid: ATR 14'), findsOneWidget);
+    expect(find.text('Grid zoom 125%'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

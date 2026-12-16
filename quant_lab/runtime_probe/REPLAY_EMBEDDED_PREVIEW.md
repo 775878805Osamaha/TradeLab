@@ -102,3 +102,14 @@ that turn retires, then reports `cancelled` with no worker dispatch or
 progress. Duplicate cancel and pause requests on that entry are rejected.
 This does not cancel the preceding operation or fault the session; ordinary
 queued jobs still run in order.
+
+When the operation owner explicitly cancels a running controlled Backtest
+and ABI 1 confirms cancellation with no buffer, the launcher first stops its
+deadline and progress timers, then retires the old Replay handle before
+releasing the FIFO. This applies only if no ordinary command has dispatched
+on that handle, including generation-zero archive Replay. Eligible follow-up work gets a new
+handle whose Python bootstrap independently mounts the same authorized source.
+This is a fresh run, not checkpoint resume after cancellation. A host timeout,
+disposal, progress callback error or other transport fault does not use this
+recovery. Failed replacement still preserves the cancellation and leaves the
+launcher faulted.

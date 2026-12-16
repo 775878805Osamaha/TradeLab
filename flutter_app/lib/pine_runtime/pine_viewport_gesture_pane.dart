@@ -2371,6 +2371,37 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final current = Set<PineWitnessTrend>.identity()..addAll(observed);
       if (targets.isEmpty || targets.length != choice.targets.length ||
           targets.any((d) => !current.contains(d) || !_drawingRevealed(d))) return;
+      if (choice.property == _DrawingBatchProperty.stack) {
+        final selected = _selectedDrawing;
+        final selectedObject = selected == null ? null : observed[selected];
+        final candidatesSet = Set<PineWitnessTrend>.identity()..addAll(candidates);
+        // Painting and reverse hit-testing use this same order. Move only
+        // revealed slots; rewinding must not shift any future drawings.
+        final order = [
+          for (final d in candidates)
+            if (targets.contains(d) != choice.value) d,
+          for (final d in candidates)
+            if (targets.contains(d) == choice.value) d,
+        ];
+        var next = 0;
+        final reordered = [
+          for (final d in observed)
+            if (candidatesSet.contains(d)) order[next++] else d,
+        ];
+        if (!reordered.indexed.any((entry) =>
+            !identical(entry.$2, observed[entry.$1]))) return;
+        setState(() {
+          _interruptInput(notify: false);
+          _recordDrawingChange();
+          _drawings = reordered;
+          final i = selectedObject == null ? -1 :
+              reordered.indexWhere((d) => identical(d, selectedObject));
+          _selectedDrawing = i < 0 ? null : i;
+        });
+        _drawingObjectsRevision.value++;
+        _refreshDrawingObjects();
+        return;
+      }
       final duplicate = choice.property == _DrawingBatchProperty.duplicate;
       final delete = choice.property == _DrawingBatchProperty.delete;
       if (delete && !choice.value) return;
@@ -2417,7 +2448,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 _DrawingBatchProperty.position =>
                   d.copyWith(positionLocked: choice.value),
                 _DrawingBatchProperty.duplicate ||
-                  _DrawingBatchProperty.delete => d,
+                  _DrawingBatchProperty.delete ||
+                  _DrawingBatchProperty.stack => d,
               }
             else d,
         ];
