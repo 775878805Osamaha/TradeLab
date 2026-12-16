@@ -24,6 +24,23 @@ final class PreviewFixture {
   late final previewCandles = List<PineChartCandle>.unmodifiable(
     candles.take(256),
   );
+  /// Accept only an original confirmed row mounted by the candle preview,
+  /// never a hidden/nearest row or a replacement with the same timestamp.
+  bool ownsConfirmedPreviewCandle(PineChartCandle row) {
+    if (!row.confirmed) return false;
+    var left = 0;
+    var right = previewCandles.length;
+    while (left < right) {
+      final mid = left + ((right - left) >> 1);
+      if (previewCandles[mid].openUtcMs < row.openUtcMs) {
+        left = mid + 1;
+      } else {
+        right = mid;
+      }
+    }
+    return left < previewCandles.length && identical(previewCandles[left], row);
+  }
+
   late final previewFeeds = List<PineFeed>.unmodifiable([
     for (final feed in feeds)
       if (feed.bars.any(

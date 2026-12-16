@@ -36,6 +36,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     this.pointFigurePreset = preview34DefaultPointFigurePreset,
     this.onPointFigurePresetCommitted,
     this.inlineExit,
+    this.canLocateLineBreakCandle,
+    this.onLocateLineBreakCandle,
   });
 
   final String symbol, interval;
@@ -49,6 +51,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
   final Preview34PointFigurePreset pointFigurePreset;
   final ValueChanged<Preview34PointFigurePreset>? onPointFigurePresetCommitted;
   final VoidCallback? inlineExit;
+  final bool Function(PineChartCandle)? canLocateLineBreakCandle;
+  final ValueChanged<PineChartCandle>? onLocateLineBreakCandle;
   final List<PineChartCandle> source;
 
   @override
@@ -128,6 +132,8 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
                         plotHeight: math.max(235, box.maxHeight - 368),
                         preset: lineBreakPreset,
                         onPresetCommitted: onLineBreakPresetCommitted,
+                        canLocateCandle: canLocateLineBreakCandle,
+                        onLocateCandle: onLocateLineBreakCandle,
                       ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -163,6 +169,8 @@ class Preview34LineBreakPanel extends StatefulWidget {
     this.plotHeight = 235,
     this.preset = preview34DefaultLineBreakPreset,
     this.onPresetCommitted,
+    this.canLocateCandle,
+    this.onLocateCandle,
   });
   final String symbol;
   final List<PineChartCandle> source;
@@ -170,6 +178,8 @@ class Preview34LineBreakPanel extends StatefulWidget {
   final double plotHeight;
   final Preview34LineBreakPreset preset;
   final ValueChanged<Preview34LineBreakPreset>? onPresetCommitted;
+  final bool Function(PineChartCandle)? canLocateCandle;
+  final ValueChanged<PineChartCandle>? onLocateCandle;
 
   @override
   State<Preview34LineBreakPanel> createState() => _LineBreakPanelState();
@@ -636,6 +646,22 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
               ),
               if (_showOriginalCandle)
                 _OriginalLineBreakCandle(candle: source),
+              if (widget.onLocateCandle != null &&
+                  widget.canLocateCandle?.call(source) == true)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    key: const Key('preview34-line-break-locate-candle'),
+                    onPressed: () => widget.onLocateCandle!(source),
+                    icon: const Icon(Icons.my_location),
+                    label: Text(l('حدّدها على شارت الشموع',
+                        'Locate on candle chart')),
+                    style: TextButton.styleFrom(
+                      foregroundColor: p.ink,
+                      minimumSize: const Size(44, 44),
+                    ),
+                  ),
+                ),
             ],
             Preview34EventWitnessNavigation(
               prefix: 'preview34-line-break',

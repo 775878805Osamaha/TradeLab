@@ -581,10 +581,20 @@ void main() {
         });
         File(evidence).writeAsBytesSync(bytes!);
       }
-      await t.binding.handlePopRoute();
+      final selectedUtc = DateTime.parse(t.widget<Text>(detail).data!)
+          .millisecondsSinceEpoch;
+      final rawIndex = data.indexWhere((c) => c.closeUtcMs == selectedUtc);
+      expect(rawIndex, greaterThanOrEqualTo(0));
+      final locate = find.byKey(const Key('preview34-line-break-locate-candle'));
+      await t.ensureVisible(locate);
+      await t.tap(locate);
       await t.pumpAndSettle();
       expect(plot, findsNothing);
       expect(t.element(candleArea), same(candleElement));
+      final crosshair = find.byKey(const Key('pine-witness-crosshair'));
+      final dynamic painter = t.widget<CustomPaint>(crosshair).painter;
+      expect(painter.inspection.value,
+          (index: rawIndex, price: data[rawIndex].candle.close));
 
       await t.tap(find.byKey(const Key('preview34-chart-more')));
       await t.pumpAndSettle();
@@ -640,6 +650,17 @@ void main() {
       expect(t.takeException(), isNull);
     },
   );
+  test('candle locator rejects same-value replacements and the hidden suffix', () {
+    final rows = [for (var i = 0; i < 258; i++) row(i, i + 100.0)];
+    final fixture = PreviewFixture('closed', 'BINANCE:BTCUSDT', '1',
+        rows, const [], null);
+    expect(fixture.ownsConfirmedPreviewCandle(rows.first), isTrue);
+    expect(fixture.ownsConfirmedPreviewCandle(rows[255]), isTrue);
+    expect(fixture.ownsConfirmedPreviewCandle(rows[256]), isFalse);
+    expect(fixture.ownsConfirmedPreviewCandle(row(0, 100)), isFalse);
+    expect(fixture.ownsConfirmedPreviewCandle(row(0, 100, confirmed: false)),
+        isFalse);
+  });
   testWidgets(
     'event-axis zoom changes actual event positions and keeps the same market address',
     (t) async {

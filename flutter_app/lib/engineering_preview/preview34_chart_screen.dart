@@ -2278,6 +2278,36 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final kagi = view.kind == Preview34HistoricalEventKind.kagi;
     final scope = (symbol: view.source, interval: view.interval);
     final preset = kagi ? _kagiPresets.forScope(scope) : preview34DefaultKagiPreset;
+    final fixture = _fixture!;
+    bool canFocusCurrentPane(PineChartCandle row) {
+      if (!_current(view.generation) || !identical(fixture, _fixture) ||
+          _interval != view.interval || !_canKeepRawSpot(fixture) ||
+          !_lineBreakAvailable || _loading || _marketIssue != null ||
+          _lanes.isNotEmpty || _binanceTradeView != null || !row.confirmed) {
+        return false;
+      }
+      return fixture.ownsConfirmedPreviewCandle(row);
+    }
+
+    bool canLocate(PineChartCandle row) =>
+        _historicalEventView == view && canFocusCurrentPane(row);
+
+    void locate(PineChartCandle row) {
+      if (!canLocate(row)) return;
+      setState(() {
+        _historicalEventView = null;
+        _priceStyle = ChartKind.candles;
+      });
+      // Keep the raw pane mounted. Dispatch only after it is visible again,
+      // and revalidate the original admitted row and market scope.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!canFocusCurrentPane(row) || _historicalEventView != null ||
+            _priceStyle != ChartKind.candles) return;
+        _strategyCandleFocus.value = row;
+        _strategyCandleFocus.value = null;
+      });
+    }
+
     return Preview34HistoricalEventRoute(
       key: ValueKey((view.kind, view.generation, scope)),
       symbol: view.source,
@@ -2304,6 +2334,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       },
       kagiPreset: preset,
       inlineExit: _closeHistoricalEvent,
+      canLocateLineBreakCandle:
+          view.kind == Preview34HistoricalEventKind.lineBreak ? canLocate : null,
+      onLocateLineBreakCandle:
+          view.kind == Preview34HistoricalEventKind.lineBreak ? locate : null,
       kagiWitness: kagi ? _kagiPresets.witnessFor(scope) : null,
       onKagiWitnessCommitted: !kagi ? null : (witness) {
         if (mounted && widget.active && _current(view.generation) &&
