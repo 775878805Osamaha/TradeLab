@@ -17,7 +17,7 @@ typedef Preview34TradeChartPin = ({
   int id,
   int utcMs,
   int priceUnits,
-  int displayClose
+  int? displayClose
 });
 
 /// Mounted workspace preferences only. Tick sizes are timeframe-independent.
@@ -86,6 +86,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   static const _defaultTicks = 100;
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  final _tradeInput = TextEditingController();
+  bool _showLookup = false, _lookupMiss = false;
   var _zoom = 1, _offset = 0, _ticks = _defaultTicks;
   var _invalid = false, _capacity = false;
   int? _unavailablePreset;
@@ -114,6 +116,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       _selected = null;
       _inspected = null;
       _showTradeReceipt = false;
+      _showLookup = _lookupMiss = false;
+      _tradeInput.clear();
       _bars = const [];
       _model = widget.snapshot.project(1, revealedSourceCount: 0);
       _loadPreset();
@@ -144,6 +148,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   @override
   void dispose() {
     _input.dispose();
+    _tradeInput.dispose();
     _scroll.removeListener(_scrollChanged);
     _scroll.dispose();
     super.dispose();
@@ -163,18 +168,11 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
           ? null
           : snapshot.ordinalOfExactTrade(
               id: pin.id, utcMs: pin.utcMs, priceUnits: pin.priceUnits);
-      var show = -1;
-      if (pin == null) {
-        show = model.events.length - 1;
-      } else if (ordinal != null) {
-        for (var i = model.events.length - 1; i >= first; i--) {
-          final bar = model.events[i];
-          if (bar.sourceOrdinal < ordinal) break;
-          if (bar.sourceOrdinal != ordinal) continue;
-          if (show < 0 || bar.close == pin.displayClose) show = i;
-          if (bar.close == pin.displayClose) break;
-        }
-      }
+      final show = pin == null
+          ? model.events.length - 1
+          : ordinal == null
+              ? -1
+              : _eventForTrade(ordinal, displayClose: pin.displayClose);
       _selected =
           model.addressAt(show, revealedSourceCount: model.source.length);
       _invalid = false;
@@ -190,6 +188,62 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       _invalid = true;
     }
     return false;
+  }
+
+  int _eventForTrade(int ordinal, {int? displayClose}) {
+    final events = _model.events;
+    var lo = _offset, hi = events.length;
+    while (lo < hi) {
+      final middle = lo + ((hi - lo) >> 1);
+      if (events[middle].sourceOrdinal <= ordinal) {
+        lo = middle + 1;
+      } else {
+        hi = middle;
+      }
+    }
+    final last = lo - 1;
+    if (last < _offset || events[last].sourceOrdinal != ordinal) return -1;
+    if (displayClose != null) {
+      for (var i = last; i >= _offset && events[i].sourceOrdinal == ordinal; i--) {
+        if (events[i].close == displayClose) return i;
+      }
+    }
+    return last;
+  }
+
+  void _locateTrade() {
+    final digits = String.fromCharCodes(_tradeInput.text.trim().runes.map((r) {
+      if (r >= 0x0660 && r <= 0x0669) return r - 0x0660 + 48;
+      if (r >= 0x06f0 && r <= 0x06f9) return r - 0x06f0 + 48;
+      return r;
+    }));
+    final id = RegExp(r'^\d{1,16}$').hasMatch(digits)
+        ? int.tryParse(digits)
+        : null;
+    final snapshot = widget.snapshot;
+    final ordinal = id == null ? null : snapshot.ordinalOfTradeId(id);
+    if (ordinal == null) {
+      setState(() => _lookupMiss = true);
+      return;
+    }
+    final trade = snapshot.trades[ordinal];
+    final event = _eventForTrade(ordinal);
+    final pin = (
+      id: trade.id,
+      utcMs: trade.utcMs,
+      priceUnits: trade.priceUnits,
+      displayClose: event < 0 ? null : _model.events[event].close,
+    );
+    setState(() {
+      _lookupMiss = false;
+      _tradeInput.text = '${trade.id}';
+      _selected = _model.addressAt(event,
+          revealedSourceCount: _model.source.length);
+      _inspected = pin;
+      _showTradeReceipt = true;
+    });
+    widget.onPinCommitted?.call(pin);
+    if (event >= 0) _center(event - _offset);
   }
 
   void _center(int selectedIndex) {
@@ -381,6 +435,16 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                       color: p.ink,
                       fontWeight: FontWeight.w700,
                       fontSize: 17))),
+          SizedBox(
+            width: 52,
+            child: PreviewAction(
+              key: Key('$prefix-toggle-lookup'),
+              icon: Icons.manage_search,
+              label: l('ابحث برقم الصفقة', 'Find by trade ID'),
+              selected: _showLookup,
+              onPressed: () => setState(() => _showLookup = !_showLookup),
+            ),
+          ),
         ]),
         Expanded(
             child: SingleChildScrollView(
@@ -436,6 +500,37 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                     FocusScope.of(context).unfocus();
                   }),
             ]),
+            if (_showLookup) ...[
+              Row(children: [
+                Expanded(child: TextField(
+                  key: Key('$prefix-lookup-id'),
+                  controller: _tradeInput,
+                  textDirection: TextDirection.ltr,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: l('رقم الصفقة في هذه اللقطة',
+                        'Trade ID in this snapshot'),
+                  ),
+                  onSubmitted: (_) => _locateTrade(),
+                )),
+                PreviewAction(
+                  key: Key('$prefix-lookup-submit'),
+                  label: l('اعثر عليها', 'Find'),
+                  showLabel: true,
+                  onPressed: () {
+                    _locateTrade();
+                    FocusScope.of(context).unfocus();
+                  },
+                ),
+              ]),
+              if (_lookupMiss)
+                Text(
+                  l('لا توجد صفقة مطابقة في هذه اللقطة. بقي الاختيار السابق.',
+                      'No matching trade in this snapshot. Selection unchanged.'),
+                  key: Key('$prefix-lookup-miss'),
+                ),
+            ],
             if (_unavailablePreset case final saved?)
               Text(
                   l('تعذّر استخدام الإعداد المحفوظ ($saved) في هذه النافذة. جُرّب الإعداد الافتراضي ($_defaultTicks) دون تغيير المحفوظ.',

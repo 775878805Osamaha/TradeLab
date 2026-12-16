@@ -419,6 +419,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             ? value.skip(2).toList(growable: false)
             : null);
     if (observed.kind == PineWitnessDrawingKind.triangle ||
+        observed.kind == PineWitnessDrawingKind.rotatedRectangle ||
         observed.kind.isRawChannel || observed.kind.isCurved || observed.kind.isHarmonic) {
       final layout = _drawingLayout;
       if (layout == null || PineWitnessDrawingProjection.project(updated,
@@ -5274,12 +5275,14 @@ enum PineWitnessDrawingKind {
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
       this == ellipse || this == circle || isFibResistance || isGann ||
-      this == fibonacci || isFibTime || this == fibExtension || this == triangle || isRawChannel || isCurved;
+      this == fibonacci || isFibTime || this == fibExtension || this == triangle ||
+      this == rotatedRectangle || isRawChannel || isCurved;
 
   bool get hasExactLeaderPoints => this == priceNote || this == callout;
 
   bool get hasExactThirdPoint =>
-      this == fibExtension || this == trendFibTime || this == triangle || isRawChannel || isCurved;
+      this == fibExtension || this == trendFibTime || this == triangle ||
+      this == rotatedRectangle || isRawChannel || isCurved;
 
   bool get hasExactFourthPoint => this == doubleCurve;
 

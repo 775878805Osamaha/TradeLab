@@ -11,6 +11,7 @@ from itertools import islice
 import json
 import tempfile
 
+from .backtest import _owned_history_iterator
 from .binance_archive import BinanceArchiveError, BinanceArchiveKey
 from .jobs import WRITE_BATCH, _check
 from .schema import Candle, SHA, SeriesKey, _row, update_row_digest
@@ -85,20 +86,27 @@ def audit_daily_replacement(store, series, month, *, rejected_month_sha256, dail
                         archive.row_count != DAY_MS // series.timeframe_ms):
                     raise BinanceArchiveError("daily archive cannot prove complete replacement coverage")
                 observed = 0
-                for raw in archive.iter_rows(check_cancelled=lambda: _check(cancelled)):
-                    _check(cancelled)
-                    candle = _row(raw,series.timeframe_ms)
-                    if candle.open_ms != current or candle.end_ms > _utc_ms(key.end_date):
-                        raise BinanceArchiveError("official daily data contains a gap or invalid boundary")
-                    record = json.dumps(candle,separators=(",",":")).encode("ascii")+b"\n"
-                    bytes_written += len(record)
-                    if bytes_written > MAX_STAGED:
-                        raise BinanceArchiveError("daily reconstruction exceeds bounded workspace")
-                    stage.write(record)
-                    update_row_digest(checksum,candle)
-                    current = candle.end_ms
-                    count += 1
-                    observed += 1
+                checker = lambda: _check(cancelled)
+                with _owned_history_iterator(iter(archive.iter_rows(check_cancelled=checker))) as rows:
+                    while True:
+                        checker()
+                        try:
+                            raw = next(rows)
+                        except StopIteration:
+                            break
+                        _check(cancelled)
+                        candle = _row(raw,series.timeframe_ms)
+                        if candle.open_ms != current or candle.end_ms > _utc_ms(key.end_date):
+                            raise BinanceArchiveError("official daily data contains a gap or invalid boundary")
+                        record = json.dumps(candle,separators=(",",":")).encode("ascii")+b"\n"
+                        bytes_written += len(record)
+                        if bytes_written > MAX_STAGED:
+                            raise BinanceArchiveError("daily reconstruction exceeds bounded workspace")
+                        stage.write(record)
+                        update_row_digest(checksum,candle)
+                        current = candle.end_ms
+                        count += 1
+                        observed += 1
                 if observed != archive.row_count or current != _utc_ms(key.end_date):
                     raise BinanceArchiveError("daily archive did not end at its exact UTC boundary")
         if current != end or count != (end-first)//series.timeframe_ms:
@@ -116,6 +124,7 @@ def audit_daily_replacement(store, series, month, *, rejected_month_sha256, dail
                 existing = iter(store.iter_rows(series, from_open_ms=first,
                                                before_open_ms=end, closed_at_ms=end))
                 try:
+                    _check(cancelled)
                     stored = next(existing, None)
                     for line in stage:
                         _check(cancelled)
@@ -123,6 +132,7 @@ def audit_daily_replacement(store, series, month, *, rejected_month_sha256, dail
                         if stored is not None and stored.open_ms == admitted.open_ms:
                             if stored != admitted:
                                 raise BinanceArchiveError("official daily row disagrees with existing verified data")
+                            _check(cancelled)
                             stored = next(existing,None)
                     if stored is not None:
                         raise BinanceArchiveError("existing history conflicts with the daily replacement")
@@ -140,5 +150,8 @@ def audit_daily_replacement(store, series, month, *, rejected_month_sha256, dail
                     store.complete_part(series,part_id,fingerprint,first_open_ms=first,end_ms=end,
                                         row_count=count,row_sha256=digest,
                                         check_cancelled=lambda: _check(cancelled))
+                    # Cancellation during marker insertion must retire both
+                    # the marker and every reconstructed candle atomically.
+                    _check(cancelled)
     return DailyReplacementReceipt(series.identity(),month.period,rejected_month_sha256,
                                    len(keys),count,digest,fingerprint,publish)

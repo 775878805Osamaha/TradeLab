@@ -24,6 +24,19 @@ final class WatchlistOrderDraft {
   final List<String> symbols;
 }
 
+/// Immutable local membership/order snapshot for one copy dialog.
+final class WatchlistCopyDraft {
+  WatchlistCopyDraft._(this._owner, this._revision, this.name, this._manual,
+      Iterable<String> symbols) : _symbols = List.unmodifiable(symbols);
+
+  final WatchlistController _owner;
+  final int _revision;
+  final String name;
+  final bool _manual;
+  final List<String> _symbols;
+  int get count => _symbols.length;
+}
+
 /// One device-local watchlist shared by Markets and the chart symbol search.
 /// It persists preferences, never market data or broker credentials.
 class WatchlistController extends ChangeNotifier {
@@ -233,14 +246,38 @@ class WatchlistController extends ChangeNotifier {
             group.name.toLowerCase() == name.toLowerCase());
   }
 
+  bool get _hasCollectionRoom => !_disposed &&
+      _collections.length < maxCollections &&
+      _nextCollectionId < _maxCollectionId;
+
   int? createCollection(String raw) {
-    if (_disposed ||
-        _collections.length >= maxCollections ||
-        _nextCollectionId >= _maxCollectionId ||
-        !canNameCollection(raw)) return null;
+    if (!_hasCollectionRoom || !canNameCollection(raw)) return null;
     final id = _nextCollectionId++;
     _collections.add((id: id, name: _cleanName(raw)!, symbols: <String>{}));
     _activeCollection = id;
+    _changed();
+    return id;
+  }
+
+  WatchlistCopyDraft? draftCollectionCopy(int sourceId) {
+    if (!_hasCollectionRoom) return null;
+    final index = _collections.indexWhere((group) => group.id == sourceId);
+    if (index < 0) return null;
+    final source = _collections[index];
+    return WatchlistCopyDraft._(this, _revision, source.name,
+        _manualCollectionIds.contains(sourceId), source.symbols);
+  }
+
+  /// Add a new independent collection without selecting it or changing
+  /// the source. Reject stale dialogs and reuse existing preference bounds.
+  int? copyCollection(WatchlistCopyDraft draft, String raw) {
+    if (!_hasCollectionRoom || !identical(draft._owner, this) ||
+        draft._revision != _revision || !canNameCollection(raw)) return null;
+    final id = _nextCollectionId++;
+    _collections.add((
+      id: id, name: _cleanName(raw)!, symbols: draft._symbols.toSet(),
+    ));
+    if (draft._manual) _manualCollectionIds.add(id);
     _changed();
     return id;
   }

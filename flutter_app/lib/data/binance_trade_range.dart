@@ -44,14 +44,22 @@ final class BinanceTradeRange {
   final int cutoffUtcMs;
   final List<BinanceRangeTrade> trades;
 
+  /// Exact ID from this one admitted contiguous snapshot. No history load or
+  /// nearest-trade fallback; a matching ID across windows is not proof alone.
+  int? ordinalOfTradeId(int id) {
+    if (id < trades.first.id || id > trades.last.id) return null;
+    final offset = id - trades.first.id;
+    return trades[offset].id == id ? offset : null;
+  }
+
   /// Exact raw witness in this admitted, contiguous trade snapshot.
   /// The offset can change between rolling responses, even at the same UTC.
   int? ordinalOfExactTrade(
       {required int id, required int utcMs, required int priceUnits}) {
-    if (id < trades.first.id || id > trades.last.id) return null;
-    final offset = id - trades.first.id;
+    final offset = ordinalOfTradeId(id);
+    if (offset == null) return null;
     final row = trades[offset];
-    return row.id == id && row.utcMs == utcMs && row.priceUnits == priceUnits
+    return row.utcMs == utcMs && row.priceUnits == priceUnits
         ? offset
         : null;
   }

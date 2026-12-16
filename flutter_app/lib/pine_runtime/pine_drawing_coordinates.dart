@@ -78,7 +78,8 @@ abstract final class PineDrawingMarketCoordinates {
                 ? slope != 0
                 : offset.abs() > math.max(1, basis.price.abs()) * 1e-10);
       }
-      if (kind != PineWitnessDrawingKind.triangle) return true;
+      if (kind != PineWitnessDrawingKind.triangle &&
+          kind != PineWitnessDrawingKind.rotatedRectangle) return true;
       final x0 = PineWitnessTrend._indexOfTime(revealed, points[0].openUtcMs)!;
       final x1 = PineWitnessTrend._indexOfTime(revealed, points[1].openUtcMs)!;
       double y(PineWitnessAnchor p) => logarithmic ? math.log(p.price) : p.price;
@@ -295,6 +296,8 @@ final class _DrawingCoordinateEditorState
                       (2, 'basis', 'نقطة الانحناء الأولى', 'First bend')
                     else if (widget.kind == PineWitnessDrawingKind.triangle)
                       (2, 'basis', 'الرأس الثالث', 'Third vertex')
+                    else if (widget.kind == PineWitnessDrawingKind.rotatedRectangle)
+                      (2, 'basis', 'نقطة ضبط العرض', 'Width anchor')
                     else if (widget.kind == PineWitnessDrawingKind.flatChannel)
                       (2, 'basis', 'نقطة الحد الأفقي', 'Flat rail anchor')
                     else if (widget.kind.isRawChannel)

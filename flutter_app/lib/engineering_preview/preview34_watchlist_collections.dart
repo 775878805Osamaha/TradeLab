@@ -101,6 +101,14 @@ Future<void> _manage(
                 'Applies when using listed order'),
             onTap: () => Navigator.pop(panel, 'order'),
           ),
+        if (watch.draftCollectionCopy(group.id) != null)
+          PreviewRow(
+            key: const Key('preview34-watchlist-copy'),
+            title: l('نسخ القائمة', 'Duplicate watchlist'),
+            subtitle: l('احتفظ بالرموز وترتيبها في قائمة جديدة',
+                'Keep symbols and their order in a new list'),
+            onTap: () => Navigator.pop(panel, 'copy'),
+          ),
         PreviewRow(
           key: const Key('preview34-watchlist-rename'),
           title: l('تغيير الاسم', 'Rename'),
@@ -125,6 +133,11 @@ Future<void> _manage(
       _WatchlistOrderEditor(watch: watch, draft: draft),
       fitContent: true,
     );
+    return;
+  }
+  if (selected == 'copy') {
+    final draft = watch.draftCollectionCopy(group.id);
+    if (draft != null) await _name(context, watch, copy: draft);
     return;
   }
   if (selected == 'rename') {
@@ -272,20 +285,24 @@ Future<String?> _name(
   BuildContext context,
   WatchlistController watch, {
   WatchlistCollection? group,
+  WatchlistCopyDraft? copy,
 }) =>
     showPreviewPanel<String>(
       context,
-      group == null
+      copy != null
+          ? previewLabel(context, 'نسخة من قائمة المراقبة', 'Duplicate watchlist')
+          : group == null
           ? previewLabel(context, 'قائمة مراقبة جديدة', 'New watchlist')
           : previewLabel(context, 'تغيير اسم القائمة', 'Rename watchlist'),
-      _ListName(watch: watch, group: group),
+      _ListName(watch: watch, group: group, copy: copy),
       fitContent: true,
     );
 
 class _ListName extends StatefulWidget {
-  const _ListName({required this.watch, this.group});
+  const _ListName({required this.watch, this.group, this.copy});
   final WatchlistController watch;
   final WatchlistCollection? group;
+  final WatchlistCopyDraft? copy;
 
   @override
   State<_ListName> createState() => _ListNameState();
@@ -294,6 +311,7 @@ class _ListName extends StatefulWidget {
 class _ListNameState extends State<_ListName> {
   late final _editor = TextEditingController(text: widget.group?.name);
   bool _error = false;
+  bool _copyStale = false;
 
   @override
   void dispose() {
@@ -302,9 +320,15 @@ class _ListNameState extends State<_ListName> {
   }
 
   void _save() {
+    if (_copyStale || ModalRoute.of(context)?.isCurrent != true) return;
     final name = _editor.text;
     if (!widget.watch.canNameCollection(name, exceptId: widget.group?.id)) {
       setState(() => _error = true);
+      return;
+    }
+    final copy = widget.copy;
+    if (copy != null && widget.watch.copyCollection(copy, name) == null) {
+      setState(() => _copyStale = true);
       return;
     }
     Navigator.pop(context, name);
@@ -318,6 +342,15 @@ class _ListNameState extends State<_ListName> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.copy case final copy?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                l('المصدر: ${copy.name} · ${copy.count} رموز',
+                    'From ${copy.name} · ${copy.count} symbols'),
+                key: const Key('preview34-watchlist-copy-source'),
+              ),
+            ),
           TextField(
             key: const Key('preview34-watchlist-name'),
             controller: _editor,
@@ -336,12 +369,23 @@ class _ListNameState extends State<_ListName> {
                   : null,
             ),
           ),
+          if (_copyStale)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                l('تغيّرت القوائم. أغلق هذه النافذة وأعد المحاولة.',
+                    'Watchlists changed. Close this panel and try again.'),
+                key: const Key('preview34-watchlist-copy-stale'),
+              ),
+            ),
           const SizedBox(height: 6),
           PreviewAction(
             key: const Key('preview34-watchlist-save-name'),
-            label: l('حفظ', 'Save'),
+            label: widget.copy == null
+                ? l('حفظ', 'Save')
+                : l('إنشاء النسخة', 'Create copy'),
             showLabel: true,
-            onPressed: _save,
+            onPressed: _copyStale ? null : _save,
           ),
         ],
       ),

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/watchlist_controller.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_watchlist_collections.dart';
 
 Finder k(Object value) => find.byKey(switch (value) {
       final String label => ValueKey<String>(label),
@@ -53,6 +54,131 @@ void main() {
       await loader.load();
     }
   });
+  test('watchlist copies reject foreign and exhausted drafts', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final a = WatchlistController(preferenceKey: 'draft-a');
+    final b = WatchlistController(preferenceKey: 'draft-b');
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+    final id = a.createCollection('Original')!;
+    final draft = a.draftCollectionCopy(id)!;
+    expect(b.copyCollection(draft, 'Foreign'), isNull);
+    expect(a.copyCollection(draft, 'original'), isNull);
+    for (var i = 1; i < WatchlistController.maxCollections; i++) {
+      expect(a.createCollection('List $i'), isNotNull);
+    }
+    expect(a.draftCollectionCopy(id), isNull);
+    expect(a.copyCollection(draft, 'At limit'), isNull);
+    expect(a.collections.length, WatchlistController.maxCollections);
+    expect(b.collections, isEmpty);
+    await a.pendingWrites;
+  });
+
+  for (final (ar, width) in [(true, 240.0), (false, 320.0)]) {
+    testWidgets('named watchlist copy is exact and stays unselected: $ar',
+        (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 670);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final watch = WatchlistController();
+      addTearDown(watch.dispose);
+      final source = ar ? 'متابعة اليوم' : 'Daily scan';
+      final copy = ar ? 'مراقبة تجريبية' : 'Working copy';
+      final sourceId = watch.createCollection(source)!;
+      watch.toggleFavorite('BTCUSDT');
+      watch.toggleFavorite('ETHUSDT');
+      expect(watch.saveNamedOrder(
+        watch.draftNamedOrder(sourceId)!, ['ETHUSDT', 'BTCUSDT'],
+      ), isTrue);
+      final routeResults = <bool>[];
+      await tester.pumpWidget(MaterialApp(
+        theme: preview34Theme(ar ? Brightness.dark : Brightness.light,
+          fontFamily: ar ? 'CollectionArabic' : 'CollectionLatin',
+          fontFamilyFallback: const ['CollectionLatin', 'CollectionArabic'],
+        ),
+        locale: Locale(ar ? 'ar' : 'en'),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.25),
+          ),
+          child: child!,
+        ),
+        home: Builder(builder: (context) => Scaffold(body: TextButton(
+          onPressed: () async => routeResults.add(
+            await showPreviewWatchlistCollections(context, watch),
+          ),
+          child: const Text('Manage test watchlists'),
+        ))),
+      ));
+      Future<void> tap(Object key) async {
+        final target = k(key);
+        await tester.ensureVisible(target);
+        expect(target.hitTestable(), findsOneWidget, reason: '$key');
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      Future<void> beginCopy() async {
+        await tap(('preview34-watchlist-edit', sourceId));
+        await tap('preview34-watchlist-copy');
+        expect(k('preview34-watchlist-copy-source'), findsOneWidget);
+      }
+      Future<void> submit(String name) async {
+        await tester.enterText(k('preview34-watchlist-name'), name);
+        await tap('preview34-watchlist-save-name');
+      }
+
+      await tester.tap(find.text('Manage test watchlists'));
+      await tester.pumpAndSettle();
+      await beginCopy();
+      await submit(source);
+      expect(find.text(ar ? 'أدخل اسمًا صالحًا وغير مكرر.' : 'Use a unique, valid name.'),
+          findsOneWidget);
+      expect(watch.collections, hasLength(1));
+      watch.renameCollection(sourceId, '$source 2');
+      await tester.pumpAndSettle();
+      await submit(copy);
+      expect(k('preview34-watchlist-copy-stale'), findsOneWidget);
+      expect(watch.collections, hasLength(1));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      await beginCopy();
+      await submit(copy);
+      expect(watch.collections, hasLength(2));
+      expect(watch.activeCollectionId, sourceId);
+      expect(routeResults, isEmpty);
+      final copyId = watch.collections.singleWhere((list) => list.name == copy).id;
+      expect(copyId, isNot(sourceId));
+      expect(watch.collections.singleWhere((list) => list.id == copyId).symbols.toList(),
+          ['ETHUSDT', 'BTCUSDT']);
+
+      await tap(('preview34-watchlist-collection', copyId));
+      expect(routeResults, [true]);
+      expect(watch.activeCollectionId, copyId);
+      expect(watch.draftNamedOrder(copyId)!.symbols, ['ETHUSDT', 'BTCUSDT']);
+      await watch.pendingWrites;
+      final restored = WatchlistController();
+      addTearDown(restored.dispose);
+      await restored.load();
+      expect(restored.activeCollectionId, copyId);
+      expect(restored.draftNamedOrder(copyId)!.symbols, ['ETHUSDT', 'BTCUSDT']);
+      restored.toggleFavorite('BTCUSDT');
+      expect(restored.favorites, {'ETHUSDT'});
+      expect(restored.collections.singleWhere((list) => list.id == sourceId).symbols.toList(),
+          ['ETHUSDT', 'BTCUSDT']);
+      restored.selectCollection(sourceId);
+      expect(restored.draftNamedOrder(sourceId)!.symbols, ['ETHUSDT', 'BTCUSDT']);
+      await restored.pendingWrites;
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final ar in [false, true]) {
     testWidgets(
         '320dp named watchlist create, membership, rename, cancel and remove: $ar',

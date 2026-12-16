@@ -289,6 +289,30 @@ void main() {
       await witness('renko', 'latest');
       expect(trade('renko'), 'Market trade #1024: 150.55',
           reason: 'user explicitly selects newest witnessed market trade');
+      await t.ensureVisible(field('renko', 'toggle-lookup'));
+      await t.tap(field('renko', 'toggle-lookup'));
+      await t.pumpAndSettle();
+      Future<void> search(String id) async {
+        final input = field('renko', 'lookup-id');
+        final find = field('renko', 'lookup-submit');
+        await t.ensureVisible(input);
+        await t.enterText(input, id);
+        await t.tap(find);
+        await t.pumpAndSettle();
+      }
+
+      await search('١٠٢٢');
+      expect(trade('renko'), 'Market trade #1022: 100.24');
+      expect(field('renko', 'close'), findsNothing);
+      expect(field('renko', 'receipt-quantity'), findsOneWidget);
+      expect(field('renko', 'receipt-brick-count'), findsNothing);
+      await search('1021');
+      expect(field('renko', 'lookup-miss'), findsOneWidget);
+      expect(trade('renko'), 'Market trade #1022: 100.24');
+      await search('1024');
+      expect(field('renko', 'lookup-miss'), findsNothing);
+      expect(trade('renko'), 'Market trade #1024: 150.55');
+      expect(field('renko', 'close'), findsOneWidget);
       expect(t.takeException(), isNull);
     },
   );

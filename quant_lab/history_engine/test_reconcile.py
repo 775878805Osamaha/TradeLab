@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 from history_engine.binance_archive import BinanceArchiveError, BinanceArchiveKey
+from history_engine.jobs import HistoryJobCancelled
 from history_engine.reconcile import audit_daily_replacement
 from history_engine.schema import Candle, HistoryError, SeriesKey
 from history_engine.store import HistoryStore
@@ -45,6 +46,66 @@ class DailyReplacementTest(TestCase):
         self.assertTrue(result.published)
         self.assertEqual(len(list(self.store.iter_rows(self.series))),29)
         self.assertEqual(self.audit(True),result)
+
+    def test_cancel_at_sqlite_completion_marker_retires_unpublished_month(self):
+        marker = []
+        self.store._conn.set_trace_callback(
+            lambda sql: marker.append(True) if sql.startswith("INSERT INTO completed_parts") else None)
+        try:
+            with self.assertRaises(HistoryJobCancelled):
+                audit_daily_replacement(
+                    self.store, self.series, self.month, rejected_month_sha256="a"*64,
+                    daily_pins=self.pins, downloader=self.feed, publish=True,
+                    cancelled=lambda: bool(marker))
+        finally:
+            self.store._conn.set_trace_callback(None)
+        self.assertEqual(marker, [True])
+        self.assertEqual(tuple(self.store.iter_rows(self.series)), ())
+        self.assertIsNone(self.store.part_digest(
+            self.series, f"official-daily-replacement/{self.month.stem}"))
+        audited, retried = self.audit(), self.audit(True)
+        self.assertEqual((retried.candles, retried.rows_sha256), (29, audited.rows_sha256))
+        self.assertTrue(retried.published)
+
+    def test_cancel_before_next_raw_fetch_closes_cursor_before_provider(self):
+        stopped = False
+        events = []
+        delegate = self.feed
+
+        @contextmanager
+        def feed(key, **kwargs):
+            with delegate(key, **kwargs) as archive:
+                underlying = archive.iter_rows
+
+                def rows(**opts):
+                    try:
+                        yield from underlying(**opts)
+                        events.append("extra raw fetch")
+                    finally:
+                        events.append("cursor closed")
+
+                archive.iter_rows = rows
+                try:
+                    yield archive
+                finally:
+                    events.append("provider closed")
+
+        from unittest.mock import patch
+        from history_engine import reconcile
+        real_update = reconcile.update_row_digest
+
+        def update(*args):
+            nonlocal stopped
+            real_update(*args)
+            stopped = True
+
+        with patch.object(reconcile, "update_row_digest", update):
+            with self.assertRaises(HistoryJobCancelled):
+                audit_daily_replacement(
+                    self.store, self.series, self.month, rejected_month_sha256="a"*64,
+                    daily_pins=self.pins, downloader=feed, publish=True, cancelled=lambda: stopped)
+        self.assertEqual(events, ["cursor closed", "provider closed"])
+        self.assertEqual(tuple(self.store.iter_rows(self.series)), ())
 
     def test_completed_replacement_must_match_newly_validated_daily_rows(self):
         original_feed = self.feed

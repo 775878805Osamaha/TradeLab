@@ -102,6 +102,7 @@ TA_NAMED_SIGNATURES = {
     "ta.sar": (("start","inc","max"),3),
     "ta.stoch": (("source","peak","valley","period"),4),
     "ta.dev": (("source","length"),2),
+    "ta.rci": (("source","length"),2),
     "ta.macd": (("source","fastlen","slowlen","siglen"),4),
     "ta.correlation": (("source1","source2","length"),3),
     "ta.linreg": (("source","length","offset"),3),

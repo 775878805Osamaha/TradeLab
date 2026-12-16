@@ -44,7 +44,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   bool _comparing = false, _compareFailed = false;
   Preview34ReplayEquityComparison? _comparison;
   Timer? _playbackTimer;
-  bool _playing = false;
+  bool _playing = false, _playbackSeek = false;
   bool _foreground = true;
   int _speed = 1;
   static const _speeds = [1, 2, 4];
@@ -109,7 +109,13 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   void _togglePlayback() {
     if (!_foreground) return;
     if (_playing) {
-      setState(_stopPlayback);
+      // An explicit pause owns the frame already on screen. Retire an
+      // in-flight autoplay step before it can replace that verified frame.
+      if (_busy && _playbackSeek) {
+        _cancel();
+      } else {
+        setState(_stopPlayback);
+      }
       return;
     }
     setState(() => _playing = true);
@@ -148,6 +154,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
         _visible = false;
       }
       _busy = true;
+      _playbackSeek = fromPlayback;
       _saving = preserveSave;
       _saveFailed = _failed = _reopenFailed = _compareFailed = false;
       _comparison = null;
@@ -188,7 +195,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
         _visible = true;
         _target = actualClose;
         _saveFailed = preserveSave && _outcome?.checkpointSaved != true;
-        _busy = _saving = _reopening = false;
+        _busy = _saving = _reopening = _playbackSeek = false;
       });
       _schedulePlayback();
     } catch (_) {
@@ -197,7 +204,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           _stopPlayback();
           // A failed or missing response cannot replace the displayed
           // verified prefix. Rewinds already hid their later frame.
-          _busy = _saving = _reopening = false;
+          _busy = _saving = _reopening = _playbackSeek = false;
           _saveFailed = preserveSave;
           _failed = !preserveSave && !reopen;
           _reopenFailed = reopen;
@@ -259,7 +266,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       _stopPlayback();
       if (_visible) _target = _rows.last.closeUtcMs;
       _busy = _saving = _saveFailed = _reopening = _reopenFailed =
-          _comparing = _compareFailed = false;
+          _comparing = _compareFailed = _playbackSeek = false;
       // The native worker may still hold the session until its outstanding
       // call retires. Do not let a new seek race that disposal.
       _retiring = true;
@@ -313,7 +320,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       _outcome = null;
       _target = null;
       _retiring = _busy = _failed = _visible = _saving = _saveFailed =
-          _reopenFailed = _reopening = _comparing = _compareFailed = false;
+          _reopenFailed = _reopening = _comparing = _compareFailed =
+              _playbackSeek = false;
       _comparison = null;
     }
   }

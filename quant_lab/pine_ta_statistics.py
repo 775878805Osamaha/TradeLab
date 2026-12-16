@@ -18,7 +18,7 @@ from pine_ta_window import TAScalarWindow
 # Registered dispersion functions always yield one float or a missing sample,
 # unlike the tuple-returning bands and the source-typed mode/range overloads.
 TA_DISPERSION_ARITIES = {"stdev": (2, 3), "variance": (2, 3), "dev": (2,), "bbw": (3,)}
-TA_STATISTICS_NAMES = frozenset(TA_DISPERSION_ARITIES) | frozenset({"dmi", "bb", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode", "stoch"})
+TA_STATISTICS_NAMES = frozenset(TA_DISPERSION_ARITIES) | frozenset({"dmi", "bb", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation", "mode", "stoch", "rci"})
 _MAX_LENGTH = 10_000
 _MAX_DYNAMIC_MODE_LENGTH = 5_000
 
@@ -59,6 +59,32 @@ def _pearson(pairs):
     if not denom:
         return None
     return max(-1.0,min(1.0,fsum(x*y for x,y in zip(a,b))/denom))
+
+
+def _rank_correlation_index(window):
+    # TradingView's RCI is Pearson correlation of the centered time ranks
+    # and average tied price ranks, not the no-ties rank-difference shortcut.
+    n = len(window)
+    if n < 2 or None in window:
+        return None
+    values = tuple(window)  # O(1) indexing; never sort through deque indexes.
+    order = sorted(range(n), key=values.__getitem__)
+    numerator = rank_squares = 0
+    start = 0
+    while start < n:
+        end = start + 1
+        while end < n and values[order[start]] == values[order[end]]:
+            end += 1
+        # Doubled, centered midrank and time ranks are exact integers.
+        rank = start + end - n
+        rank_squares += (end - start) * rank * rank
+        numerator += rank * sum(2 * order[i] - n + 1 for i in range(start, end))
+        start = end
+    if not rank_squares:
+        return None
+    time_squares = n * (n * n - 1) // 3
+    result = 100.0 * (numerator / sqrt(time_squares * rank_squares))
+    return max(-100.0, min(100.0, result))
 
 
 def _rescale_finite(value, exponent):
@@ -381,7 +407,7 @@ class TAStatisticsCall:
         name = self.name
         arity = {**TA_DISPERSION_ARITIES, "dmi": (5,), "bb": (3,),
                  "linreg": (3,), "wma": (2,), "roc": (2,), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,),
-                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,), "mode": (2,), "stoch": (4,)}
+                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,), "mode": (2,), "stoch": (4,), "rci": (2,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
         if name == "mode":
@@ -421,6 +447,14 @@ class TAStatisticsCall:
                 highest, lowest, close = highest / scale, lowest / scale, close / scale
                 span = highest - lowest
             return -100 * ((highest - close) / span)
+        if name == "rci":
+            value, length = _number(args[0]), args[1]
+            self._lengths((length,))
+            if self._window is None:
+                self._window = deque(maxlen=length)
+            # No inferred or forward-filled ranks for sparse source bars.
+            self._window.append(value)
+            return _rank_correlation_index(self._window) if len(self._window) == length else None
         if name == "percentile_linear_interpolation":
             value = _number(args[0])
             length = args[1]

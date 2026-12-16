@@ -207,6 +207,41 @@ void main() {
       await tap(undo);
       expect(lines().single, same(rectangle));
 
+      await chooseObject(0);
+      await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+      await tap(key('drawing-exact-coordinates'));
+      await tap(key('drawing-coordinate-basis'));
+      expect(find.text(ar ? 'نقطة ضبط العرض' : 'Width anchor'), findsOneWidget);
+      Future<void> exactField(String field, String value) async {
+        await tester.enterText(key(field), value);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+      final utc = rectangle.first.openUtcMs;
+      await exactField('drawing-coordinate-time-2',
+          PineDrawingMarketCoordinates.utcLabel(utc));
+      await exactField('drawing-coordinate-price-2', rectangle.first.price.toString());
+      await tap(key('drawing-coordinate-apply'));
+      expect(key('drawing-coordinate-price-2'), findsOneWidget);
+      expect(lines().single, same(rectangle));
+      final price = rectangle.first.price + 3.125;
+      await exactField('drawing-coordinate-price-2', price.toString());
+      await _capture(tester, figure, '$language-390-exact-width');
+      await tap(key('drawing-coordinate-apply'));
+      final exact = lines().single;
+      expect(exact.first, rectangle.first);
+      expect(exact.last, rectangle.last);
+      expect(exact.channelAnchor, (openUtcMs: utc, price: price));
+      expect((controls(exact).last - controls(exact).first).distance, greaterThan(1));
+      const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+      final source = tester.widget<PineViewportGesturePane>(pane).revealedOpenUtcMs;
+      final restored = PineDrawingShelfCodec.decode(scope,
+          PineDrawingShelfCodec.encode(scope, [exact], source), source).single;
+      expect((restored.first, restored.last, restored.channelAnchor),
+          (exact.first, exact.last, exact.channelAnchor));
+      await tap(undo);
+      expect(lines().single, same(rectangle));
+
       await tools();
       await tap(find.text(ar ? 'دائرة' : 'Circle'));
       expect(hint('حدّد مركز الدائرة', 'Place circle center'), findsOneWidget);
