@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -13,6 +14,18 @@ import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  final fonts = Platform.environment['TRADELAB_TREND_SNAP_FONTS'];
+  if (fonts != null) {
+    setUpAll(() async {
+      for (final (family, name) in [
+        ('TrendSnapLatin','NotoSans-Regular.ttf'),
+        ('TrendSnapArabic','NotoSansArabic-Regular.ttf'),
+      ]) {
+        final data = File('$fonts/$name').readAsBytesSync();
+        await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(data)))).load();
+      }
+    });
+  }
   for (final ar in [false, true]) {
     testWidgets('Trend line 45° placement and endpoint undo at 240dp, ar=$ar', (
       tester,
@@ -35,7 +48,11 @@ void main() {
               locale: Locale(ar ? 'ar' : 'en'),
               supportedLocales: const [Locale('ar'), Locale('en')],
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
-              theme: preview34Theme(ar ? Brightness.dark : Brightness.light),
+              theme: preview34Theme(
+                ar ? Brightness.dark : Brightness.light,
+                fontFamily: fonts == null ? null : ar ? 'TrendSnapArabic' : 'TrendSnapLatin',
+                fontFamilyFallback: const ['TrendSnapLatin', 'TrendSnapArabic'],
+              ),
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: const TextScaler.linear(1.25)),

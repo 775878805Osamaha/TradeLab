@@ -21,6 +21,7 @@ import 'package:tradelab_flutter/pine_runtime/pine_strategy_report.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_strategy_ledger_csv.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 const _renderKey = ValueKey('stage50-strategy-tester-render');
 
@@ -1048,6 +1049,170 @@ if bar_index == 2
           verifyPreview34BrokerPrefix(nativeRun.result, bars.take(2).toList()),
       throwsFormatException,
     );
+    // Native receipt → actual modal control → exact existing viewport.
+    // Refusal keeps the currently mounted chart/cursor untouched.
+    final chartFocus = ValueNotifier<PineChartCandle?>(null);
+    final evidence = env['TRADELAB_TRADE_FOCUS_EVIDENCE'];
+    const stage = ValueKey('trade-focus-capture');
+    if (evidence != null) {
+      final fonts = env['TRADELAB_TRADE_FOCUS_FONTS']!;
+      for (final (family, file) in [
+        ('TradeFocusLatin', 'NotoSans-Regular.ttf'),
+        ('TradeFocusArabic', 'NotoSansArabic-Regular.ttf'),
+      ]) {
+        final data = File('$fonts/$file').readAsBytesSync();
+        await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(data)))).load();
+      }
+    }
+    Future<void> capture(String tag) async {
+      if (evidence == null) return;
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(stage));
+      await tester.runAsync(() async {
+        final frame = await boundary.toImage(pixelRatio: 1);
+        try {
+          final png = (await frame.toByteData(format: ui.ImageByteFormat.png))!;
+          File('$evidence/TradeLab-Trade-Candle-$tag-Linux.png').writeAsBytesSync(
+            png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+          );
+        } finally {
+          frame.dispose();
+        }
+      });
+    }
+    final initialSize = tester.view.physicalSize;
+    final initialRatio = tester.view.devicePixelRatio;
+    addTearDown(chartFocus.dispose);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(240, 660);
+    for (final language in ['en', 'ar']) {
+      var accepted = false;
+      Preview34TradeCandleFocus? result;
+      final chart = find.byType(PineWorkspaceChart);
+      final crosshair = find.byKey(const ValueKey('pine-witness-crosshair'));
+      ({int index, double price})? inspected() =>
+          (tester.widget<CustomPaint>(crosshair).painter as dynamic)
+              .inspection.value;
+      await tester.pumpWidget(RepaintBoundary(
+        key: stage,
+        child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: evidence == null ? null : ThemeData(
+          fontFamily: language == 'ar' ? 'TradeFocusArabic' : 'TradeFocusLatin',
+          fontFamilyFallback: const ['TradeFocusLatin', 'TradeFocusArabic'],
+        ),
+        locale: Locale(language),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.25),
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(
+              children: [
+                TextButton(
+                  key: const ValueKey('open-trade-focus-witness'),
+                  onPressed: () async {
+                    result = await showPreview34StrategyResults(
+                      context,
+                      lanes,
+                      canLocateTradeCandle: (focus) =>
+                          accepted && identical(focus.lane, lanes.single) &&
+                          nativeRun.revealed.any((row) => identical(row, focus.candle)),
+                    );
+                    if (result case final chosen?) {
+                      chartFocus.value = chosen.candle;
+                      chartFocus.value = null;
+                    }
+                  },
+                  child: const Text('Tester'),
+                ),
+                Expanded(
+                  child: PineWorkspaceChart(
+                    key: ValueKey(language),
+                    lanes: lanes,
+                    historicalCandles: nativeRun.revealed,
+                    fillAvailableSpace: true,
+                    navigationWitness: true,
+                    drawingWitness: true,
+                    fullWitnessLabel: 'TEST:PAIR · 1',
+                    chartCandleFocus: chartFocus,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      final before = tester.state(chart);
+      Future<void> see(Finder target) async {
+        if (target.evaluate().isEmpty) {
+          final scroll = find.descendant(
+            of: find.byType(Preview34StrategyResults),
+            matching: find.byWidgetPredicate((widget) =>
+              widget is Scrollable && widget.axisDirection == AxisDirection.down),
+          );
+          expect(scroll, findsOneWidget);
+          await tester.scrollUntilVisible(target, 120, scrollable: scroll);
+        }
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openTrade() async {
+        await tester.tap(find.byKey(const ValueKey('open-trade-focus-witness')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('strategy-view-2')));
+        await tester.pumpAndSettle();
+        final detail = find.byKey(const ValueKey(('strategy-ledger-detail', true, 1)));
+        await see(detail);
+        await tester.tap(detail);
+        await tester.pumpAndSettle();
+      }
+
+      for (final (field, index) in [('entry_bar', 0), ('exit_bar', 2)]) {
+        await openTrade();
+        final control = find.byKey(ValueKey(('strategy-focus-candle', field, 1)));
+        await see(control);
+        expect(control.hitTestable(), findsOneWidget);
+        expect(tester.getSize(control).height, greaterThanOrEqualTo(44));
+        final buttonText = language == 'ar'
+            ? field == 'entry_bar' ? 'تحديد الدخول' : 'تحديد الخروج'
+            : field == 'entry_bar' ? 'Locate entry' : 'Locate exit';
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: control, matching: find.text(buttonText)),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse);
+        if (field == 'entry_bar') {
+          await tester.tap(control);
+          await tester.pumpAndSettle();
+          expect(inspected(), isNull);
+          expect(find.byType(Preview34StrategyResults), findsOneWidget);
+          final notice = find.text(language == 'ar'
+            ? 'لم تعد هذه الشمعة متاحة على الشارت الحالي. أعد فتح التقرير من الشارت.'
+            : 'This candle is no longer available on the current chart. Reopen the report from the chart.');
+          await see(notice);
+          expect(notice.hitTestable(), findsOneWidget);
+          accepted = true;
+          await see(control);
+        }
+        if (language == 'ar' && field == 'exit_bar') await capture('ar-ledger');
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        expect(find.byType(Preview34StrategyResults), findsNothing);
+        expect(result!.candle, same(nativeRun.revealed[index]));
+        expect(inspected(), (index: index, price: nativeRun.revealed[index].candle.close));
+        if (language == 'ar' && field == 'exit_bar') await capture('ar-exit');
+        expect(tester.state(chart), same(before));
+        expect(tester.takeException(), isNull);
+      }
+    }
+    tester.view.physicalSize = initialSize;
+    tester.view.devicePixelRatio = initialRatio;
     await tester.pumpWidget(_subject(lanes));
     await tester.pumpAndSettle();
     expect(find.text('Realized net profit'), findsOneWidget);

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../chart/chart_viewport.dart';
@@ -33,6 +34,7 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.baselineLevel = .5,
     this.priceInput = ChartPriceInput.close,
     this.confirmedBrokerFills = const [],
+    this.chartCandleFocus,
     this.confirmedLiveIntervalMs,
     this.onRequestOlderHistory,
     this.onCancelOlderHistory,
@@ -59,6 +61,7 @@ final class PineWorkspaceChart extends StatefulWidget {
   })  : drawingShelfScope = null,
         viewportBookmarkStore = const PineViewportBookmarkStore(),
         drawingRailStore = const PineDrawingRailStore(),
+        chartCandleFocus = null,
         confirmedLiveIntervalMs = null,
         onRequestOlderHistory = null,
         onCancelOlderHistory = null,
@@ -81,6 +84,7 @@ final class PineWorkspaceChart extends StatefulWidget {
   final double baselineLevel;
   final ChartPriceInput priceInput;
   final List<PineConfirmedFill> confirmedBrokerFills;
+  final ValueListenable<PineChartCandle?>? chartCandleFocus;
   final int? confirmedLiveIntervalMs;
   final VoidCallback? onRequestOlderHistory;
   final VoidCallback? onCancelOlderHistory;
@@ -321,6 +325,7 @@ final class PineWorkspaceChart extends StatefulWidget {
               witnessStyle: style,
               seriesIdentity: enhanced ? fullWitnessLabel : null,
               confirmedLiveIntervalMs: confirmedLiveIntervalMs,
+              chartCandleFocus: replay == null && enhanced ? chartCandleFocus : null,
               onRequestOlderHistory: onRequestOlderHistory,
               onCancelOlderHistory: onCancelOlderHistory,
               candles: candles,

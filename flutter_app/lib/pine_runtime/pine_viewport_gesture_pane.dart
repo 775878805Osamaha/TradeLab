@@ -103,6 +103,7 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.drawingShelfStore = const PineDrawingShelfStore(),
     this.drawingRailStore = const PineDrawingRailStore(),
     this.confirmedLiveIntervalMs,
+    this.chartCandleFocus,
     this.onRequestOlderHistory,
     this.onCancelOlderHistory,
     this.inspectionHeader,
@@ -136,6 +137,7 @@ final class PineViewportGesturePane extends StatefulWidget {
 
   /// Opt-in for the checked Spot close stream, never Replay or local data.
   final int? confirmedLiveIntervalMs;
+  final ValueListenable<PineChartCandle?>? chartCandleFocus;
 
   /// The owner verifies/pins public historical pages. These callbacks are
   /// intent signals only; a standalone or Replay pane has no history client.
@@ -974,6 +976,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final state = WidgetsBinding.instance.lifecycleState;
     _appInteractive = state == null || state == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    widget.chartCandleFocus?.addListener(_receiveChartCandleFocus);
     _readViewportBookmark();
   }
 
@@ -1025,6 +1028,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.chartCandleFocus?.removeListener(_receiveChartCandleFocus);
     _fling.dispose();
     _inspection.dispose();
     _drawingObjectsRevision.dispose();
@@ -1034,6 +1038,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   @override
   void didUpdateWidget(covariant PineViewportGesturePane oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.chartCandleFocus, widget.chartCandleFocus)) {
+      oldWidget.chartCandleFocus?.removeListener(_receiveChartCandleFocus);
+      widget.chartCandleFocus?.addListener(_receiveChartCandleFocus);
+    }
     final bookmarkScopeChanged = oldWidget.viewportBookmarkScope != widget.viewportBookmarkScope ||
         oldWidget.seriesIdentity != widget.seriesIdentity ||
         !identical(oldWidget.viewportBookmarkStore, widget.viewportBookmarkStore);
@@ -1535,6 +1543,18 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         request != _visibleInspectorEpoch || series != widget.seriesIdentity ||
         scope != _drawingObjectScopes || !_tickerVisible || !_appInteractive ||
         _drawing || !identical(opens, _axisTimes)) return;
+    _focusLoadedCandle(row);
+  }
+
+  void _receiveChartCandleFocus() {
+    final row = widget.chartCandleFocus?.value;
+    if (row == null) return;
+    _focusLoadedCandle(row);
+  }
+
+  void _focusLoadedCandle(PineChartCandle row) {
+    if (!mounted || !row.confirmed || !_tickerVisible || !_appInteractive ||
+        _drawing || _drawingEditStart != null) return;
     final plot = _previewGestureGeometry;
     if (plot == null) return;
     final index = PineWitnessTrend._indexOfTime(_axisTimes, row.openUtcMs);
@@ -1549,6 +1569,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (!x.isFinite || x < 0 || x >= plot.width) return;
     // This is a requested navigation, not a history edge approach.
     // Keep the independent price ruler and the exact raw close.
+    _stopFling();
+    _retireViewportBookmark();
     setState(() {
       _interruptInput(notify: false);
       _viewport = next;

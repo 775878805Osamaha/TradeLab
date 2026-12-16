@@ -17,7 +17,12 @@ import 'preview34_ui.dart';
 import 'preview_deep_backtest.dart';
 import 'preview_monthly_risk.dart';
 
-Future<void> showPreview34StrategyResults(
+typedef Preview34TradeCandleFocus = ({
+  PineWorkspaceLane lane,
+  PineChartCandle candle,
+});
+
+Future<Preview34TradeCandleFocus?> showPreview34StrategyResults(
   BuildContext context,
   List<PineWorkspaceLane> lanes, {
   PreviewDeepDriver? Function(PineWorkspaceScript script)? deepDriverFor,
@@ -27,7 +32,8 @@ Future<void> showPreview34StrategyResults(
   )?
   discoverDeepDriverFor,
   ValueChanged<PreviewDeepReceipt>? onDeepVerified,
-}) => showModalBottomSheet<void>(
+  bool Function(Preview34TradeCandleFocus)? canLocateTradeCandle,
+}) => showModalBottomSheet<Preview34TradeCandleFocus>(
   context: context,
   showDragHandle: false,
   backgroundColor: Colors.transparent,
@@ -41,6 +47,14 @@ Future<void> showPreview34StrategyResults(
       deepDriverFor: deepDriverFor,
       discoverDeepDriverFor: discoverDeepDriverFor,
       onDeepVerified: onDeepVerified,
+      onLocateTradeCandle: canLocateTradeCandle == null
+          ? null
+          : (focus) {
+              if (!canLocateTradeCandle(focus) ||
+                  ModalRoute.of(sheetContext)?.isCurrent != true) return false;
+              Navigator.of(sheetContext).pop(focus);
+              return true;
+            },
       onDismiss: () => Navigator.of(sheetContext).pop(),
     ),
   ),
@@ -54,6 +68,7 @@ class Preview34StrategyResults extends StatefulWidget {
     this.deepDriverFor,
     this.discoverDeepDriverFor,
     this.onDeepVerified,
+    this.onLocateTradeCandle,
   });
   final List<PineWorkspaceLane> lanes;
   final VoidCallback? onDismiss;
@@ -64,6 +79,7 @@ class Preview34StrategyResults extends StatefulWidget {
   )?
   discoverDeepDriverFor;
   final ValueChanged<PreviewDeepReceipt>? onDeepVerified;
+  final bool Function(Preview34TradeCandleFocus)? onLocateTradeCandle;
 
   @override
   State<Preview34StrategyResults> createState() =>
@@ -345,6 +361,12 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                         key: ObjectKey(verified.report),
                         report: verified,
                         selected: _page,
+                        onLocateTradeCandle: selected != null &&
+                                widget.onLocateTradeCandle != null
+                            ? (candle) => widget.onLocateTradeCandle!((
+                                  lane: selected, candle: candle,
+                                ))
+                            : null,
                       ),
               ),
             ],
@@ -359,10 +381,16 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
 // Create data-heavy pages only when selected. Keep revisited pages mounted
 // for scroll/scrub state; their animations are paused offstage.
 class _ResultPages extends StatefulWidget {
-  const _ResultPages({super.key, required this.report, required this.selected});
+  const _ResultPages({
+    super.key,
+    required this.report,
+    required this.selected,
+    this.onLocateTradeCandle,
+  });
 
   final _VerifiedReport report;
   final int selected;
+  final bool Function(PineChartCandle)? onLocateTradeCandle;
 
   @override
   State<_ResultPages> createState() => _ResultPagesState();
@@ -389,6 +417,7 @@ class _ResultPagesState extends State<_ResultPages> {
     _ => _LedgerPane(
       report: widget.report.report,
       candles: widget.report.candles,
+      onLocateTradeCandle: widget.onLocateTradeCandle,
     ),
   };
 
@@ -576,20 +605,16 @@ class _ResultTile extends StatelessWidget {
     required this.title,
     required this.body,
     this.trailing,
+    this.footer,
   });
   final Widget title, body;
-  final Widget? trailing;
+  final Widget? trailing, footer;
 
   @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
     final type = Theme.of(context).textTheme;
-    return Container(
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: p.line)),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
+    final row = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
@@ -623,6 +648,20 @@ class _ResultTile extends StatelessWidget {
               ),
             ),
           ],
+        ],
+      );
+    return Container(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: footer == null ? row : Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row,
+          const SizedBox(height: 4),
+          DefaultTextStyle.merge(
+            style: (type.bodySmall ?? const TextStyle()).copyWith(color: p.muted),
+            child: footer!,
+          ),
         ],
       ),
     );
@@ -1316,9 +1355,14 @@ bool preview34IsTradeFillCandidate(
 }
 
 class _LedgerPane extends StatefulWidget {
-  const _LedgerPane({required this.report, required this.candles});
+  const _LedgerPane({
+    required this.report,
+    required this.candles,
+    this.onLocateTradeCandle,
+  });
   final PineStrategyReport report;
   final List<PineChartCandle> candles;
+  final bool Function(PineChartCandle)? onLocateTradeCandle;
 
   @override
   State<_LedgerPane> createState() => _LedgerPaneState();
@@ -1331,6 +1375,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
   bool _newestFirst = true;
   int _page = 0;
   int? _expandedRow;
+  int? _rejectedCandleFocus;
   int _filter = 0;
   PineClosedLedgerDirection _direction = PineClosedLedgerDirection.all;
   final _orderSearch = TextEditingController();
@@ -1792,24 +1837,61 @@ class _LedgerPaneState extends State<_LedgerPane> {
     }
 
     final expanded = _expandedRow == index;
-    Widget detail(Widget summary, List<(String, String)> fields) => Column(
+    Widget detail(Widget? summary, List<(String, String)> fields) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        summary,
+        if (summary != null) summary,
         _ResultControl(
           key: ValueKey(('strategy-ledger-detail', _closed, index)),
           label: expanded
               ? tr('إخفاء التفاصيل', 'Hide details')
               : tr('عرض التفاصيل', 'View details'),
           selected: expanded,
-          onPressed: () =>
-              setState(() => _expandedRow = expanded ? null : index),
+          onPressed: () => setState(() {
+            _rejectedCandleFocus = null;
+            _expandedRow = expanded ? null : index;
+          }),
         ),
         if (expanded && _closed)
           _ResultControl(
             key: ValueKey(('strategy-ledger-trace', index)),
             label: tr('تتبّع التنفيذات', 'Trace fills'),
             onPressed: () => _trace(row, index),
+          ),
+        if (expanded && _closed && widget.onLocateTradeCandle != null)
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final (key, title, caption) in [
+                ('entry_bar', tr('شمعة الدخول على الشارت', 'Entry candle on chart'),
+                    tr('تحديد الدخول', 'Locate entry')),
+                ('exit_bar', tr('شمعة الخروج على الشارت', 'Exit candle on chart'),
+                    tr('تحديد الخروج', 'Locate exit')),
+              ])
+                if (row[key] case final int bar when
+                    bar >= 0 && bar < widget.candles.length &&
+                    widget.candles[bar].confirmed)
+                  _ResultControl(
+                    key: ValueKey(('strategy-focus-candle', key, index)),
+                    label: title,
+                    visibleLabel: caption,
+                    horizontalPadding: 6,
+                    labelLines: 2,
+                    onPressed: () {
+                      if (!widget.onLocateTradeCandle!(widget.candles[bar])) {
+                        setState(() => _rejectedCandleFocus = index);
+                      }
+                    },
+                  ),
+            ],
+          ),
+        if (expanded && _closed && _rejectedCandleFocus == index)
+          Semantics(
+            liveRegion: true,
+            child: Text(tr(
+              'لم تعد هذه الشمعة متاحة على الشارت الحالي. أعد فتح التقرير من الشارت.',
+              'This candle is no longer available on the current chart. Reopen the report from the chart.',
+            )),
           ),
         if (expanded)
           for (final (title, value) in fields)
@@ -1834,14 +1916,13 @@ class _LedgerPaneState extends State<_LedgerPane> {
             ),
           ],
         ),
-        body: detail(
-          Text(
+        body: Text(
             '${label('direction')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
             '${tr('دخول', 'Entry')}: ${val(field('entry_price'))} · '
             '${tr('خروج', 'Exit')}: ${val(field('exit_price'))}\n'
             '${tr('شمعة الخروج', 'Exit bar')}: ${val(field('exit_bar'))}',
-          ),
-          [
+        ),
+        footer: detail(null, [
             (
               tr('افتتاح شمعة الدخول بتوقيت UTC', 'Entry candle open UTC'),
               barUtc('entry_bar'),
@@ -1857,8 +1938,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
               tr('سبب الخروج المسجل', 'Recorded exit reason'),
               field('exit_reason'),
             ),
-          ],
-        ),
+          ]),
       );
     }
     return _ResultTile(

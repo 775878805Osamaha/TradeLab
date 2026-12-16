@@ -198,6 +198,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   bool _historicalPage = false;
   int? _olderHistoryAttempted;
   bool _calculating = false;
+  final _strategyCandleFocus = ValueNotifier<PineChartCandle?>(null);
   bool _saving = false;
   bool _immersive = false;
   bool _advancedRecording = false;
@@ -1580,6 +1581,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (_native case final native?) unawaited(native.close());
     _api.close();
     _paperJournal?.dispose();
+    _strategyCandleFocus.dispose();
     super.dispose();
   }
 
@@ -2603,9 +2605,33 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           _replay == null &&
           !_fullSynthetic &&
           _deepReplay == null;
-      await showPreview34StrategyResults(
+      final calculation = _calculation;
+      final reportInterval = _interval;
+      final reportLanes = _lanes;
+      final closedSpotReport = _canKeepRawSpot(fixture) &&
+          !_fullSynthetic && _replay == null && _deepReplay == null &&
+          !_loading && _marketIssue == null && _privatePreview == null;
+      bool ownsFocus(Preview34TradeCandleFocus focus) {
+        final run = focus.lane.run;
+        if (!closedSpotReport || !_current(stamp) || _loading ||
+            _marketIssue != null || _privatePreview != null ||
+            _replay != null || _fullSynthetic || _deepReplay != null ||
+            calculation != _calculation || _interval != reportInterval ||
+            !identical(_symbol, requested) || !identical(_fixture, fixture) ||
+            !identical(_lanes, reportLanes) ||
+            !reportLanes.any((lane) => identical(lane, focus.lane)) ||
+            run == null || fixture == null || run.symbol != fixture.symbol ||
+            run.timeframe != fixture.timeframe || !focus.candle.confirmed) {
+          return false;
+        }
+        final shown = fixture.previewCandles;
+        final found = run.revealed.indexWhere((row) => identical(row, focus.candle));
+        return found >= 0 && found < shown.length && identical(shown[found], focus.candle);
+      }
+      final focus = await showPreview34StrategyResults(
         context,
-        _lanes,
+        reportLanes,
+        canLocateTradeCandle: closedSpotReport ? ownsFocus : null,
         discoverDeepDriverFor: available
             ? (script, cancellation) => session.discoverDeepBacktest(
                 spotSymbol: requested.code,
@@ -2621,6 +2647,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               )
             : null,
       );
+      if (focus != null && ownsFocus(focus)) {
+        // This is a one-shot intent for the currently mounted raw candle
+        // pane, not a stored selection or a request to fetch more history.
+        _strategyCandleFocus.value = focus.candle;
+        _strategyCandleFocus.value = null;
+      }
     }
     if (action == 'paper_local' || action == 'paper_journal') {
       await _openLocalPaper(showJournal: action == 'paper_journal');
@@ -2945,6 +2977,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           if (!managed.containsKey(lane.script.id)) lane,
       ],
       historicalCandles: fixture.previewCandles,
+      chartCandleFocus: keepSpot && widget.active && !_fullSynthetic &&
+              _privatePreview == null && _deepReplay == null
+          ? _strategyCandleFocus
+          : null,
       onRequestOlderHistory: _hasMarketHistory(fixture)
           ? () => unawaited(_loadOlder(automatic: true))
           : null,
