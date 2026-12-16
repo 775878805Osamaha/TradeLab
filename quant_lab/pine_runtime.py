@@ -2599,7 +2599,7 @@ class PineRuntime:
                         return element
             return None
 
-        def switch_value(s):
+        def execute_switch(s, result):
             key=evaluate(s.expr.args[0]) if s.expr.args else MISSING
             for arm in s.alternative:
                 if arm.expr.tag=="default":
@@ -2611,15 +2611,15 @@ class PineRuntime:
                     else:
                         matches=(case is not None and key is not None and binary("==",case,key,arm.token))
                 if matches:
-                    result=[None]
-                    if block(arm.body,True,result):
-                        raise arm.token.error("loop control in switch arm is not implemented")
-                    return result[0]
+                    return block(arm.body,True,result)
             return None
 
         def right(s):
             if s.expr.tag=="switch":
-                return switch_value(s)
+                result=[None]
+                if execute_switch(s,result):
+                    raise s.token.error("loop control cannot produce an assigned switch value")
+                return result[0]
             if s.expr.tag=="if_value":
                 result=[None]
                 branch=s.body if condition(evaluate(s.expr.args[0]),s.token) else s.alternative
@@ -2849,6 +2849,12 @@ class PineRuntime:
                         finally:
                             observe_binding(key)
                             restore_binding(key,old_counter)
+                    elif stmt.expr.tag=="switch" and stmt.name is None:
+                        # As with a statement if, the nearest enclosing loop
+                        # owns break/continue after the arm scope is restored.
+                        signal=execute_switch(stmt,capture)
+                        if signal:
+                            return signal
                     elif stmt.name is not None:
                         assignment(stmt,local)
                     elif not (stmt.expr.tag=="call" and stmt.expr.value in {"indicator","strategy"}):

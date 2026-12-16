@@ -687,6 +687,13 @@ def compile_pine(source):
                         if i==len(lines) or lines[i][0]!=indent+2:
                             raise token.error("expected switch arm body")
                         arm,i=block(i,indent+2)
+                    elif (parser.cur.value in {"break","continue"} and parser.cur.kind=="id" or
+                          parser.cur.kind=="id" and parser.tokens[parser.i+1].value in
+                          {":=", "+=", "-=", "*=", "/=", "%="}):
+                        # A one-line arm can perform an ordinary reassignment
+                        # or loop transfer. Use the same parser and lexical
+                        # validation as an indented statement.
+                        arm=(parser.statement(),)
                     else:
                         value=parser.expr()
                         if parser.cur.kind!="eof":

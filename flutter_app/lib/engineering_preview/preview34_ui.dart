@@ -805,10 +805,12 @@ class PreviewSearch extends StatefulWidget {
     required this.label,
     required this.onChanged,
     this.onSubmitted,
+    this.showLeadingIcon = true,
   });
   final String label;
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
+  final bool showLeadingIcon;
   @override
   State<PreviewSearch> createState() => _PreviewSearchState();
 }
@@ -887,11 +889,13 @@ class _PreviewSearchState extends State<PreviewSearch> {
             errorBorder: InputBorder.none,
             disabledBorder: InputBorder.none,
             filled: false,
-            prefixIcon: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: PreviewGlyph(Icons.search, color: p.muted),
-            ),
+            prefixIcon: widget.showLeadingIcon
+                ? Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: PreviewGlyph(Icons.search, color: p.muted),
+                  )
+                : null,
             contentPadding: const EdgeInsets.symmetric(
               vertical: 11,
               horizontal: 12,

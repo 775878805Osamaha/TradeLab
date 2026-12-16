@@ -484,6 +484,103 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
         .toList(growable: false);
   }
 
+  static const _categories = [
+    null,
+    ...Preview34IndicatorCategory.values,
+  ];
+
+  static String _categoryLabel(
+    BuildContext context, Preview34IndicatorCategory? category,
+  ) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return switch (category) {
+      null => l('الكل', 'All'),
+      Preview34IndicatorCategory.trend => l('الاتجاه', 'Trend'),
+      Preview34IndicatorCategory.momentum => l('الزخم', 'Momentum'),
+      Preview34IndicatorCategory.volatility => l('التذبذب', 'Volatility'),
+      Preview34IndicatorCategory.volume => l('الحجم', 'Volume'),
+    };
+  }
+
+  bool _scopeOpen = false;
+  Future<void> _editScope() async {
+    if (_scopeOpen || ModalRoute.of(context)?.isCurrent != true) return;
+    _scopeOpen = true;
+    var category = _category;
+    var favorites = _onlyFavorites;
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      final result = await showPreviewPanel<({
+        Preview34IndicatorCategory? category, bool favorites,
+      })>(
+        context,
+        previewLabel(context, 'نطاق المؤشرات', 'Indicator scope'),
+        StatefulBuilder(builder: (panel, update) {
+          String l(String ar, String en) => previewLabel(panel, ar, en);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(children: [
+                Expanded(child: PreviewAction(
+                  key: const Key('preview34-indicator-scope-apply'),
+                  label: l('تطبيق النطاق', 'Apply scope'),
+                  visibleLabel: l('تطبيق', 'Apply'),
+                  showLabel: true,
+                  onPressed: () {
+                    if (ModalRoute.of(panel)?.isCurrent == true) {
+                      Navigator.of(panel).pop((
+                        category: category, favorites: favorites,
+                      ));
+                    }
+                  },
+                )),
+                Expanded(child: PreviewAction(
+                  key: const Key('preview34-indicator-scope-reset'),
+                  label: l('إعادة ضبط النطاق', 'Reset scope'),
+                  visibleLabel: l('إعادة ضبط', 'Reset'),
+                  showLabel: true,
+                  onPressed: category == null && !favorites ? null
+                      : () => update(() {
+                          category = null;
+                          favorites = false;
+                        }),
+                )),
+              ]),
+              PreviewAction(
+                key: const Key('preview34-indicator-scope-favorites'),
+                label: l('المفضلة فقط', 'Favorites only'),
+                selected: favorites,
+                icon: favorites ? Icons.check : Icons.star_border,
+                showLabel: true,
+                contentAlignment: AlignmentDirectional.centerStart,
+                onPressed: _favoritesReady ? () => update(() => favorites = !favorites) : null,
+              ),
+              for (final option in _categories)
+                PreviewAction(
+                  key: ValueKey('preview34-indicator-scope-${option?.name ?? "all"}'),
+                  label: _categoryLabel(panel, option),
+                  selected: category == option,
+                  icon: category == option ? Icons.check : null,
+                  showLabel: true,
+                  contentAlignment: AlignmentDirectional.centerStart,
+                  onPressed: () => update(() => category = option),
+                ),
+            ],
+          );
+        }),
+        fitContent: true,
+      );
+      if (!mounted || result == null ||
+          ModalRoute.of(context)?.isCurrent != true) return;
+      setState(() {
+        _category = result.category;
+        _onlyFavorites = result.favorites;
+      });
+    } finally {
+      _scopeOpen = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
@@ -492,10 +589,11 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
       for (final script in widget.workspace.scripts) script.id: script,
     };
     final visible = _results(_query);
-    final search = Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 4),
+    Widget search({bool compact = false}) => Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(compact ? 8 : 14, 8, compact ? 2 : 14, 4),
       child: PreviewSearch(
         key: const Key('preview34-indicator-search'),
+        showLeadingIcon: !compact,
         label: l('ابحث عن مؤشر', 'Search indicators'),
         onChanged: (text) => setState(() => _query = text),
         onSubmitted: (text) {
@@ -524,24 +622,12 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
                 ? () => setState(() => _onlyFavorites = !_onlyFavorites)
                 : null,
           ),
-          for (final category in <Preview34IndicatorCategory?>[
-            null,
-            ...Preview34IndicatorCategory.values,
-          ])
+          for (final category in _categories)
             PreviewAction(
               key: ValueKey(
                 'preview34-indicator-category-${category?.name ?? "all"}',
               ),
-              label: switch (category) {
-                null => l('الكل', 'All'),
-                Preview34IndicatorCategory.trend => l('الاتجاه', 'Trend'),
-                Preview34IndicatorCategory.momentum => l('الزخم', 'Momentum'),
-                Preview34IndicatorCategory.volatility => l(
-                  'التذبذب',
-                  'Volatility',
-                ),
-                Preview34IndicatorCategory.volume => l('الحجم', 'Volume'),
-              },
+              label: _categoryLabel(context, category),
               showLabel: true,
               selected: _category == category,
               onPressed: () => setState(() => _category = category),
@@ -621,7 +707,7 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          search,
+          search(),
           filters,
           disclosure,
           for (var i = 0; i < count; i++) row(i),
@@ -635,10 +721,18 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
         child: LayoutBuilder(
           builder: (context, room) {
             final roomy = room.maxHeight >= 310;
+            final heading = room.maxHeight >= 160;
+            final compactScope = room.maxWidth < 300 || room.maxHeight < 200;
+            final scopeTitle = l('نطاق المؤشرات', 'Indicator scope');
+            final scopeParts = [
+              scopeTitle,
+              _categoryLabel(context, _category),
+              if (_onlyFavorites) l('المفضلة فقط', 'Favorites only'),
+            ];
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (room.maxHeight >= 160)
+                if (heading)
                   DecoratedBox(
                     decoration: BoxDecoration(
                       border: Border(bottom: BorderSide(color: p.line)),
@@ -673,8 +767,28 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
                       ],
                     ),
                   ),
-                search,
-                if (room.maxHeight >= 200) filters,
+                // The heading is removed above the keyboard. Key this row at
+                // the Column level so Flutter moves its element instead of
+                // recreating the search controller and focus node.
+                Row(key: const ValueKey('preview34-indicator-pinned-controls'), children: [
+                  Expanded(child: search(compact: compactScope)),
+                  if (compactScope)
+                    PreviewAction(
+                      key: const Key('preview34-indicator-compact-scope'),
+                      label: scopeParts.join(' · '),
+                      icon: Icons.filter_list,
+                      selected: _category != null || _onlyFavorites,
+                      onPressed: _editScope,
+                    ),
+                  if (!heading)
+                    PreviewAction(
+                      key: const Key('preview34-indicator-compact-close'),
+                      label: l('إغلاق المكتبة', 'Close library'),
+                      icon: Icons.close,
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                ]),
+                if (!compactScope) filters,
                 if (roomy) disclosure,
                 if (room.maxHeight >= 245)
                   Padding(

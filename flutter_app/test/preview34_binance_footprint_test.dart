@@ -395,6 +395,42 @@ void main() {
     });
   }
 
+  testWidgets('duration remaps the same contributing trade, not a bucket start',
+      (t) async {
+    final snapshot = _admit(_fixture);
+    await t.pumpWidget(MaterialApp(
+      home: Preview34BinanceFootprint(snapshot: snapshot),
+    ));
+    await t.pumpAndSettle();
+    Finder footprint(String name) =>
+        find.byKey(Key('preview34-binance-footprint-$name'));
+    Future<void> tap(String id) async {
+      final target = footprint(id);
+      await t.ensureVisible(target);
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+    String witness() => t.widget<Text>(footprint('witness')).data!;
+    await tap('duration-250');
+    final narrow = BinanceTradeFootprint.fromSnapshot(snapshot,
+        intervalMs: 250, ticksPerLevel: 20);
+    final target = narrow.tape.events
+        .indexWhere((bar) => bar.startUtcMs == _base + 1750);
+    expect(target, greaterThanOrEqualTo(0));
+    await tap('interval-$target');
+    expect(witness(), contains('#1004–1005'));
+
+    await tap('duration-1000');
+    expect(witness(), contains('#1002–1005'));
+    expect(witness(), isNot(contains('#1006–1007')));
+
+    await tap('duration-10000');
+    expect(footprint('witness'), findsNothing);
+    expect(footprint('anchor-unavailable'), findsOneWidget);
+    await tap('duration-250');
+    expect(witness(), contains('#1004–1005'));
+  });
+
   testWidgets('locate an unmounted exact POC row and inspect only its prints',
       (t) async {
     t.view.physicalSize = const Size(320, 690);

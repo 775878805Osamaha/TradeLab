@@ -19,6 +19,7 @@ SCHEMA = "tradelab.engine_trace.v1"
 MAX_JSON_BYTES = 64 * 1024 * 1024
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@/+-]{0,127}\Z")
+_MAX_DECIMAL_CHARS = 96
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\Z")
 _STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})\Z")
 _STAGES = {
@@ -57,7 +58,7 @@ def _decimal(value, label, *, positive=False, nonnegative=False):
         raise TraceError(f"{label} must be a finite number")
     try:
         text = str(value)
-        if len(text) > 96 or not _NUMBER.fullmatch(text):
+        if len(text) > _MAX_DECIMAL_CHARS or not _NUMBER.fullmatch(text):
             raise TraceError(f"{label} must be a finite number")
         d = Decimal(text)
     except (InvalidOperation, ValueError, OverflowError) as exc:
@@ -71,7 +72,29 @@ def _decimal(value, label, *, positive=False, nonnegative=False):
     # Strip trailing fractional zeroes without Decimal.normalize's context
     # rounding; preserve exact input precision for the first-error report.
     result = format(d, "f")
-    return result.rstrip("0").rstrip(".") if "." in result else result
+    fixed = result.rstrip("0").rstrip(".") if "." in result else result
+    if len(fixed) <= _MAX_DECIMAL_CHARS:
+        return fixed
+
+    # A compact admitted lexeme can expand beyond the same field's bound.
+    # Use an exact, deterministic exponent representation so a trace emitted
+    # here can be validated again without widening the input field limit.
+    raw = d.as_tuple()
+    digits = "".join(map(str, raw.digits))
+    trimmed = digits.rstrip("0")
+    exponent = raw.exponent + len(digits) - len(trimmed)
+    sign = "-" if raw.sign else ""
+    best = fixed
+    for point in range(len(trimmed) + 1):
+        mantissa = (trimmed if point == len(trimmed)
+                    else f"{trimmed[:point]}.{trimmed[point:]}")
+        scale = exponent + len(trimmed) - point
+        candidate = f"{sign}{mantissa}e{scale}" if scale else f"{sign}{mantissa}"
+        if (len(candidate), candidate) < (len(best), best):
+            best = candidate
+    if len(best) > _MAX_DECIMAL_CHARS:
+        raise TraceError(f"{label} cannot be represented within the decimal field bound")
+    return best
 
 
 def _utc(value, label):

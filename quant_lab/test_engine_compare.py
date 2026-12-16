@@ -72,6 +72,32 @@ class EngineComparisonTests(unittest.TestCase):
         self.assertEqual(compare(trace(), trace("example-b", other), rel_tol="0.00000000002")["status"],
                          "matched_observed_events")
 
+    def test_compact_exact_decimals_round_trip_through_trace_and_json(self):
+        from decimal import Decimal
+        a_events, b_events = copy.deepcopy(EVENTS), copy.deepcopy(EVENTS)
+        a_exact = "1." + "2345678901" * 8 + "2e-50"
+        b_exact = "1." + "2345678901" * 8 + "3e-50"
+        self.assertLessEqual(len(a_exact), 96)
+        a_events[1]["value"] = a_exact
+        b_events[1]["value"] = b_exact
+        a = json.loads(json.dumps(trace("vectorbt", a_events)))
+        b = json.loads(json.dumps(trace("freqtrade", b_events)))
+        result = compare(a, b, abs_tol="0")
+        self.assertEqual(result["status"], "divergent")
+        delta = result["first_divergence"]
+        self.assertEqual((delta["index"], delta["field"]), (1, "value"))
+        self.assertEqual(Decimal(delta["left"]), Decimal(a_exact))
+        self.assertEqual(Decimal(delta["right"]), Decimal(b_exact))
+        self.assertEqual(Decimal(delta["delta"]), Decimal("1e-131"))
+        self.assertTrue(all(len(t["events"][1]["value"]) <= 96 for t in (a, b)))
+
+        # Re-expressing the same number and round-tripping cannot change
+        # canonical trace identity or invent a value difference.
+        a_events[1]["value"] = a["events"][1]["value"]
+        self.assertEqual(trace("vectorbt", a_events), a)
+        self.assertEqual(compare(a, b, abs_tol="1e-50")["status"],
+                         "matched_observed_events")
+
     def test_metadata_difference_before_any_events(self):
         a = trace()
         for field, b in (

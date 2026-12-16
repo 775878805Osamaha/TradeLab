@@ -130,6 +130,25 @@ final class BinanceTradeFootprint {
   final int intervalMs, ticksPerLevel;
   final CausalMarketEventTape<BinanceRangeTrade, FootprintInterval> tape;
 
+  /// Resolve a contributing print in a fully witnessed bucket, not a
+  /// right-boundary-only trade or a nearby bucket.
+  int? eventContainingTrade(int ordinal) {
+    if (ordinal < 0 || ordinal >= tape.source.length) return null;
+    final events = tape.events;
+    var lo = 0, hi = events.length;
+    while (lo < hi) {
+      final mid = lo + ((hi - lo) >> 1);
+      if (events[mid].lastTradeOrdinal < ordinal) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo < events.length && events[lo].firstTradeOrdinal <= ordinal
+        ? lo
+        : null;
+  }
+
   /// Returns only actual prints contributing to this already witnessed
   /// price/time cell. A retired/hidden interval cannot be drilled into.
   List<BinanceRangeTrade> bandTrades(

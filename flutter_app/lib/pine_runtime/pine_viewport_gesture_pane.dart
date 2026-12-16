@@ -340,6 +340,39 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   int _coordinateEditEpoch = 0;
 
+  Future<void> _editCompoundDraftCoordinates() async {
+    final kind = _drawingKind;
+    bool active() => mounted && _drawing && _drawingKind == kind &&
+        kind.isWaveCombo && _tickerVisible && _appInteractive &&
+        widget.drawingWitness && widget.witnessStyle?.editDrawings == true;
+    if (!active()) return;
+    final observed = List<PineWitnessAnchor>.unmodifiable(_patternDraft);
+    final source = _axisTimes;
+    final scope = _drawingObjectScopes;
+    final lease = _visibleInspectorEpoch;
+    final epoch = ++_coordinateEditEpoch;
+    bool usesLog() => _manualPrice?.usesLogarithmic ?? _logarithmic;
+    final logarithmic = usesLog();
+    if (!PineDrawingMarketCoordinates.validCompoundDraft(kind, observed, source,
+        logarithmic: logarithmic)) return;
+    final value = await showPreviewPanel<List<PineWitnessAnchor>>(
+      context,
+      previewLabel(context, 'نقاط الموجة قيد الرسم', 'Wave draft points'),
+      _DrawingCoordinateEditor.waveDraft(kind, observed, source,
+          logarithmic: logarithmic),
+    );
+    if (value == null || !active() || scope != _drawingObjectScopes ||
+        lease != _visibleInspectorEpoch || epoch != _coordinateEditEpoch ||
+        !identical(source, _axisTimes) || usesLog() != logarithmic ||
+        !listEquals(observed, _patternDraft) || value.length != observed.length ||
+        !PineDrawingMarketCoordinates.validCompoundDraft(kind, value, _axisTimes,
+            logarithmic: logarithmic) || listEquals(observed, value)) return;
+    setState(() {
+      _patternDraft..clear()..addAll(value);
+      _pending = _patternDraft.first;
+    });
+  }
+
   Future<void> _editDrawingCoordinates(PineWitnessTrend observed) async {
     if (observed.positionLocked ||
         !(observed.kind.hasExactMarketCoordinates || observed.kind.isWave ||
@@ -3478,6 +3511,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         label: previewLabel(context, 'مقياس السعر', 'Price scale'),
                         icon: Icons.straighten,
                         onPressed: _choosePriceScale,
+                      ),
+                    if (editable && _drawing && _drawingKind.isWaveCombo &&
+                        _patternDraft.isNotEmpty)
+                      PreviewAction(
+                        key: const Key('drawing-wave-draft-coordinates'),
+                        label: previewLabel(context, 'تعديل نقاط المسودة',
+                            'Edit draft points'),
+                        icon: Icons.edit_location_alt_outlined,
+                        onPressed: _editCompoundDraftCoordinates,
                       ),
                     tool(
                       'تراجع عن الرسم', 'Undo last drawing', Icons.undo,

@@ -8,6 +8,20 @@ typedef PineMarketCoordinatePair = ({
 /// The exact coordinate editor uses original revealed candle opens, never
 /// a rounded timestamp, chart ordinal, or an estimated bucket.
 abstract final class PineDrawingMarketCoordinates {
+  static bool validCompoundDraft(PineWitnessDrawingKind kind,
+      List<PineWitnessAnchor> points, List<int> revealed,
+      {required bool logarithmic}) {
+    if (!kind.isWaveCombo || points.isEmpty ||
+        points.length >= kind.waveLabels.length) return false;
+    for (var i = 0; i < points.length; i++) {
+      final point = points[i];
+      if (!point.price.isFinite || (logarithmic && point.price <= 0) ||
+          PineWitnessTrend._indexOfTime(revealed, point.openUtcMs) == null ||
+          (i > 0 && point.openUtcMs <= points[i-1].openUtcMs)) return false;
+    }
+    return true;
+  }
+
   static List<PineWitnessAnchor> anchors(PineWitnessTrend drawing) =>
       drawing.kind.isWave
           ? PineWaveGeometry.anchors(drawing)
@@ -151,9 +165,17 @@ abstract final class PineDrawingMarketCoordinates {
 }
 
 final class _DrawingCoordinateEditor extends StatefulWidget {
-  const _DrawingCoordinateEditor(this.line, this.times,
-      {required this.logarithmic});
-  final PineWitnessTrend line;
+  _DrawingCoordinateEditor(PineWitnessTrend line, this.times,
+      {required this.logarithmic})
+      : kind = line.kind,
+        points = PineDrawingMarketCoordinates.anchors(line),
+        draft = false;
+  const _DrawingCoordinateEditor.waveDraft(this.kind, this.points, this.times,
+      {required this.logarithmic}) : draft = true;
+
+  final PineWitnessDrawingKind kind;
+  final List<PineWitnessAnchor> points;
+  final bool draft;
   final List<int> times;
   final bool logarithmic;
   @override
@@ -164,12 +186,12 @@ final class _DrawingCoordinateEditor extends StatefulWidget {
 final class _DrawingCoordinateEditorState
     extends State<_DrawingCoordinateEditor> {
   late final times = [
-    for (final p in PineDrawingMarketCoordinates.anchors(widget.line))
+    for (final p in widget.points)
       TextEditingController(
           text: PineDrawingMarketCoordinates.utcLabel(p.openUtcMs)),
   ];
   late final prices = [
-    for (final p in PineDrawingMarketCoordinates.anchors(widget.line))
+    for (final p in widget.points)
       TextEditingController(text: p.price.toString()),
   ];
   int anchor = 0;
@@ -202,9 +224,12 @@ final class _DrawingCoordinateEditorState
       }
       points.add(value);
     }
-    if (!PineDrawingMarketCoordinates.validAnchors(
-        widget.line.kind, points, widget.times,
-        logarithmic: widget.logarithmic)) {
+    final valid = widget.draft
+        ? PineDrawingMarketCoordinates.validCompoundDraft(widget.kind, points,
+            widget.times, logarithmic: widget.logarithmic)
+        : PineDrawingMarketCoordinates.validAnchors(widget.kind, points,
+            widget.times, logarithmic: widget.logarithmic);
+    if (!valid) {
       setState(() => invalid = true);
       return;
     }
@@ -212,7 +237,7 @@ final class _DrawingCoordinateEditorState
   }
 
   String _wavePointLabel(int index) {
-    final labels = widget.line.kind.waveLabels;
+    final labels = widget.kind.waveLabels;
     final tag = labels[index];
     if (tag != 'X') return tag;
     final occurrence = 'X'.allMatches(labels.substring(0, index + 1)).length;
@@ -230,20 +255,20 @@ final class _DrawingCoordinateEditorState
         Text(l('عدّل سعر النقطة ووقت افتتاح شمعة معروضة فقط.',
             'Edit the raw price and open time of an already revealed candle.')),
         if (times.length > 1) Wrap(spacing: 8, children: [
-          for (final (i, id, ar, en) in widget.line.kind.isHarmonic
+          for (final (i, id, ar, en) in widget.kind.isHarmonic
               ? [
                   for (var i = 0; i < times.length; i++)
-                    (i, 'pivot-$i', 'نقطة ${widget.line.kind.patternLabels[i]}',
-                        'Point ${widget.line.kind.patternLabels[i]}'),
+                    (i, 'pivot-$i', 'نقطة ${widget.kind.patternLabels[i]}',
+                        'Point ${widget.kind.patternLabels[i]}'),
                 ]
-              : widget.line.kind.isWave
+              : widget.kind.isWave
               ? [
                   for (var i = 0; i < times.length; i++)
                     (i, 'pivot-$i', 'نقطة ${_wavePointLabel(i)}',
                         'Point ${_wavePointLabel(i)}'),
                 ]
               : [
-                  if (widget.line.kind.hasExactLeaderPoints) ...[
+                  if (widget.kind.hasExactLeaderPoints) ...[
                     (0, 'first', 'نقطة الإشارة', 'Annotation point'),
                     (1, 'last', 'موضع النص', 'Text box position'),
                   ] else ...[
@@ -251,13 +276,13 @@ final class _DrawingCoordinateEditorState
                     (1, 'last', 'النقطة الثانية', 'Second point'),
                   ],
                   if (times.length >= 3)
-                    if (widget.line.kind.isCurved)
+                    if (widget.kind.isCurved)
                       (2, 'basis', 'نقطة الانحناء الأولى', 'First bend')
-                    else if (widget.line.kind == PineWitnessDrawingKind.triangle)
+                    else if (widget.kind == PineWitnessDrawingKind.triangle)
                       (2, 'basis', 'الرأس الثالث', 'Third vertex')
-                    else if (widget.line.kind == PineWitnessDrawingKind.flatChannel)
+                    else if (widget.kind == PineWitnessDrawingKind.flatChannel)
                       (2, 'basis', 'نقطة الحد الأفقي', 'Flat rail anchor')
-                    else if (widget.line.kind.isRawChannel)
+                    else if (widget.kind.isRawChannel)
                       (2, 'basis', 'نقطة الحد الموازي', 'Parallel rail anchor')
                     else
                       (2, 'basis', 'نقطة الإسقاط', 'Projection anchor'),
@@ -321,7 +346,7 @@ final class _DrawingCoordinateEditorState
           },
         ),
         if (invalid)
-          Text(widget.line.kind.isWave
+          Text(widget.kind.isWave
               ? l('استخدم أسعارًا صالحة وأوقات شموع معروضة بترتيب زمني دون تكرار.',
                   'Use valid prices and strictly ordered revealed candle opens.')
               : l('أدخل وقت افتتاح مطابقًا لشمعة معروضة وسعرًا صالحًا لكل نقطة.',

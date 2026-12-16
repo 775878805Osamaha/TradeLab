@@ -30,7 +30,10 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   final _rows = ScrollController();
   final _times = ScrollController();
   final _awayFromLatest = ValueNotifier(false);
-  int _width = 20, _duration = 1000, _selected = 0;
+  int _width = 20, _duration = 1000, _selected = -1;
+  int? _anchorTrade;
+  FootprintInterval? get _selection =>
+      _selected < 0 ? null : _model.tape.events.elementAtOrNull(_selected);
   bool _invalid = false;
   _FootprintCells _cells = _FootprintCells.sides;
   bool _showImbalances = false, _showAuctions = false;
@@ -40,16 +43,28 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   @override
   void initState() {
     super.initState();
+    _loadSnapshot();
+    _times.addListener(_timeScrollChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34BinanceFootprint oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.snapshot, oldWidget.snapshot)) _loadSnapshot();
+  }
+
+  void _loadSnapshot() {
+    _selected = -1;
+    _anchorTrade = null;
     _model = BinanceTradeFootprint.fromSnapshot(widget.snapshot,
-        intervalMs: _duration, ticksPerLevel: 1, revealedSourceCount: 0);
-    _selectProjection(_duration, _width);
+        intervalMs: 1000, ticksPerLevel: 1, revealedSourceCount: 0);
+    _selectProjection(1000, _width);
     // Busy trade pages may span less than a second. Shorter intervals still
     // require both witnesses; do not treat the edge as a completed bucket.
     for (final shorter in [500, 250]) {
       if (_model.tape.events.isNotEmpty) break;
       _selectProjection(shorter, _width);
     }
-    _times.addListener(_timeScrollChanged);
   }
 
   @override
@@ -75,19 +90,34 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
 
   bool _selectProjection(int interval, int ticks) {
     try {
-      final current = _model.tape.events.elementAtOrNull(_selected)?.startUtcMs;
       final data = BinanceTradeFootprint.fromSnapshot(widget.snapshot,
           intervalMs: interval, ticksPerLevel: ticks);
-      final sameBucket =
-          data.tape.events.indexWhere((e) => e.startUtcMs == current);
       _model = data;
-      _selected = sameBucket >= 0
-          ? sameBucket
-          : math.max(0, data.tape.events.length - 1);
+      final anchor = _anchorTrade;
+      final events = data.tape.events;
+      final index = anchor == null
+          ? events.length - 1
+          : data.eventContainingTrade(anchor) ?? -1;
+      _selected = index;
+      if (anchor == null && index >= 0) {
+        _anchorTrade = events[index].lastTradeOrdinal;
+      }
       _duration = interval;
       _width = ticks;
       _invalid = false;
-      if (_times.hasClients) _times.jumpTo(0);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !identical(_model, data) || _selected != index ||
+            !_times.hasClients) {
+          return;
+        }
+        final viewport = _times.position;
+        final unit = interval < 1000 ? 99.0 : 80.0;
+        final offset = index < 0
+            ? 0.0
+            : (events.length - index - .5) * unit -
+                viewport.viewportDimension / 2;
+        _times.jumpTo(offset.clamp(0.0, viewport.maxScrollExtent));
+      });
       if (_rows.hasClients) _rows.jumpTo(0);
       return true;
     } on RangeError {
@@ -113,7 +143,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
 
   void _focusPointOfControl(FootprintInterval interval) {
     if (!_rows.hasClients ||
-        !identical(_model.tape.events.elementAtOrNull(_selected), interval)) {
+        !identical(_selection, interval)) {
       return;
     }
     final poc = interval.pointOfControl;
@@ -131,6 +161,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
 
   void _openBand(
       FootprintInterval interval, FootprintLevel band, String label) {
+    if (!identical(_selection, interval)) return;
     final tape = _model.tape;
     final address =
         tape.addressAt(_selected, revealedSourceCount: tape.source.length);
@@ -170,7 +201,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     final palette = PreviewPalette.of(context);
     final snapshot = widget.snapshot;
     final events = _model.tape.events;
-    final selected = events.elementAtOrNull(_selected);
+    final selected = _selection;
     final levels = selected?.levels ?? const <FootprintLevel>[];
     final control = selected?.pointOfControl;
     final imbalances = _showImbalances && selected != null
@@ -292,14 +323,14 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                     '${events.length} witnessed intervals · ${snapshot.trades.length} snapshot trades'),
                 key: const Key('preview34-binance-footprint-coverage'),
                 style: TextStyle(color: palette.muted, fontSize: 12)),
-            if (selected == null)
+            if (events.isEmpty)
               Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Text(
                       l('لا توجد فترة كاملة داخل نافذة الصفقات. جرّب مدة أقصر.',
                           'No complete interval in this trade window. Try a shorter interval.'),
                       key: const Key('preview34-binance-footprint-empty'))),
-            if (selected != null) ...[
+            if (events.isNotEmpty) ...[
               const SizedBox(height: 4),
               Directionality(
                 textDirection: TextDirection.ltr,
@@ -328,6 +359,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                                     selected: i == _selected,
                                     onPressed: () => setState(() {
                                       _selected = i;
+                                      _anchorTrade = event.lastTradeOrdinal;
                                       if (_rows.hasClients) _rows.jumpTo(0);
                                     }),
                                   ));
@@ -346,6 +378,14 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                   ),
                 ]),
               ),
+            ],
+            if (selected == null && _anchorTrade != null)
+              Text(
+                l('الصفقة المحددة خارج الفترات المثبتة لهذه المدة.',
+                    'The selected trade is outside witnessed intervals at this duration.'),
+                key: const Key('preview34-binance-footprint-anchor-unavailable'),
+              ),
+            if (selected != null) ...[
               Row(children: [
                 for (final (mode, ar, en) in const [
                   (_FootprintCells.sides, 'شراء / بيع', 'Buy / Sell'),

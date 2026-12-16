@@ -166,12 +166,46 @@ void main() {
         await tester.pump(const Duration(milliseconds: 20));
       }
 
-      for (final (x, y) in [(.13, .20), (.26, .39), (.40, .26), (.57, .43)]) {
+      List<PineWitnessAnchor> draft() =>
+          (tester.widget<CustomPaint>(plot).painter as dynamic).pendingPattern
+              as List<PineWitnessAnchor>;
+      const draftKey = 'drawing-wave-draft-coordinates';
+      expect(key(draftKey), findsNothing);
+      await fast(.13, .20);
+      await fast(.26, .39);
+      final firstDraft = draft().toList();
+      await tap(key(draftKey));
+      await tap(key('drawing-coordinate-pivot-1'));
+      Future<void> field(String name, String value) async {
+        await tester.enterText(key(name), value);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      }
+      await field('drawing-coordinate-time-1',
+          PineDrawingMarketCoordinates.utcLabel(firstDraft[0].openUtcMs));
+      await tap(key('drawing-coordinate-apply'));
+      expect(key('drawing-coordinate-time-1'), findsOneWidget);
+      expect(draft(), orderedEquals(firstDraft));
+      expect(lines(), isEmpty);
+      await field('drawing-coordinate-time-1',
+          PineDrawingMarketCoordinates.utcLabel(firstDraft[1].openUtcMs));
+      await field('drawing-coordinate-price-1', ar ? '١٠٨٫١٢٥' : '108.125');
+      await _capture(tester, figure, '$language-390-wave-draft');
+      await tap(key('drawing-coordinate-apply'));
+      final editedW=(openUtcMs:firstDraft[1].openUtcMs,price:108.125);
+      expect(draft(), [firstDraft[0],editedW]);
+      expect(lines(), isEmpty);
+      await fast(.40, .26);
+      await tap(undo);
+      expect(draft(), [firstDraft[0],editedW]);
+      for (final (x, y) in [(.40, .26), (.57, .43)]) {
         await fast(x, y);
       }
       final doubleCombo = lines().single;
       expect(doubleCombo.kind.name, 'elliottDoubleCombo');
       expect(doubleCombo.extraPathAnchors, hasLength(2));
+      expect(doubleCombo.last, editedW);
+      expect(key(draftKey), findsNothing);
 
       await tools();
       await tap(find.text(ar ? 'تركيب إليوت الثلاثي' : 'Elliott triple combo'));

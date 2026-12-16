@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_indicator_library.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_active_indicators.dart';
@@ -334,6 +335,127 @@ void main() {
       expect(button().selected, isTrue);
     },
   );
+
+  for (final (lang, width) in [('ar', 240.0), ('en', 320.0)]) {
+    testWidgets('$lang library scope and close remain reachable over keyboard',
+        (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        Preview34IndicatorLibrary.favoritesKey: '["ema"]',
+      });
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      tester.view.physicalSize = Size(width, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+      var outcomes = 0;
+      PineWorkspaceScript? result;
+      final workspace = PineWorkspaceSnapshot([]);
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(lang),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(lang == 'ar' ? Brightness.dark : Brightness.light),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.25),
+          ),
+          child: child!,
+        ),
+        home: Builder(builder: (context) => Scaffold(body: TextButton(
+          onPressed: () async {
+            result = await showPreviewIndicatorLibrary(context, workspace);
+            outcomes++;
+          },
+          child: const Text('Open test library'),
+        ))),
+      ));
+      await tester.tap(find.text('Open test library'));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+        of: keyed('preview34-indicator-search'),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(field, 'EMA');
+      await tester.pumpAndSettle();
+      final editing = tester.widget<TextField>(field).controller;
+      final focus = tester.widget<TextField>(field).focusNode!;
+      final keyboard = FakeViewPadding(bottom: 492); // 148dp result viewport.
+      tester.view.viewInsets = keyboard;
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller, same(editing));
+      expect(focus.hasFocus, isTrue);
+      expect(editing!.text, 'EMA');
+      expect(tester.widget<TextField>(field).decoration?.prefixIcon, isNull);
+      expect(tester.getRect(field).width, greaterThanOrEqualTo(136));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller, same(editing));
+      expect(tester.widget<TextField>(field).focusNode, same(focus));
+      expect(focus.hasFocus, isTrue);
+      expect(editing.text, 'EMA');
+      tester.view.viewInsets = keyboard;
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller, same(editing));
+      expect(focus.hasFocus, isTrue);
+
+      final scope = keyed('preview34-indicator-compact-scope');
+      final close = keyed('preview34-indicator-compact-close');
+      for (final target in [scope, close]) {
+        expect(target.hitTestable(), findsOneWidget);
+        expect(tester.getSize(target).height, greaterThanOrEqualTo(44));
+        expect(tester.getSize(target).width, greaterThanOrEqualTo(44));
+        expect(tester.getRect(target).bottom, lessThanOrEqualTo(148));
+      }
+
+      Future<void> choose(String option) async {
+        final action = keyed('preview34-indicator-scope-$option');
+        await tester.ensureVisible(action);
+        expect(action.hitTestable(), findsOneWidget);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+      }
+      Future<void> openScopeFromKeyboard() async {
+        await tester.tap(scope);
+        tester.view.resetViewInsets(); // OS hides the keyboard after unfocus.
+        await tester.pumpAndSettle();
+      }
+      void shortAgain() => tester.view.viewInsets = keyboard;
+
+      await openScopeFromKeyboard();
+      expect(focus.hasFocus, isFalse);
+      await choose('momentum');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle(); // Cancel: stage does not change query/scope.
+      expect(editing.text, 'EMA');
+      expect(keyed('preview34-indicator-ema'), findsOneWidget);
+      shortAgain();
+      await tester.pumpAndSettle();
+      await openScopeFromKeyboard();
+      await choose('momentum');
+      await choose('apply');
+      expect(keyed('preview34-indicator-ema'), findsNothing);
+      expect(editing.text, 'EMA');
+      shortAgain();
+      await tester.pumpAndSettle();
+      expect(tester.widget<PreviewAction>(scope).selected, isTrue);
+      await openScopeFromKeyboard();
+      await choose('reset');
+      await choose('favorites');
+      await choose('apply');
+      expect(keyed('preview34-indicator-ema'), findsOneWidget);
+      expect(editing.text, 'EMA');
+      shortAgain();
+      await tester.pumpAndSettle();
+      expect(close.hitTestable(), findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(outcomes, 1);
+      expect(result, isNull);
+      expect(workspace.scripts, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('search, favorite filter, and validated chart settings',
       (tester) async {
