@@ -5,6 +5,7 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_kagi.dart';
 import 'preview34_ui.dart';
+import 'preview34_event_gap_ledger.dart';
 import 'preview34_kagi_preferences.dart';
 import 'preview34_event_axis_pinch.dart';
 
@@ -221,6 +222,11 @@ class _KagiState extends State<Preview34KagiPanel> {
             l('كاغي · إغلاقات مؤكدة فقط، والفجوات تقطع الخط.',
                 'Kagi · confirmed closes only. Gaps break the path.'),
             style: TextStyle(color: p.muted, fontSize: 12)),
+        Preview34EventGapLedger(
+          key: ValueKey(('kagi-gaps', widget.symbol, widget.source)),
+          kind: 'kagi',
+          ledger: data?.gapLedger,
+        ),
         const SizedBox(height: 6),
         Row(children: [
           for (final useAtr in [false, true])

@@ -1,21 +1,19 @@
-import 'dart:collection';
-
 import '../data/confirmed_line_break.dart';
 import '../data/causal_market_event_tape.dart';
 import 'pine_chart_adapter.dart';
+import 'pine_confirmed_gap_ledger.dart';
 
-typedef PineLineBreakGap = ({int priorCloseUtcMs, int nextOpenUtcMs});
 
 /// Deliberately separate dimensions: synthetic lines may be fewer than
 /// market rows. Treating line indices as market-bar indices is invalid.
 final class PineCloseLineBreak {
-  const PineCloseLineBreak._(
-      this.market, this.tape, this.gapCount, this.recentGaps);
-  static const gapDisplayLimit = 24;
+  const PineCloseLineBreak._(this.market, this.tape, this.gapLedger);
+  static const gapDisplayLimit = PineConfirmedGapLedger.displayLimit;
   final PineChartPrefix market;
-  final int gapCount;
-  final List<PineLineBreakGap> recentGaps;
   final CausalMarketEventTape<PineChartCandle, PriceBreakLine> tape;
+  final PineConfirmedGapLedger gapLedger;
+  int get gapCount => gapLedger.count;
+  List<PineConfirmedGap> get recentGaps => gapLedger.recent;
   List<PriceBreakLine> get lines => tape.events;
 
   factory PineCloseLineBreak.fromRevealed(
@@ -36,8 +34,7 @@ final class PineCloseLineBreak {
     final market = PineChartPrefix.freeze(source.take(revealedCount));
     final lines = <PriceBreakLine>[];
     int? priorCloseUtcMs;
-    var gapCount = 0;
-    final gaps = Queue<PineLineBreakGap>();
+    final gaps = PineConfirmedGapRecorder();
     for (final row in market) {
       final c = row.candle;
       if (!c.low.isFinite ||
@@ -54,10 +51,7 @@ final class PineCloseLineBreak {
       var discontinuity = false;
       if (priorClose != null && row.openUtcMs != priorClose) {
         discontinuity = true;
-        gapCount++;
-        gaps.addLast(
-            (priorCloseUtcMs: priorClose, nextOpenUtcMs: row.openUtcMs));
-        if (gaps.length > gapDisplayLimit) gaps.removeFirst();
+        gaps.observe(priorClose, row.openUtcMs);
       }
       if (projector.ingest(
         closeUtcMs: row.closeUtcMs,
@@ -79,8 +73,7 @@ final class PineCloseLineBreak {
         sourceOrdinalOf: (line) => line.sourceOrdinal,
         sourceUtcOf: (line) => line.sourceCloseUtcMs,
       ),
-      gapCount,
-      List.unmodifiable(gaps),
+      gaps.seal(),
     );
   }
 }

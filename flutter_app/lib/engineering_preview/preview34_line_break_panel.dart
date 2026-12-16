@@ -7,6 +7,7 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_line_break.dart';
 import 'preview34_ui.dart';
+import 'preview34_event_gap_ledger.dart';
 import 'preview34_event_witness_navigation.dart';
 import 'preview34_event_axis_pinch.dart';
 import 'preview34_kagi_panel.dart';
@@ -155,7 +156,6 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   final _scroll = ScrollController();
   int _zoom = 1;
   double _pixels = 0;
-  bool _showGaps = false;
 
   void _moved() {
     if (!mounted ||
@@ -220,7 +220,6 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
       if (!identical(oldWidget.source, widget.source) ||
           oldWidget.symbol != widget.symbol) {
         _inspected = _selected = null;
-        _showGaps = false;
       }
       _project();
     }
@@ -319,42 +318,11 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
             ),
             style: TextStyle(color: p.muted, fontSize: 13),
           ),
-          if (model != null && model.gapCount > 0) ...[
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: PreviewAction(
-                key: const Key('preview34-line-break-gaps'),
-                label: l('الانقطاعات الزمنية: ${model.gapCount}',
-                    'Time gaps: ${model.gapCount}'),
-                showLabel: true,
-                icon: _showGaps ? Icons.expand_less : Icons.expand_more,
-                selected: _showGaps,
-                onPressed: () => setState(() => _showGaps = !_showGaps),
-              ),
-            ),
-            if (_showGaps) ...[
-              Text(
-                l('توقيت الإغلاق السابق وبداية الشمعة التالية (UTC). لا يُفترض سبب الانقطاع.',
-                    'Previous close and next candle open (UTC). The cause is not inferred.'),
-                style: TextStyle(color: p.muted, fontSize: 12),
-              ),
-              if (model.gapCount > model.recentGaps.length)
-                Text(l('تظهر أحدث ${model.recentGaps.length} فجوة فقط.',
-                    'Only the latest ${model.recentGaps.length} gaps are shown.')),
-              for (final gap in model.recentGaps.reversed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Text(
-                    '${DateTime.fromMillisecondsSinceEpoch(gap.priorCloseUtcMs, isUtc: true).toIso8601String()}'
-                    '  →  ${DateTime.fromMillisecondsSinceEpoch(gap.nextOpenUtcMs, isUtc: true).toIso8601String()}',
-                    key: ValueKey(
-                        'preview34-line-break-gap-${gap.nextOpenUtcMs}'),
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(color: p.ink, fontSize: 12),
-                  ),
-                ),
-            ],
-          ],
+          Preview34EventGapLedger(
+            key: ValueKey(('line-break-gaps', widget.symbol, widget.source)),
+            kind: 'line-break',
+            ledger: model?.gapLedger,
+          ),
           const SizedBox(height: 5),
           Wrap(
             spacing: 4,

@@ -1,5 +1,6 @@
 import '../data/causal_market_event_tape.dart';
 import 'pine_chart_adapter.dart';
+import 'pine_confirmed_gap_ledger.dart';
 
 /// A compact, inclusive set of observed grid crossings in one direction on
 /// one source close. Indices are display-only; fills never take grid prices.
@@ -28,11 +29,12 @@ typedef PointFigureRun = ({
 /// unfinished closes never infer a crossing. One-step-back is not supported.
 final class PineClosePointFigure {
   PineClosePointFigure._(
-      this.tape, this.boxUnits, this.reversalBoxes, this.calibrationBars);
+      this.tape, this.boxUnits, this.reversalBoxes, this.calibrationBars, this.gapLedger);
   final CausalMarketEventTape<PineChartCandle, PointFigureRun> tape;
   final int boxUnits;
   final int reversalBoxes;
   final int? calibrationBars;
+  final PineConfirmedGapLedger gapLedger;
 
   static const int unitScale = 100000000;
 
@@ -145,6 +147,7 @@ final class PineClosePointFigure {
     final box = fixedBox ?? _calibrate(market, calibrationBars!);
     final startOrdinal = (calibrationBars ?? 1) - 1;
     final runs = <PointFigureRun>[];
+    final gaps = PineConfirmedGapRecorder();
     var segment = 0, column = -1, direction = 0, tip = 0;
     int? previousClose;
     for (final (sourceOrdinal, row) in market.indexed.skip(startOrdinal)) {
@@ -156,7 +159,10 @@ final class PineClosePointFigure {
       final up = units ~/ box;
       final down = up + (units % box == 0 ? 0 : 1);
       if (previousClose == null || row.openUtcMs != previousClose) {
-        if (previousClose != null) segment++;
+        if (previousClose != null) {
+          gaps.observe(previousClose, row.openUtcMs);
+          segment++;
+        }
         previousClose = row.closeUtcMs;
         direction = 0;
         tip = up;
@@ -202,6 +208,7 @@ final class PineClosePointFigure {
       box,
       reversalBoxes,
       calibrationBars,
+      gaps.seal(),
     );
   }
   static int _calibrate(Iterable<PineChartCandle> market, int length) {

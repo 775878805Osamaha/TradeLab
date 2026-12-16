@@ -269,7 +269,7 @@ void main() {
         .toIso8601String();
     final nextIso = DateTime.fromMillisecondsSinceEpoch(next, isUtc: true)
         .toIso8601String();
-    expect(tester.widget<Text>(gap).data, '$prior  →  $nextIso');
+    expect(tester.widget<Text>(gap).data, '$prior  /  $nextIso');
     if (rendering != null) {
       final boundary =
           tester.renderObject<RenderRepaintBoundary>(find.byKey(surface));

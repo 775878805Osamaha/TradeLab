@@ -7,6 +7,7 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_point_figure.dart';
 import 'preview34_ui.dart';
+import 'preview34_event_gap_ledger.dart';
 import 'preview34_event_witness_navigation.dart';
 
 class Preview34PointFigurePanel extends StatefulWidget {
@@ -311,6 +312,11 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
             l('شبكة ثابتة من إغلاقات مؤكدة؛ تبدأ سلسلة جديدة عند فجوات البيانات.',
                 'Fixed grid from confirmed closes. Data gaps start new sequences.'),
             style: TextStyle(color: palette.muted, fontSize: 12)),
+        Preview34EventGapLedger(
+          key: ValueKey(('point-figure-gaps', widget.symbol, widget.source)),
+          kind: 'point-figure',
+          ledger: model?.gapLedger,
+        ),
         Row(children: [
           for (final atr in [false, true])
             Expanded(

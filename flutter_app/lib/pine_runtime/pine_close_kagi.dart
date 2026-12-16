@@ -1,5 +1,6 @@
 import '../data/causal_market_event_tape.dart';
 import 'pine_chart_adapter.dart';
+import 'pine_confirmed_gap_ledger.dart';
 
 /// Updates to a directional leg; its starting price is immutable. An extension
 /// moves the tip of the same leg without creating a new x-axis position.
@@ -18,9 +19,10 @@ typedef KagiEvent = ({
 /// A missing input interval breaks the path and restarts warm-up. No price,
 /// elapsed bars or intrabar execution path is inferred across that boundary.
 final class PineCloseKagi {
-  PineCloseKagi._(this.tape, this.gaps);
+  PineCloseKagi._(this.tape, this.gaps, this.gapLedger);
   final CausalMarketEventTape<PineChartCandle, KagiEvent> tape;
   final int gaps;
+  final PineConfirmedGapLedger gapLedger;
 
   static int _units(double price) {
     // Preserve the input decimal exactly when representable on the supported
@@ -68,6 +70,7 @@ final class PineCloseKagi {
     final atr = atrLength == null ? null : _CausalKagiAtr(atrLength);
     final market = PineChartPrefix.freeze(source.take(revealedCount));
     final events = <KagiEvent>[];
+    final gaps = PineConfirmedGapRecorder();
     var leg = -1, segment = 0, direction = 0;
     int? priorOpen, priorClose, endpoint;
     double? origin, tip;
@@ -81,13 +84,14 @@ final class PineCloseKagi {
           (priorClose != null && open < priorClose)) {
         throw const FormatException('Invalid Kagi market time');
       }
-      final gap = priorClose != null && open != priorClose;
+      final before = priorClose;
       priorOpen = open;
       priorClose = close;
       // The shared prefix contract allows a partial candle only at the tail.
       // That candle conveys no Kagi move, timestamp marker or gap evidence.
       if (!row.confirmed) break;
-      if (gap) {
+      if (before != null && open != before) {
+        gaps.observe(before, open);
         if (!needSeed) segment++;
         needSeed = true;
         atr?.reset();
@@ -142,6 +146,7 @@ final class PineCloseKagi {
         sourceUtcOf: (event) => event.sourceUtcMs,
       ),
       segment,
+      gaps.seal(),
     );
   }
 }
