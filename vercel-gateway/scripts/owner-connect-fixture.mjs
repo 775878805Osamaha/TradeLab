@@ -62,7 +62,7 @@ function fixtureLocation(out){
 
 export function createPrivateOwnerConnectFixture({proof,flow,qualifiedFixture,authorizeBrowser}={}){
   if(typeof qualifiedFixture!=='function'||typeof authorizeBrowser!=='function'||
-    typeof proof?.ownerAvailable!=='function'||typeof proof?.begin!=='function'||typeof proof?.finish!=='function'||typeof flow?.issueFromPasskey!=='function')
+    typeof proof?.discardUnpublishedChallenge!=='function'||typeof proof?.ownerAvailable!=='function'||typeof proof?.begin!=='function'||typeof proof?.finish!=='function'||typeof flow?.issueFromPasskey!=='function')
     throw Error('private_owner_connect_fixture_config');
   return async req=>{
     if(!(req instanceof Request))return reject();
@@ -98,6 +98,11 @@ export function createPrivateOwnerConnectFixture({proof,flow,qualifiedFixture,au
         if(!good(started?.browser)||!good(started?.options?.challenge)||
           started.options.rpId!==rpID||started.options.userVerification!=='required'||
           !Array.isArray(started.options.allowCredentials)||started.options.allowCredentials.length!==0)return reject();
+        if(!await admit()){
+          await proof.discardUnpublishedChallenge(started.browser,signal);
+          return reject();
+        }
+        signal.throwIfAborted();
         return Response.json(started.options,{headers:{...common,'Set-Cookie':
           cookie+'='+started.browser+'; Max-Age=120'+suffix}});
       }

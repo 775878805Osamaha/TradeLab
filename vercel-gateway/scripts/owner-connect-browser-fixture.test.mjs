@@ -29,6 +29,7 @@ function make({href=origin+path+'#challenge='+appChallenge,client,credentialHook
   const controller=createPrivateOwnerConnectFixture({
     qualifiedFixture:async()=>true,authorizeBrowser:async()=>active,
     proof:{
+      discardUnpublishedChallenge:async()=>{},
       ownerAvailable:async()=>true,
       begin:async challenge=>{
         assert.equal(challenge,appChallenge);

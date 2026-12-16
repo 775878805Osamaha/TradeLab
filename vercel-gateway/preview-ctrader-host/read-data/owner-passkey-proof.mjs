@@ -94,6 +94,10 @@ export function createOwnerPasskeyProof({store,now=Date.now}){
       signal?.throwIfAborted();
       return {browser,options};
     },
+    async discardUnpublishedChallenge(browser,signal){
+      if(!good(browser,opaque))return;
+      await store.claim(idFor(browser),signal);
+    },
     async finish(browser,response,signal){
       if(!good(browser,opaque))return null;
       signal?.throwIfAborted();

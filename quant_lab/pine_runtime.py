@@ -1479,7 +1479,13 @@ class PineRuntime:
                 return got
             if tag == "choice":
                 test, yes, no = e.args
-                return evaluate(yes if condition(evaluate(test), t) else no)
+                selected, other = (yes, no) if condition(evaluate(test), t) else (no, yes)
+                value = evaluate(selected)
+                # Resolve a mixed numeric branch without ever executing the
+                # unchosen arm (it may contain stateful calls or fail).
+                if type(value) is int and inferred_expression(other) == "float":
+                    return float(value)
+                return value
             if tag == "unary":
                 v = evaluate(e.args[0])
                 if e.value == "not":
@@ -2247,12 +2253,18 @@ class PineRuntime:
                         or types.get(key) or infer(current.get(key)))
             if e.tag=="expr_history":
                 return inferred_expression(e.args[0],requested)
+            if e.tag=="unary":
+                if e.value == "not":
+                    return "bool"
+                operand = inferred_expression(e.args[0], requested)
+                return operand if operand in ("int", "float") else None
             if e.tag=="binary":
                 if e.value in {"and","or","==","!=",">",">=","<","<="}:
                     return "bool"
                 values={inferred_expression(arm,requested) for arm in e.args}
                 if values <= {"int","float"}:
-                    return "float" if "float" in values or e.value=="/" else "int"
+                    constant_v5_division = v5 and (e.token.line, e.token.column) in self.program.v5_constant_divisions
+                    return "float" if "float" in values or (e.value == "/" and not constant_v5_division) else "int"
             if e.tag=="call":
                 if e.value in CALENDAR_PARTS or e.value == "timestamp":
                     return "int"

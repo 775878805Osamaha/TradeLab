@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../pine_runtime/pine_strategy_report.dart' show PineMonthlyRisk;
 import 'preview_monthly_risk.dart';
@@ -166,6 +168,54 @@ final class PreviewDeepBrokerSummary {
   final String equity, netProfit, openProfit, maxDrawdown;
   final List<PreviewDeepEquityPoint> equityCurve;
   final PineMonthlyRisk? monthlyRisk;
+}
+
+final _summaryHash = RegExp(r'^[0-9a-f]{64}$');
+final _summaryMarket = RegExp(r'^(?:[A-Z0-9_]{2,16}:)?[A-Z0-9._-]{2,32}$');
+final _summaryFrame = RegExp(r'^[A-Za-z0-9]{1,12}$');
+final _summaryDecimal = RegExp(r'^-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]{1,4})?$');
+
+/// Portable summary of the verified terminal receipt only. Intentionally
+/// excludes strategy/script names, source, inputs, accounts, paths, candles,
+/// individual trades and equity samples. Use exact broker decimal strings.
+String? previewDeepSummaryJson(
+  PreviewDeepCoverage coverage,
+  PreviewDeepReceipt receipt,
+) {
+  if (!_summaryMarket.hasMatch(coverage.symbol) ||
+      !_summaryFrame.hasMatch(coverage.timeframe) ||
+      !_summaryHash.hasMatch(receipt.sha256) ||
+      coverage.barsIn(receipt.window) != receipt.processed ||
+      receipt.processed <= 0 || receipt.processed > coverage.maxRunBars) {
+    return null;
+  }
+  if (receipt.broker case final broker?) {
+    final values = [broker.equity, broker.netProfit, broker.openProfit,
+        broker.maxDrawdown];
+    if (broker.fills < 0 || broker.closedTrades < 0 ||
+        values.any((text) => text.length > 128 ||
+            !_summaryDecimal.hasMatch(text)) ||
+        broker.maxDrawdown.startsWith('-')) return null;
+  }
+  final broker = receipt.broker;
+  return const JsonEncoder.withIndent('  ').convert({
+    'schema': 'tradelab.deep-backtest-summary.v1',
+    'simulation': true,
+    'market': coverage.symbol,
+    'timeframe': coverage.timeframe,
+    'first_open_utc': receipt.window.start.toIso8601String(),
+    'end_exclusive_utc': receipt.window.end.toIso8601String(),
+    'closed_candles': receipt.processed,
+    'receipt_sha256': receipt.sha256,
+    if (broker != null) 'broker_summary': {
+      'fills': broker.fills,
+      'closed_trades': broker.closedTrades,
+      'equity': broker.equity,
+      'net_profit': broker.netProfit,
+      'open_profit': broker.openProfit,
+      'max_bar_close_drawdown_amount': broker.maxDrawdown,
+    },
+  });
 }
 
 typedef PreviewDeepEquityPoint = ({int openMs, double equity, double? drawdown});
@@ -574,6 +624,25 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     if (verified != null) widget.onVerified?.call(verified);
   }
 
+  Future<void> _copySummary(PreviewDeepReceipt receipt,
+      PreviewDeepCoverage coverage, String payload) async {
+    bool current() => mounted && !_busy && _state == _Run.complete &&
+        identical(receipt, _receipt) && identical(coverage, _driver?.coverage);
+    if (!current()) return;
+    var copied = false;
+    try {
+      await Clipboard.setData(ClipboardData(text: payload));
+      copied = true;
+    } on Object {
+      // The verified result is still valid even if the OS cannot copy it.
+    }
+    if (!current()) return;
+    final note = copied
+        ? previewLabel(context, 'نُسخ ملخص المحاكاة', 'Simulation summary copied')
+        : previewLabel(context, 'تعذّر نسخ الملخص', 'Could not copy summary');
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(note)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = PreviewPalette.of(context);
@@ -581,6 +650,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     String iso(DateTime value) =>
         value.toIso8601String().replaceFirst('T', ' ');
     final coverage = _driver?.coverage;
+    final receipt = _receipt;
+    final summary = coverage != null && receipt != null && _state == _Run.complete
+        ? previewDeepSummaryJson(coverage, receipt) : null;
     final requested = coverage?.forPeriod(
       _period,
       from: _from.text,
@@ -884,6 +956,15 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                               : '${_processed * 100 ~/ _target}%',
                         ),
                     ],
+                    if (summary != null && coverage != null && receipt != null)
+                      PreviewAction(
+                        key: const Key('deep-copy-verified-summary'),
+                        label: l('نسخ ملخّص المحاكاة الموثّق', 'Copy verified simulation summary'),
+                        showLabel: true,
+                        labelLines: 2,
+                        icon: Icons.copy_outlined,
+                        onPressed: () => unawaited(_copySummary(receipt, coverage, summary)),
+                      ),
                     if (_receipt?.broker case final broker?) ...[
                       PreviewHeading(
                         title: l('نتائج المحاكاة', 'Simulation results'),

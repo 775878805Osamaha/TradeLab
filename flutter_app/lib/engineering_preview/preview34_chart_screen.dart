@@ -253,6 +253,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   void didUpdateWidget(covariant Preview34ChartScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.symbols != widget.symbols) {
+      _marketSelectionEpoch++;
       oldWidget.symbols.removeListener(_chooseFromMarkets);
       widget.symbols.addListener(_chooseFromMarkets);
     }
@@ -264,6 +265,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       });
     }
     if (oldWidget.active && !widget.active) {
+      _marketSelectionEpoch++;
       _context++;
       _api.cancel();
       _invalidate();
@@ -285,14 +287,36 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
+  int _marketSelectionEpoch = 0;
+
+  /// Only a currently admitted, read-only public candle workspace may survive
+  /// tab navigation. Request epochs still retire every asynchronous operation.
+  bool _canKeepRawSpot(PreviewFixture? fixture) {
+    if (fixture == null || _symbol.source != TradeSource.binance ||
+        fixture.symbol != 'BINANCE:${_symbol.code}' || fixture.script != null ||
+        fixture.feeds.isNotEmpty || fixture.candles.isEmpty ||
+        !fixture.candles.last.confirmed) return false;
+    final minutes = preview34Timeframes[_interval];
+    final frame = _interval == '1D' ? _interval : '$minutes';
+    return minutes != null && (fixture.timeframe == frame ||
+      (widget.loadMarket != null && fixture.timeframe == _interval));
+  }
+
   void _chooseFromMarkets() {
     final requested = widget.symbols.value;
     if (requested == null) return;
+    final selection = ++_marketSelectionEpoch;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.active) unawaited(_selectSymbol(requested));
+      if (!mounted || !widget.active || selection != _marketSelectionEpoch) return;
+      final sameSpot = requested.source == TradeSource.binance &&
+          _symbol.source == requested.source && _symbol.code == requested.code &&
+          _marketIssue == null && !_loading && !_fullSynthetic &&
+          _deepReplay == null && _replay == null && _privatePreview == null &&
+          _canKeepRawSpot(_fixture);
+      if (!sameSpot) unawaited(_selectSymbol(requested));
     });
-    // A programmatic Markets selection may arrive while this chart is idle.
-    // A post-frame callback alone does not request its own frame.
+    // The parent clears its notifier after each intent. Do not re-read the
+    // value here, and don't dispatch multiple choices from the same frame.
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
@@ -2737,11 +2761,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     );
   }
 
-  Widget _withStudies(Widget plot, List<Preview34Study> studies) {
-    if (studies.isEmpty) return plot;
+  Widget _withStudies(Widget plot, List<Preview34Study> studies,
+      {bool keepPriceMounted = false}) {
+    if (studies.isEmpty && !keepPriceMounted) return plot;
     return Preview34StudyFrame(
       price: plot,
-      study: Preview34StudyPane(
+      study: studies.isEmpty ? null : Preview34StudyPane(
         key: const Key('preview34-study-pane'),
         studies: studies,
       ),
@@ -2875,8 +2900,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           Preview34Study.replay(study, frame, fixture.candles),
       ]);
     }
+    final keepSpot = _canKeepRawSpot(fixture);
     final chart = PineWorkspaceChart(
-      key: ValueKey(('chart', _context)),
+      key: keepSpot
+          ? ValueKey(('raw-spot-chart', fixture.symbol, _interval))
+          : ValueKey(('chart', _context)),
       verifiedTradedVolume: verifiedSpotVolume,
       drawingShelfScope: verifiedSpotSeries
           ? (symbol: _symbol.code, timeframe: _interval)
@@ -2915,7 +2943,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       for (final lane in _lanes)
         if (managed[lane.script.id] case final indicator?)
           Preview34Study.historical(indicator, lane, fixture.previewCandles),
-    ]);
+    ], keepPriceMounted: keepSpot);
   }
 
   Widget _replayFailureNotice(

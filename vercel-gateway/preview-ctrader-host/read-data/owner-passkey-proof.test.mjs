@@ -207,7 +207,7 @@ test('two workers verify the same owner enrollment using real isolated Redis CAS
 
     // Use two distinct packaged function/workspace roots, not the source
     // module cache. Only the injected fixture transport can reach local Redis.
-    let issues=0;
+    let issues=0,admitOptions=true,withdrawOnSave=false;
     async function packagedWorker(name){
       const fn=packagePrivateOwnerPasskeyFixture(join(dir,name));
       const {handler}=JSON.parse(readFileSync(join(fn,'.vc-config.json')));
@@ -216,8 +216,15 @@ test('two workers verify the same owner enrollment using real isolated Redis CAS
         'preview-ctrader-host/read-data/owner-passkey-redis.mjs')));
       assert.equal((await call(entry.default,'GET','/readiness')).status,404);
       return entry.composeOfflineOwnerPasskeyFunction({
-        store:adapter.createRedisOwnerPasskeyStore(opts),qualifiedFixture:()=>true,
-        authorizeBrowser:()=>true,
+        store:adapter.createRedisOwnerPasskeyStore({...opts,async fetcher(url,args){
+          const result=await opts.fetcher(url,args);
+          const [op,key]=JSON.parse(args.body);
+          if(withdrawOnSave&&name==='a'&&op==='SET'&&key.includes(':challenge:')){
+            admitOptions=false;
+          }
+          return result;
+        }}),qualifiedFixture:()=>true,
+        authorizeBrowser:()=>admitOptions,
         createOfflineFlow(proof){
           const flow=createOwnerDataCallback({clientId:'46509_fixture',key:randomBytes(32),
             passkeyAuthority:proof,consumeOwnerInvitation:()=>assert.fail('manual fallback')});
@@ -226,6 +233,15 @@ test('two workers verify the same owner enrollment using real isolated Redis CAS
       });
     }
     const [optionsWorker,verifyWorker]=await Promise.all([packagedWorker('a'),packagedWorker('b')]);
+    withdrawOnSave=true;
+    const withdrawn=await call(optionsWorker,'POST','/options',{challenge:appChallenge()});
+    assert.equal(withdrawn.status,404);
+    assert.equal(withdrawn.headers['Set-Cookie'],undefined);
+    assert.equal(withdrawn.body,undefined);
+    assert.equal(issues,0);
+    assert.deepEqual(await command('KEYS','*'),[key]);
+    withdrawOnSave=false;
+    admitOptions=true;
     const open=async()=>{
       const challenge=appChallenge();
       const begin=await call(optionsWorker,'POST','/options',{challenge});
@@ -272,6 +288,7 @@ function fixtureController({clientId='46509_fixture',browserPolicy=()=>true}={})
   let pastFinish=null,pastIssue=null;
   const handler=createPrivateOwnerConnectFixture({
     proof:{
+      discardUnpublishedChallenge:(...args)=>h.proof.discardUnpublishedChallenge(...args),
       ownerAvailable:signal=>h.proof.ownerAvailable(signal),
       begin:(...args)=>{gate.options++;return h.proof.begin(...args);},
       async finish(...args){

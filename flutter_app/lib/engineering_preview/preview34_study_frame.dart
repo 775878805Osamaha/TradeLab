@@ -18,7 +18,7 @@ class Preview34StudyFrame extends StatefulWidget {
   });
 
   final Widget price;
-  final Widget study;
+  final Widget? study;
   final Preview34StudyHeight preset;
   final bool replay;
 
@@ -52,12 +52,20 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
     return LayoutBuilder(
       builder: (context, limits) {
         final available = limits.maxHeight;
-        final fallback = preview34StudyHeightFor(
+        final study = widget.study;
+        final fallback = study == null ? null : preview34StudyHeightFor(
           available,
           replay: widget.replay,
           setting: widget.preset,
         );
-        if (fallback == null) return widget.price;
+        // Keep the same price slot when studies temporarily disappear (tab
+        // retirement or a short viewport); don't replace the candle Element.
+        if (fallback == null || study == null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [Expanded(child: widget.price)],
+          );
+        }
 
         final minimum = Preview34StudyHeight.compact.logicalPixels;
         final maximum = math.min(
@@ -145,7 +153,7 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
                   ),
                 ),
               ),
-            SizedBox(height: height, child: widget.study),
+            SizedBox(height: height, child: study),
           ],
         );
       },

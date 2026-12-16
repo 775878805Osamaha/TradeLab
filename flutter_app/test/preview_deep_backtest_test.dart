@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -338,6 +339,76 @@ void main() {
     expect(find.text('Completed with a verified receipt'), findsOneWidget);
     expect(find.text('100%'), findsOneWidget);
     expect(receipts.single.processed, 2);
+  });
+
+  for (final language in ['ar', 'en']) {
+    testWidgets('$language copies only the selected verified receipt summary', (tester) async {
+      final driver = _Driver(mounted());
+      final clipboard = <String>[];
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await pump(tester, driver: driver, locale: Locale(language));
+      final button = k('deep-copy-verified-summary');
+      expect(button, findsNothing);
+      await tester.tap(k('deep-run'));
+      await tester.pump();
+      expect(button, findsNothing);
+      driver.processed(12);
+      await tester.pump();
+      expect(button, findsNothing);
+      driver.finish(broker: const PreviewDeepBrokerSummary(fills: 3,
+          closedTrades: 1, equity: '10001.0000001', netProfit: '1.0000001',
+          openProfit: '0', maxDrawdown: '0.5', equityCurve: [
+            (openMs: 1743379200000, equity: 10000.0, drawdown: 0),
+          ]));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final data = jsonDecode(clipboard.single) as Map;
+      expect(data.keys.toSet(), {
+        'schema','simulation','market','timeframe','first_open_utc',
+        'end_exclusive_utc','closed_candles','receipt_sha256','broker_summary',
+      });
+      expect(data['market'], 'BINANCE:BTCUSDT');
+      expect(data['closed_candles'], 365);
+      expect(data['first_open_utc'], '2025-03-31T00:00:00.000Z');
+      expect(data['end_exclusive_utc'], '2026-03-31T00:00:00.000Z');
+      expect(data['receipt_sha256'], 'a' * 64);
+      expect(data['broker_summary'], {
+        'fills': 3,'closed_trades': 1,'equity':'10001.0000001',
+        'net_profit':'1.0000001','open_profit':'0','max_bar_close_drawdown_amount':'0.5',
+      });
+      tester.state<ScrollableState>(find.byType(Scrollable).first)
+          .position.jumpTo(0);
+      await tester.pumpAndSettle();
+      final shorter = k('deep-period-sixMonths').hitTestable();
+      expect(shorter, findsOneWidget);
+      await tester.tap(shorter);
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+      expect(clipboard, hasLength(1));
+    });
+  }
+
+  test('unverified or malformed summaries cannot become clipboard content', () {
+    final coverage = mounted(budget: 50);
+    final window = (start: DateTime.utc(2026, 1, 1),end: DateTime.utc(2026, 3, 31));
+    for (final (count, sha) in [(89, 'a' * 64), (3, 'a' * 64), (89, 'arbitrary')]) {
+      expect(previewDeepSummaryJson(coverage,
+          PreviewDeepReceipt(window: window, processed: count, sha256: sha)), isNull);
+    }
+    final day = (start: window.start, end: window.start.add(const Duration(days: 1)));
+    expect(previewDeepSummaryJson(coverage,
+      PreviewDeepReceipt(window: day, processed: 1, sha256: 'a' * 64,
+        broker: const PreviewDeepBrokerSummary(fills: 1, closedTrades: 0,
+         equity: 'not numeric', netProfit: '0', openProfit: '0', maxDrawdown: '0'))), isNull);
   });
 
   testWidgets('cancellation waits and drops late terminal reports',
