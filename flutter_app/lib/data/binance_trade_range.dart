@@ -27,7 +27,7 @@ typedef BinanceTradeRangeBar = ({
 /// window. A real trade, not inferred OHLC order, witnesses every bar close.
 final class BinanceTradeRange {
   BinanceTradeRange._(
-      this.symbol, this.tickUnits, this.cutoffUtcMs, this.trades);
+      this.symbol, this.tickUnits, this.cutoffUtcMs, this.trades, this.assets);
 
   static const limit = 1000;
   static const _scale = 100000000;
@@ -37,6 +37,10 @@ final class BinanceTradeRange {
 
   final String symbol;
   final int tickUnits;
+
+  /// Exact denominations from the verified exchangeInfo symbol; old
+  /// injected snapshots can remain unlabelled rather than guessing units.
+  final ({String base, String quote})? assets;
   final int cutoffUtcMs;
   final List<BinanceRangeTrade> trades;
 
@@ -186,6 +190,21 @@ final class BinanceTradeRange {
         market['filters'] is! List) {
       throw const FormatException('Unverified Spot market');
     }
+    final baseAsset = market['baseAsset'];
+    final quoteAsset = market['quoteAsset'];
+    ({String base, String quote})? assets;
+    if (market.containsKey('baseAsset') || market.containsKey('quoteAsset')) {
+      final assetCode = RegExp(r'^[A-Z0-9]{1,20}$');
+      if (baseAsset is! String ||
+          quoteAsset is! String ||
+          !assetCode.hasMatch(baseAsset) ||
+          !assetCode.hasMatch(quoteAsset) ||
+          baseAsset == quoteAsset ||
+          '$baseAsset$quoteAsset' != symbol) {
+        throw const FormatException('Invalid Spot base/quote denomination');
+      }
+      assets = (base: baseAsset, quote: quoteAsset);
+    }
     final filters = (market['filters'] as List)
         .where((e) => e is Map && e['filterType'] == 'PRICE_FILTER');
     if (filters.length != 1) throw const FormatException('Ambiguous tick size');
@@ -236,7 +255,7 @@ final class BinanceTradeRange {
     if (trades.isEmpty)
       throw const FormatException('No trades at snapshot cutoff');
     return BinanceTradeRange._(
-        symbol, tickUnits, cutoffUtcMs, List.unmodifiable(trades));
+        symbol, tickUnits, cutoffUtcMs, List.unmodifiable(trades), assets);
   }
 
   static bool _positiveQuantity(String raw) =>
@@ -266,11 +285,11 @@ final class BinanceTradeRange {
 
     Future<Object?> get(String path, Map<String, String> query, int cap) async {
       ensureCurrent();
-      final request =
-          http.AbortableRequest('GET', Uri.https('api.binance.com', path, query),
-              abortTrigger: abort)
-            ..followRedirects = false
-            ..headers['Accept'] = 'application/json';
+      final request = http.AbortableRequest(
+          'GET', Uri.https('api.binance.com', path, query),
+          abortTrigger: abort)
+        ..followRedirects = false
+        ..headers['Accept'] = 'application/json';
       final response =
           await owned.send(request).timeout(const Duration(seconds: 15));
       ensureCurrent();

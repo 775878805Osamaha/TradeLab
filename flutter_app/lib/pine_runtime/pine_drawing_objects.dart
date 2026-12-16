@@ -83,6 +83,7 @@ final class _PineDrawingObjects extends StatelessWidget {
     required this.apply,
     required this.groupHidden,
     required this.dataStatus,
+    required this.openBatch,
   });
 
   final Listenable revision;
@@ -90,6 +91,7 @@ final class _PineDrawingObjects extends StatelessWidget {
   final bool Function(PineWitnessTrend) canSelect, canLocate;
   final Future<bool> Function(PineWitnessTrend, _DrawingObjectAction) apply;
   final bool Function() groupHidden, canDuplicate;
+  final VoidCallback openBatch;
   final String? Function(BuildContext, PineWitnessTrend) dataStatus;
 
   @override
@@ -117,6 +119,14 @@ final class _PineDrawingObjects extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(l('لا توجد رسومات للشموع المعروضة',
                           'No drawings on revealed candles')),
+                    ),
+                  if (drawings.length >= 2)
+                    PreviewRow(
+                      key: const Key('drawing-object-open-batch'),
+                      title: l('تحديد عدة رسومات', 'Select multiple drawings'),
+                      subtitle: l('إخفاء أو إظهار المحدد دفعة واحدة',
+                          'Hide or show the selection together'),
+                      onTap: openBatch,
                     ),
                   for (final (index, drawing) in drawings.indexed)
                     _row(context, drawing, index),
@@ -198,6 +208,92 @@ final class _PineDrawingObjects extends StatelessWidget {
           ]),
         ]),
       ),
+    );
+  }
+}
+
+typedef _DrawingVisibilityBatch = ({
+  List<PineWitnessTrend> targets,
+  bool hidden,
+});
+
+final class _DrawingBatchPanel extends StatefulWidget {
+  const _DrawingBatchPanel(this.drawings);
+  final List<PineWitnessTrend> drawings;
+
+  @override
+  State<_DrawingBatchPanel> createState() => _DrawingBatchPanelState();
+}
+
+final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
+  final _selected = <int>{};
+
+  void _submit(bool hidden) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final targets = List<PineWitnessTrend>.unmodifiable([
+      for (final (i, drawing) in widget.drawings.indexed)
+        if (_selected.contains(i)) drawing,
+    ]);
+    if (targets.any((d) => d.hidden != hidden)) {
+      Navigator.pop(context, (targets: targets, hidden: hidden));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    bool canChangeTo(bool hide) =>
+        _selected.any((i) => widget.drawings[i].hidden != hide);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(liveRegion: true, child: Text(
+          l('المحدد: ${_selected.length}', 'Selected: ${_selected.length}'),
+          key: const Key('drawing-batch-count'),
+        )),
+        Text(l('تتغيّر رؤية العناصر المحددة فقط. إخفاء جميع الرسومات لا يتغيّر.',
+            'Changes individual visibility only. The hide-all switch stays unchanged.'),
+            style: TextStyle(color: p.muted)),
+        for (final (i, drawing) in widget.drawings.indexed)
+          Builder(builder: (context) {
+            final label = '${_drawingObjectLabel(context, drawing.kind)} ${i + 1}';
+            final shown = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
+            final checked = _selected.contains(i);
+            return PreviewAction(
+              key: ValueKey('drawing-batch-item-$i'),
+              label: '$label · $shown',
+              visibleLabel: '$label · $shown',
+              icon: checked ? Icons.check : Icons.circle_outlined,
+              showLabel: true,
+              selected: checked,
+              onPressed: () => setState(() {
+                if (checked) {
+                  _selected.remove(i);
+                } else {
+                  _selected.add(i);
+                }
+              }),
+            );
+          }),
+        const SizedBox(height: 6),
+        Wrap(spacing: 4, runSpacing: 4, children: [
+          PreviewAction(
+            key: const Key('drawing-batch-hide'),
+            label: l('إخفاء المحدد', 'Hide selected'),
+            icon: Icons.visibility_off_outlined,
+            showLabel: true,
+            onPressed: canChangeTo(true) ? () => _submit(true) : null,
+          ),
+          PreviewAction(
+            key: const Key('drawing-batch-show'),
+            label: l('إظهار المحدد', 'Show selected'),
+            icon: Icons.visibility_outlined,
+            showLabel: true,
+            onPressed: canChangeTo(false) ? () => _submit(false) : null,
+          ),
+        ]),
+      ]),
     );
   }
 }

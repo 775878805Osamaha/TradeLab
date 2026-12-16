@@ -61,14 +61,28 @@ abstract final class BinanceSpotBaseQuantity {
             : BigInt.parse(fraction.padRight(_digits, '0')));
   }
 
-  static String label(BigInt quantity) {
-    final sign = quantity.isNegative ? '-' : '';
-    final amount = quantity.abs();
-    final whole = amount ~/ _scale;
-    final fraction = (amount % _scale)
-        .toString()
-        .padLeft(_digits, '0')
-        .replaceFirst(RegExp(r'0+$'), '');
-    return fraction.isEmpty ? '$sign$whole' : '$sign$whole.$fraction';
-  }
+  static String label(BigInt quantity) =>
+      _priceAmount(quantity, _scale, _digits);
+}
+
+/// Quote-asset notional = sum of individual price × quantity products.
+/// Price is scaled by 1e8 and quantity by 1e22. Never derive quote volume
+/// from aggregate base quantity and the last price.
+abstract final class BinanceSpotQuoteNotional {
+  static const _digits = 30;
+  static final _scale = BigInt.from(10).pow(_digits);
+
+  static String label(BigInt quantity) =>
+      _priceAmount(quantity, _scale, _digits);
+}
+
+String _priceAmount(BigInt quantity, BigInt scale, int digits) {
+  final sign = quantity.isNegative ? '-' : '';
+  final amount = quantity.abs();
+  final whole = amount ~/ scale;
+  final fraction = (amount % scale)
+      .toString()
+      .padLeft(digits, '0')
+      .replaceFirst(RegExp(r'0+$'), '');
+  return fraction.isEmpty ? '$sign$whole' : '$sign$whole.$fraction';
 }

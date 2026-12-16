@@ -577,6 +577,17 @@ void main() {
     expect(t.widget<Text>(areaCoverage).data,
         contains('${va.occupied}/${va.total}'));
     if (public != null) {
+      // Independent Decimal/CSV tally from the checksum-matched Binance Vision
+      // 2025-12-01 ETHUSDT archive (SHA-256 9b5f02f3376339a5bb4a2f0038b5cb31e42973740c8bebb70083fa74ef11b9ca).
+      // There are 44 equally occupied bands; 28430 is at the exact midpoint.
+      expect((poc.firstCell.row, poc.firstCell.block, poc.count),
+          (28430, 0, 2));
+      expect(receipt.profile.witness(poc.firstCell).aggregateId, 1818734711);
+      expect(t.widget<Text>(witnessKey).data, contains('#1818734711'));
+      expect(t.widget<Text>(witnessTime).data, '2025-12-01T10:01:06.956Z');
+      expect((va.lowRow, va.highRow, va.occupied, va.total),
+          (28415, 28455, 82, 115));
+      expect(t.widget<Text>(areaCoverage).data, contains('82/115'));
       expect(t.widget<Text>(areaBounds).data, 'VAL 2841.5 · VAH 2845.59');
     }
     final evidenceVa = Platform.environment['TRADELAB_TPO_VALUE_AREA_EVIDENCE'];

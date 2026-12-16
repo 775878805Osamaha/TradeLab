@@ -46,7 +46,7 @@ from pine_tabular_collections import (
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS, PineDrawingRef, PineDrawingError, PineDrawingStore
 from pine_collections import (
     PineArray, PineCollectionError, ARRAY_FACTORIES, ARRAY_OPTION_SIGNATURES,
-    ARRAY_ORDER_METHODS, construct_array, dispatch_array,
+    ARRAY_ORDER_METHODS, ARRAY_VALUE_ARITIES, construct_array, dispatch_array,
 )
 from pine_array_udt_order import sort_udt_array
 
@@ -2265,6 +2265,29 @@ class PineRuntime:
                 if values <= {"int","float"}:
                     constant_v5_division = v5 and (e.token.line, e.token.column) in self.program.v5_constant_divisions
                     return "float" if "float" in values or (e.value == "/" and not constant_v5_division) else "int"
+            if e.tag == "array_ctor":
+                return f"array<{e.value}>"
+            if (e.tag == "invoke" and ("method", e.value) not in self.functions
+                    and len(e.args) - 1 == ARRAY_VALUE_ARITIES.get(e.value)):
+                container = inferred_expression(e.args[0], requested)
+                if container and container.startswith("array<"):
+                    return container[6:-1]
+            if e.tag == "call" and "." in e.value:
+                target, method = e.value.rsplit(".", 1)
+                arity = ARRAY_VALUE_ARITIES.get(method)
+                if target == "array" and "array" not in current and ("function", e.value) not in self.functions:
+                    if e.value[6:] in ARRAY_FACTORIES and method.startswith("new_"):
+                        return f"array<{method[4:]}>"
+                    if arity is not None and len(e.args) == arity + 1:
+                        container = inferred_expression(e.args[0], requested)
+                        if container and container.startswith("array<"):
+                            return container[6:-1]
+                elif (arity is not None and len(e.args) == arity
+                      and ("function", e.value) not in self.functions
+                      and ("method", method) not in self.functions):
+                    container = inferred_expression(replace(e, tag="name", value=target, args=()), requested)
+                    if container and container.startswith("array<"):
+                        return container[6:-1]
             if e.tag=="call":
                 if e.value in CALENDAR_PARTS or e.value == "timestamp":
                     return "int"

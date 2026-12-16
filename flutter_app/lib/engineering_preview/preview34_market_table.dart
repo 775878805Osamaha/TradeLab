@@ -73,20 +73,30 @@ final class PreviewSpot24hWindow {
     required this.baseVolume,
     required this.quoteVolume,
     required this.tradeCount,
+    required this.weightedAverage,
+    required this.printRange,
   });
 
   final int startTime;
   final String open, high, low, last, baseVolume, quoteVolume;
   final int tradeCount;
 
+  /// Reported aggregate turnover per unit, checked against the same window.
+  /// This is not the chart's session/anchored VWAP.
+  final String? weightedAverage;
+
+  /// Provider IDs for this one Spot symbol, not downloadable trade coverage.
+  final ({int first, int last})? printRange;
+
   static final _decimal = RegExp(r'^([0-9]{1,16})(?:\.([0-9]{1,18}))?$');
 
-  static ({String text, BigInt units})? _parse(Object? value) {
+  static ({String text, BigInt units, int places})? _parse(Object? value) {
     if (value is! String || value.length > 35) return null;
     final parsed = _decimal.firstMatch(value);
     if (parsed == null || parsed.end != value.length) return null;
-    return (text: value, units: BigInt.parse(
-      '${parsed[1]}${(parsed[2] ?? '').padRight(18, '0')}',
+    final fraction = parsed[2] ?? '';
+    return (text: value, places: fraction.length, units: BigInt.parse(
+      '${parsed[1]}${fraction.padRight(18, '0')}',
     ));
   }
 
@@ -105,10 +115,28 @@ final class PreviewSpot24hWindow {
         last.units < low.units || last.units > high.units ||
         (count == 0 && (base.units.sign != 0 || quote.units.sign != 0)) ||
         (count > 0 && (base.units.sign <= 0 || quote.units.sign <= 0))) return null;
+    final firstId = data['firstId'], lastId = data['lastId'];
+    final printRange = count > 0 && firstId is int && lastId is int &&
+        firstId >= 0 && lastId >= firstId && lastId <= 9007199254740991 &&
+        lastId - firstId + 1 == count
+        ? (first: firstId, last: lastId)
+        : null;
+    final average = _parse(data['weightedAvgPrice']);
+    String? weightedAverage;
+    if (count > 0 && average != null && average.units >= low.units &&
+        average.units <= high.units) {
+      // With both operands in 10^-18 units this compares exact products.
+      // Allow less than one displayed price unit for provider rounding.
+      final turnover = quote.units * BigInt.from(10).pow(18);
+      final quantum = BigInt.from(10).pow(18 - average.places);
+      if ((average.units * base.units - turnover).abs() < quantum * base.units) {
+        weightedAverage = average.text;
+      }
+    }
     return PreviewSpot24hWindow._(
       startTime: start, open: open.text, high: high.text, low: low.text,
       last: last.text, baseVolume: base.text, quoteVolume: quote.text,
-      tradeCount: count,
+      tradeCount: count, weightedAverage: weightedAverage, printRange: printRange,
     );
   }
 }

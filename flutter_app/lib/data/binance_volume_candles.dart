@@ -11,6 +11,7 @@ typedef BinanceVolumeCandle = ({
   int low,
   int close,
   BigInt volume,
+  BigInt quoteNotional,
   int trades,
 });
 
@@ -34,14 +35,17 @@ final class BinanceVolumeCandles {
       final open = trades[interval.firstTradeOrdinal].priceUnits;
       final close = trades[interval.lastTradeOrdinal].priceUnits;
       var high = open, low = open;
-      var volume = BigInt.zero;
+      var volume = BigInt.zero, quoteNotional = BigInt.zero;
       for (var i = interval.firstTradeOrdinal;
           i <= interval.lastTradeOrdinal;
           i++) {
         final trade = trades[i];
         high = math.max(high, trade.priceUnits);
         low = math.min(low, trade.priceUnits);
-        volume += BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+        final quantity =
+            BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+        volume += quantity;
+        quoteNotional += BigInt.from(trade.priceUnits) * quantity;
       }
       candles.add((
         interval: interval,
@@ -50,6 +54,7 @@ final class BinanceVolumeCandles {
         low: low,
         close: close,
         volume: volume,
+        quoteNotional: quoteNotional,
         trades: interval.lastTradeOrdinal - interval.firstTradeOrdinal + 1
       ));
     }
@@ -61,6 +66,28 @@ final class BinanceVolumeCandles {
         sourceOrdinalOf: (candle) => candle.interval.boundaryWitnessOrdinal,
         sourceUtcOf: (candle) => candle.interval.boundaryWitnessUtcMs,
       ),
+    );
+  }
+
+  /// Confirmed empty elapsed buckets between two adjacent observed candles.
+  /// The earlier right witness is the next candle's first print, so there
+  /// were no intervening raw trades. Neither response edge qualifies.
+  ({int startUtcMs, int endUtcMs, int buckets})? emptyIntervalsBefore(
+      int eventIndex) {
+    final events = tape.events;
+    if (eventIndex < 1 || eventIndex >= events.length) return null;
+    final before = events[eventIndex - 1].interval;
+    final next = events[eventIndex].interval;
+    final span = next.startUtcMs - before.endUtcMs;
+    final duration = before.endUtcMs - before.startUtcMs;
+    if (span <= 0 ||
+        span % duration != 0 ||
+        before.boundaryWitnessOrdinal != next.firstTradeOrdinal ||
+        before.lastTradeOrdinal + 1 != next.firstTradeOrdinal) return null;
+    return (
+      startUtcMs: before.endUtcMs,
+      endUtcMs: next.startUtcMs,
+      buckets: span ~/ duration,
     );
   }
 

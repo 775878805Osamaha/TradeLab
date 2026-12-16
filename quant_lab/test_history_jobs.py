@@ -89,6 +89,41 @@ class HistoryJobsTest(unittest.TestCase):
         self.assertEqual(resumed.resumed, accepted.published)
         self.assertEqual(len(downloaded), 1)
 
+    def test_later_committed_pin_mismatch_stops_before_downloading_earlier_period(self):
+        from io import BytesIO
+        from history_engine.binance_archive import verify_binance_archive
+        from history_engine.test_binance_archive import checksum, package, row, start
+
+        downloads = []
+        @contextmanager
+        def verified(key, *, now, check_cancelled, expected_sha256, **_):
+            downloads.append(key.provenance_id)
+            opened = start(key)
+            blob = package(key, (row(opened+i*FRAME, FRAME, unit=1000) for i in range(600)))
+            with verify_binance_archive(key, BytesIO(blob), checksum(key, blob),
+                    now=now, expected_sha256=expected_sha256, check_cancelled=check_cancelled) as archive:
+                yield archive
+
+        first, later = "2025-01-01", "2025-01-02"
+        initial = sync_binance_archives(self.store, self.key, (later,),
+                                        bucket="daily", downloader=verified)
+        pin = self.store.part_digest(self.key, initial.published[0])
+        known = tuple(self.store.iter_rows(self.key))
+        self.assertEqual(len(known), 600)
+        downloads.clear()
+        with self.assertRaisesRegex(ValueError, "committed archive edition"):
+            sync_binance_archives(self.store, self.key, (first, later), bucket="daily",
+                                  pins={later: "b"*64}, downloader=verified)
+        self.assertEqual(downloads, [])
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), known)
+
+        retried = sync_binance_archives(self.store, self.key, (first, later), bucket="daily",
+                                        pins={later: pin}, downloader=verified)
+        self.assertEqual(retried.newly_verified_rows, 600)
+        self.assertEqual(retried.resumed, initial.published)
+        self.assertEqual(tuple(downloads), retried.published)
+        self.assertEqual(tuple(self.store.iter_rows(self.key))[-600:], known)
+
     def test_cancel_rolls_back_partial_then_reverifies_before_resuming(self):
         original = self.store.ingest
         ingested = 0

@@ -400,7 +400,8 @@ void main() {
         'lastPrice': '123.45678900', 'priceChangePercent': '-2.75',
         'openPrice': '126.94682600', 'highPrice': '130.05000000',
         'lowPrice': '121.45000000', 'volume': '10000.12345678',
-        'quoteVolume': '1500027.69382910', 'count': 532,
+        'quoteVolume': '1250015.43209750', 'weightedAvgPrice': '125.00000000',
+        'firstId': 7000, 'lastId': 7531, 'count': 532,
       } : (body['quotes']['ETHUSDT']['response'] as Map).cast<String, dynamic>();
       final admitted = PreviewMarketStat.decode('ETHUSDT', raw, now);
       final quotes = ValueNotifier<Map<String, PreviewMarketStat>>({'ETHUSDT': admitted});
@@ -477,6 +478,12 @@ void main() {
       final footerCenter = t.getCenter(_key('preview34-quote-trades'));
       expect(footerCenter.dy, inInclusiveRange(0, 710));
       await captureDetails('volume');
+      expect(metric('weighted-average'), raw['weightedAvgPrice']);
+      expect(metric('trade-id-range'), "#${raw['firstId']} / #${raw['lastId']}");
+      await t.ensureVisible(_key('preview34-quote-trade-id-note'));
+      await t.pumpAndSettle();
+      expect(_key('preview34-quote-trade-id-note').hitTestable(), findsOneWidget);
+      await captureDetails('trade-window');
       now += 120000;
       // Even when the old value remains in the dependency, the already-open
       // snapshot stays frozen while a new route must reject the stale entry.

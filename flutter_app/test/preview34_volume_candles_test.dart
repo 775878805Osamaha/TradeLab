@@ -62,6 +62,51 @@ String q(BigInt amount) => BinanceSpotBaseQuantity.label(amount);
 
 void main() {
   test(
+      'spot denominations and quote products do not cross symbols or empty intervals',
+      () {
+    final source = [
+      ...fixture.take(8),
+      trade(8, 5999, 9901, '0.002'),
+      trade(9, 6500, 10000, '10000'),
+    ];
+    final market = {
+      'symbol': 'ETHUSDT',
+      'baseAsset': 'ETH',
+      'quoteAsset': 'USDT',
+      'status': 'TRADING',
+      'isSpotTradingAllowed': true,
+      'filters': [
+        {'filterType': 'PRICE_FILTER', 'tickSize': '0.01000000'}
+      ]
+    };
+    BinanceTradeRange admitEth(Object metadata) => BinanceTradeRange.admit(
+        symbol: 'ETHUSDT',
+        exchangeInfo: {
+          'symbols': [metadata]
+        },
+        individualTrades: source,
+        cutoffUtcMs: base + 100000);
+    final eth = admitEth(market);
+    expect(eth.assets, (base: 'ETH', quote: 'USDT'));
+    expect(admit(source).assets, isNull);
+    expect(
+        () => admitEth({...market, 'baseAsset': 'BTC'}), throwsFormatException);
+    final candles = BinanceVolumeCandles.fromSnapshot(eth, intervalMs: 1000);
+    expect(
+        BinanceSpotQuoteNotional.label(candles.tape.events.first.quoteNotional),
+        '54.1592000000000000000101');
+    expect(candles.emptyIntervalsBefore(0), isNull);
+    expect(candles.emptyIntervalsBefore(1), isNull);
+    expect(candles.emptyIntervalsBefore(2),
+        (startUtcMs: base + 3000, endUtcMs: base + 5000, buckets: 2));
+    expect(candles.emptyIntervalsBefore(3), isNull);
+    final noRight = BinanceVolumeCandles.fromSnapshot(eth,
+        intervalMs: 1000, revealedSourceCount: source.length - 1);
+    expect(noRight.emptyIntervalsBefore(2), isNull,
+        reason: 'an unwitnessed terminal boundary creates no reported gap');
+  });
+
+  test(
       'exact OHLCV, ID order at equal UTC, partial edge removal and right visibility',
       () {
     final snapshot = admit(fixture);
@@ -265,8 +310,10 @@ void main() {
     await t.tap(tile);
     await t.pumpAndSettle();
     expect(ordinary, findsNothing);
-    expect(t.element(find.byKey(
-      const Key('preview34-canvas-area'), skipOffstage: false)), same(original));
+    expect(
+        t.element(find.byKey(const Key('preview34-canvas-area'),
+            skipOffstage: false)),
+        same(original));
     expect(ModalRoute.of(t.element(inline)), same(rawRoute));
     final plot = find.byKey(const Key('preview34-binance-volume-plot'));
     final total = find.byKey(const Key('preview34-binance-volume-selected'));
@@ -337,6 +384,12 @@ void main() {
     expect(t.widget<Text>(total).data,
         isNot('Base volume: ${q(last.volume)} · ${last.trades} trades'));
 
+    if (public != null) {
+      expect(find.text('Width and volume use BTC; prices use USDT.'),
+          findsOneWidget);
+      expect(find.byKey(const Key('preview34-binance-volume-quote-notional')),
+          findsOneWidget);
+    }
     if (public == null) {
       // First full second contains raw trade #2005 at 1900 ms. The new
       // right witness need not be the same candle object or source index.

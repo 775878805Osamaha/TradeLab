@@ -139,6 +139,9 @@ _METHOD_ARITIES = {
 }
 
 ARRAY_METHODS = frozenset(_METHOD_ARITIES)
+# These calls produce the stored element, including a typed na cell.
+ARRAY_VALUE_ARITIES = {name: _METHOD_ARITIES[name]
+                      for name in ("get", "first", "last", "pop", "shift", "remove")}
 ARRAY_ORDER_METHODS = frozenset({"sort", "sort_indices"})
 ARRAY_DISPERSION_METHODS = frozenset({"stdev", "variance"})
 _ARRAY_SEARCH_METHODS = frozenset({

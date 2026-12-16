@@ -2345,12 +2345,59 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     List<PineWitnessTrend> items() => fresh()
         ? _drawings.where(_drawingRevealed).toList(growable: false)
         : const [];
+    Future<void> openBatch() async {
+      if (!fresh() || !_tickerVisible || _drawingEditStart != null ||
+          _pending != null || _patternDraft.isNotEmpty || _freehand.isNotEmpty) return;
+      final observed = _drawings;
+      final lease = _visibleInspectorEpoch;
+      final source = _axisTimes;
+      final candidates = List<PineWitnessTrend>.unmodifiable(items());
+      if (candidates.length < 2) return;
+      final choice = await showPreviewPanel<_DrawingVisibilityBatch>(
+        context,
+        previewLabel(context, 'رؤية الرسومات المحددة', 'Selected drawing visibility'),
+        _DrawingBatchPanel(candidates),
+        fitContent: true,
+      );
+      if (choice == null || !fresh() || !_tickerVisible ||
+          lease != _visibleInspectorEpoch || !identical(source, _axisTimes) ||
+          !identical(observed, _drawings) || _drawingEditStart != null ||
+          _pending != null || _patternDraft.isNotEmpty || _freehand.isNotEmpty) return;
+
+      // Validate the whole transaction before changing any object. Indexes
+      // from the sheet are presentation only, not live list identifiers.
+      final targets = Set<PineWitnessTrend>.identity()..addAll(choice.targets);
+      final current = Set<PineWitnessTrend>.identity()..addAll(observed);
+      if (targets.isEmpty || targets.length != choice.targets.length ||
+          targets.any((d) => !current.contains(d) || !_drawingRevealed(d))) return;
+      final changed = Set<PineWitnessTrend>.identity()
+        ..addAll(targets.where((d) => d.hidden != choice.hidden));
+      if (changed.isEmpty) return;
+      setState(() {
+        _interruptInput(notify: false);
+        _recordDrawingChange();
+        final selected = _selectedDrawing;
+        if (selected != null && changed.contains(observed[selected])) {
+          _selectedDrawing = null;
+        }
+        _drawings = [
+          for (final d in observed)
+            if (changed.contains(d))
+              _fencePlotTextUpdate(d.copyWith(hidden: choice.hidden))
+            else d,
+        ];
+      });
+      _drawingObjectsRevision.value++;
+      _refreshDrawingObjects();
+    }
+
     await showPreviewPanel<void>(
       context,
       previewLabel(context, 'عناصر الرسم', 'Drawing objects'),
       _PineDrawingObjects(
         revision: _drawingObjectsRevision,
         items: items,
+        openBatch: openBatch,
         canSelect: (drawing) => fresh() && _canSelectObject(drawing),
         canLocate: (drawing) => fresh() && canLocate(drawing),
         groupHidden: () => fresh() && _drawingsHidden,

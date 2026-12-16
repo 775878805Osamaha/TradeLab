@@ -66,7 +66,10 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
             raise ValueError("invalid pinned archive SHA-256")
         plan.append((archive_key, part_id, expected))
 
-    published, resumed, processed = [], [], 0
+    # Qualify all locally committed editions before opening any download.
+    # An already knowable pin/coverage failure in a later part must not
+    # publish an earlier missing part. Missing parts still commit separately.
+    pending, resumed = [], []
     for archive_key, part_id, expected in plan:
         _check(cancelled)
         digest = store.part_digest(key, part_id, check_cancelled=lambda: _check(cancelled))
@@ -74,7 +77,12 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
             if expected is not None and expected != digest:
                 raise ValueError("committed archive edition differs from expected SHA-256")
             resumed.append(part_id)
-            continue
+        else:
+            pending.append((archive_key, part_id, expected))
+
+    published, processed = [], 0
+    for archive_key, part_id, expected in pending:
+        _check(cancelled)
         with ExitStack() as archive_scope:
             # Acquire/verify the download before taking the database write lock.
             archive = archive_scope.enter_context(downloader(

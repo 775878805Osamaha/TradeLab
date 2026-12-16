@@ -30,6 +30,43 @@ void main() {
     expect(stat.freshAt(timestamp + 90001), isFalse);
   });
 
+  test('weighted price uses same-window turnover and IDs match provider count', () {
+    final full = <String, Object?>{
+      ...valid,
+      'openTime': timestamp - 86400000,
+      'openPrice': '928.00',
+      'highPrice': '932.00',
+      'lowPrice': '920.00',
+      'volume': '3.00',
+      'quoteVolume': '2775.01000000',
+      'weightedAvgPrice': '925.00333333',
+      'count': 3,
+      'firstId': 7027898056,
+      'lastId': 7027898058,
+    };
+    PreviewSpot24hWindow window([Map<String, Object?> changed = const {}]) =>
+        PreviewMarketStat.decode('BTCUSDT', {...full, ...changed}, timestamp)
+            .rollingWindow!;
+    expect(window().weightedAverage, '925.00333333');
+    expect(window().printRange, (first: 7027898056, last: 7027898058));
+    for (final bad in [
+      '925.00333332', '925.00333335', '999.0', '-1', '9e2', ''
+    ]) {
+      expect(window({'weightedAvgPrice': bad}).weightedAverage, isNull);
+      expect(window({'weightedAvgPrice': bad}).printRange, isNotNull);
+    }
+    for (final bad in <Object?>[null, '7027898056', -1, 7027898057, 9007199254740992]) {
+      expect(window({'firstId': bad}).printRange, isNull);
+      expect(window({'firstId': bad}).weightedAverage, '925.00333333');
+    }
+    final empty = window({
+      'count': 0, 'volume': '0', 'quoteVolume': '0',
+      'firstId': -1, 'lastId': -1, 'weightedAvgPrice': '0',
+    });
+    expect(empty.weightedAverage, isNull);
+    expect(empty.printRange, isNull);
+  });
+
   test('stale, future, other-symbol and nonnumeric snapshots fail closed', () {
     for (final overrides in [
       {'closeTime': timestamp - 90001},

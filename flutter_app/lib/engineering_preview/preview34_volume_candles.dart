@@ -8,7 +8,8 @@ import '../data/causal_market_event_tape.dart';
 import 'preview34_ui.dart';
 
 class Preview34VolumeCandles extends StatefulWidget {
-  const Preview34VolumeCandles({super.key, required this.snapshot, this.inlineExit});
+  const Preview34VolumeCandles(
+      {super.key, required this.snapshot, this.inlineExit});
   final BinanceTradeRange snapshot;
   final VoidCallback? inlineExit;
 
@@ -113,6 +114,12 @@ class _VolumeState extends State<Preview34VolumeCandles> {
         ? null
         : tape.resolve(address, revealedSourceCount: tape.source.length);
     final selected = resolved?.display;
+    final assets = snapshot.assets;
+    final gap = resolved == null
+        ? null
+        : _data.emptyIntervalsBefore(resolved.eventIndex);
+    String utc(int ms) =>
+        DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
     final selectedIndex = (resolved?.eventIndex ?? (_first - 1)) - _first;
     return Scaffold(
         body: SafeArea(child: LayoutBuilder(builder: (context, box) {
@@ -125,7 +132,8 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                   key: const Key('preview34-binance-volume-exit'),
                   label: l('عودة للشارت', 'Back to chart'),
                   icon: Icons.arrow_back,
-                  onPressed: widget.inlineExit ?? () => Navigator.pop(context))),
+                  onPressed:
+                      widget.inlineExit ?? () => Navigator.pop(context))),
           Expanded(
               child: Text(l('شموع الحجم', 'Volume Candles'),
                   key: const Key('preview34-binance-volume-mode'),
@@ -147,6 +155,12 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                 l('جسم أعرض يعني حجم تداول فعلي أكبر وفق المقياس المحدد.',
                     'Wider bodies mean more actual traded quantity on the selected scale.'),
                 style: TextStyle(color: p.muted, fontSize: 12)),
+            if (assets != null)
+              Text(
+                  l('العرض والحجم بوحدة ${assets.base}، والأسعار بوحدة ${assets.quote}.',
+                      'Width and volume use ${assets.base}; prices use ${assets.quote}.'),
+                  key: const Key('preview34-binance-volume-units'),
+                  style: TextStyle(color: p.muted, fontSize: 12)),
             Wrap(children: [
               for (final duration in BinanceWitnessedTradeIntervals.supported)
                 SizedBox(
@@ -218,7 +232,9 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                                       : _bars.length - 1)
                               : null)),
                 Expanded(
-                    child: Text(l('محور الفترات · UTC', 'Interval axis · UTC'),
+                    child: Text(
+                        l('فترات UTC، بدون مسافات للفترات الخالية',
+                            'UTC intervals · empty time collapsed'),
                         style: TextStyle(color: p.muted, fontSize: 12))),
               ]),
               SizedBox(
@@ -320,6 +336,21 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                   l('حجم الأصل: ${BinanceSpotBaseQuantity.label(selected.volume)} · ${selected.trades} صفقة',
                       'Base volume: ${BinanceSpotBaseQuantity.label(selected.volume)} · ${selected.trades} trades'),
                   key: const Key('preview34-binance-volume-selected')),
+              if (assets != null)
+                Text(
+                    l('قيمة الصفقات: ${BinanceSpotQuoteNotional.label(selected.quoteNotional)} ${assets.quote}',
+                        'Quote notional: ${BinanceSpotQuoteNotional.label(selected.quoteNotional)} ${assets.quote}'),
+                    key: const Key('preview34-binance-volume-quote-notional')),
+              if (gap != null) ...[
+                Text(
+                    l('${gap.buckets} فترات خالية مثبتة قبل هذه الشمعة.',
+                        '${gap.buckets} witnessed no-trade intervals before this candle.'),
+                    key: const Key('preview34-binance-volume-witnessed-gap')),
+                Text('[${utc(gap.startUtcMs)}, ${utc(gap.endUtcMs)})',
+                    textDirection: TextDirection.ltr,
+                    key: const Key('preview34-binance-volume-gap-utc'),
+                    style: TextStyle(color: p.muted, fontSize: 11)),
+              ],
               Text(
                 DateTime.fromMillisecondsSinceEpoch(
                         selected.interval.startUtcMs,

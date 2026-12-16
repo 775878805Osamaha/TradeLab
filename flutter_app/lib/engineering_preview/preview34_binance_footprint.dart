@@ -215,6 +215,12 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                 l('كميات الأصل الفعلية · جهة المبادر · الفترات المثبتة فقط.',
                     'Actual base-asset quantity · aggressor side · witnessed intervals only.'),
                 style: TextStyle(color: palette.muted, fontSize: 12)),
+            if (snapshot.assets case final assets?)
+              Text(
+                  l('الكميات بوحدة ${assets.base}، والأسعار بوحدة ${assets.quote}.',
+                      'Quantities in ${assets.base}; prices in ${assets.quote}.'),
+                  key: const Key('preview34-binance-footprint-units'),
+                  style: TextStyle(color: palette.muted, fontSize: 12)),
             Wrap(children: [
               for (final duration in BinanceTradeFootprint.supportedIntervals)
                 SizedBox(
