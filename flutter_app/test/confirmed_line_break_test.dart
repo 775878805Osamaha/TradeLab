@@ -38,6 +38,87 @@ class _PageWitness extends NavigatorObserver {
 }
 
 void main() {
+  final rawReceipt = Platform.environment['TRADELAB_COMPARE_PUBLIC_15M_RECEIPT'];
+  testWidgets('inspects exact original OHLC and UTC on held Binance Line Break',
+      (t) async {
+    final output = Platform.environment['TRADELAB_LINE_BREAK_RAW_EVIDENCE'];
+    final archive = jsonDecode(File(rawReceipt!).readAsStringSync()) as Map;
+    expect(archive['provider'], 'Binance Spot');
+    expect(archive['interval'], '15m');
+    final rows = ((archive['series'] as Map)['BTCUSDT'] as List).cast<List>();
+    expect(rows, hasLength(80));
+    final source = [
+      for (final row in rows)
+        PineChartCandle(TradeCandle(
+          double.parse(row[2] as String), double.parse(row[3] as String),
+          double.parse(row[4] as String), double.parse(row[5] as String),
+          sourceVolume: double.parse(row[6] as String),
+        ), row[0] as int, row[1] as int),
+    ];
+    if (output != null) {
+      final icon = Platform.environment['TRADELAB_VISUAL_ICON_FONT'];
+      for (final (family, path) in [
+        ('LineRawLatin', '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf'),
+        ('LineRawArabic', '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf'),
+        if (icon != null) ('MaterialIcons', icon),
+      ]) {
+        final bytes = File(path).readAsBytesSync();
+        await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+      }
+    }
+    const root = Key('verified-line-break-raw-proof');
+    t.view.physicalSize = const Size(390, 770);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    Finder key(String suffix) => find.byKey(Key('preview34-line-break-$suffix'));
+    String text(String suffix) => t.widget<Text>(key(suffix)).data!;
+    for (final locale in ['en', 'ar']) {
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpWidget(RepaintBoundary(key: root, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: Locale(locale),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: ThemeData(fontFamily: output == null ? null : 'LineRawLatin',
+          fontFamilyFallback: output == null ? null : const ['LineRawArabic']),
+        home: Scaffold(body: Preview34HistoricalEventRoute(
+          symbol: 'BINANCE:BTCUSDT', interval: '15m', source: source,
+        )),
+      )));
+      await t.pumpAndSettle();
+      expect(key('original-candle'), findsNothing);
+      final selectedClose = DateTime.parse(text('source-time')).millisecondsSinceEpoch;
+      final raw = source.singleWhere((bar) => bar.closeUtcMs == selectedClose);
+      await t.ensureVisible(key('source-details'));
+      await t.tap(key('source-details'));
+      await t.pumpAndSettle();
+      expect(DateTime.parse(text('source-open-time')).millisecondsSinceEpoch, raw.openUtcMs);
+      for (final (field, price) in [
+        ('open', raw.candle.open), ('high', raw.candle.high),
+        ('low', raw.candle.low), ('close', raw.candle.close),
+      ]) {
+        expect(text('original-$field'), contains('$price'));
+      }
+      expect(text('market-close'), contains('${raw.candle.close}'));
+      if (output != null && locale == 'ar') {
+        await t.ensureVisible(key('original-candle'));
+        await t.pumpAndSettle();
+        final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+        await t.runAsync(() async {
+          final frame = await boundary.toImage();
+          try {
+            final png = (await frame.toByteData(format: ui.ImageByteFormat.png))!;
+            File(output).writeAsBytesSync(png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
+          } finally {
+            frame.dispose();
+          }
+        });
+      }
+      expect(t.takeException(), isNull);
+    }
+  }, skip: rawReceipt == null);
+
   test('optimized extrema match scanning oracle across 1200 source closes', () {
     for (final n in [1, 3, 5, 31]) {
       final rng = Random(12);

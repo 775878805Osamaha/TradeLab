@@ -693,6 +693,7 @@ final class _VerifiedArchiveReplayDriver
         Preview34AdjacentStrategyReplayDriver,
         Preview34CheckpointConfirmationDriver,
         Preview34CheckpointReopenDriver,
+        Preview34CheckpointComparisonDriver,
         Preview34BoundedDeepReplayDriver {
   _VerifiedArchiveReplayDriver(this._owner, this.interval);
   final Preview34DeepBacktestDriver _owner;
@@ -724,12 +725,31 @@ final class _VerifiedArchiveReplayDriver
 
   int? _lastVerifiedClose;
   String? _lastVerifiedFrame;
+  String? _lastVerifiedEquity;
   bool? _confirmationSupported;
   bool? _reopenSupported;
 
   @override
   bool get canReopenCheckpoint => !_closed && _owner._current() &&
       _reopenSupported == true && _lastVerifiedClose != null;
+
+  @override
+  bool get canCompareCheckpoint => canReopenCheckpoint &&
+      _lastVerifiedEquity != null && _lastVerifiedClose! - durationMs > firstOpenUtcMs;
+
+  @override
+  Future<Preview34ReplayEquityComparison> compareCheckpoint(int displayedCloseUtcMs) async {
+    if (!canCompareCheckpoint || displayedCloseUtcMs != _lastVerifiedClose) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
+    }
+    final displayed = (closeUtcMs: displayedCloseUtcMs, equity: _lastVerifiedEquity!);
+    late Preview34ReplayEquityPoint checkpoint;
+    await _readVerified(
+      displayedCloseUtcMs - durationMs, persist: false, reopening: true,
+      readOnlyComparison: (point) => checkpoint = point,
+    );
+    return (checkpoint: checkpoint, displayed: displayed);
+  }
 
   @override
   Future<List<PineChartCandle>> reopenLatestCheckpoint(int ceilingCloseUtcMs) async {
@@ -780,6 +800,7 @@ final class _VerifiedArchiveReplayDriver
     required bool persist,
     int? adjacentFrom,
     bool reopening = false,
+    void Function(Preview34ReplayEquityPoint)? readOnlyComparison,
   }) async {
     final first = _owner.coverage.firstUtc.millisecondsSinceEpoch;
     var cursor = (closeUtcMs - first) ~/ durationMs;
@@ -798,7 +819,7 @@ final class _VerifiedArchiveReplayDriver
     }
     var support = _confirmationSupported;
     var reopenSupport = _reopenSupported;
-    outcome = null;
+    if (readOnlyComparison == null) outcome = null;
     final cancellation = _request = PreviewDeepCancellation();
     var scope = {..._owner._scope, 'close_ms': closeUtcMs};
     try {
@@ -965,6 +986,10 @@ final class _VerifiedArchiveReplayDriver
         durationMs: durationMs,
         sealedThroughMs: sealedThroughMs,
       );
+      if (readOnlyComparison != null) {
+        readOnlyComparison((closeUtcMs: closeUtcMs, equity: equity));
+        return verified;
+      }
       outcome = (
         cursor: cursor,
         anchor: anchor,
@@ -974,6 +999,7 @@ final class _VerifiedArchiveReplayDriver
       _confirmationSupported = support;
       _reopenSupported = reopenSupport;
       _lastVerifiedFrame = frameSha;
+      _lastVerifiedEquity = equity;
       _lastVerifiedClose = closeUtcMs;
       return verified;
     } finally {

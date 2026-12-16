@@ -79,7 +79,8 @@ void main() {
     final candles = [
       for (final (i, v)
           in [100.0, 105.0, 110.0, 102.0, 99.0, 96.0, 98.0, 116.0].indexed)
-        PineChartCandle(TradeCandle(v, v, v, v), i * 60000, (i + 1) * 60000),
+        PineChartCandle(TradeCandle(v - 1, v + 2, v - 3, v),
+            i * 60000, (i + 1) * 60000),
     ];
     Future<void> reveal(int count) async {
       await t.pumpWidget(MaterialApp(
@@ -97,7 +98,19 @@ void main() {
         .data!;
     await reveal(candles.length);
     expect(raw(), contains('116.0'));
+    final toggle = find.byKey(const Key('preview34-line-break-source-details'));
+    await t.ensureVisible(toggle);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    String details(String field) => t.widget<Text>(find.byKey(
+        Key('preview34-line-break-original-$field'))).data!;
+    expect(details('high'), contains('118.0'));
+    expect(details('open'), contains('115.0'));
     await reveal(4);
+    expect(details('high'), contains('112.0'));
+    expect(details('low'), contains('107.0'));
+    expect(find.textContaining('118.0'), findsNothing);
+    expect(find.text('1970-01-01T00:02:00.000Z'), findsOneWidget);
     expect(raw(), contains('110.0'));
     expect(find.textContaining('116.0'), findsNothing);
     await reveal(3);
@@ -105,6 +118,16 @@ void main() {
     await reveal(candles.length);
     expect(raw(), contains('110.0'),
         reason: 'preserves the still-visible source witness');
+    final next = find.byKey(const Key('preview34-line-break-witness-next'));
+    await t.ensureVisible(next);
+    await t.tap(next);
+    await t.pumpAndSettle();
+    expect(details('high'), contains('101.0'));
+    await t.ensureVisible(toggle);
+    await t.tap(toggle);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-line-break-original-candle')),
+        findsNothing);
   });
   testWidgets('last 480 event window retains exact source anchor', (t) async {
     final source = [

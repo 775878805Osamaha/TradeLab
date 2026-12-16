@@ -41,6 +41,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   bool _saveFailed = false;
   bool _reopenFailed = false;
   bool _reopening = false;
+  bool _comparing = false, _compareFailed = false;
+  Preview34ReplayEquityComparison? _comparison;
   Timer? _playbackTimer;
   bool _playing = false;
   bool _foreground = true;
@@ -68,7 +70,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     });
     // The visible frame is the user's authority for these explicit actions.
     // Do not publish a newly saved or reopened frame from an inactive pane.
-    if (!foreground && (_saving || _reopening)) _cancel();
+    if (!foreground && (_saving || _reopening || _comparing)) _cancel();
   }
 
   void _stopPlayback() {
@@ -147,7 +149,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       }
       _busy = true;
       _saving = preserveSave;
-      _saveFailed = _failed = _reopenFailed = false;
+      _saveFailed = _failed = _reopenFailed = _compareFailed = false;
+      _comparison = null;
       _reopening = reopen;
       _target = closeUtcMs;
     });
@@ -211,6 +214,43 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     }
   }
 
+  Future<void> _compare(int displayedClose) async {
+    final driver = widget.driver;
+    if (!_foreground || _busy || _retiring || !_visible ||
+        _rows.last.closeUtcMs != displayedClose ||
+        driver is! Preview34CheckpointComparisonDriver ||
+        !(driver as Preview34CheckpointComparisonDriver).canCompareCheckpoint) return;
+    final stamp = ++_generation;
+    setState(() {
+      _stopPlayback();
+      _busy = _comparing = true;
+      _comparison = null;
+      _compareFailed = false;
+    });
+    try {
+      final comparison = await (driver as Preview34CheckpointComparisonDriver)
+          .compareCheckpoint(displayedClose);
+      if (!mounted || stamp != _generation || !identical(driver, widget.driver)) return;
+      if (comparison.displayed.closeUtcMs != displayedClose ||
+          comparison.checkpoint.closeUtcMs >= displayedClose) {
+        throw const FormatException('Unverified comparison window');
+      }
+      setState(() => _comparison = comparison);
+    } catch (_) {
+      if (mounted && stamp == _generation && identical(driver, widget.driver)) {
+        setState(() => _compareFailed = true);
+      }
+    } finally {
+      if (mounted && identical(driver, widget.driver)) {
+        if (stamp == _generation) {
+          setState(() => _busy = _comparing = false);
+        } else if (_retiring && stamp + 1 == _generation) {
+          setState(() => _retiring = false);
+        }
+      }
+    }
+  }
+
   void _cancel() {
     if (!_busy) return;
     _generation++;
@@ -218,7 +258,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     setState(() {
       _stopPlayback();
       if (_visible) _target = _rows.last.closeUtcMs;
-      _busy = _saving = _saveFailed = _reopening = _reopenFailed = false;
+      _busy = _saving = _saveFailed = _reopening = _reopenFailed =
+          _comparing = _compareFailed = false;
       // The native worker may still hold the session until its outstanding
       // call retires. Do not let a new seek race that disposal.
       _retiring = true;
@@ -272,7 +313,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       _outcome = null;
       _target = null;
       _retiring = _busy = _failed = _visible = _saving = _saveFailed =
-          _reopenFailed = _reopening = false;
+          _reopenFailed = _reopening = _comparing = _compareFailed = false;
+      _comparison = null;
     }
   }
 
@@ -297,6 +339,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
         (strategy as Preview34CheckpointConfirmationDriver).canConfirmCheckpoint;
     final canReopenCheckpoint = driver is Preview34CheckpointReopenDriver &&
         (driver as Preview34CheckpointReopenDriver).canReopenCheckpoint;
+    String comparisonUtc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
+        .toIso8601String().substring(0, 16).replaceFirst('T', ' ');
     final verified = _visible ? _outcome : null;
     final step = driver.durationMs;
     final firstOpen =
@@ -407,6 +451,20 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                 ),
               ),
             ),
+          if (_comparison case final comparison?) ...[
+            PreviewRow(
+              key: const ValueKey('preview34-replay-equity-comparison'),
+              title: l('حقوق المحاكاة عند النقطة: ${comparison.checkpoint.equity}',
+                  'Saved paper equity: ${comparison.checkpoint.equity}'),
+              subtitle: '${comparisonUtc(comparison.checkpoint.closeUtcMs)} UTC',
+            ),
+            PreviewRow(
+              key: const ValueKey('preview34-replay-equity-comparison-displayed'),
+              title: l('حقوق المحاكاة عند الإغلاق المعروض: ${comparison.displayed.equity}',
+                  'Displayed paper equity: ${comparison.displayed.equity}'),
+              subtitle: '${comparisonUtc(comparison.displayed.closeUtcMs)} UTC',
+            ),
+          ],
           // Keep one status line allocated before, during and after seeks:
           // the first verification must not pull the chart upward.
           Padding(
@@ -425,7 +483,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                     textDirection: position == null ? null : TextDirection.ltr,
                   ),
                 ),
-                if (_visible && (_failed || _retiring || _reopening || _reopenFailed)) ...[
+                if (_visible && (_failed || _retiring || _reopening || _reopenFailed || _comparing || _compareFailed)) ...[
                   const SizedBox(width: 8),
                   Flexible(
                     flex: 2,
@@ -434,6 +492,10 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                       child: Text(
                         _retiring
                             ? l('جارٍ إيقاف الطلب…', 'Stopping seek…')
+                            : _comparing
+                            ? l('جارٍ التحقق من المقارنة…', 'Checking checkpoint comparison…')
+                            : _compareFailed
+                            ? l('تعذّرت مقارنة نقطة سابقة موثقة', 'No earlier verified comparison')
                             : _reopening
                             ? l('جارٍ فتح نقطة محفوظة…', 'Reopening checkpoint…')
                             : _reopenFailed
@@ -541,6 +603,17 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                     onPressed: () => unawaited(_seek(position, reopen: true)),
                   )
                 : null;
+            final compareAction = driver is Preview34CheckpointComparisonDriver &&
+                (driver as Preview34CheckpointComparisonDriver).canCompareCheckpoint &&
+                canStep && position != null
+                ? PreviewAction(
+                    key: const Key('preview34-strategy-replay-compare'),
+                    icon: Icons.compare_arrows,
+                    label: l('قارن حقوق المحاكاة بنقطة سابقة', 'Compare paper equity with checkpoint'),
+                    showLabel: true,
+                    onPressed: () => unawaited(_compare(position)),
+                  )
+                : null;
             final narrow = constraints.maxWidth < 280;
             return Column(mainAxisSize: MainAxisSize.min, children: [
               Row(
@@ -566,6 +639,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                     ),
                   ],
                 ),
+              if (compareAction != null) Center(child: compareAction),
             ]);
           }),
         ],

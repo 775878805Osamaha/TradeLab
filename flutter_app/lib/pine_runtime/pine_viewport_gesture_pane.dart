@@ -342,7 +342,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   Future<void> _editDrawingCoordinates(PineWitnessTrend observed) async {
     if (observed.positionLocked ||
-        !(observed.kind.hasExactMarketCoordinates || observed.kind.isWave) ||
+        !(observed.kind.hasExactMarketCoordinates || observed.kind.isWave ||
+            observed.kind.isHarmonic) ||
+        observed.kind.isHarmonic &&
+            !PineHarmonicGeometry.valid(observed.kind, PineHarmonicGeometry.anchors(observed)) ||
         observed.kind.hasExactThirdPoint && observed.channelAnchor == null ||
         observed.kind.hasExactFourthPoint && observed.fourthAnchor == null ||
         !_tickerVisible || !_appInteractive || !_drawingRevealed(observed)) return;
@@ -374,13 +377,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final updated = observed.copyWith(
         first: value[0],
         last: observed.kind.hasExactSinglePoint ? value[0] : value[1],
-        channelAnchor: observed.kind.hasExactThirdPoint ? value[2] : null,
-        fourthAnchor: observed.kind.hasExactFourthPoint ? value[3] : null,
+        channelAnchor: observed.kind.hasExactThirdPoint || observed.kind.isHarmonic
+            ? value[2] : null,
+        fourthAnchor: observed.kind.hasExactFourthPoint || observed.kind.isHarmonic
+            ? value[3] : null,
+        fifthAnchor: observed.kind.isHarmonic && value.length == 5 ? value[4] : null,
         extraPathAnchors: observed.kind.isWave
             ? value.skip(2).toList(growable: false)
             : null);
     if (observed.kind == PineWitnessDrawingKind.triangle ||
-        observed.kind.isRawChannel || observed.kind.isCurved) {
+        observed.kind.isRawChannel || observed.kind.isCurved || observed.kind.isHarmonic) {
       final layout = _drawingLayout;
       if (layout == null || PineWitnessDrawingProjection.project(updated,
           _axisTimes, _viewport, layout._scale, layout._size) == null) return;
@@ -3204,7 +3210,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
             onTap: () => Navigator.pop(panel, _togglePositionLock),
           ),
-          if (observed.kind.hasExactMarketCoordinates || observed.kind.isWave)
+          if (observed.kind.hasExactMarketCoordinates || observed.kind.isWave || observed.kind.isHarmonic)
             PreviewRow(
               key: const Key('drawing-exact-coordinates'),
               title: previewLabel(panel, 'وقت الشمعة والسعر الأصلي', 'Candle time and raw price'),
@@ -3212,6 +3218,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   ? previewLabel(panel, 'ألغِ القفل لتغيير الموضع', 'Unlock to change coordinates')
                   : observed.kind.isWave
                       ? previewLabel(panel, 'تعديل جميع نقاط الموجة', 'Edit every wave pivot')
+                      : observed.kind.isHarmonic
+                          ? previewLabel(panel, 'تعديل جميع نقاط النموذج', 'Edit every pattern pivot')
                       : observed.kind.hasExactSinglePoint
                           ? previewLabel(panel, 'تعديل نقطة الرسم بدقة', 'Edit the anchor exactly')
                       : observed.kind.hasExactFourthPoint

@@ -78,7 +78,7 @@ void main() {
     testWidgets(
         'Preview chart draws manual harmonic patterns over synthetic candles (${ar ? 'ar' : 'en'})',
         (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -160,7 +160,7 @@ void main() {
           (tester.widget<CustomPaint>(plot).painter as dynamic).lines
               as List<PineWitnessTrend>;
 
-      await _capture(tester, figure, '$language-390-candles');
+      await _capture(tester, figure, '$language-320-candles');
       await tools();
       final abcd = find.text(ar ? 'نموذج ABCD' : 'ABCD pattern');
       expect(abcd, findsOneWidget);
@@ -224,12 +224,51 @@ void main() {
       await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
       await tap(key('drawing-open-appearance'));
       await tap(key('drawing-appearance-pattern-ratios'));
-      await _capture(tester, figure, '$language-390-pattern-settings');
+      await _capture(tester, figure, '$language-320-pattern-settings');
       await tap(key('drawing-appearance-apply'));
       expect((lines().last as dynamic).patternRatiosVisible, isFalse);
       await tap(undo);
       expect(lines().last, same(original));
-      await _capture(tester, figure, '$language-390-patterns');
+      for (var i = 0; i < 2; i++) {
+        final before = lines()[i];
+        final anchors = PineHarmonicGeometry.anchors(before);
+        final n = anchors.length - 1;
+        final old = anchors.last;
+        final previous = anchors[n - 1];
+        final price = old.price + (old.price > previous.price ? 0.125 : -0.125);
+        await tools();
+        await tap(key('drawing-open-objects'));
+        await tap(key('drawing-object-select-$i'));
+        await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+        await tap(key('drawing-exact-coordinates'));
+        await tap(key('drawing-coordinate-pivot-$n'));
+        Future<void> enter(Finder field, String text) async {
+          await tester.enterText(field, text);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+        await enter(key('drawing-coordinate-time-$n'),
+            PineDrawingMarketCoordinates.utcLabel(previous.openUtcMs));
+        await tap(key('drawing-coordinate-apply'));
+        expect(key('drawing-coordinate-time-$n'), findsOneWidget);
+        expect(lines()[i], same(before));
+        await enter(key('drawing-coordinate-time-$n'),
+            PineDrawingMarketCoordinates.utcLabel(old.openUtcMs));
+        await enter(key('drawing-coordinate-price-$n'), price.toString());
+        await _capture(tester, figure, '$language-320-pattern-exact-$i');
+        await tap(key('drawing-coordinate-apply'));
+        final updated = lines()[i];
+        expect(PineHarmonicGeometry.anchors(updated), orderedEquals([
+          ...anchors.take(n), (openUtcMs: old.openUtcMs, price: price),
+        ]));
+        final rendered = (tester.widget<CustomPaint>(plot).painter as dynamic).layout
+            as PineWitnessDrawingLayout;
+        expect(rendered.forDrawing(updated)?.harmonic?.labels, before.kind.patternLabels);
+        expect(updated.patternRatiosVisible, before.patternRatiosVisible);
+        await tap(undo);
+        expect(lines()[i], same(before));
+      }
+      await _capture(tester, figure, '$language-320-patterns');
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);

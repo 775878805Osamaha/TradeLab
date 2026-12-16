@@ -162,3 +162,20 @@ there is no new live observed-session scope, inferred calendar or fill.
 failing array expression on an unselected shortened candle and checks that
 it fails only when that candle is selected, plus independent [1]/[2] and
 gapped projection references and exact Replay continuation after restore.
+
+### Chart-context volume flow and PVI/NVI (v5/v6)
+
+`ta.iii`, `ta.nvi`, and `ta.pvi` are chart-derived `series float` values
+over admitted OHLCV. III is the signed per-bar close location multiplied by
+actual volume; a zero price range produces `na`. The positive and negative
+volume indices start at 1 and change by the relative close move on strictly
+rising and falling volume respectively. Ties do not change either index.
+Each index keeps only the previous committed volume and its running scalar;
+provisional recalculations use the same committed baseline until the bar closes.
+These variables are available in proved, positively offset HTF expressions;
+this does not relax the admission checks for other request modes.
+
+Sources: [Pine v6 language reference](https://www.tradingview.com/pine-script-reference/v6/)
+and [v5 namespace migration table](https://www.tradingview.com/pine-script-docs/migration-guides/to-pine-version-5/).
+Independent rational-oracle and checkpoint tests cover synthetic inputs and
+checksummed Binance Spot OHLCV; no native TradingView capture is claimed.

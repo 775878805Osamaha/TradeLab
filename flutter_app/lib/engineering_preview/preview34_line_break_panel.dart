@@ -239,6 +239,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   late int _lookback;
   int _firstEvent = 0;
   bool _followRevealedTail = true;
+  bool _showOriginalCandle = false;
   MarketEventAddress? _selected, _inspected;
   PineCloseLineBreak? _model;
   List<PriceBreakLine> _shown = const [];
@@ -265,6 +266,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
           oldWidget.symbol != widget.symbol) {
         _inspected = _selected = null;
         _followRevealedTail = true;
+        _showOriginalCandle = false;
       } else if ((widget.revealedSourceCount ?? widget.source.length) <
           (oldWidget.revealedSourceCount ?? oldWidget.source.length)) {
         // Rewind leaves the inspector on the last valid witness instead of
@@ -610,6 +612,31 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                 style: TextStyle(color: p.muted, fontSize: 12),
               ),
             ],
+            if (source != null && source.confirmed) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('preview34-line-break-source-details'),
+                  onPressed: () => setState(
+                    () => _showOriginalCandle = !_showOriginalCandle,
+                  ),
+                  icon: Icon(
+                    _showOriginalCandle ? Icons.expand_less : Icons.expand_more,
+                  ),
+                  label: Text(
+                    _showOriginalCandle
+                        ? l('طي شمعة السوق الأصلية', 'Hide original candle')
+                        : l('عرض شمعة السوق الأصلية', 'Inspect original candle'),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: p.ink,
+                    minimumSize: const Size(44, 44),
+                  ),
+                ),
+              ),
+              if (_showOriginalCandle)
+                _OriginalLineBreakCandle(candle: source),
+            ],
             Preview34EventWitnessNavigation(
               prefix: 'preview34-line-break',
               previous: selectedIndex > 0
@@ -623,6 +650,60 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// The exact confirmed market candle that caused the selected synthetic line.
+class _OriginalLineBreakCandle extends StatelessWidget {
+  const _OriginalLineBreakCandle({required this.candle});
+
+  final PineChartCandle candle;
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    String utc(int millis) =>
+        DateTime.fromMillisecondsSinceEpoch(millis, isUtc: true)
+            .toIso8601String();
+    final prices = candle.candle;
+    final fields = [
+      ('open', l('الافتتاح', 'Open'), prices.open),
+      ('high', l('الأعلى', 'High'), prices.high),
+      ('low', l('الأدنى', 'Low'), prices.low),
+      ('close', l('الإغلاق', 'Close'), prices.close),
+    ];
+    final p = PreviewPalette.of(context);
+    return Column(
+      key: const Key('preview34-line-break-original-candle'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l('افتتاح الشمعة المؤكدة (UTC)', 'Confirmed candle open (UTC)'),
+          style: TextStyle(color: p.muted, fontSize: 12),
+        ),
+        Text(
+          utc(candle.openUtcMs),
+          key: const Key('preview34-line-break-source-open-time'),
+          textDirection: TextDirection.ltr,
+          style: TextStyle(color: p.ink, fontSize: 12),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (final (id, label, price) in fields)
+                Text(
+                  '$label: \u2066$price\u2069',
+                  key: Key('preview34-line-break-original-$id'),
+                  style: TextStyle(color: p.ink, fontSize: 12),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

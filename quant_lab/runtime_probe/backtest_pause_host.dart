@@ -580,6 +580,27 @@ plot(close)
           openedFrame['frame_sha256'] == sha,
       'reopen did not return the exact signed earlier checkpoint',
     );
+    String equityOf(Map frame) =>
+        ((frame['strategy_step'] as Map)['post_fill'] as Map)['equity']
+            as String;
+    final shownFrame = displayedLater['sealed_frame'] as Map;
+    require(
+      equityOf(openedFrame) == equityOf(frame) &&
+          (shownFrame['close_ms'] as int) > (openedFrame['close_ms'] as int),
+      'comparison did not supply exact independently verified equity points',
+    );
+    final unchangedDisplay = await checkpointHost.deepReplaySeek(
+      {...identity, 'close_ms': 240000},
+      source: script,
+      inputs: const {},
+      persist: false,
+    );
+    require(
+      (unchangedDisplay['sealed_frame'] as Map)['frame_sha256'] ==
+          shownFrame['frame_sha256'],
+      'read-only comparison changed the displayed target receipt',
+    );
+
     final held = File('$directory/reopen_hold')..writeAsStringSync('hold');
     final entered = File('$directory/reopen_entered');
     final blocked = checkpointHost

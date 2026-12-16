@@ -72,9 +72,20 @@ final class Driver implements Preview34DeepReplayDriver {
 
 final class StrategyDriver extends Driver
     implements Preview34VerifiedStrategyReplayDriver, Preview34CheckpointConfirmationDriver,
-        Preview34CheckpointReopenDriver {
+        Preview34CheckpointReopenDriver, Preview34CheckpointComparisonDriver {
   @override
   bool canReopenCheckpoint = false;
+  @override
+  bool canCompareCheckpoint = false;
+  final comparisons = <int>[];
+  @override
+  Future<Preview34ReplayEquityComparison> compareCheckpoint(int displayedCloseUtcMs) async {
+    comparisons.add(displayedCloseUtcMs);
+    return (
+      checkpoint: (closeUtcMs: displayedCloseUtcMs-step, equity: '100.125'),
+      displayed: (closeUtcMs: displayedCloseUtcMs, equity: '102.750'),
+    );
+  }
   final reopenings = <int>[];
   @override
   Future<List<PineChartCandle>> reopenLatestCheckpoint(int ceilingCloseUtcMs) {
@@ -97,6 +108,37 @@ final class StrategyDriver extends Driver
 }
 
 void main() {
+  testWidgets('verified equity comparison leaves the visible Replay cursor unchanged',
+      (tester) async {
+    final driver = StrategyDriver()..canCompareCheckpoint = true;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+    ));
+    Finder by(String value) => find.byKey(ValueKey(value));
+    final compare = by('preview34-strategy-replay-compare');
+    expect(compare, findsNothing);
+    await tester.tap(by('preview34-deep-replay-date'));
+    await tester.pumpAndSettle();
+    await tester.enterText(by('preview34-history-date-input'), '2026-12-13 13:35');
+    await tester.pumpAndSettle();
+    await tester.tap(by('preview34-history-date-submit'));
+    await tester.pumpAndSettle();
+    driver.outcome = (cursor: 3, anchor: null, checkpointSaved: false, equity: '102.750');
+    driver.requests.single.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    await tester.tap(compare);
+    await tester.pumpAndSettle();
+    expect(driver.comparisons, [stop]);
+    expect(driver.requests, hasLength(1));
+    final result = tester.widget<PreviewRow>(by('preview34-replay-equity-comparison'));
+    expect(result.title, contains('100.125'));
+    expect(tester.widget<PreviewRow>(by('preview34-replay-equity-comparison-displayed')).title,
+        contains('102.750'));
+    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+        .historicalCandles.single.closeUtcMs, stop);
+  });
+
+
   testWidgets('date reopen uses an earlier exact ceiling without an ordinary seek',
       (tester) async {
     final driver = StrategyDriver()..canReopenCheckpoint = true;

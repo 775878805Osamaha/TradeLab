@@ -430,7 +430,8 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
             PreviewRow(key: const ValueKey('preview34-ctrader-update'),
               title: l('تحديث بيانات cTrader', 'Refresh cTrader data'),
               onTap: () => unawaited(client.syncSelectedAccount())),
-          if (client.syncedSymbol case final symbol? when client.canRead && onOpenChart != null)
+          if (client.syncedSymbol case final symbol? when client.canRead &&
+              client.sync == PreviewCTraderSync.historyReady && onOpenChart != null)
             PreviewRow(
               key: const ValueKey('preview34-ctrader-open-chart'),
               title: l('فتح شارت الوسيط', 'Open broker chart'),

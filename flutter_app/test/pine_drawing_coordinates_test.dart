@@ -230,6 +230,35 @@ void main() {
     expect(PineWitnessDrawingKind.anchoredText.hasExactMarketCoordinates, isFalse);
   });
 
+  test('harmonic exact pivots keep original price, leg order, and v1 shape', () {
+    const ticks = [1000000, 1005000, 1010000, 1015000, 1020000];
+    const prices = [100.0, 112.0, 105.0, 118.0, 114.125];
+    const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+    for (final kind in [
+      PineWitnessDrawingKind.abcd, PineWitnessDrawingKind.xabcd, PineWitnessDrawingKind.cypher,
+    ]) {
+      final pivots = [
+        for (var i = 0; i < kind.patternLabels.length; i++)
+          (openUtcMs: ticks[i], price: prices[i]),
+      ];
+      bool valid(List<PineWitnessAnchor> p, List<int> t, {bool log = false}) =>
+          PineDrawingMarketCoordinates.validAnchors(kind, p, t, logarithmic: log);
+      expect(valid(pivots, ticks, log: true), isTrue);
+      expect(valid(pivots, ticks.take(pivots.length - 1).toList()), isFalse);
+      expect(valid([...pivots]..[1] = pivots.first, ticks), isFalse);
+      expect(valid([...pivots]..[2] = (openUtcMs: ticks[2], price: 113.0), ticks), isFalse);
+      expect(valid([...pivots]..[0] = (openUtcMs: ticks[0], price: 0.0), ticks, log: true), isFalse);
+      final item = PineWitnessTrend(pivots[0], pivots[1], kind: kind,
+          channelAnchor: pivots[2], fourthAnchor: pivots[3],
+          fifthAnchor: pivots.length == 5 ? pivots[4] : null, palette: 2);
+      final restored = PineDrawingShelfCodec.decode(scope,
+          PineDrawingShelfCodec.encode(scope, [item], ticks), ticks).single;
+      expect(PineDrawingMarketCoordinates.anchors(restored), orderedEquals(pivots));
+      expect(restored.palette, 2);
+      expect(PineHarmonicGeometry.measure(restored, ticks), isNotEmpty);
+    }
+  });
+
   test('all Elliott pivots must be revealed, ordered and valid together', () {
     final opens = [for (var i = 0; i < 8; i++) 1000000 + i * 5000];
     final points = [

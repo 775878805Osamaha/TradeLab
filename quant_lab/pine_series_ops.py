@@ -7,7 +7,7 @@ from dataclasses import replace
 
 
 SERIES_TA_NAMES = frozenset(("barssince","valuewhen","cum","rising","falling"))
-VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt", "ta.wad", "ta.wvad"})
+VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt", "ta.wad", "ta.wvad", "ta.iii", "ta.nvi", "ta.pvi"})
 # Exact child-context variables that advance once per underlying bar; unlike
 # TA calls, ordinary local variables, or dynamic/history-dependent selectors,
 # re-reading them at a distinct lexical site does not change their state.
@@ -24,10 +24,23 @@ def numeric(v):
 class SeriesCall:
     def __init__(self,name):
         self.name=name
-        self.values=TAScalarWindow(maxlen=MAX_WINDOW)
+        self.values=TAScalarWindow(maxlen=1 if name in {"nvi", "pvi"} else MAX_WINDOW)
         self.running=None
 
     def update(self,*args):
+        if self.name in {"nvi", "pvi"}:
+            close, prior_close, volume = map(numeric, args)
+            baseline = self.running or 1.0
+            previous_volume = next(iter(self.values), 0)
+            qualifies = (volume < previous_volume if self.name == "nvi"
+                         else volume > previous_volume)
+            if close and prior_close and qualifies:
+                baseline += ((close - prior_close) / prior_close) * baseline
+            if not isfinite(baseline):
+                raise ValueError(f"ta.{self.name} result outside range")
+            self.running = baseline
+            self.values.append(volume)
+            return baseline
         if self.name=="sum":
             if len(args)!=2 or type(args[1]) is not int or not 1<=args[1]<=MAX_WINDOW:
                 raise ValueError("math.sum requires source and length in [1,5000]")

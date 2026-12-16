@@ -11,7 +11,9 @@ abstract final class PineDrawingMarketCoordinates {
   static List<PineWitnessAnchor> anchors(PineWitnessTrend drawing) =>
       drawing.kind.isWave
           ? PineWaveGeometry.anchors(drawing)
-          : [
+          : drawing.kind.isHarmonic
+              ? PineHarmonicGeometry.anchors(drawing)
+              : [
               drawing.first,
               if (!drawing.kind.hasExactSinglePoint) drawing.last,
               if (drawing.kind.hasExactThirdPoint)
@@ -23,6 +25,11 @@ abstract final class PineDrawingMarketCoordinates {
   static bool validAnchors(PineWitnessDrawingKind kind,
       List<PineWitnessAnchor> points, List<int> revealed,
       {required bool logarithmic}) {
+    if (kind.isHarmonic) {
+      return PineHarmonicGeometry.valid(kind, points) && points.every((p) =>
+          (!logarithmic || p.price > 0) &&
+          PineWitnessTrend._indexOfTime(revealed, p.openUtcMs) != null);
+    }
     if (kind.hasExactSinglePoint) {
       return points.length == 1 && points.single.price.isFinite &&
           (!logarithmic || points.single.price > 0) &&
@@ -223,7 +230,13 @@ final class _DrawingCoordinateEditorState
         Text(l('عدّل سعر النقطة ووقت افتتاح شمعة معروضة فقط.',
             'Edit the raw price and open time of an already revealed candle.')),
         if (times.length > 1) Wrap(spacing: 8, children: [
-          for (final (i, id, ar, en) in widget.line.kind.isWave
+          for (final (i, id, ar, en) in widget.line.kind.isHarmonic
+              ? [
+                  for (var i = 0; i < times.length; i++)
+                    (i, 'pivot-$i', 'نقطة ${widget.line.kind.patternLabels[i]}',
+                        'Point ${widget.line.kind.patternLabels[i]}'),
+                ]
+              : widget.line.kind.isWave
               ? [
                   for (var i = 0; i < times.length; i++)
                     (i, 'pivot-$i', 'نقطة ${_wavePointLabel(i)}',

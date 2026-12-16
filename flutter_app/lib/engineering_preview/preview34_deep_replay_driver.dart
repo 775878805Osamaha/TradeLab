@@ -32,6 +32,17 @@ abstract interface class Preview34VerifiedStrategyReplayDriver
       {required bool persist});
 }
 
+typedef Preview34ReplayEquityPoint = ({int closeUtcMs, String equity});
+typedef Preview34ReplayEquityComparison = ({
+  Preview34ReplayEquityPoint checkpoint,
+  Preview34ReplayEquityPoint displayed,
+});
+
+abstract interface class Preview34CheckpointComparisonDriver {
+  bool get canCompareCheckpoint;
+  Future<Preview34ReplayEquityComparison> compareCheckpoint(int displayedCloseUtcMs);
+}
+
 abstract interface class Preview34CheckpointReopenDriver {
   bool get canReopenCheckpoint;
   Future<List<PineChartCandle>> reopenLatestCheckpoint(int ceilingCloseUtcMs);

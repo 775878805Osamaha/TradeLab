@@ -246,6 +246,7 @@ void main() {
       final expires=now+600000;
       final lease={'accountId':'12345678','expiresUtcMs':expires,'permission':'read_only'};
       bool allowRetire=false;
+      bool hasClosedHistory=true;
       bool matchingSession=true;
       Completer<http.Response>? pendingRetirement;
       final broker=Preview34CTrader(ownerData:true,ownerSelfService:selfService,
@@ -287,7 +288,7 @@ void main() {
               'expiresUtcMs':now+1500}),
             '/v1/owner-read/history' => _json({'status':'range_lower_edge_reached',
               'nextTo':null,'uncertainGaps':[],'candles':[
-                {'timestamp':now-300000,'open':2300,'high':2305,'low':2295,'close':2302,'volume':8},
+                if (hasClosedHistory) {'timestamp':now-300000,'open':2300,'high':2305,'low':2295,'close':2302,'volume':8},
               ]}),
             '/v1/owner-read/session/revoke' => () {
               expect(req.method,'POST');expect(req.body,'{}');
@@ -405,6 +406,18 @@ void main() {
       matchingSession=true;
       await hit('preview34-ctrader-update');
       expect(paths.where((p)=>p=='/v1/owner-read/history'),hasLength(2));
+      final chart = find.byKey(const ValueKey('preview34-ctrader-open-chart'));
+      expect(chart, findsOneWidget);
+      hasClosedHistory=false;
+      await hit('preview34-ctrader-update');
+      expect(broker.sync,PreviewCTraderSync.catalogReady);
+      expect(broker.catalogCount, 1);
+      expect(broker.sampleCandles, 0);
+      expect(chart, findsNothing, reason: 'catalog alone does not qualify a chart sample');
+      hasClosedHistory=true;
+      await hit('preview34-ctrader-update');
+      expect(broker.sync,PreviewCTraderSync.historyReady);
+      expect(chart, findsOneWidget);
       await hit('preview34-ctrader-revoke');
       expect(broker.revokeFailed,isTrue);
       expect(broker.canRead,isFalse);

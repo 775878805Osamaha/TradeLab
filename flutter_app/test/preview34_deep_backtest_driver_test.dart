@@ -334,6 +334,27 @@ class _ReopenWorker extends _CheckpointWorker implements PreviewDeepCheckpointRe
 }
 
 void main() {
+  test('checkpoint comparison uses earlier ceiling and does not change verified cursor', () async {
+    final mount = _Worker(), seen = _ReopenWorker(), compare = _ReopenWorker();
+    final pool = [mount, seen, compare].iterator;
+    final backtest = (await Preview34DeepBacktestDriver.discover(
+      spotSymbol: 'BTCUSDT', timeframeMs: _frame, script: _script,
+      worker: () async { pool.moveNext(); return pool.current; },
+      cancellation: PreviewDeepCancellation(), current: () => true,
+    ))!;
+    final archive = backtest.createSealedReplay()! as Preview34VerifiedStrategyReplayDriver;
+    final ability = archive as Preview34CheckpointComparisonDriver;
+    expect(ability.canCompareCheckpoint, isFalse);
+    await archive.read(2 * _frame);
+    final unchanged = archive.outcome;
+    expect(ability.canCompareCheckpoint, isTrue);
+    final compared = await ability.compareCheckpoint(2 * _frame);
+    expect(compare.query!['close_ms'], _frame);
+    expect(compared.checkpoint.closeUtcMs, _frame);
+    expect(compared.displayed.closeUtcMs, 2 * _frame);
+    expect(archive.outcome, unchanged);
+  });
+
   test('saved Replay reopen accepts an earlier exact ceiling and refuses a future frame', () async {
     final seen = _ReopenWorker(), reopen = _ReopenWorker(), future = _ReopenWorker(future: true);
     final pool = [_Worker(), seen, reopen, future].iterator;
