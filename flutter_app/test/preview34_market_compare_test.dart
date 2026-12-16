@@ -592,6 +592,10 @@ void main() {
     expect(key('preview-compare-main-plot'), findsNothing);
     expect(
         t.widget<Text>(key('preview-compare-research-sample')).data, '79 / 80');
+    await tap(t, key('preview-compare-research-scope-visible'));
+    expect(t.widget<Text>(key('preview-compare-research-sample')).data, '27 / 28');
+    await tap(t, key('preview-compare-research-scope-all'));
+    expect(t.widget<Text>(key('preview-compare-research-sample')).data, '79 / 80');
     expect(requests, 2);
     await tap(t, key('preview-compare-research-back'));
     expect(t.widget<Text>(key('preview-compare-utc')).data, previous);

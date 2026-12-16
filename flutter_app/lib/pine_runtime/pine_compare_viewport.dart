@@ -29,3 +29,16 @@ PreviewCompareViewport? previewCompareViewport(
       return (first: first, length: length, selected: selected);
   }
 }
+
+/// Excludes any partially visible candle at either viewport edge.
+({int from, int end})? previewCompareResearchRange(
+  double first, double length, int count,
+) {
+  if (count < previewCompareMinBars || count > previewCompareMaxBars ||
+      !first.isFinite || !length.isFinite || first < 0 || length <= 0 ||
+      first >= count || length > count) return null;
+  final edge = first + length;
+  if (edge > count + 1e-9) return null;
+  final from = first.ceil(), end = math.min(count, edge.floor());
+  return end - from < 2 ? null : (from: from, end: end);
+}

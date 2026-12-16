@@ -138,3 +138,16 @@ class StrategyRegistry:
         if entry is None:
             raise ValueError("unknown strategy revision")
         return self._lab.get(entry["source_sha256"], max_bytes=SOURCE_LIMIT).decode("utf-8")
+
+    def compile_draft(self, revision):
+        """Verify pinned source syntax only; never instantiate a runtime or write state."""
+        from pine_draft_proof import compile_source
+
+        entry = self.get(revision)
+        if entry is None:
+            raise ValueError("unknown strategy revision")
+        payload = self._lab.get(entry["source_sha256"], max_bytes=SOURCE_LIMIT)
+        if len(payload) > SOURCE_LIMIT or sha256(payload).hexdigest() != entry["source_sha256"]:
+            raise ValueError("strategy artifact does not match its pinned source")
+        return compile_source(payload.decode("utf-8"), revision, entry["source_sha256"],
+                              entry["settings"]["pine_version"])

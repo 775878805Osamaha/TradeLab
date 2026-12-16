@@ -266,6 +266,8 @@ class _CompareState extends State<Preview34MarketCompare> {
   List<PreviewCompareIndexed>? _indexed;
   PreviewQuantAdd? _saved;
   PreviewCompareResearch? _research;
+  PreviewCompareResearch? _visibleResearch;
+  bool _researchVisibleOnly = false;
   bool _retired = false;
   int? _selected;
   double _first = 0, _window = 28;
@@ -677,7 +679,8 @@ class _CompareState extends State<Preview34MarketCompare> {
   }
 
   void _saveResearch(PreviewCompareResearch data) {
-    if (!widget.current() || _retired || _pairs == null) return;
+    if (!widget.current() || _retired || _pairs == null ||
+        !_showResearch || !identical(data, _research) || data.returnCount < 7) return;
     final workspace = widget.researchWorkspace;
     if (workspace == null) return;
     final mainBtc = widget.primary.symbol == 'BINANCE:BTCUSDT';
@@ -727,14 +730,40 @@ class _CompareState extends State<Preview34MarketCompare> {
             style: TextStyle(
                 color: colors.ink, fontSize: 20, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
+        for (final visible in [false, true])
+          PreviewAction(
+            key: ValueKey('preview-compare-research-scope-${visible ? "visible" : "all"}'),
+            label: visible
+                ? l('الشموع الظاهرة بالكامل', 'Fully visible candles')
+                : l('كل الشموع المطابقة', 'All matched candles'),
+            showLabel: true,
+            selected: _researchVisibleOnly == visible,
+            onPressed: visible && _visibleResearch == null ? null : () {
+              final pairs = _pairs;
+              if (pairs == null || !widget.current() || _retired ||
+                  _researchVisibleOnly == visible) return;
+              setState(() {
+                _researchVisibleOnly = visible;
+                _research = visible ? _visibleResearch : preview34CompareResearch(pairs);
+                _saved = null;
+              });
+            },
+          ),
         Text(
-            l('جميع الشموع المغلقة المعتمدة، لا النافذة المرئية فقط.',
-                'Full verified closed window, not just the visible portion.'),
-            style: TextStyle(color: colors.muted)),
+          _researchVisibleOnly
+              ? l('الشموع المغلقة الظاهرة بالكامل عند فتح البحث.',
+                  'Fully visible closed candles when research opened.')
+              : l('جميع الشموع المغلقة المعتمدة.',
+                  'Full verified closed window, not just the visible portion.'),
+          style: TextStyle(color: colors.muted),
+        ),
+        if (data.returnCount < 7)
+          Text(l('الحفظ يتطلب سبعة أزواج عوائد على الأقل.',
+              'Saving requires at least seven return pairs.')),
         if (widget.researchWorkspace != null) ...[
           OutlinedButton(
             key: const Key('preview-compare-save-research'),
-            onPressed: () => _saveResearch(data),
+            onPressed: data.returnCount < 7 ? null : () => _saveResearch(data),
             child: Text(l('أضف إلى سجل الأبحاث', 'Add to research lab')),
           ),
           if (_saved case final result?)
@@ -880,7 +909,13 @@ class _CompareState extends State<Preview34MarketCompare> {
                       onPressed: () {
                         if (_retired || !widget.current()) return;
                         setState(() {
-                          _research ??= preview34CompareResearch(pairs);
+                          final range = previewCompareResearchRange(
+                              _first, _window, pairs.length);
+                          _visibleResearch = range == null ? null
+                              : preview34CompareResearch(pairs.sublist(range.from, range.end));
+                          _research = preview34CompareResearch(pairs);
+                          _researchVisibleOnly = false;
+                          _saved = null;
                           _showResearch = true;
                         });
                       },
