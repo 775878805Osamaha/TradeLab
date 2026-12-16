@@ -172,6 +172,36 @@ void main() {
     }
   });
 
+  test('exact curve controls retain authored order and raw values in shelf', () {
+    const opens = [1000000, 1005000, 1010000, 1015000];
+    const a = (openUtcMs: 1000000, price: 100.0);
+    const b = (openUtcMs: 1000000, price: 104.0);
+    const c = (openUtcMs: 1015000, price: 109.875);
+    const d = (openUtcMs: 1005000, price: 99.125);
+    const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+    for (final kind in [
+      PineWitnessDrawingKind.curve, PineWitnessDrawingKind.doubleCurve,
+    ]) {
+      final points = [a, b, c, if (kind == PineWitnessDrawingKind.doubleCurve) d];
+      bool valid(List<PineWitnessAnchor> p, List<int> t) =>
+          PineDrawingMarketCoordinates.validAnchors(kind, p, t, logarithmic: true);
+      expect(valid(points, opens), isTrue);
+      expect(valid([a, a, ...points.skip(2)], opens), isFalse);
+      expect(valid(points, opens.take(3).toList()), isFalse);
+      expect(valid(points.take(points.length - 1).toList(), opens), isFalse);
+      if (kind == PineWitnessDrawingKind.doubleCurve) {
+        expect(valid([a, b, c, (openUtcMs: d.openUtcMs, price: 0.0)], opens), isFalse);
+        expect(valid([a, b, c, (openUtcMs: d.openUtcMs + 1, price: d.price)], opens), isFalse);
+      }
+      final line = PineWitnessTrend(a, b, kind: kind, channelAnchor: c,
+          fourthAnchor: points.length == 4 ? d : null, palette: 2);
+      final restored = PineDrawingShelfCodec.decode(scope,
+          PineDrawingShelfCodec.encode(scope, [line], opens), opens).single;
+      expect(PineDrawingMarketCoordinates.anchors(restored), orderedEquals(points));
+      expect(restored.palette, 2);
+    }
+  });
+
   test('all Elliott pivots must be revealed, ordered and valid together', () {
     final opens = [for (var i = 0; i < 8; i++) 1000000 + i * 5000];
     final points = [

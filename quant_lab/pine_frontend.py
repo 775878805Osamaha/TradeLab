@@ -153,7 +153,7 @@ NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_
           "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
 NATIVE.update({name: (1, 2) for name in CALENDAR_PARTS})
 NATIVE.update({name: (1, 65) for name in LOG_CALLS})
-VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt"})
+VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt", "ta.wad", "ta.wvad"})
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
             "barstate.ishistory", "barstate.isrealtime"} | PRICE_AVERAGE_FIELDS | VOLUME_SERIES | set(WEEKDAY_CONSTANTS)

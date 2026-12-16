@@ -705,11 +705,24 @@ class PineRuntime:
             return out
 
         for name in self._volume_inputs:
+            if name == "ta.wvad":
+                # Per-bar Williams variable flow, not an accumulator.
+                spread = bar.high - bar.low
+                value = (bar.close - bar.open) / spread * bar.volume if spread else None
+                current[name] = value if value is not None and math.isfinite(value) else None
+                continue
             old = self.ta.get((name,))
             call = snapshot_ta(old) if old is not None else SeriesCall("cum")
             prior = self._prior_chart_close
             value = None
-            if prior is not None:
+            if name == "ta.wad":
+                # Uses actual prior committed close and true high/low, not the
+                # last time a lexical branch happened to read the series.
+                value = (bar.close - min(bar.low, prior)
+                         if prior is not None and bar.close > prior else
+                         bar.close - max(bar.high, prior)
+                         if prior is not None and bar.close < prior else 0.0)
+            elif prior is not None:
                 if name == "ta.obv":
                     value = ((bar.close > prior) - (bar.close < prior)) * float(bar.volume)
                 elif prior != 0:

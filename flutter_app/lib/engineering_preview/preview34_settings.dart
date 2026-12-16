@@ -410,6 +410,10 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
               PreviewCTraderSync.checking => l('جارٍ التحقق وجلب البيانات', 'Checking and fetching data'),
               PreviewCTraderSync.catalogReady => l('تزامنت الرموز فقط', 'Catalog synced; history unavailable'),
               PreviewCTraderSync.historyReady => l('تم التحقق من الرموز وعينة التاريخ', 'Catalog and history sample verified'),
+              PreviewCTraderSync.sessionUnverified => l(
+                'تعذّر تأكيد جلسة القراءة. لم تُجلب بيانات السوق.',
+                'Read-only session could not be verified. Market data was not fetched.',
+              ),
               PreviewCTraderSync.failed => l('تعذرت المزامنة', 'Sync could not be verified'),
             },
             subtitle: client.catalogCount == 0 ? null : l(

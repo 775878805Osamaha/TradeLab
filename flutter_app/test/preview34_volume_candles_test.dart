@@ -134,6 +134,14 @@ void main() {
     final address = view.tape.addressAt(0, revealedSourceCount: 7)!;
     expect(view.tape.resolve(address, revealedSourceCount: 6), isNull);
     expect(view.tape.resolve(address, revealedSourceCount: 7)?.market.id, 2006);
+    expect(view.sourceTrades(address, revealedSourceCount: 7).map((t) => t.id),
+        [2001, 2002, 2003, 2004, 2005]);
+    expect(() => view.sourceTrades(address, revealedSourceCount: 6),
+        throwsFormatException);
+    final other = BinanceVolumeCandles.fromSnapshot(snapshot, intervalMs: 500);
+    expect(() => other.sourceTrades(address, revealedSourceCount: 7),
+        throwsFormatException);
+
     expect(() => admit([fixture.first, fixture[2]]), throwsFormatException);
   });
 
@@ -234,6 +242,7 @@ void main() {
       (t) async {
     const root = Key('volume-evidence');
     final evidence = Platform.environment['TRADELAB_VOLUME_EVIDENCE'];
+    final sourceEvidence = Platform.environment['TRADELAB_VOLUME_SOURCE_EVIDENCE'];
     final public = Platform.environment['TRADELAB_RANGE_PUBLIC'];
     BinanceTradeRange snapshot;
     if (public != null) {
@@ -252,7 +261,7 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
-    if (evidence != null) {
+    if (evidence != null || sourceEvidence != null) {
       final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
           .readAsBytesSync();
       for (final font in ['VolumeEvidence', 'sans-serif']) {
@@ -273,7 +282,8 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme:
-              ThemeData(fontFamily: evidence == null ? null : 'VolumeEvidence'),
+              ThemeData(fontFamily: evidence == null && sourceEvidence == null
+                  ? null : 'VolumeEvidence'),
           home: Scaffold(
               body: Preview34ChartScreen(
             active: true,
@@ -365,7 +375,7 @@ void main() {
     expect(find.text('Width: snapshot peak'), findsOneWidget);
     expect(t.widget<Text>(total).data,
         'Base volume: ${q(last.volume)} · ${last.trades} trades');
-    if (evidence != null) {
+    Future<void> capture(String output) async {
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 1);
@@ -378,12 +388,57 @@ void main() {
           image.dispose();
         }
       });
-      File(evidence).writeAsBytesSync(bytes!);
+      File(output).writeAsBytesSync(bytes!);
     }
+    if (evidence != null) await capture(evidence);
 
+    final sourceButton =
+        find.byKey(const Key('preview34-binance-volume-toggle-source'));
+    final sourceList =
+        find.byKey(const Key('preview34-binance-volume-source-rows'));
+    final sourceCount =
+        find.byKey(const Key('preview34-binance-volume-source-count'));
+    expect(sourceList, findsNothing);
+    await t.ensureVisible(sourceButton);
+    await t.tap(sourceButton);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(sourceCount).data,
+        '${last.trades} original trades in the interval; excludes the closing witness.');
+    final firstPrint = snapshot.trades[last.interval.firstTradeOrdinal];
+    final boundaryPrint = snapshot.trades[last.interval.boundaryWitnessOrdinal];
+    expect(
+        find.byKey(
+            Key('preview34-binance-volume-source-trade-${firstPrint.id}')),
+        findsOneWidget);
+    expect(
+        find.byKey(
+            Key('preview34-binance-volume-source-trade-${boundaryPrint.id}')),
+        findsNothing);
+    expect(
+        find.text(
+            DateTime.fromMillisecondsSinceEpoch(firstPrint.utcMs, isUtc: true)
+                .toIso8601String()),
+        findsWidgets);
+    expect(find.textContaining(firstPrint.quantity), findsWidgets);
+    if (sourceEvidence != null) {
+      await t.ensureVisible(sourceCount);
+      await t.pumpAndSettle();
+      await capture(sourceEvidence);
+    }
+    final originalViewport = find
+        .ancestor(
+            of: sourceButton, matching: find.byType(SingleChildScrollView))
+        .first;
+    final outer = find
+        .descendant(of: originalViewport, matching: find.byType(Scrollable))
+        .first;
+    t.state<ScrollableState>(outer).position.jumpTo(0);
+    await t.pumpAndSettle();
     final scroll = find.byKey(const Key('preview34-binance-volume-scroll'));
     await t.tapAt(t.getTopLeft(scroll) + const Offset(10, 70));
     await t.pumpAndSettle();
+    expect(sourceList, findsNothing,
+        reason: 'selecting a different candle retires the old receipt');
     expect(t.widget<Text>(total).data,
         isNot('Base volume: ${q(last.volume)} · ${last.trades} trades'));
 

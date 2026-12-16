@@ -16,19 +16,28 @@ abstract final class PineDrawingMarketCoordinates {
               drawing.last,
               if (drawing.kind.hasExactThirdPoint)
                 if (drawing.channelAnchor case final basis?) basis,
+              if (drawing.kind.hasExactFourthPoint)
+                if (drawing.fourthAnchor case final bend?) bend,
             ];
 
   static bool validAnchors(PineWitnessDrawingKind kind,
       List<PineWitnessAnchor> points, List<int> revealed,
       {required bool logarithmic}) {
     if (kind.hasExactThirdPoint) {
-      if (points.length != 3 ||
+      if (points.length != (kind.hasExactFourthPoint ? 4 : 3) ||
           !_validPair(kind, (first: points[0], last: points[1]), revealed,
               logarithmic: logarithmic)) return false;
       final basis = points[2];
       final x2 = PineWitnessTrend._indexOfTime(revealed, basis.openUtcMs);
       if (!basis.price.isFinite || (logarithmic && basis.price <= 0) ||
           x2 == null) return false;
+      if (kind.hasExactFourthPoint) {
+        final bend = points[3];
+        if (!bend.price.isFinite || (logarithmic && bend.price <= 0) ||
+            PineWitnessTrend._indexOfTime(revealed, bend.openUtcMs) == null) {
+          return false;
+        }
+      }
       if (kind.isRawChannel) {
         final first = points[0], last = points[1];
         final x0 = PineWitnessTrend._indexOfTime(revealed, first.openUtcMs)!;
@@ -218,8 +227,10 @@ final class _DrawingCoordinateEditorState
               : [
                   (0, 'first', 'النقطة الأولى', 'First point'),
                   (1, 'last', 'النقطة الثانية', 'Second point'),
-                  if (times.length == 3)
-                    if (widget.line.kind == PineWitnessDrawingKind.triangle)
+                  if (times.length >= 3)
+                    if (widget.line.kind.isCurved)
+                      (2, 'basis', 'نقطة الانحناء الأولى', 'First bend')
+                    else if (widget.line.kind == PineWitnessDrawingKind.triangle)
                       (2, 'basis', 'الرأس الثالث', 'Third vertex')
                     else if (widget.line.kind == PineWitnessDrawingKind.flatChannel)
                       (2, 'basis', 'نقطة الحد الأفقي', 'Flat rail anchor')
@@ -227,6 +238,8 @@ final class _DrawingCoordinateEditorState
                       (2, 'basis', 'نقطة الحد الموازي', 'Parallel rail anchor')
                     else
                       (2, 'basis', 'نقطة الإسقاط', 'Projection anchor'),
+                  if (times.length == 4)
+                    (3, 'fourth', 'نقطة الانحناء الثانية', 'Second bend'),
                 ])
             IntrinsicWidth(
                 child: PreviewAction(

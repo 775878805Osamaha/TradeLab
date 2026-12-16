@@ -344,6 +344,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (observed.positionLocked ||
         !(observed.kind.hasExactMarketCoordinates || observed.kind.isWave) ||
         observed.kind.hasExactThirdPoint && observed.channelAnchor == null ||
+        observed.kind.hasExactFourthPoint && observed.fourthAnchor == null ||
         !_tickerVisible || !_appInteractive || !_drawingRevealed(observed)) return;
     final scope = _drawingObjectScopes;
     final series = widget.seriesIdentity;
@@ -373,10 +374,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final updated = observed.copyWith(
         first: value[0], last: value[1],
         channelAnchor: observed.kind.hasExactThirdPoint ? value[2] : null,
+        fourthAnchor: observed.kind.hasExactFourthPoint ? value[3] : null,
         extraPathAnchors: observed.kind.isWave
             ? value.skip(2).toList(growable: false)
             : null);
-    if (observed.kind == PineWitnessDrawingKind.triangle || observed.kind.isRawChannel) {
+    if (observed.kind == PineWitnessDrawingKind.triangle ||
+        observed.kind.isRawChannel || observed.kind.isCurved) {
       final layout = _drawingLayout;
       if (layout == null || PineWitnessDrawingProjection.project(updated,
           _axisTimes, _viewport, layout._scale, layout._size) == null) return;
@@ -3207,6 +3210,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   ? previewLabel(panel, 'ألغِ القفل لتغيير الموضع', 'Unlock to change coordinates')
                   : observed.kind.isWave
                       ? previewLabel(panel, 'تعديل جميع نقاط الموجة', 'Edit every wave pivot')
+                      : observed.kind.hasExactFourthPoint
+                          ? previewLabel(panel, 'تعديل النقاط الأربع بدقة', 'Edit all four points exactly')
                       : observed.kind.hasExactThirdPoint
                           ? previewLabel(panel, 'تعديل النقاط الثلاث بدقة', 'Edit all three points exactly')
                           : previewLabel(panel, 'تعديل نقطتي الرسم بدقة', 'Edit both points exactly'),
@@ -5210,10 +5215,12 @@ enum PineWitnessDrawingKind {
       this == arrow || this == trendAngle || this == measure ||
       this == priceRange || this == timeRange || this == rectangle ||
       this == ellipse || this == circle || isFibResistance || isGann ||
-      this == fibonacci || isFibTime || this == fibExtension || this == triangle || isRawChannel;
+      this == fibonacci || isFibTime || this == fibExtension || this == triangle || isRawChannel || isCurved;
 
   bool get hasExactThirdPoint =>
-      this == fibExtension || this == trendFibTime || this == triangle || isRawChannel;
+      this == fibExtension || this == trendFibTime || this == triangle || isRawChannel || isCurved;
+
+  bool get hasExactFourthPoint => this == doubleCurve;
 
   String get waveLabels => switch (this) {
     elliottImpulse => '012345',

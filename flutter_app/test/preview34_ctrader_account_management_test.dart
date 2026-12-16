@@ -246,6 +246,7 @@ void main() {
       final expires=now+600000;
       final lease={'accountId':'12345678','expiresUtcMs':expires,'permission':'read_only'};
       bool allowRetire=false;
+      bool matchingSession=true;
       Completer<http.Response>? pendingRetirement;
       final broker=Preview34CTrader(ownerData:true,ownerSelfService:selfService,
         pendingReturnStore:selfService ? _PendingFixture() : null,autoSync:true,dedicatedOrigin:_root,
@@ -277,7 +278,8 @@ void main() {
             return pendingRetirement.future;
           }
           return switch(path) {
-            '/v1/owner-read/session' => _json({...lease,'demo':true}),
+            '/v1/owner-read/session' => _json({...lease,
+              if (!matchingSession) 'accountId':'12345679', 'demo':true}),
             '/v1/owner-read/symbols' => _json({'symbols':[{'id':12,'name':'GOLD.TEST'}]}),
             '/v1/owner-read/ticket' => _json({'symbol':12,'ticket':'R' * 43,'expiresUtcMs':now+45000}),
             '/v1/owner-read/snapshot' => _json({'symbol':12,'type':'quote',
@@ -391,6 +393,16 @@ void main() {
       await hit('preview34-ctrader-open-chart');
       expect(opened.single.code,'GOLD.TEST');
       await hit('preview34-ctrader-settings');
+      matchingSession=false;
+      final beforeFailedSync=paths.length;
+      await hit('preview34-ctrader-update');
+      expect(paths.skip(beforeFailedSync), ['/v1/owner-read/session']);
+      expect(broker.sync, PreviewCTraderSync.sessionUnverified);
+      expect(broker.syncedSymbol, isNull);
+      expect(broker.snapshot, isNull);
+      expect(find.text(lang == 'ar' ? 'تعذّر تأكيد جلسة القراءة. لم تُجلب بيانات السوق.' :
+        'Read-only session could not be verified. Market data was not fetched.'), findsOneWidget);
+      matchingSession=true;
       await hit('preview34-ctrader-update');
       expect(paths.where((p)=>p=='/v1/owner-read/history'),hasLength(2));
       await hit('preview34-ctrader-revoke');

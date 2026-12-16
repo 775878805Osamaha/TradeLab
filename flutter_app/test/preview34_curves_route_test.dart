@@ -78,7 +78,7 @@ void main() {
     testWidgets(
         'Preview chart draws Curve and Double curve over synthetic candles (${ar ? 'ar' : 'en'})',
         (tester) async {
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(320, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -152,7 +152,7 @@ void main() {
           (tester.widget<CustomPaint>(plot).painter as dynamic).lines
               as List<PineWitnessTrend>;
 
-      await _capture(tester, figure, '$language-390-candles');
+      await _capture(tester, figure, '$language-320-candles');
       await tools();
       final choice = find.text(ar ? 'منحنى' : 'Curve');
       expect(choice, findsOneWidget);
@@ -225,12 +225,46 @@ void main() {
       await tap(key('drawing-appearance-path-end'));
       await tap(key('drawing-appearance-color-2'));
       await tap(key('drawing-appearance-pattern-dashed'));
-      await _capture(tester, figure, '$language-390-curve-settings');
+      await _capture(tester, figure, '$language-320-curve-settings');
       await tap(key('drawing-appearance-apply'));
       expect(lines().last.pathArrows, 3);
       expect(lines().last.pattern, PineWitnessLinePattern.dashed);
       expect(lines().first, same(simple));
-      await _capture(tester, figure, '$language-390-curves');
+      final styled = lines().last;
+      for (var i = 0; i < 2; i++) {
+        final before = lines()[i];
+        await select(i);
+        await tap(find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style'));
+        await tap(key('drawing-exact-coordinates'));
+        await tap(key(i == 0 ? 'drawing-coordinate-basis' : 'drawing-coordinate-fourth'));
+        final n = i == 0 ? 2 : 3;
+        const utc = 1700000000000 + 20 * 300000;
+        for (final (field, value) in [
+          ('drawing-coordinate-time-$n', PineDrawingMarketCoordinates.utcLabel(utc)),
+          ('drawing-coordinate-price-$n', ar ? '١٠٩٫١٢٥' : '109.125'),
+        ]) {
+          await tester.enterText(key(field), value);
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+        }
+        await _capture(tester, figure, '$language-320-exact-curve-$i');
+        await tap(key('drawing-coordinate-apply'));
+        final current = lines()[i];
+        expect(current.first, before.first);
+        expect(current.last, before.last);
+        if (i == 1) expect(current.channelAnchor, before.channelAnchor);
+        expect(i == 0 ? current.channelAnchor : current.fourthAnchor,
+            (openUtcMs: utc, price: 109.125));
+        expect(current.pathArrows, before.pathArrows);
+        expect(current.pattern, before.pattern);
+        final painted = (tester.widget<CustomPaint>(plot).painter as dynamic).layout
+            as PineWitnessDrawingLayout;
+        expect(painted.forDrawing(current)?.curved?.controls, hasLength(i == 0 ? 3 : 4));
+        await tap(undo);
+        expect(lines()[i], same(before));
+      }
+      expect(lines().last, same(styled));
+      await _capture(tester, figure, '$language-320-curves');
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);

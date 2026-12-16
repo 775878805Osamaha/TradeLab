@@ -26,6 +26,7 @@ class _VolumeState extends State<Preview34VolumeCandles> {
   MarketEventAddress? _picked;
   int? _selectedTrade;
   bool _previousClose = false, _fixedWidth = false;
+  List<BinanceRangeTrade>? _sourceReceiptTrades;
   BigInt _admittedPeak = BigInt.zero;
   int _projection = 0;
   List<BinanceVolumeCandle> _bars = const [];
@@ -41,6 +42,16 @@ class _VolumeState extends State<Preview34VolumeCandles> {
       _project(shorter);
     }
     _scroll.addListener(_scrollChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34VolumeCandles oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.snapshot, oldWidget.snapshot)) return;
+    final sameMarket = widget.snapshot.symbol == oldWidget.snapshot.symbol &&
+        widget.snapshot.tickUnits == oldWidget.snapshot.tickUnits;
+    _project(sameMarket ? _duration : 1000);
+    if (_bars.isNotEmpty) _center(_bars.length - 1);
   }
 
   @override
@@ -60,6 +71,7 @@ class _VolumeState extends State<Preview34VolumeCandles> {
   void _project(int intervalMs, {bool retainTrade = false}) {
     final selectedTrade = retainTrade ? _selectedTrade : null;
     _duration = intervalMs;
+    _sourceReceiptTrades = null;
     _projection++;
     _data = BinanceVolumeCandles.fromSnapshot(widget.snapshot,
         intervalMs: intervalMs);
@@ -109,6 +121,55 @@ class _VolumeState extends State<Preview34VolumeCandles> {
     // The event scroll is reversed: zero is the latest admitted candle,
     // independent of the selected witness. Do not change zoom or selection.
     _scroll.jumpTo(0);
+  }
+
+  Widget _sourceReceipt(BuildContext context, List<BinanceRangeTrade> trades) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final snapshot = widget.snapshot;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(
+          l('${trades.length} صفقة أصلية داخل الفترة؛ لا تشمل شاهد الإغلاق.',
+              '${trades.length} original trades in the interval; excludes the closing witness.'),
+          key: const Key('preview34-binance-volume-source-count'),
+          style: TextStyle(fontSize: 12, color: p.muted)),
+      SizedBox(
+        height: 184,
+        child: ListView.builder(
+          key: const Key('preview34-binance-volume-source-rows'),
+          primary: false,
+          itemCount: trades.length,
+          itemBuilder: (_, i) {
+            final trade = trades[i];
+            final units = snapshot.assets;
+            final side = trade.buyerMaker
+                ? l('بيع مبادر', 'Aggressor sell')
+                : l('شراء مبادر', 'Aggressor buy');
+            return Padding(
+              key: Key('preview34-binance-volume-source-trade-${trade.id}'),
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                        '#${trade.id} · ${trade.price}${units == null ? '' : ' ${units.quote}'}',
+                        textDirection: TextDirection.ltr),
+                    Text(
+                        l('الكمية: ${trade.quantity}${units == null ? '' : ' ${units.base}'} · $side',
+                            'Quantity: ${trade.quantity}${units == null ? '' : ' ${units.base}'} · $side'),
+                        style: TextStyle(fontSize: 12, color: p.muted)),
+                    Text(
+                        DateTime.fromMillisecondsSinceEpoch(trade.utcMs,
+                                isUtc: true)
+                            .toIso8601String(),
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(fontSize: 11, color: p.muted)),
+                  ]),
+            );
+          },
+        ),
+      ),
+    ]);
   }
 
   @override
@@ -305,6 +366,7 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                                             if (i < 0 || i >= _bars.length)
                                               return;
                                             setState(() {
+                                              _sourceReceiptTrades = null;
                                               _picked = tape.addressAt(
                                                   _first + i,
                                                   revealedSourceCount:
@@ -407,6 +469,29 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                       'Trades #${snapshot.trades[selected.interval.firstTradeOrdinal].id}–${snapshot.trades[selected.interval.lastTradeOrdinal].id} · right witness #${resolved.market.id}'),
                   key: const Key('preview34-binance-volume-witness'),
                   style: TextStyle(color: p.muted, fontSize: 11)),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: PreviewAction(
+                  key: const Key('preview34-binance-volume-toggle-source'),
+                  label: l('صفقات الشمعة الأصلية', 'Original candle trades'),
+                  showLabel: true,
+                  selected: _sourceReceiptTrades != null,
+                  onPressed: () {
+                    if (!identical(_data.tape, tape) || _picked != address)
+                      return;
+                    setState(() {
+                      _sourceReceiptTrades = _sourceReceiptTrades == null
+                          ? _data
+                              .sourceTrades(address!,
+                                  revealedSourceCount: tape.source.length)
+                              .toList(growable: false)
+                          : null;
+                    });
+                  },
+                ),
+              ),
+              if (_sourceReceiptTrades case final prints?)
+                _sourceReceipt(context, prints),
             ],
             const SizedBox(height: 8),
             Text(

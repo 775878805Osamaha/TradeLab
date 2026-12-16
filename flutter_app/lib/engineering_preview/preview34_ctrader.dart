@@ -35,7 +35,7 @@ enum Preview34CTraderPhase {
 enum PreviewCTraderPendingCancellation { idle, clearing, failed }
 
 typedef Preview34CTraderAccount = ({String broker, bool live, String accountSuffix});
-enum PreviewCTraderSync { idle, checking, catalogReady, historyReady, failed }
+enum PreviewCTraderSync { idle, checking, catalogReady, historyReady, sessionUnverified, failed }
 
 const _prefix = '/auth/ctrader/preview34';
 const _returnPath = '/tradelab-preview34/ctrader-return';
@@ -936,6 +936,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _dropSnapshot();
     notifyListeners();
     if (!current()) return;
+    var sessionVerified = false;
     try {
       final ack = await _client.get(_route(_ownerSessionRoute), headers: {
         'Authorization': 'Bearer $token', 'Accept': 'application/json',
@@ -950,6 +951,7 @@ final class Preview34CTrader extends ChangeNotifier {
           session['expiresUtcMs'] != _serverUntilMs) {
         throw const FormatException('Broker session changed');
       }
+      sessionVerified = true;
       final markets = await supportedMarkets();
       if (!current()) return;
       if (markets.isEmpty) throw const FormatException('No broker catalog');
@@ -970,7 +972,9 @@ final class Preview34CTrader extends ChangeNotifier {
       }
     } on Object {
       if (!current()) return;
-      _sync = PreviewCTraderSync.failed;
+      _sync = sessionVerified
+          ? PreviewCTraderSync.failed
+          : PreviewCTraderSync.sessionUnverified;
     }
     notifyListeners();
   }

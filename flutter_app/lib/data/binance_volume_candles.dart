@@ -69,6 +69,33 @@ final class BinanceVolumeCandles {
     );
   }
 
+  /// Exact market prints constituting one already-revealed candle.
+  ///
+  /// A right witness closes the candle but is never one of its prints.
+  /// Foreign or hidden projections cannot be used to request a receipt.
+  Iterable<BinanceRangeTrade> sourceTrades(MarketEventAddress address,
+      {required int revealedSourceCount}) {
+    final hit = tape.resolve(address, revealedSourceCount: revealedSourceCount);
+    if (hit == null)
+      throw const FormatException('Volume candle is not revealed');
+    final interval = hit.display.interval;
+    final first = interval.firstTradeOrdinal;
+    final last = interval.lastTradeOrdinal;
+    final source = tape.source;
+    if (first <= 0 ||
+        last < first ||
+        last + 1 != interval.boundaryWitnessOrdinal ||
+        interval.boundaryWitnessOrdinal >= revealedSourceCount ||
+        source[first - 1].utcMs >= interval.startUtcMs ||
+        source[first].utcMs < interval.startUtcMs ||
+        source[last].utcMs >= interval.endUtcMs ||
+        hit.market.utcMs < interval.endUtcMs) {
+      throw const FormatException(
+          'Volume candle source range is not witnessed');
+    }
+    return source.getRange(first, last + 1);
+  }
+
   /// Confirmed empty elapsed buckets between two adjacent observed candles.
   /// The earlier right witness is the next candle's first print, so there
   /// were no intervening raw trades. Neither response edge qualifies.
