@@ -21,10 +21,13 @@ final class PineCloseLineBreak {
         revealedCount > 100000) {
       throw RangeError.value(revealedCount, 'revealedCount');
     }
-    final projector =
-        ConfirmedLineBreak(lookback: linesToCompare, maxLines: maxLines);
+    final projector = ConfirmedLineBreak(
+      lookback: linesToCompare,
+      maxLines: maxLines,
+    );
     final market = PineChartPrefix.freeze(source.take(revealedCount));
     final lines = <PriceBreakLine>[];
+    int? priorCloseUtcMs;
     for (final row in market) {
       final c = row.candle;
       if (!c.low.isFinite ||
@@ -38,21 +41,26 @@ final class PineCloseLineBreak {
         throw const FormatException('Invalid market OHLC for Line Break');
       }
       if (projector.ingest(
-              closeUtcMs: row.closeUtcMs,
-              close: c.close,
-              confirmed: row.confirmed)
+            closeUtcMs: row.closeUtcMs,
+            close: c.close,
+            confirmed: row.confirmed,
+            beginsSegment:
+                priorCloseUtcMs != null && row.openUtcMs != priorCloseUtcMs,
+          )
           case final line?) {
         lines.add(line);
       }
+      priorCloseUtcMs = row.closeUtcMs;
     }
     return PineCloseLineBreak._(
-        market,
-        CausalMarketEventTape<PineChartCandle, PriceBreakLine>(
-          source: market,
-          events: lines,
-          timestampOfSource: (bar) => bar.closeUtcMs,
-          sourceOrdinalOf: (line) => line.sourceOrdinal,
-          sourceUtcOf: (line) => line.sourceCloseUtcMs,
-        ));
+      market,
+      CausalMarketEventTape<PineChartCandle, PriceBreakLine>(
+        source: market,
+        events: lines,
+        timestampOfSource: (bar) => bar.closeUtcMs,
+        sourceOrdinalOf: (line) => line.sourceOrdinal,
+        sourceUtcOf: (line) => line.sourceCloseUtcMs,
+      ),
+    );
   }
 }

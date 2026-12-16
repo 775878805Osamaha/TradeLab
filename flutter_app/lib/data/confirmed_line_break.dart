@@ -3,7 +3,14 @@ import 'dart:collection';
 /// Synthetic close-only line tied to a single confirmed source event.
 final class PriceBreakLine {
   const PriceBreakLine(
-      this.open, this.close, this.sourceOrdinal, this.sourceCloseUtcMs);
+    this.open,
+    this.close,
+    this.sourceOrdinal,
+    this.sourceCloseUtcMs, {
+    this.segment = 0,
+  });
+
+  final int segment;
 
   final double open, close;
   final int sourceOrdinal, sourceCloseUtcMs;
@@ -34,7 +41,7 @@ final class ConfirmedLineBreak {
   PriceBreakLine? _lastLine;
   double? _seed;
   int? _lastCloseUtc;
-  int _sourceEvents = 0, _emittedLines = 0;
+  int _sourceEvents = 0, _emittedLines = 0, _segment = 0;
 
   int get sourceEvents => _sourceEvents;
   int get emittedLines => _emittedLines;
@@ -45,6 +52,7 @@ final class ConfirmedLineBreak {
     required int closeUtcMs,
     required double close,
     required bool confirmed,
+    bool beginsSegment = false,
   }) {
     final lastUtc = _lastCloseUtc;
     if (!confirmed ||
@@ -55,20 +63,45 @@ final class ConfirmedLineBreak {
         close <= 0) {
       throw const FormatException('Expected an ordered confirmed market close');
     }
+    // A missing interval is not a market move. The first independently
+    // admitted close on the far side seeds a fresh path. Retain global source
+    // ordinals and line capacity; a gap doesn't make the work or tape smaller.
+    if (beginsSegment && lastUtc != null) {
+      _segment++;
+      _seed = close;
+      _lastLine = null;
+      _maxima.clear();
+      _minima.clear();
+      _sourceEvents++;
+      _lastCloseUtc = closeUtcMs;
+      return null;
+    }
     final prior = _lastLine;
     final seed = _seed;
     PriceBreakLine? line;
     if (prior == null && seed != null && close != seed) {
-      line = PriceBreakLine(seed, close, _sourceEvents, closeUtcMs);
+      line = PriceBreakLine(
+        seed,
+        close,
+        _sourceEvents,
+        closeUtcMs,
+        segment: _segment,
+      );
     } else if (prior != null) {
       final direction = close > _maxima.first.value
           ? true
           : close < _minima.first.value
-              ? false
-              : null;
+          ? false
+          : null;
       if (direction != null) {
         final open = direction == prior.rising ? prior.close : prior.open;
-        line = PriceBreakLine(open, close, _sourceEvents, closeUtcMs);
+        line = PriceBreakLine(
+          open,
+          close,
+          _sourceEvents,
+          closeUtcMs,
+          segment: _segment,
+        );
       }
     }
     if (line != null && _emittedLines == maxLines) {

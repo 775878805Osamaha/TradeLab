@@ -1,4 +1,5 @@
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -16,9 +17,12 @@ import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_close_line_break.dart';
 
 PineChartCandle row(int n, double price, {bool confirmed = true}) =>
-    PineChartCandle(TradeCandle(price, price + 1, price - 1, price),
-        1700000100000 + n * 60000, 1700000100000 + (n + 1) * 60000,
-        confirmed: confirmed);
+    PineChartCandle(
+      TradeCandle(price, price + 1, price - 1, price),
+      1700000100000 + n * 60000,
+      1700000100000 + (n + 1) * 60000,
+      confirmed: confirmed,
+    );
 
 class _PageWitness extends NavigatorObserver {
   int pagePushes = 0;
@@ -49,8 +53,10 @@ void main() {
           final dips = window.every((x) => price < min(x.$1, x.$2));
           final prev = oracle.last;
           if (rises || dips) {
-            expected =
-                ((prev.$2 > prev.$1) == rises ? prev.$2 : prev.$1, price);
+            expected = (
+              (prev.$2 > prev.$1) == rises ? prev.$2 : prev.$1,
+              price,
+            );
           }
         }
         final hit = p.ingest(closeUtcMs: j + 1, close: price, confirmed: true);
@@ -66,256 +72,415 @@ void main() {
   test('unconfirmed, ties, and over-capacity are causal and atomic', () {
     final p = ConfirmedLineBreak(lookback: 3, maxLines: 1);
     expect(p.ingest(closeUtcMs: 1, close: 100, confirmed: true), isNull);
-    expect(() => p.ingest(closeUtcMs: 9, close: 103, confirmed: false),
-        throwsFormatException);
     expect(
-        p.ingest(closeUtcMs: 2, close: 101, confirmed: true)!.sourceOrdinal, 1);
-    expect(() => p.ingest(closeUtcMs: 9, close: 103, confirmed: true),
-        throwsFormatException);
+      () => p.ingest(closeUtcMs: 9, close: 103, confirmed: false),
+      throwsFormatException,
+    );
+    expect(
+      p.ingest(closeUtcMs: 2, close: 101, confirmed: true)!.sourceOrdinal,
+      1,
+    );
+    expect(
+      () => p.ingest(closeUtcMs: 9, close: 103, confirmed: true),
+      throwsFormatException,
+    );
     expect(p.ingest(closeUtcMs: 3, close: 101, confirmed: true), isNull);
     expect(p.sourceEvents, 3);
     expect(p.emittedLines, 1);
     final source = [row(0, 100), row(1, 102), row(2, 900, confirmed: false)];
-    final shown = PineCloseLineBreak.fromRevealed(source, 2,
-        linesToCompare: 3, maxLines: 20);
+    final shown = PineCloseLineBreak.fromRevealed(
+      source,
+      2,
+      linesToCompare: 3,
+      maxLines: 20,
+    );
     expect(shown.market, hasLength(2));
     expect(shown.lines.single.close, 102);
     expect(
-        () => PineCloseLineBreak.fromRevealed(source, 3,
-            linesToCompare: 3, maxLines: 20),
-        throwsFormatException);
+      () => PineCloseLineBreak.fromRevealed(
+        source,
+        3,
+        linesToCompare: 3,
+        maxLines: 20,
+      ),
+      throwsFormatException,
+    );
   });
 
+  test(
+    'gaps restart extrema without inventing crossings or resetting caps',
+    () {
+      final source = [
+        row(0, 100),
+        row(1, 110),
+        row(4, 300),
+        row(5, 298),
+        row(6, 299),
+        row(8, 700, confirmed: false),
+      ];
+      final model = PineCloseLineBreak.fromRevealed(
+        source,
+        5,
+        linesToCompare: 3,
+        maxLines: 2,
+      );
+      expect(
+        model.lines.map((e) => (e.open, e.close, e.sourceOrdinal, e.segment)),
+        [(100, 110, 1, 0), (300, 298, 3, 1)],
+      );
+      expect(model.lines.last.sourceCloseUtcMs, source[3].closeUtcMs);
+      expect(model.tape.source, hasLength(5));
+      expect(
+        () => PineCloseLineBreak.fromRevealed(
+          source,
+          5,
+          linesToCompare: 3,
+          maxLines: 1,
+        ),
+        throwsFormatException,
+      );
+      final invalid = ConfirmedLineBreak(lookback: 3, maxLines: 2);
+      invalid.ingest(closeUtcMs: 1, close: 100, confirmed: true);
+      expect(
+        () => invalid.ingest(
+          closeUtcMs: 4,
+          close: 300,
+          confirmed: false,
+          beginsSegment: true,
+        ),
+        throwsFormatException,
+      );
+      final retained = invalid.ingest(
+        closeUtcMs: 2,
+        close: 110,
+        confirmed: true,
+      );
+      expect(
+        (retained!.open, retained.sourceOrdinal, retained.segment),
+        (100, 1, 0),
+      );
+    },
+  );
+
   testWidgets(
-      'real chart action opens event renderer and settings preserve source close',
-      (t) async {
-    final evidence = Platform.environment['TRADELAB_LINE_BREAK_EVIDENCE'];
-    if (evidence != null) {
-      t.view.physicalSize = const Size(360, 680);
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.resetPhysicalSize);
-      addTearDown(t.view.resetDevicePixelRatio);
-      final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
-          .readAsBytesSync();
-      await (FontLoader('LineBreakEvidence')
-            ..addFont(Future.value(ByteData.sublistView(raw))))
-          .load();
-      await (FontLoader('sans-serif')
-            ..addFont(Future.value(ByteData.sublistView(raw))))
-          .load();
-    }
-    const root = Key('line-break-evidence-root');
-    final symbols = ValueNotifier<TradeSymbol?>(null);
-    final pageWitness = _PageWitness();
-    addTearDown(symbols.dispose);
-    final data = [
-      for (final (i, v)
-          in [100.0, 105.0, 110.0, 102.0, 99.0, 96.0, 98.0, 106.0].indexed)
-        row(i, v)
-    ];
-    await t.pumpWidget(RepaintBoundary(
-        key: root,
-        child: MaterialApp(
+    'real chart action opens event renderer and settings preserve source close',
+    (t) async {
+      final evidence = Platform.environment['TRADELAB_LINE_BREAK_EVIDENCE'];
+      if (evidence != null) {
+        t.view.physicalSize = const Size(360, 680);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+        final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+            .readAsBytesSync();
+        await (FontLoader(
+          'LineBreakEvidence',
+        )..addFont(Future.value(ByteData.sublistView(raw)))).load();
+        await (FontLoader(
+          'sans-serif',
+        )..addFont(Future.value(ByteData.sublistView(raw)))).load();
+      }
+      const root = Key('line-break-evidence-root');
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      final pageWitness = _PageWitness();
+      addTearDown(symbols.dispose);
+      final data = [
+        for (final (i, v) in [
+          100.0,
+          105.0,
+          110.0,
+          102.0,
+          99.0,
+          96.0,
+          98.0,
+          106.0,
+        ].indexed)
+          row(i, v),
+      ];
+      await t.pumpWidget(
+        RepaintBoundary(
+          key: root,
+          child: MaterialApp(
             navigatorObservers: [pageWitness],
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
-                fontFamily: evidence == null ? null : 'LineBreakEvidence'),
+              fontFamily: evidence == null ? null : 'LineBreakEvidence',
+            ),
             home: Scaffold(
-                body: Preview34ChartScreen(
-              active: true,
-              symbols: symbols,
-              onAccount: () {},
-              onImmersive: (_) {},
-              loadMarket: (symbol, interval) async => PreviewFixture('test',
-                  'BINANCE:${symbol.code}', interval, data, const [], null),
-              loadOlderMarket: (symbol, interval, before) async =>
-                  PreviewFixture('test', 'BINANCE:${symbol.code}', interval, [],
-                      const [], null),
-            )))));
-    await t.pumpAndSettle();
-    final candleArea = find.byKey(const Key('preview34-canvas-area'));
-    final candleElement = t.element(candleArea);
-    await t.tap(find.byKey(const Key('preview34-chart-more')));
-    await t.pumpAndSettle();
-    final type = find.byKey(const Key('preview34-chart-type-row'));
-    await t.ensureVisible(type);
-    await t.tap(type);
-    await t.pumpAndSettle();
-    final open = find.byKey(const Key('preview34-type-lineBreak'));
-    await t.ensureVisible(open);
-    await t.tap(open);
-    await t.pumpAndSettle();
-    expect(candleArea, findsNothing);
-    expect(pageWitness.pagePushes, 1,
-        reason: 'the event mode must stay inside the same Advanced Chart page');
-    expect(find.byKey(const Key('preview34-inline-historical-event')),
-        findsOneWidget);
-    expect(
-        t.element(find.byKey(const Key('preview34-canvas-area'),
-            skipOffstage: false)),
-        same(candleElement));
-    expect(find.byKey(const Key('preview34-line-break-mode')), findsOneWidget);
-    expect(
+              body: Preview34ChartScreen(
+                active: true,
+                symbols: symbols,
+                onAccount: () {},
+                onImmersive: (_) {},
+                loadMarket: (symbol, interval) async => PreviewFixture(
+                  'test',
+                  'BINANCE:${symbol.code}',
+                  interval,
+                  data,
+                  const [],
+                  null,
+                ),
+                loadOlderMarket: (symbol, interval, before) async =>
+                    PreviewFixture(
+                      'test',
+                      'BINANCE:${symbol.code}',
+                      interval,
+                      [],
+                      const [],
+                      null,
+                    ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final candleArea = find.byKey(const Key('preview34-canvas-area'));
+      final candleElement = t.element(candleArea);
+      await t.tap(find.byKey(const Key('preview34-chart-more')));
+      await t.pumpAndSettle();
+      final type = find.byKey(const Key('preview34-chart-type-row'));
+      await t.ensureVisible(type);
+      await t.tap(type);
+      await t.pumpAndSettle();
+      final open = find.byKey(const Key('preview34-type-lineBreak'));
+      await t.ensureVisible(open);
+      await t.tap(open);
+      await t.pumpAndSettle();
+      expect(candleArea, findsNothing);
+      expect(
+        pageWitness.pagePushes,
+        1,
+        reason: 'the event mode must stay inside the same Advanced Chart page',
+      );
+      expect(
+        find.byKey(const Key('preview34-inline-historical-event')),
+        findsOneWidget,
+      );
+      expect(
+        t.element(
+          find.byKey(const Key('preview34-canvas-area'), skipOffstage: false),
+        ),
+        same(candleElement),
+      );
+      expect(
+        find.byKey(const Key('preview34-line-break-mode')),
+        findsOneWidget,
+      );
+      expect(
         find.text(
-            'Read-only closed history. Orders, Pine, drawings and Replay are unavailable here.'),
-        findsOneWidget);
-    final plot = find.byKey(const Key('preview34-line-break-event-plot'));
-    expect(plot, findsOneWidget);
-    final detail = find.byKey(const Key('preview34-line-break-source-time'));
-    final before = t.widget<Text>(detail).data;
-    await t.tapAt(t.getTopLeft(plot) + const Offset(9, 60));
-    await t.pumpAndSettle();
-    expect(t.widget<Text>(detail).data, isNot(before));
-    expect(
+          'Read-only closed history. Orders, Pine, drawings and Replay are unavailable here.',
+        ),
+        findsOneWidget,
+      );
+      final plot = find.byKey(const Key('preview34-line-break-event-plot'));
+      expect(plot, findsOneWidget);
+      final detail = find.byKey(const Key('preview34-line-break-source-time'));
+      final before = t.widget<Text>(detail).data;
+      await t.tapAt(t.getTopLeft(plot) + const Offset(9, 60));
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(detail).data, isNot(before));
+      expect(
         t
             .widget<Text>(
-                find.byKey(const Key('preview34-line-break-market-close')))
+              find.byKey(const Key('preview34-line-break-market-close')),
+            )
             .data,
-        contains('105.0'));
-    await t.tap(find.byKey(const Key('preview34-line-break-lookback-1')));
-    await t.pumpAndSettle();
-    expect(plot, findsOneWidget);
-    if (evidence != null) {
-      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
-      final bytes = await t.runAsync(() async {
-        final image = await boundary.toImage(pixelRatio: 1);
-        try {
-          final data = await image.toByteData(format: ui.ImageByteFormat.png);
-          return data!.buffer
-              .asUint8List(data.offsetInBytes, data.lengthInBytes);
-        } finally {
-          image.dispose();
-        }
-      });
-      File(evidence).writeAsBytesSync(bytes!);
-    }
-    await t.binding.handlePopRoute();
-    await t.pumpAndSettle();
-    expect(plot, findsNothing);
-    expect(t.element(candleArea), same(candleElement));
-
-    await t.tap(find.byKey(const Key('preview34-chart-more')));
-    await t.pumpAndSettle();
-    await t.ensureVisible(type);
-    await t.tap(type);
-    await t.pumpAndSettle();
-    await t.ensureVisible(open);
-    await t.tap(open);
-    await t.pumpAndSettle();
-    expect(plot, findsOneWidget);
-    symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
-    await t.pumpAndSettle();
-    expect(plot, findsNothing);
-    expect(find.byKey(const Key('preview34-inline-historical-event')),
-        findsNothing,
-        reason: 'changing symbols retires the old source snapshot');
-    expect(candleArea, findsOneWidget);
-    expect(pageWitness.pagePushes, 1);
-    expect(t.takeException(), isNull);
-  });
-  testWidgets(
-      'event-axis zoom changes actual event positions and keeps the same market address',
-      (t) async {
-    final source = [for (var i = 0; i < 75; i++) row(i, 100.0 + i)];
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-      body: SingleChildScrollView(
-          child: Preview34LineBreakPanel(
-              symbol: 'BINANCE:BTCUSDT', source: source)),
-    )));
-    await t.pumpAndSettle();
-    final plot = find.byKey(const Key('preview34-line-break-event-plot'));
-    final scroll = find.byKey(const Key('preview34-line-break-event-scroll'));
-    final width = t.getSize(plot).width;
-    await t.tapAt(t.getTopLeft(scroll) + const Offset(35, 80));
-    await t.pumpAndSettle();
-    final detail = find.byKey(const Key('preview34-line-break-source-time'));
-    final sourceTime = t.widget<Text>(detail).data;
-    await t.tap(find.byKey(const Key('preview34-line-break-zoom-1')));
-    await t.pumpAndSettle();
-    expect(t.getSize(plot).width, greaterThan(width));
-    expect(t.widget<Text>(detail).data, sourceTime);
-    await t.tapAt(t.getTopLeft(scroll) + const Offset(100, 80));
-    await t.pumpAndSettle();
-    expect(t.widget<Text>(detail).data, isNot(sourceTime));
-    await t.tap(find.byKey(const Key('preview34-line-break-zoom--1')));
-    await t.pumpAndSettle();
-    expect(t.getSize(plot).width, width);
-    expect(t.takeException(), isNull);
-  });
-  testWidgets(
-      'paint axis uses visible confirmed lines and follows historical pan',
-      (t) async {
-    t.view.physicalSize = const Size(320, 690);
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.resetPhysicalSize);
-    addTearDown(t.view.resetDevicePixelRatio);
-    final source = [for (var i = 0; i < 520; i++) row(i, 100.0 + i)];
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: SingleChildScrollView(
-      child: Preview34LineBreakPanel(symbol: 'BINANCE:BTCUSDT', source: source),
-    ))));
-    await t.pumpAndSettle();
-    double axis(String name) => double.parse(t
-        .widget<Text>(find.byKey(Key('preview34-line-break-axis-$name')))
-        .data!);
-    final latest = axis('high'), floor = axis('low');
-    expect(latest, 619);
-    expect(floor, greaterThan(590));
-    expect(latest - floor, lessThan(20));
-    final scroll = t.widget<SingleChildScrollView>(
-        find.byKey(const Key('preview34-line-break-event-scroll')));
-    scroll.controller!.jumpTo(scroll.controller!.position.maxScrollExtent);
-    await t.pumpAndSettle();
-    expect(axis('low'), 139);
-    expect(axis('high'), lessThan(160));
-    expect(find.text('Original market close: 619.0'), findsOneWidget,
-        reason:
-            'panning rescales the paint but does not invent a different inspection');
-    Future<void> inspect(String action) async {
-      final target = find.byKey(Key('preview34-line-break-witness-$action'));
-      await t.ensureVisible(target);
-      await t.tap(target);
+        contains('105.0'),
+      );
+      await t.tap(find.byKey(const Key('preview34-line-break-lookback-1')));
       await t.pumpAndSettle();
-    }
+      expect(plot, findsOneWidget);
+      if (evidence != null) {
+        final boundary = t.renderObject<RenderRepaintBoundary>(
+          find.byKey(root),
+        );
+        final bytes = await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            return data!.buffer.asUint8List(
+              data.offsetInBytes,
+              data.lengthInBytes,
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+        File(evidence).writeAsBytesSync(bytes!);
+      }
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(plot, findsNothing);
+      expect(t.element(candleArea), same(candleElement));
 
-    await inspect('previous');
-    expect(find.text('Original market close: 618.0'), findsOneWidget);
-    expect(axis('high'), 619, reason: 'exact witness is back in view');
-    await inspect('next');
-    expect(find.text('Original market close: 619.0'), findsOneWidget);
-    expect(
+      await t.tap(find.byKey(const Key('preview34-chart-more')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(type);
+      await t.tap(type);
+      await t.pumpAndSettle();
+      await t.ensureVisible(open);
+      await t.tap(open);
+      await t.pumpAndSettle();
+      expect(plot, findsOneWidget);
+      symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
+      await t.pumpAndSettle();
+      expect(plot, findsNothing);
+      expect(
+        find.byKey(const Key('preview34-inline-historical-event')),
+        findsNothing,
+        reason: 'changing symbols retires the old source snapshot',
+      );
+      expect(candleArea, findsOneWidget);
+      expect(pageWitness.pagePushes, 1);
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'event-axis zoom changes actual event positions and keeps the same market address',
+    (t) async {
+      final source = [for (var i = 0; i < 75; i++) row(i, 100.0 + i)];
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Preview34LineBreakPanel(
+                symbol: 'BINANCE:BTCUSDT',
+                source: source,
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final plot = find.byKey(const Key('preview34-line-break-event-plot'));
+      final scroll = find.byKey(const Key('preview34-line-break-event-scroll'));
+      final width = t.getSize(plot).width;
+      await t.tapAt(t.getTopLeft(scroll) + const Offset(35, 80));
+      await t.pumpAndSettle();
+      final detail = find.byKey(const Key('preview34-line-break-source-time'));
+      final sourceTime = t.widget<Text>(detail).data;
+      await t.tap(find.byKey(const Key('preview34-line-break-zoom-1')));
+      await t.pumpAndSettle();
+      expect(t.getSize(plot).width, greaterThan(width));
+      expect(t.widget<Text>(detail).data, sourceTime);
+      await t.tapAt(t.getTopLeft(scroll) + const Offset(100, 80));
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(detail).data, isNot(sourceTime));
+      await t.tap(find.byKey(const Key('preview34-line-break-zoom--1')));
+      await t.pumpAndSettle();
+      expect(t.getSize(plot).width, width);
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'paint axis uses visible confirmed lines and follows historical pan',
+    (t) async {
+      t.view.physicalSize = const Size(320, 690);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final source = [for (var i = 0; i < 520; i++) row(i, 100.0 + i)];
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Preview34LineBreakPanel(
+                symbol: 'BINANCE:BTCUSDT',
+                source: source,
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      double axis(String name) => double.parse(
+        t
+            .widget<Text>(find.byKey(Key('preview34-line-break-axis-$name')))
+            .data!,
+      );
+      final latest = axis('high'), floor = axis('low');
+      expect(latest, 619);
+      expect(floor, greaterThan(590));
+      expect(latest - floor, lessThan(20));
+      final scroll = t.widget<SingleChildScrollView>(
+        find.byKey(const Key('preview34-line-break-event-scroll')),
+      );
+      scroll.controller!.jumpTo(scroll.controller!.position.maxScrollExtent);
+      await t.pumpAndSettle();
+      expect(axis('low'), 139);
+      expect(axis('high'), lessThan(160));
+      expect(
+        find.text('Original market close: 619.0'),
+        findsOneWidget,
+        reason: 'panning rescales the paint but does not invent a different inspection',
+      );
+      Future<void> inspect(String action) async {
+        final target = find.byKey(Key('preview34-line-break-witness-$action'));
+        await t.ensureVisible(target);
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      await inspect('previous');
+      expect(find.text('Original market close: 618.0'), findsOneWidget);
+      expect(axis('high'), 619, reason: 'exact witness is back in view');
+      await inspect('next');
+      expect(find.text('Original market close: 619.0'), findsOneWidget);
+      expect(
         t
             .widget<PreviewAction>(
-                find.byKey(const Key('preview34-line-break-witness-next')))
+              find.byKey(const Key('preview34-line-break-witness-next')),
+            )
             .onPressed,
-        isNull);
-    await inspect('latest');
-    expect(find.text('Original market close: 619.0'), findsOneWidget);
-    expect(t.takeException(), isNull);
-  });
+        isNull,
+      );
+      await inspect('latest');
+      expect(find.text('Original market close: 619.0'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
 
-  testWidgets('lookback cannot silently substitute a different market close',
-      (t) async {
+  testWidgets('lookback cannot silently substitute a different market close', (
+    t,
+  ) async {
     final source = [
-      for (final (i, p)
-          in [100.0, 105.0, 110.0, 102.0, 99.0, 96.0, 98.0, 106.0].indexed)
+      for (final (i, p) in [
+        100.0,
+        105.0,
+        110.0,
+        102.0,
+        99.0,
+        96.0,
+        98.0,
+        106.0,
+      ].indexed)
         row(i, p),
     ];
-    await t.pumpWidget(MaterialApp(
+    await t.pumpWidget(
+      MaterialApp(
         home: Scaffold(
-            body: SingleChildScrollView(
-      child: Preview34LineBreakPanel(symbol: 'BINANCE:BTCUSDT', source: source),
-    ))));
+          body: SingleChildScrollView(
+            child: Preview34LineBreakPanel(
+              symbol: 'BINANCE:BTCUSDT',
+              source: source,
+            ),
+          ),
+        ),
+      ),
+    );
     await t.pumpAndSettle();
     final one = find.byKey(const Key('preview34-line-break-lookback-1'));
     final three = find.byKey(const Key('preview34-line-break-lookback-3'));
     final plot = find.byKey(const Key('preview34-line-break-event-plot'));
     await t.tap(one);
     await t.pumpAndSettle();
-    final model = PineCloseLineBreak.fromRevealed(source, source.length,
-        linesToCompare: 1, maxLines: source.length);
+    final model = PineCloseLineBreak.fromRevealed(
+      source,
+      source.length,
+      linesToCompare: 1,
+      maxLines: source.length,
+    );
     final event = model.lines.indexWhere((line) => line.close == 102);
     expect(event, greaterThanOrEqualTo(0));
     final eventStep = t.getSize(plot).width / model.lines.length;
@@ -328,8 +493,10 @@ void main() {
     await t.tap(three);
     await t.pumpAndSettle();
     expect(plot, findsOneWidget);
-    expect(find.byKey(const Key('preview34-line-break-inspection-unavailable')),
-        findsOneWidget);
+    expect(
+      find.byKey(const Key('preview34-line-break-inspection-unavailable')),
+      findsOneWidget,
+    );
     expect(raw, findsNothing);
     await t.tap(one);
     await t.pumpAndSettle();
