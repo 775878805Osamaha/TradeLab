@@ -21,6 +21,11 @@ class LocalLab:
             raise ValueError("worker directory must be owner-only (mode 0700)")
         self.queue=JobQueue(self.root/"jobs.sqlite")
 
+    def strategy_registry(self):
+        """Open the owner-local draft registry without starting a worker."""
+        from strategy_registry import StrategyRegistry
+        return StrategyRegistry(self)
+
     def put(self, blob):
         key=sha256(blob).hexdigest()
         target=self.root/key
