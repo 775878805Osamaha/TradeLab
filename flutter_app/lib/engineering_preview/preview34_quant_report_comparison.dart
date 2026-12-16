@@ -299,87 +299,93 @@ class _Preview34QuantReportComparisonState
                 ],
               ),
               Expanded(
-                child: ListView(
+                child: SingleChildScrollView(
+                  key: const Key('quant-compare-scroll'),
                   padding: const EdgeInsets.all(12),
-                  children: [
-                    Text(
-                      l(
-                        'عوائد لوغاريتمية تاريخية. لا تنبؤ ولا تسعير مباشر.',
-                        'Historical log returns. No prediction or live quotes.',
-                      ),
-                    ),
-                    if (_retired)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          l(
-                            'لم يعد أحد الاختيارات متاحًا. اختر تقريرًا آخر.',
-                            'A selection is no longer available. Choose a report again.',
-                          ),
-                          key: const Key('quant-compare-retired'),
+                  // Only two report cards and one summary: keep rows mounted
+                  // while the viewport scrolls between selections and results.
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        l(
+                          'عوائد لوغاريتمية تاريخية. لا تنبؤ ولا تسعير مباشر.',
+                          'Historical log returns. No prediction or live quotes.',
                         ),
                       ),
-                    const SizedBox(height: 8),
-                    _card(
-                      context,
-                      'A',
-                      a,
-                      ready &&
-                          widget.store.reports.any(
-                            (report) => !identical(report, b),
-                          ),
-                    ),
-                    const SizedBox(height: 8),
-                    _card(
-                      context,
-                      'B',
-                      b,
-                      ready &&
-                          widget.store.reports.any(
-                            (report) => !identical(report, a),
-                          ),
-                    ),
-                    if (a != null && b != null) ...[
-                      const SizedBox(height: 10),
-                      if (delta == null)
-                        Text(
-                          l(
-                            'لا تُعرض الفروق إلا عند تطابق الفريم وعدد أزواج العوائد.',
-                            'Deltas require the same timeframe and number of return pairs.',
-                          ),
-                          key: const Key('quant-compare-incomparable'),
-                        )
-                      else ...[
-                        Text(
-                          l(
-                            'الفروق الحسابية (B − A)',
-                            'Arithmetic differences (B − A)',
+                      if (_retired)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            l(
+                              'لم يعد أحد الاختيارات متاحًا. اختر تقريرًا آخر.',
+                              'A selection is no longer available. Choose a report again.',
+                            ),
+                            key: const Key('quant-compare-retired'),
                           ),
                         ),
-                        Text(
-                          l(
-                            'عوائد BTC وETH بالنقاط المئوية؛ فرق الارتباط بلا وحدة.',
-                            'BTC and ETH returns in percentage points; correlation is unitless.',
+                      const SizedBox(height: 8),
+                      _card(
+                        context,
+                        'A',
+                        a,
+                        ready &&
+                            widget.store.reports.any(
+                              (report) => !identical(report, b),
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                      _card(
+                        context,
+                        'B',
+                        b,
+                        ready &&
+                            widget.store.reports.any(
+                              (report) => !identical(report, a),
+                            ),
+                      ),
+                      if (a != null && b != null) ...[
+                        const SizedBox(height: 10),
+                        if (delta == null)
+                          Text(
+                            l(
+                              'لا تُعرض الفروق إلا عند تطابق الفريم وعدد أزواج العوائد.',
+                              'Deltas require the same timeframe and number of return pairs.',
+                            ),
+                            key: const Key('quant-compare-incomparable'),
+                          )
+                        else ...[
+                          Text(
+                            l(
+                              'الفروق الحسابية (B − A)',
+                              'Arithmetic differences (B − A)',
+                            ),
                           ),
-                        ),
-                        Text(
-                          'BTCUSDT: ${result(delta.btcPercentagePoints, 3)}',
-                          key: const Key('quant-compare-delta-btc'),
-                          textDirection: TextDirection.ltr,
-                        ),
-                        Text(
-                          'ETHUSDT: ${result(delta.ethPercentagePoints, 3)}',
-                          key: const Key('quant-compare-delta-eth'),
-                          textDirection: TextDirection.ltr,
-                        ),
-                        Text(
-                          '${l("فرق الارتباط", "Correlation difference")}: '
-                          '${delta.correlation == null ? result(null, 4) : "\u2066${result(delta.correlation, 4)}\u2069"}',
-                          key: const Key('quant-compare-delta-correlation'),
-                        ),
+                          Text(
+                            l(
+                              'عوائد BTC وETH بالنقاط المئوية؛ فرق الارتباط بلا وحدة.',
+                              'BTC and ETH returns in percentage points; correlation is unitless.',
+                            ),
+                          ),
+                          Text(
+                            'BTCUSDT: ${result(delta.btcPercentagePoints, 3)}',
+                            key: const Key('quant-compare-delta-btc'),
+                            textDirection: TextDirection.ltr,
+                          ),
+                          Text(
+                            'ETHUSDT: ${result(delta.ethPercentagePoints, 3)}',
+                            key: const Key('quant-compare-delta-eth'),
+                            textDirection: TextDirection.ltr,
+                          ),
+                          Text(
+                            '${l("فرق الارتباط", "Correlation difference")}: '
+                            '${delta.correlation == null ? result(null, 4) : "\u2066${result(delta.correlation, 4)}\u2069"}',
+                            key: const Key('quant-compare-delta-correlation'),
+                          ),
+                        ],
                       ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ],

@@ -142,6 +142,10 @@ void registerQuantReportComparisonCases() {
           t.widget<Text>(key('quant-compare-window-B')).data,
           '2025-12-01 01:00 UTC\n2025-12-01 01:35 UTC',
         );
+        final btcDifference = key('quant-compare-delta-btc');
+        await t.ensureVisible(btcDifference);
+        await t.pumpAndSettle();
+        expect(btcDifference.hitTestable(), findsOneWidget);
         expect(
           t.widget<Text>(key('quant-compare-delta-btc')).data,
           'BTCUSDT: +2.000',
@@ -155,6 +159,10 @@ void registerQuantReportComparisonCases() {
           endsWith('\u2066-0.5000\u2069'),
         );
         await choose('B', c);
+        final incomparable = key('quant-compare-incomparable');
+        await t.ensureVisible(incomparable);
+        await t.pumpAndSettle();
+        expect(incomparable.hitTestable(), findsOneWidget);
         expect(key('quant-compare-incomparable'), findsOneWidget);
         expect(key('quant-compare-delta-correlation'), findsNothing);
         expect(key('quant-compare-window-B'), findsOneWidget);
