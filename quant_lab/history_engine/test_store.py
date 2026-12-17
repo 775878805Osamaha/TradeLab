@@ -229,6 +229,7 @@ class HistoryStoreTests(TestCase):
                                    "--db", str(path), "--interval", interval,
                                    "coverage", "--first", "1970-01-01T00:00:00Z",
                                    "--end-exclusive", "1970-01-01T00:05:00Z"],
+                                  cwd=Path(__file__).resolve().parents[1], timeout=10,
                                   capture_output=True, text=True)
         import json
         for interval, stored in (("1m", 2), ("5m", 0)):
