@@ -1,4 +1,5 @@
-from dataclasses import replace
+from dataclasses import asdict, replace
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ from unittest.mock import patch
 from market_data import Dataset
 from research_families import FAMILIES, catalog, positions, simulate_family
 from lab import acceptable
+from pipeline import canonical
 from research_walkforward_stage14 import audit, observed_online, run, walk_windows
 from test_research_families import series
 
@@ -73,6 +75,27 @@ class ResearchWalkForwardTest(unittest.TestCase):
                               high=row.high*3,low=row.low*3)
                       if i<left or i>=right else row for i,row in enumerate(bars))
         altered=audit(dataset(changed),500,training_mode="rolling")["folds"][2]
+        receipt=fold["reproduction"]
+        self.assertEqual(receipt["train_input_sha256"],
+                         altered["reproduction"]["train_input_sha256"])
+        self.assertNotEqual(receipt["validation_input_sha256"],
+                            altered["reproduction"]["validation_input_sha256"])
+        self.assertEqual(receipt["train_trial_census_sha256"],
+                         altered["reproduction"]["train_trial_census_sha256"])
+        self.assertEqual(receipt["train_trial_count"],96)
+        independently_ranked = [
+            {"candidate":asdict(idea),
+             "training_2x":simulate_family(bars[left:right],idea,2.)}
+            for family in FAMILIES for idea in catalog() if idea.family == family
+        ]
+        self.assertEqual(receipt["train_trial_census_sha256"],
+                         sha256(canonical(independently_ranked).encode()).hexdigest())
+        without_repick = tuple(replace(row,volume=row.volume+1) if i==a else row
+                               for i,row in enumerate(bars))
+        same_metrics=audit(dataset(without_repick),500,training_mode="rolling")["folds"][2]
+        self.assertEqual(same_metrics["families"],fold["families"])
+        self.assertNotEqual(same_metrics["reproduction"]["validation_input_sha256"],
+                            receipt["validation_input_sha256"])
         for family, result in fold["families"].items():
             independent=next(idea for idea in catalog()
                              if all(getattr(idea,k)==v for k,v in result["winner"].items()))

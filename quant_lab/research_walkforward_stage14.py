@@ -84,14 +84,29 @@ def _assert_parity(bars, ideas, cuts):
     return counts
 
 
+def _window_digest(bars):
+    """Fingerprint decoded simulator inputs, not archive bytes or execution results."""
+    digest = sha256(b"tradelab.walkforward.market-bars.v1\n")
+    for row in bars:
+        packed = [row.time.isoformat(), row.close_time.isoformat(), row.open,
+                  row.high, row.low, row.close, row.volume]
+        digest.update((canonical(packed)+"\n").encode("utf-8"))
+    return digest.hexdigest()
+
+
 def _fold_row(bars, ideas, train_stop, test_start, test_stop, *, train_start=0,
               intermediate_cost=False):
     train = bars[train_start:train_stop]
     validation = bars[test_start:test_stop]
     families = {}
+    trial_census = []
     for family in FAMILIES:
         inputs = [idea for idea in ideas if idea.family == family]
         ranked = [(simulate_family(train, idea, 2.), idea) for idea in inputs]
+        if intermediate_cost:
+            trial_census.extend(
+                {"candidate":asdict(idea), "training_2x":metric}
+                for metric, idea in ranked)
         # Fixed tie-break. Scoring and selection never see validation rows.
         train_metric, winner = min(ranked, key=lambda item: (-score(item[0]), canonical(asdict(item[1]))))
         base_train = simulate_family(train, winner)
@@ -107,7 +122,7 @@ def _fold_row(bars, ideas, train_stop, test_start, test_stop, *, train_start=0,
             moderate = simulate_family(validation, winner, 1.5)
             families[family]["validation_1_5x"] = moderate
             families[family]["validation_screen_pass"] &= acceptable(moderate)
-    return {
+    row = {
         "training_range":[train_start,train_stop],"embargo_range":[train_stop,test_start],
         "validation_range":[test_start,test_stop],
         "training_end":train[-1].close_time.isoformat(),
@@ -115,6 +130,14 @@ def _fold_row(bars, ideas, train_stop, test_start, test_stop, *, train_start=0,
         "validation_end":validation[-1].close_time.isoformat(),
         "diagnostic_only":True,"families":families,
     }
+    if intermediate_cost:
+        row["reproduction"] = {
+            "train_input_sha256":_window_digest(train),
+            "validation_input_sha256":_window_digest(validation),
+            "train_trial_count":len(trial_census),
+            "train_trial_census_sha256":sha256(canonical(trial_census).encode()).hexdigest(),
+        }
+    return row
 
 
 def audit(data, planned_bars, *, training_mode="anchored"):
@@ -158,7 +181,7 @@ def audit(data, planned_bars, *, training_mode="anchored"):
         "paper_connected":False,"live_trading":False,
     }
     if training_mode == "rolling":
-        report.update(schema="tradelab.research.walkforward.stage14.rolling.v1",
+        report.update(schema="tradelab.research.walkforward.stage14.rolling.v2",
                       training_mode="rolling", training_window_bars=n // 2,
                       validation_cost_factors=[1, 1.5, 2])
     return {**report,"report_sha256":sha256(canonical(report).encode()).hexdigest()}
