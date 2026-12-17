@@ -1602,6 +1602,26 @@ void main() {
     expect(painter().shortPositions.single.entry, 35080.123456789);
     expect(painter().shortPositions.single.isLong, isTrue);
     expect(painter().shortPositions.single.startIndex, positions.single.startIndex);
+    // The legacy primary actions must not restore/overwrite a different
+    // snapshot than the one that was pending when the user confirmed.
+    const storage = FlutterSecureStorage();
+    final workspace = (await storage.readAll()).entries.singleWhere(
+      (entry) => entry.key.startsWith('tradelab-drawing-workspace-v1-'),
+    );
+    for (final action in ['save', 'restore']) {
+      await openTree();
+      await tester.tap(find.byKey(Key('drawing-workspace-$action')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await storage.write(key: workspace.key, value: 'newer record');
+      await tester.tap(find.text('تأكيد'));
+      await tester.pumpAndSettle();
+      expect(find.text('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.'),
+        findsOneWidget);
+      expect(await storage.read(key: workspace.key), 'newer record');
+      expect(painter().shortPositions.single.entry, 35080.123456789);
+      await storage.write(key: workspace.key, value: workspace.value);
+    }
     Future<void> openSlots() async {
       await openTree();
       await tester.tap(find.byKey(const Key('drawing-workspace-recovery')));

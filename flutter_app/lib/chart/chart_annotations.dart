@@ -437,6 +437,16 @@ class ChartPattern {
     bool valid(ChartAnchor a)=>a.index>=0&&a.index<revealedCount&&a.price.isFinite&&a.price>0;
     if(!valid(first)||!valid(last)||tool.threeAnchors!=(third!=null)||
       (third!=null&&!valid(third)))return null;
+    // Reapplying identical normalized coordinates must not consume Undo
+    // history or discard Redo in the editor.
+    bool same(ChartAnchor a, ChartAnchor b) =>
+        a.index == b.index && a.price == b.price;
+    final endInput = tool.oneAnchor ? first : last;
+    final currentThird = offsetAnchor;
+    final sameThird = third == null
+        ? currentThird == null
+        : currentThird != null && same(currentThird, third);
+    if (same(start, first) && same(end, endInput) && sameThird) return this;
     return withAnchors(first: first, last: last, third: third);
   }
 

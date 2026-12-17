@@ -1,3 +1,8 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:tradelab_flutter/chart/chart_annotations.dart';
+import 'package:tradelab_flutter/chart/chart_drawing_coordinates.dart';
+import 'package:tradelab_flutter/chart/chart_coordinate_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_raw_drawing_magnet.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
@@ -6,6 +11,86 @@ import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  test('coordinate inputs preserve localized prices and revealed bounds', () {
+    for (final input in [' 12 ', '١٢', '۱۲']) {
+      expect(parseChartCandleOrdinal(input, 12), 12);
+      expect(parseChartCandleOrdinal(input, 11), isNull);
+    }
+    for (final input in ['0', '١٫٢', '۱۲٬۰۰۰', '-5', '1e2']) {
+      expect(parseChartCandleOrdinal(input, 100), isNull);
+    }
+    for (final input in ['120.05', '١٢٠٫٠٥', '۱۲۰٫۰۵']) {
+      expect(parseChartCoordinatePrice(input), 120.05);
+    }
+    for (final input in ['١٬٢٠٠', '1,200', '١٢٫٫٠٥', '0', 'NaN', '1e999']) {
+      expect(parseChartCoordinatePrice(input), isNull);
+    }
+  });
+
+  for (final ar in [false, true]) {
+    testWidgets('ordinal coordinate dialog applies or cancels atomically (ar=$ar)',
+        (tester) async {
+      const original = ChartPattern(
+        tool: ChartDrawingTool.trendLine,
+        start: ChartAnchor(0, 100),
+        end: ChartAnchor(4, 125),
+        strokeWidth: 2,
+      );
+      ChartPattern? picked;
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(ar ? 'ar' : 'en'),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(body: Builder(builder: (context) => TextButton(
+          onPressed: () async {
+            picked = await showDialog<ChartPattern>(
+              context: context,
+              builder: (_) => const ChartDrawingCoordinates(
+                pattern: original, revealedCount: 8,
+              ),
+            );
+          },
+          child: const Text('Edit'),
+        ))),
+      ));
+      final index = find.byKey(const Key('drawing-coordinate-index-0'));
+      final price = find.byKey(const Key('drawing-coordinate-price-0'));
+      final apply = find.byKey(const Key('drawing-coordinate-apply'));
+      Future<void> enter(Finder field, String text) async {
+        await tester.ensureVisible(field);
+        await tester.enterText(field, text);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await enter(index, ar ? '٩' : '9');
+      expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+      await enter(index, ar ? '٨' : '8');
+      await enter(price, ar ? '١٬٢٠٠' : '1,200');
+      expect(tester.widget<FilledButton>(apply).onPressed, isNull);
+      await enter(price, ar ? '۱۲۰٫۰۵' : '120.05');
+      expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);
+      expect(picked, isNull);
+      await tester.tap(find.text(ar ? 'إلغاء' : 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(picked, isNull);
+
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await enter(index, ar ? '٨' : '8');
+      await enter(price, ar ? '۱۲۰٫۰۵' : '120.05');
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+      expect(picked!.start.index, 7);
+      expect(picked!.start.price, 120.05);
+      expect(picked!.end, same(original.end));
+      expect(picked!.strokeWidth, 2);
+      expect(original.start.index, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   test('magnet only uses the selected raw confirmed candle close', () {
     const raw = TradeCandle(110, 125, 100, 115);
     const other = TradeCandle(110, 125, 100, 114);

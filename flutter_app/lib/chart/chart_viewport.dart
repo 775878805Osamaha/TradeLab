@@ -86,8 +86,25 @@ class ChartPriceScale {
       final basisSpan = math.max(dataSpan, 1e-5);
       final halfPadding = (basisSpan - dataSpan) / 2;
       final span = basisSpan / visibleFraction;
-      final lower = math.exp(low - halfPadding - span * lowerMargin / 100);
-      final upper = math.exp(high + halfPadding + span * upperMargin / 100);
+      final paddedLower = math.exp(low - halfPadding - span * lowerMargin / 100);
+      final paddedUpper = math.exp(high + halfPadding + span * upperMargin / 100);
+      // Padding must not turn positive real prices into a broken or linear
+      // scale at the limits of double. Keep actual extrema inside the domain.
+      final lower = paddedLower == 0
+          ? double.minPositive
+          : math.min(minPrice, paddedLower);
+      final upper = paddedUpper.isInfinite
+          ? double.maxFinite
+          : math.max(maxPrice, paddedUpper);
+      if (lower == upper) {
+        // At the smallest subnormal, both exponentials can round to the
+        // same representable value even after padding.
+        final doubled = upper * 2;
+        if (doubled.isFinite && doubled > upper) {
+          return ChartPriceScale(lower, doubled, height, logarithmic: true,
+            inverted: inverted);
+        }
+      }
       if (lower > 0 && upper > lower && upper.isFinite) {
         return ChartPriceScale(lower, upper, height, logarithmic: true,
           inverted: inverted);
@@ -334,8 +351,10 @@ class ChartViewport {
         plotWidth <= 0 || !barWidth.isFinite || barWidth <= 0 ||
         !scrollBars.isFinite || !rightMarginBars.isFinite ||
         x < 0 || x > plotWidth) return null;
-    final index = ((x - plotWidth) / barWidth +
-        candleCount - scrollBars - .5 + _rightMarginFor(plotWidth, barWidth)).round();
+    final column = (x - plotWidth) / barWidth +
+        candleCount - scrollBars - .5 + _rightMarginFor(plotWidth, barWidth);
+    if (!column.isFinite) return null;
+    final index = column.round();
     return index < 0 || index >= candleCount ? null : index;
   }
 
@@ -498,10 +517,12 @@ class ChartViewport {
   /// Center a confirmed candle without changing zoom, source or replay count.
   ChartViewport focusBar({required int index, required double plotWidth,
       required int candleCount}) {
-    if (index < 0 || index >= candleCount || !plotWidth.isFinite ||
-        plotWidth <= 0 || !barWidth.isFinite || barWidth <= 0) return this;
-    final proposed = candleCount - index - .5 + _rightMarginFor(plotWidth, barWidth) -
-        plotWidth / (2 * barWidth);
+    if (index < 0 || index >= candleCount ||
+        !_canNavigate(plotWidth, candleCount)) return this;
+    final columns = plotWidth / barWidth;
+    if (!columns.isFinite) return this;
+    final proposed = candleCount - index - .5 +
+        _rightMarginAtCapacity(columns, barWidth) - columns * .5;
     return ChartViewport(barWidth: barWidth, rightMarginBars: rightMarginBars,
       scrollBars: _boundedScroll(proposed, plotWidth, candleCount, barWidth));
   }
@@ -653,21 +674,39 @@ class ChartCrosshairSnap {
     final x = touchX.clamp(0.0, plotWidth).toDouble();
     if(touchX<0||touchX>plotWidth)return (x:x,index:null);
     if (stickToVisible && candleCount > 0) {
-      final spacing = viewport.barWidth;
-      final firstX = viewport.chartX(
-          index: 0, candleCount: candleCount, plotWidth: plotWidth);
-      if (spacing.isFinite && spacing > 0 && firstX.isFinite) {
-        final lastVisible = ((plotWidth - 1e-6 - firstX) / spacing).floor();
-        final firstVisible = (-firstX / spacing).ceil();
-        final min = math.max(0, firstVisible);
-        final max = math.min(candleCount - 1, lastVisible);
-        if (min <= max) {
-          final index = ((x - firstX) / spacing).round().clamp(min, max).toInt();
-          return (x: viewport.chartX(index: index, candleCount: candleCount,
-              plotWidth: plotWidth), index: index);
+      // Use the renderer's exact positions. Inverting a storage-space
+      // offset through floating point can exclude a center on the clip edge.
+      double center(int i) => viewport.chartX(
+          index: i, candleCount: candleCount, plotWidth: plotWidth);
+      if (!viewport.barWidth.isFinite || viewport.barWidth <= 0 ||
+          !center(0).isFinite || !center(candleCount - 1).isFinite) {
+        return (x: x, index: null);
+      }
+      var start = 0;
+      var end = candleCount;
+      while (start < end) {
+        final mid = start + ((end - start) >> 1);
+        if (center(mid) < x) {
+          start = mid + 1;
+        } else {
+          end = mid;
         }
       }
-      return (x: x, index: null);
+      int? best;
+      var bestX = x;
+      var distance = double.infinity;
+      for (final i in [start - 1, start]) {
+        if (i < 0 || i >= candleCount) continue;
+        final candidate = center(i);
+        if (candidate < 0 || candidate > plotWidth) continue;
+        final gap = (candidate - x).abs();
+        if (gap <= distance) {
+          best = i;
+          bestX = candidate;
+          distance = gap;
+        }
+      }
+      return (x: bestX, index: best);
     }
     final index = viewport.indexAt(
       x: x, plotWidth: plotWidth, candleCount: candleCount);

@@ -21,6 +21,49 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('log autoscale keeps finite observed extrema even when padding overflows', () {
+    for (final (low, high) in [
+      (double.minPositive, double.minPositive),
+      (1.0, double.maxFinite),
+      (double.minPositive, double.maxFinite),
+    ]) {
+      for (final inverted in [false, true]) {
+        final scale = ChartPriceScale.visible(
+          [TradeCandle(low, high, low, high)],
+          const ChartViewport(), 320, 400,
+          logarithmic: true, inverted: inverted,
+          topMarginPercent: 40, bottomMarginPercent: 40,
+        );
+        expect(scale.usesLogarithmic, isTrue);
+        expect(scale.minimum, lessThanOrEqualTo(low));
+        expect(scale.maximum, greaterThanOrEqualTo(high));
+        expect(scale.y(low).isFinite && scale.y(high).isFinite, isTrue);
+      }
+    }
+  });
+
+  test('crosshair rejects overflow from finite dimensions without pinning a candle', () {
+    const subnormal = ChartViewport(barWidth: 5e-324);
+    expect(subnormal.indexAt(x: 0, plotWidth: 320, candleCount: 44), isNull);
+    for (final sticky in [false, true]) {
+      final result = ChartCrosshairSnap.resolve(
+        viewport: subnormal, touchX: 0, plotWidth: 320,
+        candleCount: 44, stickToVisible: sticky,
+      );
+      expect(result.x, 0);
+      expect(result.index, isNull);
+      const normal = ChartViewport(barWidth: 5);
+      final x = normal.chartX(index: 27, candleCount: 50, plotWidth: 400);
+      final hit = ChartCrosshairSnap.resolve(
+        viewport: normal, touchX: x, plotWidth: 400, candleCount: 50,
+        stickToVisible: sticky,
+      );
+      expect(hit.index, 27);
+      expect(hit.x, x);
+    }
+  });
+
+
   test('volume uses actual x positions and never normalizes against forming or off-screen bars', () {
     const view=ChartViewport(barWidth:12,rightMarginBars:2);
     final source=List<TradeCandle>.filled(50,const TradeCandle(10,12,9,11));
@@ -513,6 +556,24 @@ void main() {
     }
   });
 
+  test('provider daily alias keeps calendar labels and never becomes intraday', () {
+    final date = DateTime.utc(2027, 1, 5, 13, 17, 58);
+    for (final alias in ['1D', '1d']) {
+      for (final boundary in [false, true]) {
+        expect(ChartSourceTimeGrid.labelForDate(
+          displayed: date, timeframe: alias, rangeMode: false,
+          dayBoundary: boundary), (text: '5 Jan', major: false));
+        expect(ChartSourceTimeGrid.usesWeekdayLabel(
+          timeframe: alias, rangeMode: false, dayBoundary: boundary,
+          weekdayOnLabels: true), isFalse);
+      }
+    }
+    expect(ChartSourceTimeGrid.labelForDate(displayed: date, timeframe: '1d',
+      rangeMode: true, dayBoundary: true).text, '01:17:58 PM');
+    expect(ChartSourceTimeGrid.labelForDate(displayed: date, timeframe: '1m',
+      rangeMode: false, dayBoundary: false).text, '01:17 PM');
+  });
+
   test('calendar labels and Range seconds retain their real source time', () {
     final date = DateTime.utc(2026, 12, 5, 0, 0, 7, 321);
     final daily = ChartSourceTimeGrid.labelForDate(
@@ -589,7 +650,13 @@ void main() {
     expect(layout.reserveCentered(centerX: 100, width: 60), isFalse);
     expect(layout.reserveCentered(centerX: 150, width: 60), isTrue);
     expect(ChartCrosshairTimeLabel.badgeWidth(measuredTextWidth: 140,
+      plotWidth: 100), 0);
+    expect(ChartCrosshairTimeLabel.badgeWidth(measuredTextWidth: 90,
       plotWidth: 100), 100);
+    expect(ChartCrosshairTimeLabel.badgeWidth(measuredTextWidth: 55,
+      plotWidth: 65), 65);
+    expect(ChartCrosshairTimeLabel.badgeWidth(measuredTextWidth: 56,
+      plotWidth: 65), 0);
   });
 
   test('EMA is first-close seeded and respects the Replay prefix', () {

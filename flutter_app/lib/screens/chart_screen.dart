@@ -3820,13 +3820,13 @@ class _ChartScreenState extends State<ChartScreen>
       if (existing != null && !await _confirmWorkspaceAction('استبدال الرسومات المحفوظة',
           'سيتم استبدال النسخة المحلية المحفوظة لهذا الرمز والإطار فقط.')) return;
       if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
-      if (checkedPreview) {
-        final latest = await _drawingFavoritesStorage.read(key: key);
-        if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
-        if (latest != previewRaw) {
-          _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
-          return;
-        }
+      // A confirmation applies only to the record read above, including when
+      // the action came from the primary shortcut instead of the slots sheet.
+      final latest = await _drawingFavoritesStorage.read(key: key);
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (latest != existing) {
+        _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+        return;
       }
       final encoded = ChartDrawingWorkspace.encode(_snapshotDrawings(), _actualTimestamps, scope: key);
       await _drawingFavoritesStorage.write(key: key, value: encoded);
@@ -3861,13 +3861,13 @@ class _ChartScreenState extends State<ChartScreen>
       if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey || _drawingsLocked) return;
       // Resolve against the current verified source after any paging and
       // after confirmation. No closest-timestamp substitution.
-      if (checkedPreview) {
-        final latest = await _drawingFavoritesStorage.read(key: key);
-        if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
-        if (latest != previewRaw) {
-          _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
-          return;
-        }
+      // A confirmation applies only to the record read above, including when
+      // the action came from the primary shortcut instead of the slots sheet.
+      final latest = await _drawingFavoritesStorage.read(key: key);
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (latest != raw) {
+        _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+        return;
       }
       if (_drawingsLocked) return;
       final restored = ChartDrawingWorkspace.decode(raw, _actualTimestamps, scope: key);
@@ -5430,7 +5430,8 @@ class _ChartScreenState extends State<ChartScreen>
                     final before=_patterns[selected],revision=_loadRevision,count=_displayCandles.length;
                     final changed=await showDialog<ChartPattern>(context:sheetContext,
                       builder:(_)=>ChartDrawingCoordinates(pattern:before,revealedCount:count));
-                    if(!mounted||!sheetContext.mounted||changed==null||revision!=_loadRevision||
+                    if(!mounted||!sheetContext.mounted||changed==null||
+                      identical(changed,before)||revision!=_loadRevision||
                       count!=_displayCandles.length||selected>=_patterns.length||
                       !identical(before,_patterns[selected]))return;
                     setState((){_saveDrawingUndo();_patterns[selected]=changed;});
