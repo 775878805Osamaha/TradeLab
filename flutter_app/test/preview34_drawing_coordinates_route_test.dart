@@ -209,6 +209,21 @@ void main() {
       expect(key('drawing-coordinate-time-0'), findsOneWidget);
       expect(lines().first, same(trend));
       await enter(key('drawing-coordinate-time-0'), at(13));
+      expect(find.text(ar ? 'إزاحة الكل شمعة للأمام'
+          : 'Shift all one candle forward'), findsOneWidget);
+      await tap(key('drawing-coordinate-shift-all-1'));
+      expect(
+          tester.widget<TextField>(key('drawing-coordinate-time-0'))
+              .controller!.text, at(14));
+      await tap(key('drawing-coordinate-last'));
+      expect(
+          tester.widget<TextField>(key('drawing-coordinate-time-1'))
+              .controller!.text,
+          PineDrawingMarketCoordinates.utcLabel(
+              _open(List.generate(36, _open).indexOf(trend.last.openUtcMs) + 1)));
+      await tap(key('drawing-coordinate-first'));
+      await tap(key('drawing-coordinate-shift-all--1'));
+
       await tap(key('drawing-coordinate-next'));
       expect(
           tester
@@ -231,6 +246,22 @@ void main() {
       await tap(undo);
       expect(lines().first, same(trend));
       expect(lines().last, same(range));
+
+      // A group shift is staged, applied once, and undone as one drawing edit.
+      await editor();
+      await tap(key('drawing-coordinate-shift-all-1'));
+      await tap(key('drawing-coordinate-apply'));
+      final shifted = lines().first;
+      final witnessed = List.generate(36, _open);
+      expect(shifted.first.openUtcMs,
+          witnessed[witnessed.indexOf(trend.first.openUtcMs) + 1]);
+      expect(shifted.last.openUtcMs,
+          witnessed[witnessed.indexOf(trend.last.openUtcMs) + 1]);
+      expect(shifted.first.price, trend.first.price);
+      expect(shifted.last.price, trend.last.price);
+      expect(lines().last, same(range));
+      await tap(undo);
+      expect(lines().first, same(trend));
 
       await select(1);
       await editor();

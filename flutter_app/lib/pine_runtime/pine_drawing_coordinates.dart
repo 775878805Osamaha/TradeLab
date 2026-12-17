@@ -283,6 +283,20 @@ final class _DrawingCoordinateEditorState
     }
 
     final previous = adjacent(-1), next = adjacent(1);
+    final allIndices = List<int?>.generate(times.length, admittedIndex);
+    List<int>? shift(int direction) =>
+        stepDrawingAnchors(allIndices, widget.times.length, direction);
+    void shiftAll(List<int> shifted) {
+      FocusScope.of(context).unfocus();
+      setState(() {
+        for (var i = 0; i < shifted.length; i++) {
+          times[i].text = PineDrawingMarketCoordinates.utcLabel(
+              widget.times[shifted[i]]);
+        }
+        invalid = false;
+      });
+    }
+
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -391,6 +405,20 @@ final class _DrawingCoordinateEditorState
             showLabel: true,
             onPressed: next == null ? null : () => step(next),
           )),
+        ]),
+        if (times.length > 1 && !_sharedTime) Wrap(spacing: 8, children: [
+          for (final direction in [-1, 1])
+            IntrinsicWidth(child: PreviewAction(
+              key: ValueKey('drawing-coordinate-shift-all-$direction'),
+              label: direction < 0
+                  ? l('إزاحة الكل شمعة للخلف', 'Shift all one candle back')
+                  : l('إزاحة الكل شمعة للأمام', 'Shift all one candle forward'),
+              showLabel: true,
+              onPressed: switch (shift(direction)) {
+                final moved? => () => shiftAll(moved),
+                null => null,
+              },
+            )),
         ]),
         TextField(
           key: ValueKey('drawing-coordinate-price-$anchor'),

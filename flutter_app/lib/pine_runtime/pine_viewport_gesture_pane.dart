@@ -15,6 +15,7 @@ import '../chart/chart_annotations.dart' show ChartResistanceSettings;
 import '../engineering_preview/preview34_glyph.dart';
 import '../engineering_preview/preview34_ui.dart';
 import '../chart/chart_viewport.dart';
+import '../chart/drawing_anchor_step.dart';
 import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
 import 'pine_chart_adapter.dart' show PineChartCandle;
