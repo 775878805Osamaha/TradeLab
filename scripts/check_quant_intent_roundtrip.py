@@ -136,6 +136,27 @@ def main():
         bad_projection = json.loads(run_command([*dart, str(file)], ROOT / "flutter_app"))
         check(bad_projection["status"] == "COMPILE_REJECTED" and
               bad_projection["backtest"] is None, "UI parser displayed an unexecuted backtest")
+        risk_cli = [sys.executable, str(ROOT / "quant_lab/intent_risk_review.py"),
+                    "--root", str(lab.root)]
+        risk = run_command([*risk_cli, "review", identifier], ROOT, env=env)
+        check(risk == run_command([*risk_cli, "read", identifier], ROOT, env=env),
+              "stored risk review changed bytes")
+        backtest_file = file.with_name("risk-backtest.json")
+        backtest_file.write_bytes(generated)
+        file.write_bytes(risk)
+        risk_probe = [*dart[:-1], "tool/check_quant_risk_receipt.dart",
+                      str(backtest_file), str(file)]
+        projected_risk = json.loads(run_command(risk_probe, ROOT / "flutter_app"))
+        risk_body = json.loads(json.loads(risk)["body"])
+        check(all(risk_body[key] == value for key, value in projected_risk.items())
+              and projected_risk["closed_trades"] == 24,
+              "Dart risk projection differs from Pine's recorded trade count")
+        for changes in ({"risk_approval": True}, {"paper_eligible": True},
+                        {"backtest_receipt_sha256": "0" * 64}, {"closed_trades": 1}):
+            raw = json.dumps({**risk_body, **changes}, separators=(",", ":"))
+            file.write_text(json.dumps({"body": raw, "sha256": hashlib.sha256(raw.encode()).hexdigest()}))
+            run_command(risk_probe, ROOT / "flutter_app", expected=1)
+
         if args.visual_fixtures:
             args.visual_fixtures.mkdir()
             for name, payload in (("intent.json", generated), ("timeline.json", timeline)):
@@ -150,7 +171,7 @@ def main():
                           "fills": body["backtest"]["fills"],
                           "closed_trades": body["backtest"]["closed_trades"],
                           "reopened_identical": True, "rejected_tamper_cases": 2, "compiler_rejection_projected": True, "role_stages_projected": 4,
-                          "roles_not_executed": 4, "role_tamper_cases_rejected": 3,
+                          "roles_not_executed": 4, "role_tamper_cases_rejected": 3, "risk_tamper_cases_rejected": 4,
                           "independent_validation": False, "paper_eligible": False}))
 
 

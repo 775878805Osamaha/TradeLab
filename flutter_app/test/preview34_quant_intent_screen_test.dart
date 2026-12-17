@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_screen.dart';
 
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_risk_screen.dart';
+
 String fixture({bool paperEligible = false}) {
   final pin = 'f' * 64;
   final body = jsonEncode({
@@ -153,4 +155,50 @@ void main() {
     );
     expect(find.byKey(const Key('quant-timeline-heading')), findsOneWidget);
   });
+  testWidgets('risk report matches its saved backtest and survives reopen', (tester) async {
+    final backtest = QuantIntentReceipt.parse(fixture());
+    const storage = FlutterSecureStorage();
+    FlutterSecureStorage.setMockInitialValues({
+      Preview34QuantIntentScreen.storageKey: fixture(),
+    });
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    String wire({bool forged = false}) {
+      final doc = jsonEncode({
+        'schema': 'tradelab.quant.intent-risk-review.v1',
+        'experiment_sha256': backtest.experiment,
+        'backtest_receipt_sha256': forged ? '0' * 64 : backtest.digest,
+        'backtest_status': backtest.status,
+        'closed_trades': 0,
+        'minimum_trades': 5,
+        'reason_codes': ['development_only_no_independent_validation', 'insufficient_trades'],
+        'not_assessed': ['return_fraction', 'drawdown_fraction', 'profit_factor',
+          'monthly_trade_count', 'execution_risk_limits'],
+        'risk_approval': false,
+        'paper_eligible': false,
+      });
+      return jsonEncode({'body': doc, 'sha256': sha256.convert(utf8.encode(doc)).toString()});
+    }
+    await tester.pumpWidget(const MaterialApp(home: Preview34QuantIntentScreen()));
+    await tester.pumpAndSettle();
+    Future<void> open() async {
+      await tester.tap(find.byKey(const Key('quant-risk-open')));
+      await tester.pumpAndSettle();
+    }
+    await open();
+    final save = find.byKey(const Key('quant-risk-save'));
+    final input = find.byKey(const Key('quant-risk-paste'));
+    for (final forged in [false, true]) {
+      await tester.enterText(input, wire(forged: forged));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(await storage.read(key: QuantRiskScreen.storageKey), wire());
+    }
+    expect(find.byKey(const Key('quant-risk-error')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await open();
+    expect(find.byKey(const Key('quant-risk-reasons')), findsOneWidget);
+  });
+
 }

@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 final class QuantIntentReceipt {
   QuantIntentReceipt._(this.envelope, this._body);
   final String envelope;
+  String get digest => (jsonDecode(envelope) as Map<String, dynamic>)['sha256'] as String;
   final Map<String, dynamic> _body;
 
   static const maxBytes = 16 * 1024;

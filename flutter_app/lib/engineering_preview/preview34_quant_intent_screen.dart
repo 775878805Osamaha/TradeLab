@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_ui.dart';
+import 'preview34_quant_risk_screen.dart';
 import 'preview34_quant_role_receipt.dart';
 
 class Preview34QuantIntentScreen extends StatefulWidget {
@@ -179,6 +180,19 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
     };
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          if (receipt != null)
+            IconButton(
+              key: const Key('quant-risk-open'),
+              tooltip: l('مراجعة المخاطر البحثية', 'Research risk review'),
+              icon: const Icon(Icons.fact_check_outlined),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => QuantRiskScreen(
+                  backtest: receipt, storage: widget.storage,
+                )),
+              ),
+            ),
+        ],
         title: Text(l('إيصال الاختبار البحثي', 'Research backtest receipt')),
       ),
       body: ListView(
