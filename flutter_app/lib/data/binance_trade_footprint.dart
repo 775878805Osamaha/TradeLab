@@ -76,21 +76,23 @@ enum FootprintPrintSide { all, buy, sell }
 /// Subset of a verified price-band receipt. Binance Spot buyer-maker means
 /// the aggressor sold. Keep original order, parse exact base quantities, and
 /// make no synthetic prints for a side with no observations.
-({List<BinanceRangeTrade> trades, BigInt base}) footprintPrintsBySide(
+({List<BinanceRangeTrade> trades, BigInt base, BigInt quote}) footprintPrintsBySide(
   Iterable<BinanceRangeTrade> trades,
   FootprintPrintSide side,
 ) {
   final visible = <BinanceRangeTrade>[];
-  var base = BigInt.zero;
+  var base = BigInt.zero, quote = BigInt.zero;
   for (final trade in trades) {
     if ((side == FootprintPrintSide.buy && trade.buyerMaker) ||
         (side == FootprintPrintSide.sell && !trade.buyerMaker)) {
       continue;
     }
     visible.add(trade);
-    base += BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+    final amount = BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+    base += amount;
+    quote += BigInt.from(trade.priceUnits) * amount;
   }
-  return (trades: List.unmodifiable(visible), base: base);
+  return (trades: List.unmodifiable(visible), base: base, quote: quote);
 }
 
 typedef FootprintImbalance = ({bool buy, bool sell});

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/data/binance_trade_footprint.dart';
 import 'package:tradelab_flutter/data/binance_trade_range.dart';
+import 'package:tradelab_flutter/data/binance_witnessed_trade_intervals.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_binance_footprint.dart';
@@ -730,6 +731,16 @@ void main() {
           t.widget<Text>(find.byKey(
               const Key('preview34-footprint-band-side-volume'))).data,
           startsWith('Base volume: ${qty(amount)}'));
+      final notional = find.byKey(const Key('preview34-footprint-band-side-notional'));
+      if (selectedPrints.isNotEmpty && snapshot.assets?.quote != null) {
+        final sum = selectedPrints.fold(BigInt.zero, (acc, trade) =>
+          acc + BigInt.from(trade.priceUnits) *
+            BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity));
+        expect(t.widget<Text>(notional).data,
+          'Observed traded notional: ${BinanceSpotQuoteNotional.label(sum)} ${snapshot.assets!.quote}');
+      } else {
+        expect(notional, findsNothing);
+      }
       if (selectedPrints.isEmpty) {
         expect(find.byKey(const Key('preview34-footprint-band-side-empty')),
             findsOneWidget);

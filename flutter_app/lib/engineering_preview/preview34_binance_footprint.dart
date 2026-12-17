@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/binance_trade_footprint.dart';
 import '../data/binance_trade_range.dart';
+import '../data/binance_witnessed_trade_intervals.dart';
 import 'preview34_ui.dart';
 
 class Preview34BinanceFootprint extends StatefulWidget {
@@ -171,6 +172,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
           revealedSourceCount: tape.source.length);
       final symbol = widget.snapshot.symbol;
       final base = widget.snapshot.assets?.base;
+      final quote = widget.snapshot.assets?.quote;
       if (widget.openInlineBand case final open?) {
         open((close) => _FootprintBandRoute(
               symbol: symbol,
@@ -179,6 +181,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
               end: interval.endUtcMs,
               trades: prints,
               baseAsset: base,
+              quoteAsset: quote,
               inlineExit: close,
             ));
       } else {
@@ -190,6 +193,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
             end: interval.endUtcMs,
             trades: prints,
             baseAsset: base,
+            quoteAsset: quote,
           ),
         ));
       }
@@ -720,13 +724,14 @@ class _FootprintBandRoute extends StatefulWidget {
       required this.end,
       required this.trades,
       this.baseAsset,
+      this.quoteAsset,
       this.inlineExit});
 
   final String symbol, band;
   final int start, end;
   final List<BinanceRangeTrade> trades;
   final VoidCallback? inlineExit;
-  final String? baseAsset;
+  final String? baseAsset, quoteAsset;
 
   @override
   State<_FootprintBandRoute> createState() => _FootprintBandRouteState();
@@ -821,6 +826,12 @@ class _FootprintBandRouteState extends State<_FootprintBandRoute> {
                   ]),
                   Text(l('حجم الأصل: $baseLabel', 'Base volume: $baseLabel'),
                       key: const Key('preview34-footprint-band-side-volume')),
+                  if (trades.isNotEmpty && widget.quoteAsset != null)
+                    Text(
+                      l('قيمة التداول الفعلية:', 'Observed traded notional:') +
+                          ' ${BinanceSpotQuoteNotional.label(filtered.quote)} ${widget.quoteAsset}',
+                      key: const Key('preview34-footprint-band-side-notional'),
+                    ),
                 ],
               )),
           Expanded(
