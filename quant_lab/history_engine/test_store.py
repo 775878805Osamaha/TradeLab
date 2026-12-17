@@ -220,6 +220,32 @@ class HistoryStoreTests(TestCase):
         self.assertEqual((got.after_local_slots, got.coverage.stored_rows), (3, 2))
         self.assertFalse(self.store._conn.in_transaction)
 
+    def test_coverage_console_never_creates_or_rewrites_archive(self):
+        self.add(2, 4)
+        raw = self.path.read_bytes()
+        before = self.path.stat().st_mtime_ns
+        def run(path, interval):
+            return subprocess.run([sys.executable, "-m", "history_engine",
+                                   "--db", str(path), "--interval", interval,
+                                   "coverage", "--first", "1970-01-01T00:00:00Z",
+                                   "--end-exclusive", "1970-01-01T00:05:00Z"],
+                                  capture_output=True, text=True)
+        import json
+        for interval, stored in (("1m", 2), ("5m", 0)):
+            result = run(self.path, interval)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["stored_rows"], stored)
+        self.assertEqual(self.path.read_bytes(), raw)
+        self.assertEqual(self.path.stat().st_mtime_ns, before)
+        missing = self.path.with_name("missing.db")
+        result = run(missing, "1m")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("local archive not found", result.stderr)
+        self.assertFalse(missing.exists())
+        with HistoryStore.open_readonly(self.path) as audit:
+            with self.assertRaisesRegex(sqlite3.OperationalError, "readonly"):
+                audit._conn.execute("PRAGMA user_version=2")
+
     def test_coverage_breakdown_cli_keeps_legacy_counts_and_bounded_preview(self):
         import json
         import subprocess

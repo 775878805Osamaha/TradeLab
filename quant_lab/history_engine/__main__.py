@@ -99,7 +99,14 @@ def main(argv=None):
     write.add_argument("--format", choices=("csv", "parquet"), default="csv")
     args = parser.parse_args(argv)
     key = SeriesKey("binance", args.symbol, INTERVAL_MS[args.interval])
-    with HistoryStore(args.db) as store:
+    opener = HistoryStore.open_readonly if args.command == "coverage" else HistoryStore
+    try:
+        store_context = opener(args.db)
+    except FileNotFoundError:
+        if args.command != "coverage":
+            raise
+        raise ValueError("local archive not found") from None
+    with store_context as store:
         if args.command == "sync":
             payload = asdict(sync_binance_archives(
                 store, key, _periods(args.first, args.end_exclusive, args.bucket),

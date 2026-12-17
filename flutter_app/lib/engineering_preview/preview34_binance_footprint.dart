@@ -89,6 +89,26 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     _times.jumpTo(0);
   }
 
+  void _selectWitnessedInterval(int index, {bool center = false}) {
+    final data = _model;
+    final events = data.tape.events;
+    if (index < 0 || index >= events.length ||
+        data.tape.addressAt(index,
+            revealedSourceCount: data.tape.source.length) == null) return;
+    setState(() {
+      _selected = index;
+      _anchorTrade = events[index].lastTradeOrdinal;
+    });
+    if (_rows.hasClients) _rows.jumpTo(0);
+    if (center && _times.hasClients) {
+      final viewport = _times.position;
+      final unit = _duration < 1000 ? 99.0 : 80.0;
+      final offset = (events.length - index - .5) * unit -
+          viewport.viewportDimension / 2;
+      _times.jumpTo(offset.clamp(0.0, viewport.maxScrollExtent));
+    }
+  }
+
   bool _selectProjection(int interval, int ticks) {
     try {
       final data = BinanceTradeFootprint.fromSnapshot(widget.snapshot,
@@ -364,11 +384,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                                     visibleLabel: _time(event.startUtcMs),
                                     showLabel: true,
                                     selected: i == _selected,
-                                    onPressed: () => setState(() {
-                                      _selected = i;
-                                      _anchorTrade = event.lastTradeOrdinal;
-                                      if (_rows.hasClients) _rows.jumpTo(0);
-                                    }),
+                                    onPressed: () => _selectWitnessedInterval(i),
                                   ));
                             },
                           ))),
@@ -393,6 +409,24 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                 key: const Key('preview34-binance-footprint-anchor-unavailable'),
               ),
             if (selected != null) ...[
+              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                PreviewAction(
+                  key: const Key('preview34-binance-footprint-previous'),
+                  label: l('الفترة المثبتة السابقة', 'Previous witnessed interval'),
+                  icon: Icons.skip_previous,
+                  onPressed: _selected > 0
+                      ? () => _selectWitnessedInterval(_selected - 1, center: true)
+                      : null,
+                ),
+                PreviewAction(
+                  key: const Key('preview34-binance-footprint-next'),
+                  label: l('الفترة المثبتة التالية', 'Next witnessed interval'),
+                  icon: Icons.skip_next,
+                  onPressed: _selected + 1 < events.length
+                      ? () => _selectWitnessedInterval(_selected + 1, center: true)
+                      : null,
+                ),
+              ]),
               Row(children: [
                 for (final (mode, ar, en) in const [
                   (_FootprintCells.sides, 'شراء / بيع', 'Buy / Sell'),

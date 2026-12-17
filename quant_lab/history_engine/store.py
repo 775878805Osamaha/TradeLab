@@ -103,6 +103,34 @@ class HistoryStore:
             self._conn.close()
             raise
 
+    @classmethod
+    def open_readonly(cls, path):
+        """Inspect an existing private archive without creating or migrating it."""
+        path = Path(path)
+        st = path.lstat()
+        require(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid()
+                and st.st_mode & 0o077 == 0, "history_store_permissions")
+        db = sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True,
+                             timeout=2, isolation_level=None)
+        try:
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("PRAGMA query_only=ON")
+            require(db.execute("PRAGMA page_size").fetchone()[0] == PAGE_BYTES,
+                    "history_store_page_size")
+            require(db.execute("PRAGMA page_count").fetchone()[0] <= DB_BYTES // PAGE_BYTES,
+                    "history_store_size")
+            require(db.execute("PRAGMA journal_mode").fetchone()[0] == "delete",
+                    "history_store_journal")
+            require(db.execute("PRAGMA application_id").fetchone()[0] == APP_ID
+                    and db.execute("PRAGMA user_version").fetchone()[0] == 1,
+                    "history_store_format")
+        except BaseException:
+            db.close()
+            raise
+        store = cls.__new__(cls)
+        store._conn = db
+        return store
+
     @contextmanager
     def atomic_archive(self):
         """Publish one provider partition without exposing an incomplete prefix.

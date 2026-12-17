@@ -420,6 +420,15 @@ void main() {
     expect(target, greaterThanOrEqualTo(0));
     await tap('interval-$target');
     expect(witness(), contains('#1004–1005'));
+    await tap('previous');
+    expect(witness(), contains('#1002–1003'));
+    await tap('previous');
+    expect(witness(), contains('#1001–1001'));
+    expect(t.widget<PreviewAction>(footprint('previous')).onPressed, isNull);
+    await tap('next');
+    expect(witness(), contains('#1002–1003'));
+    await tap('next');
+    expect(witness(), contains('#1004–1005'));
 
     await tap('duration-1000');
     expect(witness(), contains('#1002–1005'));
