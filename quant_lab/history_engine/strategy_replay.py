@@ -65,6 +65,7 @@ def _iter_bars(lease, first, end, period, check):
         while opening < end:
             check()
             row = next(rows, None)
+            check()
             require(row is not None, "sealed Replay data is incomplete")
             bar = _bar(row, opening, period, parse_price=parse_price)
             require(bar.time_close <= end, "sealed Replay close exceeds the cursor")
@@ -76,7 +77,10 @@ def _iter_bars(lease, first, end, period, check):
                 if sample.hits < sample.misses:
                     parse_price = _price
         check()
-        require(next(rows, None) is None, "sealed Replay lease returned a future row")
+        exhausted = object()
+        trailing = next(rows, exhausted)
+        check()
+        require(trailing is exhausted, "sealed Replay lease returned a future row")
 
 
 def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelled=None,

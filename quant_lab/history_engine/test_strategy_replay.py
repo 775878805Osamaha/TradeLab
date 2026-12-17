@@ -47,6 +47,32 @@ class SealedStrategyReplayTests(unittest.TestCase):
         ]
         self.history = self.archive("prices", self.rows)
 
+    def test_sealed_iterator_rechecks_cancellation_after_reads_and_eof(self):
+        from types import SimpleNamespace
+        for cancel_at_eof in (False, True):
+            retired = False
+            closed = []
+            def provider(*args):
+                nonlocal retired
+                try:
+                    retired = not cancel_at_eof
+                    yield self.rows[0]
+                    retired = True
+                finally:
+                    closed.append(True)
+
+            def check():
+                if retired:
+                    raise strategy_replay.ReplayCancelled("retired after provider read")
+
+            bars = strategy_replay._iter_bars(SimpleNamespace(iter_rows=provider),
+                         FIRST, FIRST + PERIOD, PERIOD, check)
+            if cancel_at_eof:
+                self.assertEqual(next(bars)[0], self.rows[0])
+            with self.assertRaisesRegex(strategy_replay.ReplayCancelled, "after provider read"):
+                next(bars)
+            self.assertEqual(closed, [True])
+
     def archive(self, name, rows):
         path = self.directory / name
         coverage = seal_rows(path, secret=SECRET, series=SERIES, rows=iter(rows),
@@ -700,6 +726,58 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertEqual(reply["error"]["type"], "ReplayCancelled")
             self.assertEqual(read, [FIRST])
             self.assertEqual(closed, [True])
+
+    def test_eof_cancel_preserves_durable_anchor_and_retry_matches_clean_origin(self):
+        history = self.history
+        anchor, target = 139, 145
+        eof = []
+        lease_closed = []
+
+        @contextmanager
+        def tracked(check):
+            try:
+                with history.open_history(check) as lease:
+                    original = lease.iter_rows
+
+                    def rows(first, end):
+                        yield from original(first, end)
+                        if (first, end) == (FIRST + anchor * PERIOD, FIRST + target * PERIOD):
+                            eof.append(end)
+
+                    lease.iter_rows = rows
+                    yield lease
+            finally:
+                lease_closed.append(True)
+
+        opts = dict(segment_span=128, binary_payload=True, compact_binary_delta=True)
+        with ReplayCheckpointSegmentStore(self.checkpoints, **opts) as store:
+            self.result(ReplayProtocol(history_provider=history, checkpoint_store=store),
+                        anchor, persist=True)
+            files = lambda: {p.name: p.read_bytes() for p in self.checkpoints.iterdir()
+                             if p.is_file()}
+            before = files()
+            self.assertTrue(before)
+            worker = ReplayProtocol(history_provider=replace(history, open_history=tracked),
+                                    checkpoint_store=store)
+            with patch.object(store, "put", wraps=store.put) as write:
+                reply = worker.handle(self.command(target, persist=True),
+                                      cancelled=lambda: bool(eof))
+                write.assert_not_called()
+            self.assertFalse(reply["ok"])
+            self.assertEqual(reply["error"]["type"], "ReplayCancelled")
+            self.assertNotIn("sealed_frame", reply)
+            self.assertEqual(eof, [FIRST + target * PERIOD])
+            self.assertEqual(lease_closed, [True])
+            self.assertEqual(files(), before)
+
+        # A fresh worker can still restore the previous durable checkpoint.
+        with ReplayCheckpointSegmentStore(self.checkpoints, **opts) as store:
+            retry = self.result(ReplayProtocol(history_provider=history, checkpoint_store=store),
+                                target, persist=True)
+            self.assertEqual((retry["checkpoint_cursor"], retry["processed"]),
+                             (anchor, target - anchor))
+            clean = self.result(ReplayProtocol(history_provider=history), target)
+            self.assertEqual(retry["frame_sha256"], clean["frame_sha256"])
 
     def test_oversized_wire_reply_never_publishes_checkpoint(self):
         with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
