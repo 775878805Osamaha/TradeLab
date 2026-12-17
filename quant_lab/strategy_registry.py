@@ -133,6 +133,33 @@ class StrategyRegistry:
                              (revision,)).fetchone()
         return None if row is None else self._public(row)
 
+    def lineage(self, strategy_id):
+        """Return a bounded, consistent, metadata-only chain, oldest first.
+
+        This verifies revision hashes and parent links, not source artifacts,
+        compilation, execution, or approval. A broken chain fails closed.
+        """
+        _match(_NAME, strategy_id, "strategy identity")
+        with self._queue._transaction() as db:
+            rows = db.execute(
+                "SELECT * FROM strategy_revisions_v1 WHERE strategy_id=? "
+                "ORDER BY version ASC LIMIT ?",
+                (strategy_id, MAX_REVISIONS + 1),
+            ).fetchall()
+        if len(rows) > MAX_REVISIONS:
+            raise ValueError("local strategy registry quota exceeded")
+        chain = []
+        parent = None
+        for expected_version, row in enumerate(rows, 1):
+            entry = self._public(row)
+            if (entry["version"] != expected_version
+                    or entry["parent_sha256"] != parent
+                    or entry["state"] != "DRAFT"):
+                raise ValueError("strategy lineage integrity check failed")
+            chain.append(entry)
+            parent = entry["revision_sha256"]
+        return tuple(chain)
+
     def source(self, revision):
         entry = self.get(revision)
         if entry is None:

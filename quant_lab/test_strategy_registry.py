@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from local_worker import LocalLab
 from pine_runtime import PineRuntime
@@ -75,3 +76,50 @@ class StrategyRegistryTest(unittest.TestCase):
             conn.close()
         with self.assertRaisesRegex(ValueError, "revision integrity"):
             self.registry.get(row["revision_sha256"])
+
+
+    def test_lineage_constrains_scope_and_survives_reopening(self):
+        args = dict(engine_version="v1", author="owner")
+        a = self.registry.freeze("alpha", PINE, {}, **args)
+        b = self.registry.freeze("alpha", PINE, {"window": 15},
+                                 expected_parent=a["revision_sha256"], **args)
+        other = self.registry.freeze("beta", PINE, {}, **args)
+        reopened = LocalLab(self.root).strategy_registry()
+        with patch.object(reopened._lab, "get", side_effect=AssertionError("source opened")):
+            self.assertEqual(reopened.lineage("alpha"), (a, b))
+            self.assertEqual(reopened.lineage("beta"), (other,))
+            self.assertEqual(reopened.lineage("unseen"), ())
+            with self.assertRaisesRegex(ValueError, "strategy identity"):
+                reopened.lineage("Alpha")
+
+    def test_lineage_rejects_missing_parent_even_if_descendant_digest_is_valid(self):
+        args = dict(engine_version="v1", author="owner")
+        a = self.registry.freeze("alpha", PINE, {}, **args)
+        b = self.registry.freeze("alpha", PINE, {"window": 15},
+                                 expected_parent=a["revision_sha256"], **args)
+        with sqlite3.connect(self.lab.queue.path) as db:
+            db.execute("DELETE FROM strategy_revisions_v1 WHERE revision_sha256=?",
+                       (a["revision_sha256"],))
+        self.assertEqual(self.registry.get(b["revision_sha256"]), b)
+        with self.assertRaisesRegex(ValueError, "lineage integrity"):
+            self.registry.lineage("alpha")
+
+    def test_lineage_rejects_reordered_versions_with_unchanged_revision_digests(self):
+        args = dict(engine_version="v1", author="owner")
+        a = self.registry.freeze("alpha", PINE, {}, **args)
+        self.registry.freeze("alpha", PINE, {"window": 15},
+                             expected_parent=a["revision_sha256"], **args)
+        with sqlite3.connect(self.lab.queue.path) as db:
+            db.execute("UPDATE strategy_revisions_v1 SET version=3 WHERE version=1")
+        with self.assertRaisesRegex(ValueError, "lineage integrity"):
+            self.registry.lineage("alpha")
+
+    def test_lineage_checks_read_budget_even_for_preexisting_rows(self):
+        args = dict(engine_version="v1", author="owner")
+        parent = None
+        for length in range(3):
+            parent = self.registry.freeze("alpha", PINE, {"length": length},
+                                          expected_parent=parent, **args)["revision_sha256"]
+        with patch("strategy_registry.MAX_REVISIONS", 2):
+            with self.assertRaisesRegex(ValueError, "registry quota"):
+                self.registry.lineage("alpha")
