@@ -225,8 +225,15 @@ def _rows(key, source, check):
                         raise BinanceArchiveError("invalid Binance OHLC range")
                     volume = _positive_decimal(parts[5], permit_zero=True)
                     _uint(parts[8])
-                    for index in (7, 9, 10, 11):
+                    quote_volume, taker_base, taker_quote, _ = (
                         _positive_decimal(parts[index], permit_zero=True)
+                        for index in (7, 9, 10, 11)
+                    )
+                    # Taker-buy turnover is a subset of total turnover in
+                    # the same asset. Compare decimals without rounding.
+                    if (Decimal(taker_base) > Decimal(volume) or
+                            Decimal(taker_quote) > Decimal(quote_volume)):
+                        raise BinanceArchiveError("Binance taker-buy volume exceeds candle total")
                     latest = open_ms
                     yield open_ms, end_ms, o, h, lo, c, volume
     except (BadZipFile, NotImplementedError, EOFError, zlib.error) as exc:

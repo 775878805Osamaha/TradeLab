@@ -85,6 +85,28 @@ class BinanceArchiveTests(TestCase):
                 with verify_binance_archive(key, BytesIO(blob), checksum(key, blob), now=NOW):
                     self.fail("archive with malformed row was issued")
 
+    def test_taker_buy_volume_cannot_exceed_matching_candle_total(self):
+        for period, unit in [("2024-12-31", 1), ("2025-01-01", 1000)]:
+            key = BinanceArchiveKey("BTCUSDT", "5m", "daily", period)
+            good = row(start(key), unit=unit)
+            for base, quote, valid in [
+                (b"0", b"0", True),
+                (b"0.000001000", b"10.000", True),
+                (b"0.00000100000000000000000000000000001", b"4.0", False),
+                (b"0.00000040", b"10.000000000000000000000000000001", False),
+            ]:
+                with self.subTest(period=period, base=base, quote=quote):
+                    final_fields = row(start(key) + FIVE, unit=unit).split(b",")
+                    final_fields[9:11] = [base, quote]
+                    blob = package(key, [good, b",".join(final_fields)])
+                    if valid:
+                        with verify_binance_archive(key, BytesIO(blob), checksum(key, blob), now=NOW) as verified:
+                            self.assertEqual([r[0] for r in verified.iter_rows()], [start(key), start(key) + FIVE])
+                    else:
+                        with self.assertRaisesRegex(BinanceArchiveError, "taker-buy volume"):
+                            with verify_binance_archive(key, BytesIO(blob), checksum(key, blob), now=NOW):
+                                self.fail("malformed final row issued an archive")
+
     def test_manifest_bytes_must_name_same_archive_and_match_pinned_edition(self):
         key = BinanceArchiveKey("BTCUSDT", "5m", "daily", "2024-12-30")
         blob = package(key, [row(start(key))])
