@@ -352,6 +352,44 @@ final class BinanceTradeTpo {
     return null;
   }
 
+  /// Step in UTC on the current price row, skipping unwitnessed blocks.
+  /// The starting cell must match a witnessed cell in this projection.
+  BinanceTpoCell? adjacentOccupiedBlock(
+    BinanceTpoCell from, {
+    required bool later,
+  }) {
+    if (_cellIndex[(from.block, from.row)] != from) return null;
+    final step = later ? 1 : -1;
+    for (var block = from.block + step;
+        block >= 0 && block < blockCount;
+        block += step) {
+      final cell = _cellIndex[(block, from.row)];
+      if (cell != null) return cell;
+    }
+    return null;
+  }
+
+  /// Find the cell occupied by this exact admitted aggregate print. The
+  /// receipt seam witnesses cannot occupy cells; an altered print or a
+  /// different print at the same time/price cannot inherit the selection.
+  BinanceTpoCell? cellForExactPrint(BinanceTpoPrint print) {
+    if (print.utcMs < startUtcMs || print.utcMs >= endUtcMs) return null;
+    var lo = 0, hi = tape.length;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (tape[mid].aggregateId < print.aggregateId) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    if (lo == tape.length || tape[lo] != print) return null;
+    return _cellIndex[(
+      (print.utcMs - startUtcMs) ~/ (blockMinutes * 60000),
+      print.priceUnits ~/ (rowTicks * tickUnits),
+    )];
+  }
+
   int rowCeilingUnits(int row) {
     final floor = rowFloorUnits(row);
     final largestTick =

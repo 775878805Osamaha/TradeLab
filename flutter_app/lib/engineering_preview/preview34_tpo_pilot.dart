@@ -373,7 +373,8 @@ class _TpoState extends State<Preview34TpoPilot> {
     });
   }
 
-  void _inspect(BinanceTpoCell cell) {
+  void _inspect(BinanceTradeTpo profile, BinanceTpoCell cell) {
+    if (!mounted || !identical(profile, _profile)) return;
     setState(() {
       _selected = cell;
       _inspected = _profile.witness(cell);
@@ -392,11 +393,7 @@ class _TpoState extends State<Preview34TpoPilot> {
         blockMinutes: _profile.blockMinutes,
         rowTicks: ticks,
       );
-      final row =
-          _inspected.priceUnits ~/ (projected.rowTicks * projected.tickUnits);
-      final anchored = projected.stamps
-          .where((cell) => cell.block == _selected.block && cell.row == row)
-          .firstOrNull;
+      final anchored = projected.cellForExactPrint(_inspected);
       if (anchored == null) throw const FormatException('Missing TPO anchor');
       final grid = _grid(projected);
       setState(() {
@@ -428,7 +425,7 @@ class _TpoState extends State<Preview34TpoPilot> {
 
   void _focusAreaBoundary(BinanceTradeTpo profile, BinanceTpoCell cell) {
     if (!identical(profile, _profile)) return;
-    _inspect(cell);
+    _inspect(profile, cell);
     _centerAfterLayout();
   }
 
@@ -480,6 +477,14 @@ class _TpoState extends State<Preview34TpoPilot> {
     final vah = _price(profile.rowCeilingUnits(va.highRow));
     final witness = _inspected;
     final first = profile.witness(_selected);
+    final priorBlock = profile.adjacentOccupiedBlock(_selected, later: false);
+    final nextBlock = profile.adjacentOccupiedBlock(_selected, later: true);
+    final selectedCell = _selected;
+    void stepTo(BinanceTpoCell target) {
+      if (_selected != selectedCell) return;
+      _focusAreaBoundary(profile, target);
+    }
+
     final selectedLetter = profile.letter(_selected.block);
     final selectedStart = profile.startUtcMs + _selected.block * _blockMs;
     final selectedTime =
@@ -595,7 +600,8 @@ class _TpoState extends State<Preview34TpoPilot> {
                                   'انتقل إلى الصف الأكثر تكرارًا. عند التعادل يُفضّل الأقرب للمنتصف ثم السعر الأدنى.',
                                   'Go to most occupied time row. Ties favor the midpoint, then the lower price.'),
                               onPressed: () {
-                                _inspect(poc.firstCell);
+                                if (!identical(profile, _profile)) return;
+                                _inspect(profile, poc.firstCell);
                                 _centerAfterLayout();
                               },
                             ),
@@ -764,14 +770,14 @@ class _TpoState extends State<Preview34TpoPilot> {
                                                       'الفترة ${profile.letter(block)}، نطاق السعر $band',
                                                       'Block ${profile.letter(block)}, price band $band',
                                                     ),
-                                                    onTap: () => _inspect(cell),
+                                                    onTap: () => _inspect(profile, cell),
                                                     child: ExcludeSemantics(
                                                       child: InkWell(
                                                         key: Key(
                                                           'preview34-tpo-cell-$row-$block',
                                                         ),
                                                         onTap: () =>
-                                                            _inspect(cell),
+                                                            _inspect(profile, cell),
                                                         child: Container(
                                                           alignment:
                                                               Alignment.center,
@@ -823,11 +829,40 @@ class _TpoState extends State<Preview34TpoPilot> {
                             ),
                             key: const Key('preview34-tpo-selection'),
                           ),
-                          Text(
-                            selectedTime,
-                            key: const Key('preview34-tpo-selected-block-time'),
-                            textDirection: TextDirection.ltr,
-                            style: TextStyle(color: p.muted, fontSize: 11),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  selectedTime,
+                                  key: const Key(
+                                    'preview34-tpo-selected-block-time',
+                                  ),
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                    color: p.muted,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                key: const Key('preview34-tpo-earlier-block'),
+                                tooltip: l('وقت مثبت أسبق عند هذا السعر',
+                                    'Earlier witnessed time at this price'),
+                                onPressed: priorBlock == null
+                                    ? null
+                                    : () => stepTo(priorBlock),
+                                icon: const Icon(Icons.skip_previous),
+                              ),
+                              IconButton(
+                                key: const Key('preview34-tpo-later-block'),
+                                tooltip: l('وقت مثبت أحدث عند هذا السعر',
+                                    'Later witnessed time at this price'),
+                                onPressed: nextBlock == null
+                                    ? null
+                                    : () => stepTo(nextBlock),
+                                icon: const Icon(Icons.skip_next),
+                              ),
+                            ],
                           ),
                           Text(
                             l(

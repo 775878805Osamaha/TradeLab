@@ -206,6 +206,31 @@ void main() {
     expect(preview34ParseTpoStart('2025-12-01 24:00'), isNull);
   });
 
+  testWidgets('moves only between witnessed times on the selected price row',
+      (t) async {
+    final receipt = (await t.runAsync(
+      () => _qualified((startUtcMs: _start, rowTicks: 10)),
+    ))!;
+    await t.pumpWidget(MaterialApp(
+      home: Preview34TpoPilot(receipt: receipt),
+    ));
+    await t.pumpAndSettle();
+    final earlier = find.byKey(const Key('preview34-tpo-earlier-block'));
+    final later = find.byKey(const Key('preview34-tpo-later-block'));
+    final witness = find.byKey(const Key('preview34-tpo-witness'));
+    expect(t.widget<Text>(witness).data, contains('#1010'));
+    expect(t.widget<IconButton>(later).onPressed, isNull);
+    await t.ensureVisible(earlier);
+    await t.tap(earlier);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(witness).data, contains('#1005'));
+    expect(t.widget<IconButton>(earlier).onPressed, isNull);
+    await t.ensureVisible(later);
+    await t.tap(later);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(witness).data, contains('#1010'));
+  });
+
   testWidgets(
       'qualified ETH-only pilot renders actual A/B witnesses and never replaces the ordinary chart on refusal',
       (t) async {
@@ -508,6 +533,9 @@ void main() {
           DateTime.fromMillisecondsSinceEpoch(witness.utcMs, isUtc: true)
               .toIso8601String());
     }
+    final retiredTap = t.widget<InkWell>(
+      find.byKey(Key('preview34-tpo-cell-${common.row}-${common.block}')),
+    ).onTap!;
     final witnessKey = find.byKey(const Key('preview34-tpo-witness'));
     final witnessTime = find.byKey(const Key('preview34-tpo-witness-time'));
     final sourceBefore = t.widget<Text>(witnessKey).data;
@@ -542,6 +570,11 @@ void main() {
     expect(t.widget<Text>(witnessKey).data, sourceBefore);
     expect(t.widget<Text>(witnessTime).data, timeBefore);
     expect(t.widget<Text>(coverage).data, startsWith('2 '));
+    retiredTap();
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(witnessKey).data, sourceBefore);
+    expect(t.widget<Text>(witnessTime).data, timeBefore);
+    expect(t.takeException(), isNull);
     final pinned = receipt.profile.witness(right);
     final divisor = 100000 * receipt.profile.tickUnits;
     final firstInBand = receipt.window.source.firstWhere((print) =>
