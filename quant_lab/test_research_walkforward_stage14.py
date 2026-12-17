@@ -6,7 +6,8 @@ import unittest
 from unittest.mock import patch
 
 from market_data import Dataset
-from research_families import FAMILIES, catalog, positions
+from research_families import FAMILIES, catalog, positions, simulate_family
+from lab import acceptable
 from research_walkforward_stage14 import audit, observed_online, run, walk_windows
 from test_research_families import series
 
@@ -57,6 +58,35 @@ class ResearchWalkForwardTest(unittest.TestCase):
                       if a<=i<b else row for i,row in enumerate(bars))
         self.assertEqual(audit(dataset(changed),500)["folds"][0],
                          audit(dataset(bars),500)["folds"][0])
+
+    def test_rolling_refits_only_inside_the_current_window_and_prices_three_costs(self):
+        bars=series(400)
+        original=audit(dataset(bars),500,training_mode="rolling")
+        self.assertEqual(original["validation_cost_factors"], [1,1.5,2])
+        fold=original["folds"][2]
+        left,right=fold["training_range"]
+        a,b=fold["validation_range"]
+        self.assertEqual(right-left,200)
+        self.assertGreater(left,0)
+        self.assertEqual(a-right,5)
+        changed=tuple(replace(row,open=row.open*3,close=row.close*3,
+                              high=row.high*3,low=row.low*3)
+                      if i<left or i>=right else row for i,row in enumerate(bars))
+        altered=audit(dataset(changed),500,training_mode="rolling")["folds"][2]
+        for family, result in fold["families"].items():
+            independent=next(idea for idea in catalog()
+                             if all(getattr(idea,k)==v for k,v in result["winner"].items()))
+            middle=simulate_family(bars[a:b],independent,1.5)
+            self.assertEqual(result["validation_1_5x"],middle)
+            self.assertEqual(result["validation_screen_pass"],
+                             all(acceptable(result[key]) for key in
+                                 ("validation_base","validation_1_5x","validation_2x")))
+            self.assertEqual(result["winner"],altered["families"][family]["winner"])
+            self.assertEqual(result["train_2x"],altered["families"][family]["train_2x"])
+        for flag in ("reserved_holdout_read","risk_approval","execution_allowed"):
+            self.assertFalse(original[flag])
+        with self.assertRaisesRegex(ValueError,"training mode"):
+            audit(dataset(bars),500,training_mode="unsupported")
 
     def test_fails_closed_on_full_rows_gap_and_oracle_divergence(self):
         bars=series(400)

@@ -84,8 +84,9 @@ def _assert_parity(bars, ideas, cuts):
     return counts
 
 
-def _fold_row(bars, ideas, train_stop, test_start, test_stop):
-    train = bars[:train_stop]
+def _fold_row(bars, ideas, train_stop, test_start, test_stop, *, train_start=0,
+              intermediate_cost=False):
+    train = bars[train_start:train_stop]
     validation = bars[test_start:test_stop]
     families = {}
     for family in FAMILIES:
@@ -102,8 +103,12 @@ def _fold_row(bars, ideas, train_stop, test_start, test_stop):
             "train_screen_pass":acceptable(base_train) and acceptable(train_metric),
             "validation_screen_pass":acceptable(base) and acceptable(stress),
         }
+        if intermediate_cost:
+            moderate = simulate_family(validation, winner, 1.5)
+            families[family]["validation_1_5x"] = moderate
+            families[family]["validation_screen_pass"] &= acceptable(moderate)
     return {
-        "training_range":[0,train_stop],"embargo_range":[train_stop,test_start],
+        "training_range":[train_start,train_stop],"embargo_range":[train_stop,test_start],
         "validation_range":[test_start,test_stop],
         "training_end":train[-1].close_time.isoformat(),
         "validation_first_open":validation[0].time.isoformat(),
@@ -112,7 +117,9 @@ def _fold_row(bars, ideas, train_stop, test_start, test_stop):
     }
 
 
-def audit(data, planned_bars):
+def audit(data, planned_bars, *, training_mode="anchored"):
+    if training_mode not in ("anchored", "rolling"):
+        raise ValueError("unknown walk-forward training mode")
     n = len(data.bars)
     if (type(planned_bars) is not int or n != planned_bars*4//5
             or data.receipt.get("provider") != "binance"
@@ -128,7 +135,12 @@ def audit(data, planned_bars):
     windows = tuple(walk_windows(n))
     cuts = tuple(sorted({1,*[k for window in windows for k in window]}))
     comparisons = _assert_parity(bars, ideas, cuts)
-    folds = [_fold_row(bars, ideas, *window) for window in windows]
+    folds = [
+        _fold_row(bars, ideas, *window,
+                  train_start=window[0] - n // 2 if training_mode == "rolling" else 0,
+                  intermediate_cost=training_mode == "rolling")
+        for window in windows
+    ]
     matrix = {family: {
         "train_screen_passes":sum(x["families"][family]["train_screen_pass"] for x in folds),
         "validation_screen_passes":sum(x["families"][family]["validation_screen_pass"] for x in folds),
@@ -145,15 +157,19 @@ def audit(data, planned_bars):
         "reserved_holdout_read":False,"risk_approval":False,"execution_allowed":False,
         "paper_connected":False,"live_trading":False,
     }
+    if training_mode == "rolling":
+        report.update(schema="tradelab.research.walkforward.stage14.rolling.v1",
+                      training_mode="rolling", training_window_bars=n // 2,
+                      validation_cost_factors=[1, 1.5, 2])
     return {**report,"report_sha256":sha256(canonical(report).encode()).hexdigest()}
 
 
-def run(archives, acquired_utc):
+def run(archives, acquired_utc, *, training_mode="anchored"):
     if datetime.fromisoformat(acquired_utc).utcoffset() != timezone.utc.utcoffset(None):
         raise ValueError("acquired timestamp must be explicit UTC")
     with TemporaryDirectory(prefix="omx-walkforward-stage14-") as tmp:
         csv, meta, planned, provenance = prepare(Path(tmp), archives, acquired_utc)
-        return {"archive_provenance":provenance,"result":audit(load_dataset(csv, meta), planned)}
+        return {"archive_provenance":provenance,"result":audit(load_dataset(csv, meta), planned, training_mode=training_mode)}
 
 
 def main():
@@ -161,8 +177,9 @@ def main():
     p.add_argument("archive_root",type=Path)
     p.add_argument("--acquired-utc",required=True)
     p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--training-mode", choices=("anchored", "rolling"), default="anchored")
     a = p.parse_args()
-    evidence = run(a.archive_root,a.acquired_utc)
+    evidence = run(a.archive_root,a.acquired_utc,training_mode=a.training_mode)
     with a.output.open("x") as f:
         f.write(canonical(evidence)+"\n")
 
