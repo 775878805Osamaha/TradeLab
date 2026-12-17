@@ -1,0 +1,63 @@
+"""Owner-local read surfaces over the real registry/policy; no workers run."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+
+from test_strategy_registry import PINE, StrategyRegistryTest
+
+
+class LocalResearchCliTest(unittest.TestCase):
+    def setUp(self):
+        StrategyRegistryTest.setUp(self)
+
+    def invoke(self, *args):
+        module = Path(__file__).resolve().with_name("local_worker.py")
+        env = dict(os.environ)
+        env.pop("PYTHONPATH", None)
+        return subprocess.run(
+            [sys.executable, str(module), "--root", str(self.root), *args],
+            cwd=module.parent.parent, env=env, check=False,
+            text=True, capture_output=True, timeout=10,
+        )
+
+    def test_lineage_from_reopened_registry_does_not_print_source_or_settings(self):
+        opts = dict(author="private-author", engine_version="private-engine")
+        first = self.registry.freeze("alpha", PINE, {}, **opts)
+        second = self.registry.freeze(
+            "alpha", PINE.replace("offline draft", "عنوان داخلي"),
+            {"label": "private-setting"}, expected_parent=first["revision_sha256"], **opts)
+        proc = self.invoke("strategy-lineage", "alpha")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["scope"], "local_draft_revision_metadata")
+        self.assertEqual([r["version"] for r in result["revisions"]], [1, 2])
+        self.assertEqual(result["revisions"][1], {
+            key: second[key] for key in ("version", "state", "revision_sha256",
+                                          "source_sha256", "parent_sha256")
+        })
+        for text in ("private-", "عنوان داخلي", "strategy(", str(self.root)):
+            self.assertNotIn(text, proc.stdout)
+        self.assertIsNone(self.lab.once())
+
+    def test_roles_exposes_no_execution_or_runtime_claim(self):
+        proc = self.invoke("research-roles")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        result = json.loads(proc.stdout)
+        self.assertEqual(len(result["roles"]), 7)
+        self.assertFalse(result["paper_execution_enabled"])
+        self.assertTrue(all(r["runtime_status"] == "not_observed"
+                            and not r["execution_enabled"]
+                            for r in result["roles"]))
+        self.assertIsNone(self.lab.once())
+
+    def test_invalid_identifiers_are_not_echoed(self):
+        for args in (("strategy-lineage", "Private/IDENTIFIER"),
+                     ("research-roles", "--seed-job-id", "Private/IDENTIFIER")):
+            proc = self.invoke(*args)
+            self.assertEqual(proc.returncode, 2)
+            self.assertEqual(proc.stdout, "")
+            self.assertIn("local research metadata unavailable", proc.stderr)
+            self.assertNotIn("Private/IDENTIFIER", proc.stderr)

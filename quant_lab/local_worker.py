@@ -119,12 +119,32 @@ def main():
     commands.add_parser("work-once")
     for name in ("status","result"):
         commands.add_parser(name).add_argument("job_id")
+    lineage = commands.add_parser("strategy-lineage", help="Read local draft revision metadata")
+    lineage.add_argument("strategy_id")
+    roles = commands.add_parser("research-roles", help="Read policy, not agent runtime status")
+    roles.add_argument("--seed-job-id")
     a=p.parse_args()
     lab=LocalLab(a.root)
     if a.command=="enqueue":
         print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
     elif a.command=="work-once":
         print(lab.once() or "")
+    elif a.command in {"strategy-lineage", "research-roles"}:
+        try:
+            if a.command == "strategy-lineage":
+                chain = lab.strategy_registry().lineage(a.strategy_id)
+                # Owner-local use does not require printing parameters, source or authors.
+                fields = ("revision_sha256", "parent_sha256", "source_sha256",
+                          "version", "state")
+                result = {"schema": 1, "scope": "local_draft_revision_metadata",
+                          "strategy_id": a.strategy_id,
+                          "revisions": [{key: row[key] for key in fields} for row in chain]}
+            else:
+                result = lab.phase1_capabilities(seed_job_id=a.seed_job_id)
+        except ValueError:
+            # Never print submitted identifiers, settings, or SQL error detail.
+            p.error("local research metadata unavailable")
+        print(canonical(result))
     else:
         state=lab.queue.status(a.job_id)
         if a.command=="status":
