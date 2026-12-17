@@ -15,12 +15,17 @@ _MAP_ARITY = {
     "put": 2, "get": 1, "remove": 1, "contains": 1, "size": 0,
     "clear": 0, "keys": 0, "values": 0, "copy": 0, "put_all": 1,
 }
+MATRIX_INSPECTIONS = frozenset({
+    "is_square", "is_binary", "is_zero", "is_identity", "is_diagonal",
+    "is_antidiagonal", "is_symmetric", "is_antisymmetric", "is_triangular",
+})
 _MATRIX_ARITY = {
     "get": 2, "set": 3, "rows": 0, "columns": 0, "elements_count": 0,
     "row": 1, "col": 1, "copy": 0, "transpose": 0,
     "swap_rows": 2, "swap_columns": 2, "reshape": 2, "submatrix": range(5),
     "fill": range(1, 6), "reverse": 0, "sum": 1, "diff": 1, "mult": 1,
     "min": 0, "max": 0, "trace": 0, "det": 0, "inv": 0, "rank": 0,
+    **dict.fromkeys(MATRIX_INSPECTIONS, 0),
 }
 MAP_METHODS = frozenset(_MAP_ARITY)
 MATRIX_METHODS = frozenset(_MATRIX_ARITY)
@@ -33,6 +38,7 @@ MAP_NAMED_PARAMETERS = {
     "put": ("id", "key", "value"),
 }
 MATRIX_NAMED_PARAMETERS = {
+    **dict.fromkeys(MATRIX_INSPECTIONS, ("id",)),
     **{name: ("id",) for name in ("rows", "columns", "elements_count",
                                    "copy", "transpose", "reverse", "min", "max", "trace", "det", "inv", "rank")},
     "get": ("id", "row", "column"),
@@ -429,11 +435,58 @@ def _matrix_rank(matrix):
     return rank
 
 
+def matrix_inspection_work(receiver, method):
+    """Bound each scan in the existing per-update statement budget."""
+    if not isinstance(receiver, PineMatrix) or method == "is_square":
+        return 0
+    return 2 * len(receiver._items)
+
+
+def _inspect_matrix(method, receiver):
+    rows, cols, items = receiver._rows, receiver._columns, receiver._items
+    if method == "is_square":
+        return rows == cols
+    if receiver.element_type not in {"int", "float"}:
+        raise PineCollectionError(f"matrix.{method} requires a numeric matrix")
+    # Positive structural claims require a complete nonempty witness.
+    if not items or any(value is None for value in items):
+        return False
+    if method == "is_binary":
+        return all(value in (0, 1) for value in items)
+    if method == "is_zero":
+        return all(value == 0 for value in items)
+    if rows != cols:
+        return False
+    at = lambda r, c: items[r * cols + c]
+    if method == "is_identity":
+        return all(at(r, c) == int(r == c) for r in range(rows) for c in range(cols))
+    if method == "is_diagonal":
+        return all(at(r, c) == 0 for r in range(rows) for c in range(cols) if r != c)
+    if method == "is_antidiagonal":
+        return all(at(r, c) == 0 for r in range(rows) for c in range(cols)
+                   if r + c != cols - 1)
+    if method == "is_symmetric":
+        return all(at(r, c) == at(c, r) for r in range(rows) for c in range(r))
+    if method == "is_antisymmetric":
+        return all(at(r, c) == -at(c, r) for r in range(rows) for c in range(r + 1))
+    assert method == "is_triangular"
+    upper = lower = True
+    for r in range(rows):
+        for c in range(r):
+            upper = upper and at(r, c) == 0
+            lower = lower and at(c, r) == 0
+            if not upper and not lower:
+                return False
+    return True
+
+
 def dispatch_matrix(method, receiver, *args):
     if not isinstance(receiver, PineMatrix):
         raise PineCollectionError("matrix operation requires a non-na PineMatrix ID")
     method = _method(method, "matrix", _MATRIX_ARITY, args)
     rows, cols, items = receiver._rows, receiver._columns, receiver._items
+    if method in MATRIX_INSPECTIONS:
+        return _inspect_matrix(method, receiver)
     if method in {"det", "inv"}:
         return _matrix_square_algebra(receiver, method)
     if method == "rank":

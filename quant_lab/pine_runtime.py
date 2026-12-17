@@ -40,7 +40,8 @@ from pine_ta_stage12 import TA_STAGE12_NAMES, TAStage12Call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
 from pine_tabular_collections import (
-    MAP_NAMED_PARAMETERS, MATRIX_NAMED_PARAMETERS, PineMap, PineMatrix,
+    MAP_NAMED_PARAMETERS, MATRIX_INSPECTIONS, MATRIX_NAMED_PARAMETERS, PineMap, PineMatrix,
+    matrix_inspection_work,
     construct_map, construct_matrix, dispatch_map, dispatch_matrix, matrix_product_work, matrix_rank_work,
 )
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS, PineDrawingRef, PineDrawingError, PineDrawingStore
@@ -1350,6 +1351,11 @@ class PineRuntime:
                 work=size*max(1,size.bit_length())
                 if work > remaining:
                     raise PineCollectionError(f"array.{method} rank exceeds the per-update statement budget")
+                remaining-=work
+            if dispatch is dispatch_matrix and method in MATRIX_INSPECTIONS and not args:
+                work=matrix_inspection_work(receiver,method)
+                if work > remaining:
+                    raise PineCollectionError(f"matrix.{method} exceeds the per-update statement budget")
                 remaining-=work
             if dispatch is dispatch_matrix and method == "rank" and not args:
                 work=matrix_rank_work(receiver)

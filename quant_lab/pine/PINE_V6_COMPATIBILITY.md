@@ -179,3 +179,15 @@ Sources: [Pine v6 language reference](https://www.tradingview.com/pine-script-re
 and [v5 namespace migration table](https://www.tradingview.com/pine-script-docs/migration-guides/to-pine-version-5/).
 Independent rational-oracle and checkpoint tests cover synthetic inputs and
 checksummed Binance Spot OHLCV; no native TradingView capture is claimed.
+
+### Matrix inspection
+
+The local v5/v6 compiler and runtime accept namespace and method calls for
+`matrix.is_square`, `is_binary`, `is_zero`, `is_identity`, `is_diagonal`,
+`is_antidiagonal`, `is_symmetric`, `is_antisymmetric`, and `is_triangular`.
+These inspect admitted numeric matrices without mutating them. Shape-only
+`is_square` is constant-time; other checks charge the existing update budget.
+TradeLab conservatively reports no positive numeric structure claim for an
+empty matrix or a matrix with missing elements. These boundaries are locally
+tested, not a TradingView parity claim. `matrix.is_stochastic` remains outside
+this slice. See the [matrix documentation](https://www.tradingview.com/pine-script-docs/language/matrices/#inspecting-a-matrix).
