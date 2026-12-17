@@ -131,14 +131,25 @@ def development(data, planned_bars: int):
     train, validation = data.bars[:split], data.bars[split:]
     ranked = []
     ideas = research()
-    for idea in ideas:
+    trials = []
+    for ordinal, idea in enumerate(ideas):
         m = simulate(train,idea)
-        if acceptable(m):
-            ranked.append((score(m),idea,m))
+        passed = acceptable(m)
+        trials.append({
+            "idea": asdict(idea),
+            "train": {key: m[key] for key in ("trades", "return", "max_drawdown",
+                                             "profit_factor", "max_monthly_trades")},
+            "stage": "train_passed_unselected" if passed else "train_rejected",
+        })
+        if passed:
+            ranked.append((score(m),idea,m,ordinal))
     ranked.sort(key=lambda x:x[0],reverse=True)
     proposals = []
-    for _,idea,m in ranked[:12]:
+    for _,idea,m,ordinal in ranked[:12]:
         result = assess(validation,idea)
+        trials[ordinal]["stage"] = (
+            "validation_passed" if result["passed"] else "validation_rejected"
+        )
         proposals.append({"idea":asdict(idea),"train":m,"validation":result})
     survivors = [p for p in proposals if p["validation"]["passed"]]
     survivors.sort(key=lambda p:score(p["validation"]["cost_scenarios"]["2.0"]),reverse=True)
@@ -149,6 +160,8 @@ def development(data, planned_bars: int):
             "research_hypothesis":"fast vs slow moving average trend; next open fills",
             "independent_strategy_families":1,"variants_tested":len(ideas),
             "train_passed":len(ranked),"validation_passed":len(survivors),
+            "trial_census":{"schema":1,"window":"development_only",
+                            "rows":trials,"sha256":digest(trials)},
             "candidates":proposals,"selected":survivors[0]["idea"] if survivors else None,
             "risk_approval":False,"live_trading":False}
 
