@@ -2480,11 +2480,14 @@ class PineRuntime:
         def inferred_expression(e, requested=False):
             fields={"open":"float","high":"float","low":"float","close":"float","volume":"float",
                     "time":"int","time_close":"int","bar_index":"int",
+                    **dict.fromkeys(("syminfo.tickerid", "syminfo.ticker", "syminfo.prefix"), "string"),
                     **dict.fromkeys(PRICE_AVERAGE_FIELDS, "float")} if requested else {}
             if e.tag=="name":
+                if e.value in fields:
+                    return fields[e.value]
                 if e.value in ("timeframe.period", "timeframe.main_period"):
                     return "string"
-                if e.value in VOLUME_SERIES and (requested or "ta" not in current):
+                if e.value == "ta.tr" or (e.value in VOLUME_SERIES and (requested or "ta" not in current)):
                     return "float"
                 if e.value in palette:
                     return "color"
@@ -2531,7 +2534,7 @@ class PineRuntime:
                     return inferred_expression(replace(e, tag="name", value=key, args=()), requested)
                 if key in STRATEGY_VALUES:
                     return "int" if key in _STRATEGY_COUNT_VALUES else "float"
-                return (fields.get(key) or ("float" if key in VOLUME_SERIES else None)
+                return (fields.get(key) or ("float" if key == "ta.tr" or key in VOLUME_SERIES else None)
                         or types.get(key) or infer(current.get(key)))
             if e.tag=="expr_history":
                 return inferred_expression(e.args[0],requested)

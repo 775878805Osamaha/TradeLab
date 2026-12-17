@@ -25,14 +25,23 @@ class SameWireGapRepairTest(unittest.IsolatedAsyncioTestCase):
         stop_pump = asyncio.Event()
         frame_no = 0
         failed_seq = 0
+        second_gap_sequence = None
 
         async def recv():
-            nonlocal frame_no, failed_seq
+            nonlocal frame_no, failed_seq, second_gap_sequence
             await asyncio.sleep(.003)
             symbol = tuple(seq)[frame_no % 2]
             frame_no += 1
-            gap = frame_no == 25 or mode == "second_gap" and frame_no == 71
+            # Inject the second gap only after the actual repair publishes.
+            # A hard-coded late frame races the repaired session's hold timer.
+            repaired_quote = (btc.quote(now_ms=ms_now())
+                              if mode == "second_gap" and symbol == "BTCUSDT"
+                              and failed_seq and second_gap_sequence is None else None)
+            second_gap = repaired_quote is not None and repaired_quote.sequence > failed_seq
+            gap = frame_no == 25 or second_gap
             seq[symbol] += 2 if gap else 1
+            if second_gap:
+                second_gap_sequence = seq[symbol]
             if frame_no == 25:
                 failed_seq = seq[symbol]
             if failed_seq and symbol == "ETHUSDT":
@@ -72,6 +81,10 @@ class SameWireGapRepairTest(unittest.IsolatedAsyncioTestCase):
             orderbooks, .21, connect=connect, snapshot=snapshot, blocked=asyncio.Event(),
             take_symbol_repair=take if enabled else None,
         ), timeout=3)
+        if mode == "second_gap":
+            self.assertIsNotNone(second_gap_sequence, "repair never published before next gap")
+            self.assertEqual(report["symbols"]["BTCUSDT"]["failed_diff_sequence"],
+                             second_gap_sequence)
         self.assertEqual(transport_open_count, 1)
         self.assertTrue(stop_pump.is_set())
         self.assertTrue(all(report["no_quotes_after_disconnect"].values()))
