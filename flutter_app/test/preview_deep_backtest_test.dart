@@ -48,12 +48,14 @@ class _Driver implements PreviewDeepDriver {
     return result.future;
   }
 
-  void finish({int? bars, PreviewDeepBrokerSummary? broker}) => result.complete(
+  void finish({int? bars, PreviewDeepBrokerSummary? broker,
+    PreviewDeepMarketProvenance? marketProvenance}) => result.complete(
         PreviewDeepReceipt(
           window: request,
           processed: bars ?? coverage.barsIn(request)!,
           sha256: 'a' * 64,
           broker: broker,
+          marketProvenance: marketProvenance,
         ),
       );
 }
@@ -596,13 +598,15 @@ void main() {
       await pump(tester, driver: driver, locale: Locale(language));
       final button = k('deep-copy-verified-summary');
       expect(button, findsNothing);
+      expect(k('deep-market-provenance'), findsNothing);
       await tester.tap(k('deep-run'));
       await tester.pump();
       expect(button, findsNothing);
       driver.processed(12);
       await tester.pump();
       expect(button, findsNothing);
-      driver.finish(broker: const PreviewDeepBrokerSummary(fills: 3,
+      driver.finish(marketProvenance: PreviewDeepMarketProvenance(
+          archiveSha256: 'b' * 64, marketSha256: 'c' * 64), broker: const PreviewDeepBrokerSummary(fills: 3,
           closedTrades: 1, equity: '10001.0000001', netProfit: '1.0000001',
           openProfit: '0', maxDrawdown: '0.5', equityCurve: [
             (openMs: 1743379200000, equity: 10000.0, drawdown: 0),
@@ -614,13 +618,18 @@ void main() {
       final data = jsonDecode(clipboard.single) as Map;
       expect(data.keys.toSet(), {
         'schema','simulation','market','timeframe','first_open_utc',
-        'end_exclusive_utc','closed_candles','receipt_sha256','broker_summary',
+        'end_exclusive_utc','closed_candles','receipt_sha256','broker_summary','market_provenance',
       });
       expect(data['market'], 'BINANCE:BTCUSDT');
       expect(data['closed_candles'], 365);
       expect(data['first_open_utc'], '2025-03-31T00:00:00.000Z');
       expect(data['end_exclusive_utc'], '2026-03-31T00:00:00.000Z');
       expect(data['receipt_sha256'], 'a' * 64);
+      expect(data['schema'], 'tradelab.deep-backtest-summary.v2');
+      expect(data['market_provenance'], {
+        'archive_sha256': 'b' * 64, 'market_sha256': 'c' * 64,
+      });
+      expect(k('deep-market-provenance'), findsOneWidget);
       expect(data['broker_summary'], {
         'fills': 3,'closed_trades': 1,'equity':'10001.0000001',
         'net_profit':'1.0000001','open_profit':'0','max_bar_close_drawdown_amount':'0.5',
@@ -633,6 +642,7 @@ void main() {
       await tester.tap(shorter);
       await tester.pumpAndSettle();
       expect(button, findsNothing);
+      expect(k('deep-market-provenance'), findsNothing);
       expect(clipboard, hasLength(1));
     });
   }

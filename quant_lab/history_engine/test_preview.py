@@ -196,6 +196,24 @@ class TestPauseWithoutProgressSubscriber(unittest.TestCase):
             self.assertEqual(resumed, baseline)
             self.assertIsNone(next(signals, None))
 
+            for short in (1, 2, 256):
+                with self.subTest(short=short):
+                    short_wire = json.dumps(run | {
+                        "scope": IDENTITY | {"start_ms": 0, "end_ms": short * FRAME},
+                    }).encode()
+                    expected_short = json.loads(handle_replay(protocol, short_wire, None))
+                    self.assertTrue(expected_short["ok"], expected_short)
+                    pending = iter((True, False)) if short > 1 else iter(())
+                    progress = []
+                    with patch("history_engine.backtest.sleep") as wait_short:
+                        controlled_short = json.loads(handle_replay(
+                            protocol, short_wire, None, progress=progress.append,
+                            pause_requested=lambda: next(pending)))
+                    self.assertEqual(wait_short.call_count, int(short > 1))
+                    self.assertEqual(progress, [])
+                    self.assertEqual(controlled_short, expected_short)
+                    self.assertIsNone(next(pending, None))
+
             cancelled = False
 
             def pause_and_cancel():

@@ -881,6 +881,8 @@ void main() {
     expect(run.query, {..._scope, 'start_ms': _first, 'end_ms': _end});
     expect(run.submittedSource, _source);
     expect(report.sha256, _digest);
+    expect(report.marketProvenance!.archiveSha256, _pin);
+    expect(report.marketProvenance!.marketSha256, _digest);
     expect(report.broker!.closedTrades, 1);
   });
 

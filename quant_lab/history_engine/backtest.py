@@ -434,6 +434,16 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                         if sample.hits < sample.misses:
                             parse_price = _price
                     fills += len(snapshot.fills)
+                    # Short windows have no periodic checkpoint. Give the
+                    # controlled worker one nonterminal pause boundary after
+                    # the first finalized bar, without changing progress ABI.
+                    if (pause_requested is not None and count == 1 and
+                            1 < expected <= BACKTEST_PROGRESS_ROWS):
+                        check_cancel()
+                        while pause_requested():
+                            check_cancel()
+                            sleep(0.025)
+                        check_cancel()
                     if ((processed is not None or pause_requested is not None) and
                             count % BACKTEST_PROGRESS_ROWS == 0 and count < expected):
                         # Nonterminal only: store verification and the receipt still

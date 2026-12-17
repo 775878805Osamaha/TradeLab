@@ -173,12 +173,29 @@ final class PreviewDeepReceipt {
     required this.processed,
     required this.sha256,
     this.broker,
+    this.marketProvenance,
   });
 
   final PreviewDeepBrokerSummary? broker;
+  final PreviewDeepMarketProvenance? marketProvenance;
   final PreviewDeepWindow window;
   final int processed;
   final String sha256;
+}
+
+/// Fingerprints supplied by the authenticated native receipt. Not a
+/// separate verification of individual candles in Flutter.
+final class PreviewDeepMarketProvenance {
+  const PreviewDeepMarketProvenance({
+    required this.archiveSha256,
+    required this.marketSha256,
+  });
+
+  final String archiveSha256;
+  final String marketSha256;
+
+  bool get valid =>
+      _summaryHash.hasMatch(archiveSha256) && _summaryHash.hasMatch(marketSha256);
 }
 
 final class PreviewDeepBrokerSummary {
@@ -227,8 +244,12 @@ String? previewDeepSummaryJson(
         broker.maxDrawdown.startsWith('-')) return null;
   }
   final broker = receipt.broker;
+  final provenance = receipt.marketProvenance;
+  if (provenance != null && !provenance.valid) return null;
   return const JsonEncoder.withIndent('  ').convert({
-    'schema': 'tradelab.deep-backtest-summary.v1',
+    'schema': provenance == null
+        ? 'tradelab.deep-backtest-summary.v1'
+        : 'tradelab.deep-backtest-summary.v2',
     'simulation': true,
     'market': coverage.symbol,
     'timeframe': coverage.timeframe,
@@ -236,6 +257,10 @@ String? previewDeepSummaryJson(
     'end_exclusive_utc': receipt.window.end.toIso8601String(),
     'closed_candles': receipt.processed,
     'receipt_sha256': receipt.sha256,
+    if (provenance != null) 'market_provenance': {
+      'archive_sha256': provenance.archiveSha256,
+      'market_sha256': provenance.marketSha256,
+    },
     if (broker != null) 'broker_summary': {
       'fills': broker.fills,
       'closed_trades': broker.closedTrades,
@@ -1118,6 +1143,28 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         labelLines: 2,
                         icon: Icons.copy_outlined,
                         onPressed: () => unawaited(_copySummary(receipt, coverage, summary)),
+                      ),
+                    if (receipt?.marketProvenance case final provenance?
+                        when summary != null)
+                      PreviewRow(
+                        key: const Key('deep-market-provenance'),
+                        title: l('بصمات بيانات المحاكاة', 'Simulation data fingerprints'),
+                        subtitle: l('من الإيصال النهائي للمحرك', 'From the final engine receipt'),
+                        onTap: () => showPreviewPanel<void>(
+                          context,
+                          l('بصمات بيانات المحاكاة', 'Simulation data fingerprints'),
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(l('بصمة الأرشيف', 'Archive SHA-256')),
+                              SelectableText(provenance.archiveSha256, textDirection: TextDirection.ltr),
+                              Text(l('بصمة بيانات السوق', 'Market data SHA-256')),
+                              SelectableText(provenance.marketSha256, textDirection: TextDirection.ltr),
+                            ],
+                          ),
+                          fitContent: true,
+                        ),
                       ),
                     if (_receipt?.broker case final broker?) ...[
                       PreviewHeading(

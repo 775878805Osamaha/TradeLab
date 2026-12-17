@@ -631,13 +631,17 @@ final class Preview34DeepBacktestDriver
       // The input and market digests are the authenticated worker's facts;
       // schema validation does not independently rehash market rows in Dart.
       _digest(result['input_sha256']);
-      _digest(result['market_sha256']);
+      final marketSha = _digest(result['market_sha256']);
       final equity = _metric(result['final_equity']);
       final maxDrawdown = _metric(result['max_drawdown'], nonNegative: true);
       final receipt = PreviewDeepReceipt(
         window: window,
         processed: count,
         sha256: _digest(result['sha256']),
+        marketProvenance: PreviewDeepMarketProvenance(
+          archiveSha256: _archiveSha,
+          marketSha256: marketSha,
+        ),
         broker: PreviewDeepBrokerSummary(
           fills: fills,
           closedTrades: closed,
