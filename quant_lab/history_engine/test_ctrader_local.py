@@ -91,3 +91,40 @@ class CTraderHistoryTests(TestCase):
                 self.assertEqual(other.read_closed_page(**scope).rows, ())
                 with self.assertRaisesRegex(HistoryError, "ctrader_read_cursor"):
                     history.read_closed_page(**scope, before=300000)
+
+    def test_empty_countback_edge_retires_only_cursor_without_certifying_coverage(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "history.sqlite"
+            args = dict(owner="fixture", account=7, symbol_id=42, period="M1")
+            scope = dict(start=60000, cutoff=360000)
+            with HistoryStore(path) as store:
+                h = LocalCTraderHistory(store, **args)
+                for status in ("broker_empty_unverified", "broker_empty_truncated",
+                               "range_has_no_closed_bars"):
+                    self.assertEqual(h.commit_page(page([], status), **scope, requested_to=300000),
+                                     300000)
+                    with self.assertRaisesRegex(HistoryError, "ctrader_empty_page"):
+                        h.commit_page(page([], status, 300000), **scope, requested_to=300000)
+                with self.assertRaisesRegex(HistoryError, "ctrader_page_continuation"):
+                    h.commit_page(page([], "calendar_confirmation_required", 300000),
+                                  **scope, requested_to=300000)
+                for volume in (False, -1, 0.25, 2**53):
+                    with self.assertRaisesRegex(HistoryError, "ctrader_volume"):
+                        h.commit_page(page([{**candle(300000), "volume": volume}],
+                                           "continue", 299999),
+                                      **scope, requested_to=300000)
+                h.commit_page(page([candle(300000)], "continue", 299999),
+                              **scope, requested_to=300000)
+                self.assertIsNone(h.commit_page(page([], "range_lower_edge_reached"),
+                                                **scope, requested_to=299999))
+            with HistoryStore(path) as store:
+                h = LocalCTraderHistory(store, **args)
+                self.assertIsNone(h.resume(**scope))
+                self.assertEqual(h.coverage(**scope).gap_preview, ((60000, 300000),))
+                self.assertEqual([row.open_ms for row in h.read_closed_page(**scope).rows],
+                                 [300000])
+                other = LocalCTraderHistory(store, **{**args, "account": 8})
+                self.assertEqual(other.resume(**scope), 300000)
+                with self.assertRaisesRegex(HistoryError, "ctrader_retired_cursor"):
+                    h.commit_page(page([], "range_lower_edge_reached"),
+                                  **scope, requested_to=299999)

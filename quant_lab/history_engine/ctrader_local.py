@@ -13,7 +13,7 @@ from .schema import PAGE_ROWS, MAX_MS, SeriesKey, _row, require
 _FRAMES = {"M1":1,"M2":2,"M3":3,"M4":4,"M5":5,"M10":10,"M15":15,
            "M30":30,"H1":60,"H4":240,"H12":720}
 _RETRY = {"broker_empty_unverified", "broker_empty_truncated",
-          "calendar_confirmation_required", "range_has_no_closed_bars"}
+          "range_has_no_closed_bars"}
 
 
 def _number(value):
@@ -91,6 +91,8 @@ class LocalCTraderHistory:
                     "ctrader_candle")
             ts=bar["timestamp"]
             require(type(ts) is int and start <= ts <= requested_to, "ctrader_closed_boundary")
+            require(type(bar["volume"]) is int and 0 <= bar["volume"] <= 2**53-1,
+                    "ctrader_volume")
             rows.append(_row([ts,ts+frame,*(_number(bar[k]) for k in
                             ("open","high","low","close","volume"))],frame))
         expected_gaps = [(a.open_ms, b.open_ms) for a, b in zip(rows, rows[1:])
@@ -103,19 +105,22 @@ class LocalCTraderHistory:
             observed_gaps.append((gap["after"], gap["before"]))
         require(observed_gaps == expected_gaps, "ctrader_gap_metadata")
         if status in _RETRY:
-            require(not rows and (nxt is None or (type(nxt) is int and nxt == requested_to)),
+            require(not rows and nxt is None,
                     "ctrader_empty_page")
             # Empty or uncertain broker responses do not prove completeness.
             require(self.resume(start=start,cutoff=cutoff)==requested_to, "ctrader_retired_cursor")
             return requested_to
-        require(rows and (
-            (status=="continue" and type(nxt) is int and start <= nxt < requested_to
-             and nxt==rows[0].open_ms-1) or (status=="range_lower_edge_reached" and nxt is None)),
+        # A count-back page can contain only rows below the requested
+        # lower edge. Retire the cursor but leave absent slots unproven.
+        require((rows and status=="continue" and type(nxt) is int
+                 and start <= nxt < requested_to and nxt==rows[0].open_ms-1)
+                or (status=="range_lower_edge_reached" and nxt is None),
             "ctrader_page_continuation")
         provenance=f"ctrader-page-{start}-{cutoff}-{requested_to}"
         digest=sha256(json.dumps(rows,separators=(",",":")).encode()).hexdigest()
         with self._store.atomic_archive():
             require(self.resume(start=start,cutoff=cutoff)==requested_to, "ctrader_retired_cursor")
-            self._store.ingest(self.key,rows,provenance_id=provenance,sha256=digest,allow_gaps=True)
+            if rows:
+                self._store.ingest(self.key,rows,provenance_id=provenance,sha256=digest,allow_gaps=True)
             self._db.execute("INSERT OR REPLACE INTO ctrader_cursor VALUES(?,?,?,?,?,?)",(*scope,nxt))
         return nxt
