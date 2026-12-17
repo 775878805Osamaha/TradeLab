@@ -11,7 +11,7 @@ from time import perf_counter
 
 from access_policy import READ_SCOPES, ROLE_NAMES, permits
 from breakout_run import encode
-from desk_portfolio import PortfolioInput, run_diagnostic
+from desk_portfolio import PortfolioInput, run_diagnostic, write_report
 from portfolio_research import AllocationBlocked
 from research_knowledge import load_for_role
 from pipeline import digest
@@ -64,6 +64,7 @@ def verify_audit(path, expected_head):
 
 def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_manifest_sha256,
                       study_bars, performance_assumptions=None, portfolio_inputs=(), diverse_research=False,
+                      portfolio_benchmark_only=False,
                       research_index=None):
     """Run only a new, authorized development cycle with no credential inputs."""
     if set(ROUTES)!=set(ROLE_NAMES):
@@ -186,20 +187,17 @@ def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_mani
         try:
             allocation = run_diagnostic(
                 PortfolioInput(csv, manifest, approved_sha256, approved_manifest_sha256),
-                portfolio_inputs, study_bars=study_bars)
+                portfolio_inputs, study_bars=study_bars, benchmark_only=portfolio_benchmark_only)
         except (ImportError, AllocationBlocked, OSError, ValueError) as exc:
             # Do not log raw platform errors, filesystem paths, or supplied manifests.
             event("portfolio_manager","research_allocation_only","blocked",{
                 "reason":"portfolio_dependency_unavailable" if isinstance(exc, ImportError)
                          else "portfolio_input_or_solver_rejected"})
         else:
-            payload = _canonical(allocation).encode() + b"\n"
-            with (root/"portfolio.json").open("xb") as f:
-                f.write(payload)
-                f.flush()
-                os.fsync(f.fileno())
+            receipt_digest = write_report(allocation, root/"portfolio.json")
             event("portfolio_manager","research_allocation_only","executed",{
-                  "result_sha256":sha256(payload).hexdigest(),"allocation_mode":"diagnostic_only",
+                  "result_sha256":receipt_digest,"allocation_mode":("equal_weight_reference_only" if portfolio_benchmark_only
+                                     else "diagnostic_only"),
                   "final_holdout_used":False,"execution_allowed":False})
     else:
         event("portfolio_manager","research_allocation_only","blocked",
@@ -262,6 +260,8 @@ def main():
     parser.add_argument("--portfolio-source", action="append", nargs=4, default=[],
                         metavar=("CSV", "MANIFEST", "CSV_SHA256", "MANIFEST_SHA256"),
                         help="optional synchronized owner-pinned development CSV; repeat per extra source")
+    parser.add_argument("--portfolio-benchmark-only", action="store_true",
+                        help="run the fixed equal-weight reference without the optional solver")
     parser.add_argument("--diverse-research", action="store_true",
                         help="evaluate additional predeclared families on approved development data only")
     parser.add_argument("--research-index", nargs=2, metavar=("PATH", "SHA256"),
@@ -269,12 +269,15 @@ def main():
     o=parser.parse_args()
     if (o.report_periods_per_year is None)!=(o.report_annual_risk_free is None):
         parser.error("both performance conventions must be explicit")
+    if o.portfolio_benchmark_only and not o.portfolio_source:
+        parser.error("--portfolio-benchmark-only requires --portfolio-source")
     perf=((o.report_periods_per_year,o.report_annual_risk_free)
           if o.report_periods_per_year is not None else None)
     result=development_cycle(o.csv,o.manifest,o.new_root,approved_sha256=o.source_sha256,
                              approved_manifest_sha256=o.manifest_sha256,study_bars=o.study_bars,
                              performance_assumptions=perf, diverse_research=o.diverse_research,
                              research_index=o.research_index,
+                             portfolio_benchmark_only=o.portfolio_benchmark_only,
                              portfolio_inputs=tuple(PortfolioInput(Path(csv), Path(meta), a, b)
                                                     for csv, meta, a, b in o.portfolio_source))
     print(_canonical({k:result[k] for k in ("scope","roles_executed","roles_blocked",

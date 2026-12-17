@@ -47,3 +47,20 @@ Store and display only the bounded receipt, not the Pine source or candle rows.
 - Keep the wider chart, drawing, generic Pine, multi-timeframe confluence,
   history and Replay acceptance lanes open until their independent gates
   are met. No protected Holdout, preview build or main-branch merge.
+
+## Local validation workbench
+
+Use only an already admitted development intent and approved local artifacts.
+The three flows answer different questions; a report from one does not satisfy
+the gates of another.
+
+| Flow | Actual output and boundary |
+|---|---|
+| `python quant_lab/intent_walkforward.py --root OWNER_LOCAL run EXPERIMENT_SHA256` | Refit the existing fixed research catalog on each rolling training window and evaluate the frozen winner on the next window after its embargo. Compare the frozen first-fold choice and the declared cost scenarios. This tests the catalog, **not** the Pine script attached to the intent. Replace `run` with `read` to read and verify the stored receipt without reopening data or refitting. |
+| `python quant_lab/prospective_plan.py --root OWNER_LOCAL freeze EXPERIMENT_SHA256 START END` | Freeze an exact, not-yet-elapsed public-test window under the local clock, with UTC epoch-millisecond boundaries. The separate `evaluate EXPERIMENT_SHA256 CSV MANIFEST` command accepts only the pinned source/window after elapsed time and executes the original Pine engine; `read EXPERIMENT_SHA256` reads stored evidence. This is not an independently timestamped or sealed Holdout. |
+| `python quant_lab/desk_portfolio.py --study-bars STUDY_BARS --output NEW.json --source CSV MANIFEST DATA_SHA MANIFEST_SHA --source CSV MANIFEST DATA_SHA MANIFEST_SHA` | Produce a fixed equal-weight comparison on 2–8 synchronized development-only inputs with aggregate drawdown, return, volatility, and training correlation. Sleeve simulator costs are included but portfolio rebalance costs are not; this is a baseline, not an allocator or a risk approval. The command will not overwrite an existing report. |
+
+All three outputs remain local research evidence. They open no protected
+Holdout, confer no automated-paper or live permissions, and do not advance a
+strategy's qualification. Use synthetic fixtures for CI; do not commit raw
+strategy code, candles, receipts with private data or credentials.

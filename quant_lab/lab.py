@@ -172,11 +172,26 @@ def simulate(bars, idea, cost_multiplier=1., policy=POLICY, *, capture=False, ta
             position_returns=trade_r)
     return summary
 
+def screen_rejections(m, policy=POLICY):
+    """Codes for the same deterministic offline gates used by acceptable()."""
+    reasons = []
+    if not m["trades"] >= policy.min_trades:
+        reasons.append("insufficient_trades")
+    if not m["return"] > 0:
+        reasons.append("nonpositive_return")
+    if not m["max_drawdown"] <= .10:
+        reasons.append("drawdown_limit")
+    if m["profit_factor"] is None:
+        reasons.append("profit_factor_unavailable")
+    elif not m["profit_factor"] >= 1.2:
+        reasons.append("profit_factor_below_minimum")
+    if not m["max_monthly_trades"] <= policy.max_monthly_trades:
+        reasons.append("monthly_trade_limit")
+    return tuple(reasons)
+
+
 def acceptable(m, policy=POLICY):
-    return (m["trades"]>=policy.min_trades and m["return"]>0
-            and m["max_drawdown"]<=.10 and m["profit_factor"] is not None
-            and m["profit_factor"]>=1.2
-            and m["max_monthly_trades"]<=policy.max_monthly_trades)
+    return not screen_rejections(m, policy)
 
 def score(m):
     return m["return"]-m["max_drawdown"]

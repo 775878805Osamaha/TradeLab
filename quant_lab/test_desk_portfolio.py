@@ -6,6 +6,8 @@ from importlib.util import find_spec
 import json
 from pathlib import Path
 import random
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -47,6 +49,67 @@ class DeskPortfolioTests(unittest.TestCase):
                 run_diagnostic(a, [replace(b, manifest_sha256="0"*64)], study_bars=500)
             with self.assertRaisesRegex(AllocationBlocked,"pinned"):
                 run_diagnostic(a, [c], study_bars=500)
+
+    def test_solver_free_benchmark_matches_bound_development_windows(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            a, b = make_sample(root, "BTCUSDT", 1), make_sample(root, "ETHUSDT", 2)
+            direct = run_diagnostic(a, [b], study_bars=500, benchmark_only=True)
+            self.assertEqual(direct["train"]["bars"], 300)
+            self.assertEqual(direct["evaluation"]["benchmark"]["bars"], 100)
+            self.assertEqual([x["weight"] for x in direct["allocations"]], [.5, .5])
+            self.assertGreater(direct["evaluation"]["benchmark"]["stddev_per_bar"], 0)
+            self.assertFalse(direct["risk_approval"])
+            self.assertFalse(direct["execution_allowed"])
+            self.assertFalse(direct["final_holdout_used"])
+            self.assertFalse(direct["evaluation"]["weights_refit"])
+    def test_benchmark_cli_standalone_writes_exact_digest_and_refuses_overwrite(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            a, b = make_sample(root, "BTCUSDT", 1), make_sample(root, "ETHUSDT", 2)
+            out = root / "benchmark.json"
+            cmd = [sys.executable, str(Path(__file__).with_name("desk_portfolio.py")),
+                   "--study-bars", "500", "--output", str(out)]
+            for source in (a,b):
+                cmd.extend(["--source", str(source.csv), str(source.manifest),
+                            source.csv_sha256, source.manifest_sha256])
+            result = subprocess.run(cmd, check=True, capture_output=True)
+            body = out.read_bytes()
+            self.assertEqual(json.loads(result.stdout)["sha256"], sha256(body).hexdigest())
+            self.assertEqual(json.loads(body), run_diagnostic(a, [b], study_bars=500, benchmark_only=True))
+            self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+            self.assertEqual(out.read_bytes(), body)
+
+    @unittest.skipUnless(find_spec("duckdb") and find_spec("talib"), "optional desk dependencies absent")
+    def test_solver_free_cli_persists_benchmark_and_binds_audit(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            a, b = make_sample(root, "BTCUSDT", 1), make_sample(root, "ETHUSDT", 2)
+            direct = run_diagnostic(a, [b], study_bars=500, benchmark_only=True)
+            result = root / "report"
+            subprocess.run([sys.executable, str(Path(__file__).with_name("desk_runtime.py")),
+                str(a.csv), str(a.manifest), str(result), "--source-sha256", a.csv_sha256,
+                "--manifest-sha256", a.manifest_sha256, "--study-bars", "500",
+                "--portfolio-benchmark-only", "--portfolio-source", str(b.csv),
+                str(b.manifest), b.csv_sha256, b.manifest_sha256], check=True,
+                capture_output=True)
+            body = (result / "portfolio.json").read_bytes()
+            self.assertEqual(json.loads(body), direct)
+            audit = [json.loads(x) for x in (result / "audit.jsonl").read_text().splitlines()]
+            event = next(x for x in audit if x["role"] == "portfolio_manager")
+            self.assertEqual(event["state"], "executed")
+            self.assertEqual(event["result"]["allocation_mode"], "equal_weight_reference_only")
+            self.assertEqual(event["result"]["result_sha256"], sha256(body).hexdigest())
+
+    def test_solver_free_benchmark_rejects_off_grid_and_duplicates(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            a = make_sample(root, "BTCUSDT", 1)
+            b = make_sample(root, "ETHUSDT", 2, offset=1)
+            with self.assertRaisesRegex(AllocationBlocked, "close grid"):
+                run_diagnostic(a, [b], study_bars=500, benchmark_only=True)
+            with self.assertRaisesRegex(AllocationBlocked, "duplicate"):
+                run_diagnostic(a, [a], study_bars=500, benchmark_only=True)
 
     @unittest.skipUnless(find_spec("skfolio"),"optional skfolio absent")
     def test_same_train_validation_partition_and_no_permissions(self):
