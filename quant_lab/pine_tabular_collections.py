@@ -19,7 +19,7 @@ MATRIX_INSPECTIONS = frozenset({
     "is_square", "is_binary", "is_zero", "is_identity", "is_diagonal",
     "is_antidiagonal", "is_symmetric", "is_antisymmetric", "is_triangular",
 })
-MATRIX_AGGREGATES = frozenset({"avg", "mode"})
+MATRIX_AGGREGATES = frozenset({"avg", "mode", "median"})
 MATRIX_READ_SCANS = MATRIX_INSPECTIONS | MATRIX_AGGREGATES
 _MATRIX_ARITY = {
     "get": 2, "set": 3, "rows": 0, "columns": 0, "elements_count": 0,
@@ -441,7 +441,8 @@ def matrix_inspection_work(receiver, method):
     """Bound each scan in the existing per-update statement budget."""
     if not isinstance(receiver, PineMatrix) or method == "is_square":
         return 0
-    return 2 * len(receiver._items)
+    size = len(receiver._items)
+    return size * (1 + size.bit_length()) if method == "median" else 2 * size
 
 
 def _inspect_matrix(method, receiver):
@@ -495,6 +496,15 @@ def dispatch_matrix(method, receiver, *args):
             raise PineCollectionError(f"matrix.{method} requires a numeric matrix")
         if method == "mode":
             return numeric_cells_mode(items)
+        if method == "median":
+            values = sorted(value for value in items if value is not None)
+            if not values:
+                return None
+            mid = len(values) // 2
+            if len(values) % 2:
+                return values[mid]
+            midpoint = (Fraction(values[mid - 1]) + Fraction(values[mid])) / 2
+            return int(midpoint) if kind == "int" else float(midpoint)
         return reduce_numeric_cells(method, kind, items, namespace="matrix")
     if method in {"det", "inv"}:
         return _matrix_square_algebra(receiver, method)

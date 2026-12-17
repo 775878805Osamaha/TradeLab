@@ -21,16 +21,28 @@ class MatrixAggregates(unittest.TestCase):
             matrix = make("int", [cells[:3], cells[3:]])
             self.assertEqual(dispatch_matrix("avg", matrix), mean)
             self.assertEqual(dispatch_matrix("mode", matrix), mode)
+            ordered = sorted(values)
+            middle = len(ordered) // 2
+            median = (None if not ordered else ordered[middle] if len(ordered) % 2
+                      else int(Fraction(ordered[middle-1] + ordered[middle], 2)))
+            self.assertEqual(dispatch_matrix("median", matrix), median)
             self.assertEqual(tuple(matrix._items), cells)
 
     def test_empty_float_and_nonnumeric(self):
-        for method in ("avg", "mode"):
+        for method in ("avg", "mode", "median"):
             self.assertIsNone(dispatch_matrix(method, PineMatrix("int")))
             with self.assertRaisesRegex(PineCollectionError, "requires a numeric matrix"):
                 dispatch_matrix(method, PineMatrix("string", 1, 1, "x"))
         matrix = make("float", [[1.25, None, -2.5], [1.25, -2.5, -2.5]])
         self.assertEqual(dispatch_matrix("avg", matrix), -1.0)
         self.assertEqual(dispatch_matrix("mode", matrix), -2.5)
+
+        self.assertEqual(dispatch_matrix("median", matrix), -2.5)
+        maximum = float.fromhex("0x1.fffffffffffffp+1023")
+        smallest = float.fromhex("0x0.0000000000001p-1022")
+        for v in (maximum, smallest):
+            self.assertEqual(dispatch_matrix("median", make("float", [[v, v]])), v)
+        self.assertEqual(dispatch_matrix("median", make("int", [[-4, -1]])), -2)
 
     def test_real_v5_v6_typed_na_named_method_replay_and_restore(self):
         for version in (5, 6):
@@ -39,6 +51,7 @@ indicator("Closed matrix stats")
 var matrix<int> m=matrix.new<int>(1,4)
 var initialMode=matrix.mode(id=m)
 var initialMean=m.avg()
+var initialMedian=m.median()
 if close > 10
     m.set(0,0,9)
     m.set(0,1,9)
@@ -48,11 +61,12 @@ b=m.mode()
 plot(a)
 plot(b)
 plot(a[1])
-plot(na(initialMode) and na(initialMean) ? 1 : 0)
+plot(matrix.median(id=m))
+plot(na(initialMode) and na(initialMean) and na(initialMedian) ? 1 : 0)
 """
             live, replay, resumed = (PineRuntime(source) for _ in range(3))
-            for i, expected in enumerate(((None,None,None,1), (None,None,None,1),
-                                           (22/3,9,None,1), (22/3,9,22/3,1))):
+            for i, expected in enumerate(((None,None,None,None,1), (None,None,None,None,1),
+                                           (22/3,9,None,9,1), (22/3,9,22/3,9,1))):
                 t = i * 60_000
                 bar = Bar(t,t+60_000,10,14,10,12 if i == 2 else 10,2)
                 live.step(Bar(t,t+60_000,10,14,10,14,1),mode="realtime",confirmed=False)
@@ -68,7 +82,7 @@ plot(na(initialMode) and na(initialMean) ? 1 : 0)
                     self.assertEqual(resumed.step(bar,mode="replay"), frame)
 
     def test_each_aggregate_charged_before_scan_and_atomic(self):
-        for method in ("avg", "mode"):
+        for method in ("avg", "mode", "median"):
             source = f"""//@version=6
 indicator("Bound")
 m=matrix.new<int>(24,24,0)

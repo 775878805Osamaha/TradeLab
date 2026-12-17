@@ -205,3 +205,13 @@ charged before each scan against the existing statement budget. See
 Tests cover an independent oracle for 4,096 rectangular matrices, v5/v6
 warm-up typing, provisional rollback, and Replay checkpoint continuity.
 No native TradingView or Android execution comparison is claimed.
+
+### Matrix median
+
+`matrix.median(id)` and the receiver method in Pine v5/v6 accept numeric
+matrices, ignore individual missing cells, return typed `na` without samples,
+and sort only a temporary copy under the existing statement budget.
+The midpoint uses exact arithmetic prior to conversion to the matrix's
+numeric element type. TradeLab truncates fractional integer midpoints toward
+zero; this edge convention has not been compared in TradingView.
+See the [Pine function reference](https://www.tradingview.com/pine-script-reference/v6/#fun_matrix.median).
