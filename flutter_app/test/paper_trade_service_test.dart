@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_paper_journal.dart';
 import 'package:tradelab_flutter/paper/paper_journal_controller.dart';
 import 'package:tradelab_flutter/paper/paper_journal_store.dart';
 import 'package:tradelab_flutter/paper/paper_ledger.dart';
@@ -100,13 +103,69 @@ void main() {
     double ask, {
     int timestamp = time,
     TradeSource source = TradeSource.ctrader,
-  }) => MarketQuote(
-    symbol: 'XAUUSD',
-    source: source,
-    bid: bid,
-    ask: ask,
-    timestampMs: timestamp,
-  );
+  }) =>
+      MarketQuote(
+        symbol: 'XAUUSD',
+        source: source,
+        bid: bid,
+        ask: ask,
+        timestampMs: timestamp,
+      );
+
+  testWidgets(
+      'local journal copies reconciled closes and fences account switches', (
+    tester,
+  ) async {
+    final store = _Store();
+    await store.add(const LedgerEntry(
+      id: 0,
+      accountKey: 'local:guest',
+      kind: LedgerKind.closedTrade,
+      timestampMs: time,
+      symbol: 'XAUUSD',
+      side: PaperSide.buy,
+      quantity: 2,
+      entryPrice: 15,
+      exitPrice: 20,
+      fee: 1,
+    ));
+    final journal = PaperJournalController(store: store);
+    addTearDown(journal.dispose);
+    await journal.useAccount(null);
+    final service = PaperTradeService(
+      quotes: _QuoteProvider(quote(2000, 2001)),
+      journal: journal,
+    );
+    final writes = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        writes.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+      body: Preview34PaperJournal(symbol: symbol, service: service),
+    )));
+    await tester.tap(find.byType(ExpansionTile));
+    await tester.pumpAndSettle();
+    final copy = find.byKey(const Key('preview34-paper-copy-summary'));
+    await tester.tap(copy);
+    await tester.pump();
+    expect(jsonDecode(writes.single)['net_realized'], 9);
+    expect(jsonDecode(writes.single)['recorded_closed_fees'], 1);
+    final staleCallback = tester.widget<TextButton>(copy).onPressed!;
+    await journal.useAccount('11');
+    staleCallback();
+    await tester.pumpAndSettle();
+    expect(copy, findsNothing);
+    expect(writes, hasLength(1));
+  });
 
   test(
     'paper BUY uses ask and closes at bid, never broker execution',

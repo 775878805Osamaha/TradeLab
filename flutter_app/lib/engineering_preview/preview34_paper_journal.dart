@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/tradelab_data.dart';
 import '../paper/paper_ledger.dart';
+import '../paper/paper_journal_audit.dart';
 import '../paper/paper_trade_service.dart';
 import 'preview34_ui.dart';
 
@@ -76,6 +78,76 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
     }
   }
 
+  String _auditText(List<LedgerEntry> records) {
+    if (widget.service.journal.error != null) {
+      return l('تعذّرت مراجعة القيود.', 'Unable to reconcile journal entries.');
+    }
+    try {
+      final audit = reconcilePaperJournal(
+        records,
+        accountKey: 'local:guest',
+        symbol: widget.symbol.code,
+      );
+      return l(
+        'مفتوحة: ${audit.open} · مغلقة: ${audit.closed}\n'
+            'إجمالي الربح والخسارة: ${audit.gross}\n'
+            'رسوم الإغلاقات المسجلة: ${audit.recordedClosedFees}\n'
+            'صافي المحقق: ${audit.net}\n'
+            'القيود المحلية فقط؛ لا يتضمن أسعار المراكز المفتوحة أو أوامر وقف أو موافقة مخاطر.',
+        'Open: ${audit.open} · Closed: ${audit.closed}\n'
+            'Gross P/L: ${audit.gross}\n'
+            'Recorded closed fees: ${audit.recordedClosedFees}\n'
+            'Net realized: ${audit.net}\n'
+            'Local entries only; no open-position valuation, stop orders or risk approval.',
+      );
+    } on FormatException {
+      return l('تعذّرت مراجعة القيود.', 'Unable to reconcile journal entries.');
+    }
+  }
+
+  Future<void> _copyAudit(int generation, String symbol) async {
+    final journal = widget.service.journal;
+    if (_working ||
+        journal.busy ||
+        journal.error != null ||
+        journal.accountGeneration != generation ||
+        journal.accountKey != 'local:guest' ||
+        widget.symbol.code != symbol) {
+      return;
+    }
+    try {
+      // Read the current entries, not the list from the previous widget build.
+      final text = encodePaperJournalAudit(
+        journal.entries,
+        accountKey: 'local:guest',
+        symbol: symbol,
+      );
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!mounted ||
+          journal.accountGeneration != generation ||
+          widget.symbol.code != symbol ||
+          widget.service.journal != journal) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l('نُسخ ملخص المحاكاة', 'Simulation summary copied')),
+        ),
+      );
+    } on Object {
+      if (mounted &&
+          journal.accountGeneration == generation &&
+          widget.symbol.code == symbol &&
+          widget.service.journal == journal) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l('تعذّر نسخ الملخص', 'Could not copy summary')),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final journal = widget.service.journal;
@@ -116,8 +188,9 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
                   ),
                 if (journal.busy || _working)
                   Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Text(l('جارٍ التحقق', 'Checking'))),
+                    padding: const EdgeInsets.all(12),
+                    child: Text(l('جارٍ التحقق', 'Checking')),
+                  ),
                 if (records.isEmpty && !journal.busy && journal.error == null)
                   Padding(
                     padding: const EdgeInsets.all(12),
@@ -130,9 +203,43 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
                   ),
                 Expanded(
                   child: ListView.builder(
-                    itemCount: records.length,
+                    itemCount: records.isEmpty ? 0 : records.length + 1,
                     itemBuilder: (context, i) {
-                      final entry = records[i];
+                      if (i == 0) {
+                        final generation = journal.accountGeneration;
+                        final symbol = widget.symbol.code;
+                        return ExpansionTile(
+                          key: ValueKey((
+                            'paper-audit',
+                            journal.accountGeneration,
+                            widget.symbol.code,
+                          )),
+                          title: Text(l('مراجعة الدفتر', 'Reconcile journal')),
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Text(_auditText(records)),
+                            ),
+                            TextButton.icon(
+                              key: const Key('preview34-paper-copy-summary'),
+                              onPressed:
+                                  journal.busy ||
+                                      _working ||
+                                      journal.error != null
+                                  ? null
+                                  : () => _copyAudit(generation, symbol),
+                              icon: const Icon(Icons.copy_outlined),
+                              label: Text(
+                                l(
+                                  'انسخ ملخص المحاكاة',
+                                  'Copy simulation summary',
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+                      final entry = records[i - 1];
                       final open = entry.kind == LedgerKind.openTrade;
                       final side = entry.side == PaperSide.buy
                           ? l('شراء', 'Buy')
@@ -147,7 +254,8 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
                                 'مغلق @ ${entry.exitPrice} · الربح/الخسارة: ${entry.realizedPnl}',
                                 'Closed @ ${entry.exitPrice} · P/L: ${entry.realizedPnl}',
                               ),
-                        onTap: open &&
+                        onTap:
+                            open &&
                                 !_working &&
                                 !journal.busy &&
                                 journal.error == null
