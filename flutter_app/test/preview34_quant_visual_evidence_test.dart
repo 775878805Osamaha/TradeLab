@@ -16,12 +16,19 @@ void main() {
     testWidgets('actual synthetic research receipt renders in $code', (
       tester,
     ) async {
-      final font = Platform.environment['QUANT_${code.toUpperCase()}_FONT']!;
-      final loader = FontLoader('QuantEvidence-$code');
-      loader.addFont(
-        Future.value(ByteData.sublistView(File(font).readAsBytesSync())),
-      );
-      await tester.runAsync(loader.load);
+      // Both scripts occur in the Arabic report: Latin names and SHA-256
+      // must remain legible while the UI uses the Arabic evidence font.
+      await tester.runAsync(() async {
+        for (final language in ['ar', 'en']) {
+          final path =
+              Platform.environment['QUANT_${language.toUpperCase()}_FONT']!;
+          final loader = FontLoader('QuantEvidence-$language')
+            ..addFont(
+              Future.value(ByteData.sublistView(File(path).readAsBytesSync())),
+            );
+          await loader.load();
+        }
+      });
       final intent = File('$fixtures/intent.json').readAsStringSync();
       final timeline = File('$fixtures/timeline.json').readAsStringSync();
       FlutterSecureStorage.setMockInitialValues({
@@ -42,7 +49,12 @@ void main() {
             locale: Locale(code),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            theme: ThemeData(fontFamily: 'QuantEvidence-$code'),
+            theme: ThemeData(
+              fontFamily: 'QuantEvidence-$code',
+              fontFamilyFallback: [
+                code == 'ar' ? 'QuantEvidence-en' : 'QuantEvidence-ar',
+              ],
+            ),
             home: const Preview34QuantIntentScreen(),
           ),
         ),
@@ -81,8 +93,9 @@ void main() {
           )
           .first;
       final heading = find.byKey(const Key('quant-timeline-heading'));
-      final pending =
-          find.text(code == 'ar' ? 'أدوار لم تُشغّل' : 'Roles not run');
+      final pending = find.text(
+        code == 'ar' ? 'أدوار لم تُشغّل' : 'Roles not run',
+      );
       await tester.scrollUntilVisible(pending, 120, scrollable: scroll);
       await tester.pumpAndSettle();
       expect(heading.hitTestable(), findsOneWidget);
