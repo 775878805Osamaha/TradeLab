@@ -128,6 +128,7 @@ def main():
     lineage = commands.add_parser("strategy-lineage", help="Read local draft revision metadata")
     lineage.add_argument("strategy_id")
     commands.add_parser("verify-draft", help="Compile a pinned Pine draft without running it").add_argument("revision")
+    commands.add_parser("read-intent", help="Read a recorded development identity without opening data").add_argument("experiment_sha256")
     roles = commands.add_parser("research-roles", help="Read policy, not agent runtime status")
     roles.add_argument("--seed-job-id")
     a=p.parse_args()
@@ -136,7 +137,7 @@ def main():
         print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
     elif a.command=="work-once":
         print(lab.once() or "")
-    elif a.command in {"strategy-lineage", "research-roles", "verify-draft"}:
+    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent"}:
         try:
             if a.command == "strategy-lineage":
                 chain = lab.strategy_registry().lineage(a.strategy_id)
@@ -152,6 +153,11 @@ def main():
                     {key: item[key] for key in ("code", "line", "column")}
                     for item in result["diagnostics"]
                 ]
+            elif a.command == "read-intent":
+                from experiment_identity import read_record
+                result = read_record(lab, a.experiment_sha256)
+                if result is None:
+                    raise ValueError("unknown local development intent")
             else:
                 result = lab.phase1_capabilities(seed_job_id=a.seed_job_id)
         except (ValueError, FileNotFoundError):

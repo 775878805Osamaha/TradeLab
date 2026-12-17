@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 
+from test_local_worker import sample_for_api
 from test_strategy_registry import PINE, StrategyRegistryTest
 
 
@@ -98,3 +99,22 @@ class LocalResearchCliTest(unittest.TestCase):
         self.assertEqual((r.returncode, r.stdout), (2, ""))
         self.assertNotIn(str(self.root), r.stderr)
         self.assertNotIn(row["source_sha256"], r.stderr)
+
+    def test_reads_persistent_intent_without_promoting_or_opening_artifacts(self):
+        unknown = self.invoke("read-intent", "e" * 64)
+        self.assertEqual((unknown.returncode, unknown.stdout), (2, ""))
+        csv, manifest = sample_for_api(self.root.parent)
+        job = self.lab.enqueue_development("dev", csv, manifest, 500)
+        row = self.registry.freeze("strategy", PINE, {},
+                                   author="owner", engine_version="local-v1")
+        record = self.lab.record_development_intent(row["revision_sha256"], job)
+        (self.root / record["development_data_sha256"]).unlink()
+        r = self.invoke("read-intent", record["experiment_sha256"])
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        found = json.loads(r.stdout)
+        self.assertEqual(found["status"], "intent_only")
+        self.assertFalse(found["artifacts_rechecked"])
+        self.assertTrue(found["recorded"])
+        for key in ("seed_job_id", "seed_job_state", "result_sha256", "new_record"):
+            self.assertNotIn(key, found)
+        self.assertEqual(self.lab.queue.status(job)["state"], "queued")

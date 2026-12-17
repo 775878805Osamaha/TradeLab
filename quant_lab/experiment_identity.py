@@ -1,6 +1,7 @@
 """Identity of a draft + verified development seed, not a Pine execution."""
 from hashlib import sha256
 import json
+import re
 
 from market_data import load_dataset
 from pipeline import canonical, scope
@@ -82,3 +83,27 @@ def record(lab, revision, seed_job_id):
         elif tuple(row) != expected:
             raise ValueError("development intent metadata integrity check failed")
     return {**proposal, "recorded": True, "new_record": inserted}
+
+def read_record(lab, identifier):
+    """Read an immutable receipt, not the current integrity of its artifacts."""
+    if type(identifier) is not str or re.fullmatch(r"[0-9a-f]{64}", identifier) is None:
+        raise ValueError("invalid development intent identity")
+    with lab.queue._transaction() as db:
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='development_intents_v1'"
+        ).fetchone() is None:
+            return None
+        row = db.execute(
+            "SELECT strategy_revision_sha256, development_plan_sha256, "
+            "development_data_sha256 FROM development_intents_v1 "
+            "WHERE experiment_sha256=?", (identifier,),
+        ).fetchone()
+    if row is None:
+        return None
+    identity = {"namespace": _NAMESPACE, **dict(zip(_PINS, row, strict=True))}
+    if (_identity_sha(identity) != identifier
+            or any(type(value) is not str or re.fullmatch(r"[0-9a-f]{64}", value) is None
+                   for value in row)):
+        raise ValueError("development intent metadata integrity check failed")
+    return {**identity, "experiment_sha256": identifier, "status": "intent_only",
+            "recorded": True, "artifacts_rechecked": False}
