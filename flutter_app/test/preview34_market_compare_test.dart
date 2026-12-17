@@ -594,7 +594,15 @@ void main() {
         t.widget<Text>(key('preview-compare-research-sample')).data, '79 / 80');
     await tap(t, key('preview-compare-research-scope-visible'));
     expect(t.widget<Text>(key('preview-compare-research-sample')).data, '27 / 28');
-    await tap(t, key('preview-compare-research-scope-all'));
+    final scopeAll = key('preview-compare-research-scope-all');
+    // The preceding tap may scroll the first option out of the lazy ListView.
+    // Return to the start as a user would, then assert and tap the real control.
+    final researchScroll = find.descendant(
+        of: key('preview-compare-research-panel'),
+        matching: find.byType(Scrollable));
+    await t.scrollUntilVisible(scopeAll, -72, scrollable: researchScroll);
+    expect(scopeAll.hitTestable(), findsOneWidget);
+    await tap(t, scopeAll);
     expect(t.widget<Text>(key('preview-compare-research-sample')).data, '79 / 80');
     expect(requests, 2);
     await tap(t, key('preview-compare-research-back'));
