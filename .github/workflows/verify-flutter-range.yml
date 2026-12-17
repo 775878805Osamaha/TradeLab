@@ -216,50 +216,6 @@ jobs:
           path: ${{ runner.temp }}/preview-pine-editor-stage47/
           if-no-files-found: error
           retention-days: 14
-      - name: Render bilingual narrow market rows in separate worktrees
-        env:
-          WATCHLIST_EVIDENCE: ${{ runner.temp }}/preview-watchlist-stage48
-        run: bash ../scripts/capture_preview_ab.sh watchlist "$WATCHLIST_EVIDENCE"
-      - name: Publish narrow market evidence (synthetic Linux only)
-        uses: actions/upload-artifact@v4
-        with:
-          name: preview-watchlist-stage48
-          path: ${{ runner.temp }}/preview-watchlist-stage48/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Render bilingual chart choices in independent worktrees
-        env:
-          CHART_CHOICES_EVIDENCE: ${{ runner.temp }}/preview-chart-choices-stage49
-        run: bash ../scripts/capture_preview_ab.sh chart-choices "$CHART_CHOICES_EVIDENCE"
-      - name: Publish chart choices (synthetic Linux only)
-        uses: actions/upload-artifact@v4
-        with:
-          name: preview-chart-choices-stage49
-          path: ${{ runner.temp }}/preview-chart-choices-stage49/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Render bilingual Strategy Tester in independent worktrees
-        env:
-          STRATEGY_TESTER_EVIDENCE: ${{ runner.temp }}/preview-strategy-tester-stage50
-        run: bash ../scripts/capture_preview_ab.sh strategy-tester "$STRATEGY_TESTER_EVIDENCE"
-      - name: Publish Strategy Tester (synthetic Linux only)
-        uses: actions/upload-artifact@v4
-        with:
-          name: preview-strategy-tester-stage50
-          path: ${{ runner.temp }}/preview-strategy-tester-stage50/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Render bilingual compact Preview surfaces in independent worktrees
-        env:
-          RESPONSIVE_SHELL_EVIDENCE: ${{ runner.temp }}/preview-responsive-shell-stage51
-        run: bash ../scripts/capture_preview_ab.sh responsive-shell "$RESPONSIVE_SHELL_EVIDENCE"
-      - name: Publish Stage51 layout and pixel diffs (synthetic Linux only)
-        uses: actions/upload-artifact@v4
-        with:
-          name: preview-responsive-shell-stage51
-          path: ${{ runner.temp }}/preview-responsive-shell-stage51/
-          if-no-files-found: error
-          retention-days: 14
   verify-flutter-historical-chart:
     # Keep the same time cap and suites. This baseline + archive suite owns an
     # independent checkout and needs no artifacts from the earlier verification.
@@ -358,6 +314,55 @@ jobs:
             test/paper_ledger_test.dart \
             test/paper_journal_controller_test.dart \
             test/paper_trade_service_test.dart
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned image comparator dependency
+        run: python -m pip install 'Pillow==12.2.0'
+      - name: Render bilingual narrow market rows in separate worktrees
+        env:
+          WATCHLIST_EVIDENCE: ${{ runner.temp }}/preview-watchlist-stage48
+        run: bash ../scripts/capture_preview_ab.sh watchlist "$WATCHLIST_EVIDENCE"
+      - name: Publish narrow market evidence (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-watchlist-stage48
+          path: ${{ runner.temp }}/preview-watchlist-stage48/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual chart choices in independent worktrees
+        env:
+          CHART_CHOICES_EVIDENCE: ${{ runner.temp }}/preview-chart-choices-stage49
+        run: bash ../scripts/capture_preview_ab.sh chart-choices "$CHART_CHOICES_EVIDENCE"
+      - name: Publish chart choices (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-chart-choices-stage49
+          path: ${{ runner.temp }}/preview-chart-choices-stage49/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual Strategy Tester in independent worktrees
+        env:
+          STRATEGY_TESTER_EVIDENCE: ${{ runner.temp }}/preview-strategy-tester-stage50
+        run: bash ../scripts/capture_preview_ab.sh strategy-tester "$STRATEGY_TESTER_EVIDENCE"
+      - name: Publish Strategy Tester (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-strategy-tester-stage50
+          path: ${{ runner.temp }}/preview-strategy-tester-stage50/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual compact Preview surfaces in independent worktrees
+        env:
+          RESPONSIVE_SHELL_EVIDENCE: ${{ runner.temp }}/preview-responsive-shell-stage51
+        run: bash ../scripts/capture_preview_ab.sh responsive-shell "$RESPONSIVE_SHELL_EVIDENCE"
+      - name: Publish Stage51 layout and pixel diffs (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-responsive-shell-stage51
+          path: ${{ runner.temp }}/preview-responsive-shell-stage51/
+          if-no-files-found: error
+          retention-days: 14
 
   preview33-only-on-explicit-request:
     if: >-
