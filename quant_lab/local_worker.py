@@ -121,6 +121,7 @@ def main():
         commands.add_parser(name).add_argument("job_id")
     lineage = commands.add_parser("strategy-lineage", help="Read local draft revision metadata")
     lineage.add_argument("strategy_id")
+    commands.add_parser("verify-draft", help="Compile a pinned Pine draft without running it").add_argument("revision")
     roles = commands.add_parser("research-roles", help="Read policy, not agent runtime status")
     roles.add_argument("--seed-job-id")
     a=p.parse_args()
@@ -129,7 +130,7 @@ def main():
         print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
     elif a.command=="work-once":
         print(lab.once() or "")
-    elif a.command in {"strategy-lineage", "research-roles"}:
+    elif a.command in {"strategy-lineage", "research-roles", "verify-draft"}:
         try:
             if a.command == "strategy-lineage":
                 chain = lab.strategy_registry().lineage(a.strategy_id)
@@ -139,10 +140,16 @@ def main():
                 result = {"schema": 1, "scope": "local_draft_revision_metadata",
                           "strategy_id": a.strategy_id,
                           "revisions": [{key: row[key] for key in fields} for row in chain]}
+            elif a.command == "verify-draft":
+                result = lab.strategy_registry().compile_draft(a.revision)
+                result["diagnostics"] = [
+                    {key: item[key] for key in ("code", "line", "column")}
+                    for item in result["diagnostics"]
+                ]
             else:
                 result = lab.phase1_capabilities(seed_job_id=a.seed_job_id)
-        except ValueError:
-            # Never print submitted identifiers, settings, or SQL error detail.
+        except (ValueError, FileNotFoundError):
+            # Never print submitted identifiers, settings, or artifact paths.
             p.error("local research metadata unavailable")
         print(canonical(result))
     else:

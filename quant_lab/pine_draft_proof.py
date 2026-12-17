@@ -21,7 +21,8 @@ def _diagnostic(code, error):
 def compile_source(source, revision, source_sha256, pine_version):
     proof = {"schema": 1, "verifier": "tradelab.pine_frontend.compile_only.v1",
              "revision_sha256": revision, "source_sha256": source_sha256,
-             "pine_version": pine_version, "state": "DRAFT", "executed": False,
+             "pine_version": pine_version, "script_kind": None,
+             "state": "DRAFT", "executed": False,
              "diagnostics": [], "outcome": "accepted"}
     try:
         count = 0
@@ -41,4 +42,8 @@ def compile_source(source, revision, source_sha256, pine_version):
     else:
         if program.version != pine_version:
             raise ValueError("Pine version does not match the pinned revision")
+        declaration = program.statements[0].expr.value
+        if declaration not in {"strategy", "indicator"}:
+            raise ValueError("unsupported compiled declaration")
+        proof["script_kind"] = declaration
     return proof

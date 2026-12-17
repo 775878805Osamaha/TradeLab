@@ -61,3 +61,40 @@ class LocalResearchCliTest(unittest.TestCase):
             self.assertEqual(proc.stdout, "")
             self.assertIn("local research metadata unavailable", proc.stderr)
             self.assertNotIn("Private/IDENTIFIER", proc.stderr)
+
+
+    def test_draft_compile_uses_real_engine_and_redacts_rejected_source(self):
+        opts = dict(author="owner", engine_version="local-v1")
+        source = '//@version=5\nindicator("owner label")\nplot(close)\n'
+        indicator = self.registry.freeze("indicator", source, {}, **opts)
+        strategy = self.registry.freeze("strategy", PINE, {}, **opts)
+        rejected = self.registry.freeze(
+            "rejected", PINE + "plot(owner_private_identifier)\n", {}, **opts)
+        for row, kind, version in ((indicator, "indicator", 5), (strategy, "strategy", 6)):
+            r = self.invoke("verify-draft", row["revision_sha256"])
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            proof = json.loads(r.stdout)
+            self.assertEqual((proof["script_kind"], proof["pine_version"],
+                              proof["outcome"], proof["executed"], proof["state"]),
+                             (kind, version, "accepted", False, "DRAFT"))
+            self.assertEqual(proof["source_sha256"], row["source_sha256"])
+            self.assertNotIn("owner label", r.stdout)
+            self.assertEqual(self.registry.get(row["revision_sha256"]), row)
+        r = self.invoke("verify-draft", rejected["revision_sha256"])
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        proof = json.loads(r.stdout)
+        self.assertEqual((proof["outcome"], proof["script_kind"]), ("rejected", None))
+        self.assertEqual(proof["diagnostics"], [
+            {"code": "compiler_reject", "line": 4, "column": 6}
+        ])
+        self.assertNotIn("owner_private_identifier", r.stdout)
+        self.assertIsNone(self.lab.once())
+
+    def test_verify_draft_missing_artifact_reports_no_local_path(self):
+        row = self.registry.freeze("strategy", PINE, {},
+                                   author="owner", engine_version="local-v1")
+        (self.root / row["source_sha256"]).unlink()
+        r = self.invoke("verify-draft", row["revision_sha256"])
+        self.assertEqual((r.returncode, r.stdout), (2, ""))
+        self.assertNotIn(str(self.root), r.stderr)
+        self.assertNotIn(row["source_sha256"], r.stderr)
