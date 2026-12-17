@@ -64,7 +64,25 @@ jobs:
       - name: Fetch dependencies
         run: flutter pub get
       - name: Verify real Pine research receipts across Python and Dart
-        run: python ../scripts/check_quant_intent_roundtrip.py --dart "$(command -v dart)"
+        run: python ../scripts/check_quant_intent_roundtrip.py --dart "$(command -v dart)" --visual-fixtures "$RUNNER_TEMP/quant-synthetic-fixtures"
+      - name: Render bilingual Quant research receipts (Linux synthetic evidence)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-roboto fonts-noto-core
+          export QUANT_EN_FONT="$(fc-match -f '%{file}' 'Roboto:style=Regular')"
+          export QUANT_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export QUANT_FIXTURES="$RUNNER_TEMP/quant-synthetic-fixtures"
+          export QUANT_RENDER="$RUNNER_TEMP/quant-render"
+          mkdir "$QUANT_RENDER"
+          flutter test --reporter expanded test/preview34_quant_visual_evidence_test.dart
+          cp "$QUANT_FIXTURES/evidence.json" "$QUANT_RENDER/evidence.json"
+      - name: Publish Quant Lab synthetic Linux evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: quant-lab-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/quant-render/
+          if-no-files-found: error
+          retention-days: 14
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
       - name: Run isolated editor, paper strategy and Replay with real workers

@@ -47,6 +47,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dart", required=True)
     parser.add_argument("--packages", help="Optional existing Flutter package configuration")
+    parser.add_argument("--visual-fixtures", type=Path,
+                        help="Export only verified synthetic receipts to a new directory")
     args = parser.parse_args()
     dart = [args.dart]
     if args.packages:
@@ -134,6 +136,16 @@ def main():
         bad_projection = json.loads(run_command([*dart, str(file)], ROOT / "flutter_app"))
         check(bad_projection["status"] == "COMPILE_REJECTED" and
               bad_projection["backtest"] is None, "UI parser displayed an unexecuted backtest")
+        if args.visual_fixtures:
+            args.visual_fixtures.mkdir()
+            for name, payload in (("intent.json", generated), ("timeline.json", timeline)):
+                (args.visual_fixtures / name).write_bytes(payload)
+            metadata = {"source": "synthetic_development_only", "renderer": "Flutter widget on Linux",
+                        "independent_validation": False, "paper_eligible": False,
+                        "device_or_reference_parity": False, "experiment_sha256": identifier,
+                        "intent_sha256": hashlib.sha256(generated).hexdigest(),
+                        "timeline_sha256": hashlib.sha256(timeline).hexdigest()}
+            (args.visual_fixtures / "evidence.json").write_text(json.dumps(metadata, sort_keys=True) + "\n")
         print(json.dumps({"fixture": "synthetic_development_only", "bars": 400,
                           "fills": body["backtest"]["fills"],
                           "closed_trades": body["backtest"]["closed_trades"],
