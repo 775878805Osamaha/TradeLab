@@ -90,4 +90,67 @@ void main() {
       expect(find.byKey(const Key('quant-intent-status')), findsOneWidget);
     },
   );
+  testWidgets('agent timeline saves independently and survives remount',
+      (tester) async {
+    const storage = FlutterSecureStorage();
+    const key = Preview34QuantIntentScreen.timelineKey;
+    FlutterSecureStorage.setMockInitialValues(
+        {Preview34QuantIntentScreen.storageKey: fixture()});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final body = jsonEncode({
+      'schema': 'tradelab.quant.local-role-run.v1',
+      'scope': 'local_binance_spot_development_only',
+      'experiment_sha256': 'f' * 64,
+      'state': 'in_progress',
+      'stages': [
+        {
+          'role': 'chief_of_staff',
+          'task': 'verify_intent',
+          'status': 'accepted',
+          'evidence_sha256': 'a' * 64
+        }
+      ],
+      'roles_not_executed': [
+        'market_scout',
+        'strategy_researcher',
+        'independent_validator',
+        'portfolio_manager',
+        'risk_officer',
+        'execution_trader'
+      ],
+      'qualification': false,
+      'paper_eligible': false,
+    });
+    final wire = jsonEncode(
+        {'body': body, 'sha256': sha256.convert(utf8.encode(body)).toString()});
+    Future<void> open() async {
+      await tester
+          .pumpWidget(const MaterialApp(home: Preview34QuantIntentScreen()));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    final input = find.byKey(const Key('quant-intent-paste'));
+    final save = find.byKey(const Key('quant-timeline-save'));
+    for (final payload in [wire, fixture()]) {
+      await tester.enterText(input, payload);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(await storage.read(key: key), wire);
+      expect(await storage.read(key: Preview34QuantIntentScreen.storageKey),
+          fixture());
+    }
+    await tester.pumpWidget(const SizedBox());
+    await open();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('quant-timeline-heading')),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ).first,
+    );
+    expect(find.byKey(const Key('quant-timeline-heading')), findsOneWidget);
+  });
 }

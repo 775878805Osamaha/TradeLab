@@ -91,6 +91,29 @@ def main():
               projection["backtest"] == body["backtest"] and
               not projection["validation_performed"] and not projection["paper_eligible"],
               "UI parser does not reflect actual engine result")
+        timeline_cli = [*dart[:-1], "tool/check_quant_role_receipt.dart"]
+        not_started = run_command([*cli, "export-research", identifier], ROOT, env=env)
+        file.write_bytes(not_started)
+        projection = json.loads(run_command([*timeline_cli, str(file)], ROOT / "flutter_app"))
+        check(projection["state"] == "not_started" and len(projection["roles_not_executed"]) == 7,
+              "unstarted roles projected as executed")
+        research = json.loads(run_command([*cli, "run-research", identifier], ROOT, env=env))
+        timeline = run_command([*cli, "export-research", identifier], ROOT, env=env)
+        check(timeline == run_command([*cli, "export-research", identifier], ROOT, env=env),
+              "reopening role evidence changed bytes")
+        file.write_bytes(timeline)
+        projection = json.loads(run_command([*timeline_cli, str(file)], ROOT / "flutter_app"))
+        check(projection["state"] == "complete" and len(projection["stages"]) == 4 and
+              len(projection["roles_not_executed"]) == 4 and
+              all(research[key] == value for key, value in projection.items()),
+              "Dart timeline did not match completed local role evidence")
+        for tampered in ({**research, "qualification": True},
+                         {**research, "stages": list(reversed(research["stages"]))},
+                         {**research, "roles_not_executed": []}):
+            raw = json.dumps(tampered, separators=(",", ":"))
+            file.write_text(json.dumps({"body": raw, "sha256": hashlib.sha256(raw.encode()).hexdigest()}))
+            run_command([*timeline_cli, str(file)], ROOT / "flutter_app", expected=1)
+
         for resign in (False, True):
             tampered = {**body, "paper_eligible": True}
             raw = json.dumps(tampered, separators=(",", ":"), ensure_ascii=False)
@@ -114,7 +137,8 @@ def main():
         print(json.dumps({"fixture": "synthetic_development_only", "bars": 400,
                           "fills": body["backtest"]["fills"],
                           "closed_trades": body["backtest"]["closed_trades"],
-                          "reopened_identical": True, "rejected_tamper_cases": 2, "compiler_rejection_projected": True,
+                          "reopened_identical": True, "rejected_tamper_cases": 2, "compiler_rejection_projected": True, "role_stages_projected": 4,
+                          "roles_not_executed": 4, "role_tamper_cases_rejected": 3,
                           "independent_validation": False, "paper_eligible": False}))
 
 

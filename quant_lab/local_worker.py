@@ -157,6 +157,11 @@ def main():
     commands.add_parser("inspect-intent", help="Recheck development pins and compile only").add_argument("experiment_sha256")
     commands.add_parser("backtest-intent", help="Run one verified development-only Pine backtest").add_argument("experiment_sha256")
     commands.add_parser("read-backtest", help="Read an immutable development backtest report").add_argument("experiment_sha256")
+    commands.add_parser("run-research", help="Run bounded owner-local research roles").add_argument("experiment_sha256")
+    commands.add_parser("export-research", help="Export checked research timeline with a checksum").add_argument("experiment_sha256")
+    commands.add_parser("read-research", help="Read checked local research progress").add_argument("experiment_sha256")
+    commands.add_parser("validate-intent", help="Run a forward development diagnostic, not qualification").add_argument("experiment_sha256")
+    commands.add_parser("read-validation", help="Read the immutable forward diagnostic").add_argument("experiment_sha256")
     commands.add_parser("list-intents", help="List verified local intent metadata without opening data")
     roles = commands.add_parser("research-roles", help="Read policy, not agent runtime status")
     roles.add_argument("--seed-job-id")
@@ -166,7 +171,7 @@ def main():
         print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
     elif a.command=="work-once":
         print(lab.once() or "")
-    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent", "list-intents", "verify-intent", "inspect-intent", "backtest-intent", "read-backtest"}:
+    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent", "list-intents", "verify-intent", "inspect-intent", "backtest-intent", "read-backtest", "validate-intent", "read-validation", "run-research", "read-research", "export-research"}:
         try:
             if a.command == "strategy-lineage":
                 chain = lab.strategy_registry().lineage(a.strategy_id)
@@ -203,6 +208,20 @@ def main():
                 result = action(lab, a.experiment_sha256)
                 if result is None:
                     raise ValueError("no completed local development evidence")
+            elif a.command in {"run-research", "read-research", "export-research"}:
+                from role_runtime import read, run
+                action = run if a.command == "run-research" else read
+                result = action(lab, a.experiment_sha256)
+                if a.command == "export-research":
+                    from hashlib import sha256
+                    body = canonical(result)
+                    result = {"body": body, "sha256": sha256(body.encode()).hexdigest()}
+            elif a.command in {"validate-intent", "read-validation"}:
+                from intent_validation import read_validation, validate
+                action = validate if a.command == "validate-intent" else read_validation
+                result = action(lab, a.experiment_sha256)
+                if result is None:
+                    raise ValueError("no forward diagnostic found")
             elif a.command == "read-intent":
                 from experiment_identity import read_record
                 result = read_record(lab, a.experiment_sha256)

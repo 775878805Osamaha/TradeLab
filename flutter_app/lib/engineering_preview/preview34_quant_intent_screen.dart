@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_ui.dart';
+import 'preview34_quant_role_receipt.dart';
 
 class Preview34QuantIntentScreen extends StatefulWidget {
   const Preview34QuantIntentScreen({
@@ -13,6 +14,7 @@ class Preview34QuantIntentScreen extends StatefulWidget {
   });
 
   static const storageKey = 'tradelab-quant-intent-receipt-v1';
+  static const timelineKey = 'tradelab-quant-role-timeline-v1';
   final FlutterSecureStorage storage;
 
   @override
@@ -22,6 +24,7 @@ class Preview34QuantIntentScreen extends StatefulWidget {
 class _IntentState extends State<Preview34QuantIntentScreen> {
   final _input = TextEditingController();
   QuantIntentReceipt? _receipt;
+  QuantRoleReceipt? _timeline;
   var _busy = true;
   String? _error;
 
@@ -32,6 +35,16 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
   }
 
   Future<void> _load() async {
+    QuantRoleReceipt? timeline;
+    var timelineReadError = false;
+    try {
+      final text = await widget.storage.read(
+        key: Preview34QuantIntentScreen.timelineKey,
+      );
+      timeline = text == null ? null : QuantRoleReceipt.parse(text);
+    } on Object {
+      timelineReadError = true;
+    }
     try {
       final text = await widget.storage.read(
         key: Preview34QuantIntentScreen.storageKey,
@@ -40,6 +53,8 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
       if (mounted)
         setState(() {
           _receipt = receipt;
+          _timeline = timeline;
+          if (timelineReadError) _error = 'read';
           _busy = false;
         });
     } on Object {
@@ -47,6 +62,7 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
         setState(() {
           _busy = false;
           _error = 'read';
+          _timeline = timeline;
         });
     }
   }
@@ -84,6 +100,40 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
     }
   }
 
+  Future<void> _saveTimeline() async {
+    if (_busy) return;
+    final QuantRoleReceipt timeline;
+    try {
+      timeline = QuantRoleReceipt.parse(_input.text);
+    } on Object {
+      setState(() => _error = 'invalid');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.storage.write(
+        key: Preview34QuantIntentScreen.timelineKey,
+        value: timeline.envelope,
+      );
+      if (!mounted) return;
+      _input.clear();
+      setState(() {
+        _timeline = timeline;
+        _busy = false;
+      });
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _error = 'write';
+          _busy = false;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
     _input.dispose();
@@ -105,6 +155,28 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
         ],
       ),
     );
+    final timeline = _timeline;
+    String role(String key) => switch (key) {
+      'chief_of_staff' => l('مدير البحث', 'Chief of Staff'),
+      'market_scout' => l('مستكشف السوق', 'Market Scout'),
+      'strategy_researcher' => l('باحث الاستراتيجية', 'Strategy Researcher'),
+      'independent_validator' => l('المدقق المستقل', 'Independent Validator'),
+      'portfolio_manager' => l('مدير المحفظة', 'Portfolio Manager'),
+      'risk_officer' => l('مسؤول المخاطر', 'Risk Officer'),
+      _ => l('منفذ التداول الافتراضي', 'Paper Execution Trader'),
+    };
+    String task(String key) => switch (key) {
+      'verify_intent' => l('فحص خطة التجربة', 'Check experiment plan'),
+      'inspect_confirmed_market' => l(
+        'فحص الشموع المؤكدة',
+        'Inspect confirmed candles',
+      ),
+      'compile_and_backtest' => l(
+        'ترجمة Pine واختبارها',
+        'Compile and backtest Pine',
+      ),
+      _ => l('تشخيص تطوير على نافذة لاحقة', 'Forward development diagnostic'),
+    };
     return Scaffold(
       appBar: AppBar(
         title: Text(l('إيصال الاختبار البحثي', 'Research backtest receipt')),
@@ -143,6 +215,13 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
                       'تحقق واستبدل الإيصال المحفوظ',
                       'Check and replace saved receipt',
                     ),
+            ),
+          ),
+          OutlinedButton(
+            key: const Key('quant-timeline-save'),
+            onPressed: _busy ? null : _saveTimeline,
+            child: Text(
+              l('تحقق واحفظ سجل الوكلاء', 'Check and save agent timeline'),
             ),
           ),
           if (_busy) const LinearProgressIndicator(),
@@ -198,6 +277,33 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
               ),
               detail(l('أقصى تراجع', 'Maximum drawdown'), run['max_drawdown']!),
             ],
+          ],
+          if (timeline != null) ...[
+            const Divider(),
+            Text(
+              l('سجل تشغيل الوكلاء المحلي', 'Local agent timeline'),
+              key: const Key('quant-timeline-heading'),
+            ),
+            detail(
+              l('بصمة تجربة السجل', 'Timeline experiment digest'),
+              timeline.experiment,
+            ),
+            if (receipt != null && receipt.experiment != timeline.experiment)
+              Text(
+                l(
+                  'هذا السجل يخص تجربة مختلفة عن الاختبار المعروض.',
+                  'This timeline belongs to a different experiment than the backtest above.',
+                ),
+              ),
+            if (timeline.stages.isEmpty)
+              Text(l('لم تبدأ أي مرحلة.', 'No stage has started.')),
+            for (final stage in timeline.stages)
+              detail(
+                '${role(stage.role)} · ${task(stage.task)} · ${stage.status.endsWith("REJECTED") ? l("مرفوضة", "Rejected") : l("مسجلة", "Recorded")}',
+                stage.digest,
+              ),
+            Text(l('أدوار لم تُشغّل', 'Roles not run')),
+            for (final pending in timeline.pending) Text(role(pending)),
           ],
         ],
       ),

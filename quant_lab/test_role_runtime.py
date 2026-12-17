@@ -1,0 +1,62 @@
+import json
+import unittest
+from unittest.mock import patch
+
+import role_runtime as runtime
+import test_intent_backtest as fixture
+
+
+class RoleRuntimeTest(unittest.TestCase):
+    def test_unstarted_reports_all_seven_roles_not_executed(self):
+        report = runtime.read(self.h.lab, self.identifier)
+        self.assertEqual(report["state"], "not_started")
+        self.assertEqual(len(report["roles_not_executed"]), 7)
+        self.assertEqual(report["stages"], [])
+        self.assertFalse(report["qualification"])
+        self.assertFalse(report["paper_eligible"])
+
+    def setUp(self):
+        self.h = fixture.IntentBacktestTest()
+        self.h.setUp()
+        self.addCleanup(self.h.doCleanups)
+        self.identifier, _ = self.h.freeze()
+
+    def test_cli_runs_real_adapters_and_reopens_same_evidence(self):
+        reply = self.h.invoke("run-research", self.identifier)
+        self.assertEqual((reply.returncode, reply.stderr), (0, ""))
+        result = json.loads(reply.stdout)
+        self.assertEqual(result["state"], "complete")
+        self.assertEqual([s["status"] for s in result["stages"]],
+                         ["accepted", "observed", "BACKTESTED", "DEVELOPMENT_DIAGNOSTIC"])
+        self.assertIn("independent_validator", result["roles_not_executed"])
+        self.assertFalse(result["paper_eligible"] or result["qualification"])
+        self.assertEqual(self.h.lab.queue.status(self.h.job)["state"], "queued")
+        self.assertEqual(self.h.invoke("read-research", self.identifier).stdout, reply.stdout)
+        with patch("role_runtime.load_verified_record", side_effect=AssertionError("reopened data")):
+            self.assertEqual(runtime.run(self.h.lab, self.identifier), result)
+
+    def test_resumes_at_failed_handoff_and_refuses_corrupt_chain(self):
+        with patch("intent_validation.validate", side_effect=ValueError("transient")):
+            with self.assertRaisesRegex(ValueError, "transient"):
+                runtime.run(self.h.lab, self.identifier)
+        partial = runtime.read(self.h.lab, self.identifier)
+        self.assertEqual(partial["state"], "in_progress")
+        self.assertEqual(len(partial["stages"]), 3)
+        with patch("intent_backtest.execute", side_effect=AssertionError("resent prior phase")):
+            self.assertEqual(runtime.run(self.h.lab, self.identifier)["stages"][:3], partial["stages"])
+        with self.h.lab.queue._transaction() as db:
+            db.execute("UPDATE local_role_steps_v1 SET previous=? WHERE intent=? AND phase=2",
+                       ("0" * 64, self.identifier))
+        with self.assertRaisesRegex(ValueError, "progress chain"):
+            runtime.read(self.h.lab, self.identifier)
+
+    def test_rejected_program_stops_before_diagnostic(self):
+        row = self.h.lab.strategy_registry().freeze(
+            "rejected-witness", fixture.STRATEGY + "\nplot(unknown_fixture_identifier)\n",
+            {}, author="local-author", engine_version="test")
+        identifier = self.h.lab.record_development_intent(row["revision_sha256"], self.h.job)["experiment_sha256"]
+        with patch("intent_validation.validate", side_effect=AssertionError("unexpected diagnostic")):
+            result = runtime.run(self.h.lab, identifier)
+        self.assertEqual(result["state"], "rejected")
+        self.assertEqual(len(result["stages"]), 3)
+        self.assertEqual(result["stages"][-1]["status"], "COMPILE_REJECTED")
