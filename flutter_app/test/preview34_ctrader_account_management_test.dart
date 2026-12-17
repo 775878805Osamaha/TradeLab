@@ -13,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ctrader.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_settings.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_ctrader_pending_return.dart';
 
 class _PendingFixture implements PreviewCTraderPendingReturnStore {
@@ -416,6 +417,13 @@ void main() {
       expect(paths.where((p)=>p=='/v1/owner-read/symbols'),hasLength(1));
       expect(paths.where((p)=>p=='/v1/owner-read/ticket'),hasLength(1));
       expect(paths.where((p)=>p=='/v1/owner-read/snapshot'),hasLength(1));
+      expect(find.textContaining('GOLD.TEST'), findsWidgets);
+      expect(find.textContaining(DateTime.fromMillisecondsSinceEpoch(now - 200,
+          isUtc: true).toIso8601String()), findsOneWidget);
+      final oldOpenChart = t.widget<PreviewRow>(
+          find.byKey(const ValueKey('preview34-ctrader-open-chart'))).onTap!;
+      final oldRefreshQuote = t.widget<PreviewRow>(
+          find.byKey(const ValueKey('preview34-ctrader-refresh-snapshot'))).onTap!;
       final beforeQuoteOnlyRefresh = paths.length;
       final heldQuote = Completer<http.Response>();
       pendingQuote = heldQuote;
@@ -482,6 +490,14 @@ void main() {
           reason: 'refresh resolves once again, not from a stale cache');
       final chart = find.byKey(const ValueKey('preview34-ctrader-open-chart'));
       expect(chart, findsOneWidget);
+      final afterResync = paths.length;
+      oldRefreshQuote();
+      oldOpenChart();
+      await t.pumpAndSettle();
+      expect(paths.length, afterResync,
+          reason: 'a retired quote action cannot read into the new sync');
+      expect(opened, hasLength(1),
+          reason: 'a retired chart action cannot open against the new sync');
       hasClosedHistory=false;
       await hit('preview34-ctrader-update');
       expect(broker.sync,PreviewCTraderSync.catalogReady);

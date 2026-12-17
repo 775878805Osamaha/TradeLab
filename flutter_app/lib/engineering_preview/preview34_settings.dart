@@ -423,8 +423,10 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
           if (client.snapshot case final quote?)
             PreviewRow(
               key: const ValueKey('preview34-ctrader-snapshot'),
-              title: l('لقطة سعر حديثة', 'Fresh price snapshot'),
-              subtitle: 'BID ${quote.bid} · ASK ${quote.ask} · SPREAD ${quote.spread}',
+              title: l('لقطة سعر حديثة · ${client.syncedSymbol!.code}',
+                  'Fresh price snapshot · ${client.syncedSymbol!.code}'),
+              subtitle: 'BID ${quote.bid} · ASK ${quote.ask} · SPREAD ${quote.spread}\n'
+                  '${DateTime.fromMillisecondsSinceEpoch(quote.utcMs, isUtc: true).toIso8601String()}',
             ),
           if (client.hasSnapshotRefresh)
             PreviewRow(
@@ -446,20 +448,21 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
                       'One snapshot, not a live stream.'),
               },
               onTap: client.canRefreshSnapshot
-                  ? () => unawaited(client.refreshSnapshot())
+                  ? client.bindMarketSyncAction(() => unawaited(client.refreshSnapshot()))
                   : null,
             ),
           if (client.canRead && client.sync != PreviewCTraderSync.checking)
             PreviewRow(key: const ValueKey('preview34-ctrader-update'),
               title: l('تحديث بيانات cTrader', 'Refresh cTrader data'),
-              onTap: () => unawaited(client.syncSelectedAccount())),
+              onTap: client.bindMarketSyncAction(
+                  () => unawaited(client.syncSelectedAccount()))),
           if (client.syncedSymbol case final symbol? when client.canRead &&
               client.sync == PreviewCTraderSync.historyReady && onOpenChart != null)
             PreviewRow(
               key: const ValueKey('preview34-ctrader-open-chart'),
               title: l('فتح شارت الوسيط', 'Open broker chart'),
               subtitle: symbol.code,
-              onTap: () => onOpenChart!(symbol),
+              onTap: client.bindMarketSyncAction(() => onOpenChart!(symbol)),
             ),
         ],
         if (client != null && client.canRevoke)

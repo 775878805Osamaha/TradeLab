@@ -1025,6 +1025,15 @@ final class Preview34CTrader extends ChangeNotifier {
   bool get canRefreshSnapshot =>
       hasSnapshotRefresh && _snapshotInFlightRevision != _syncRevision;
 
+  // Widget callbacks belong to the verified account and its admitted sync.
+  // A disposed or replaced view must not operate on a newer account/symbol.
+  void Function() bindMarketSyncAction(void Function() action) {
+    final stamp = _generation, revision = _syncRevision;
+    return () {
+      if (_current(stamp) && canRead && _syncRevision == revision) action();
+    };
+  }
+
   Future<void> refreshSnapshot() async {
     if (!canRefreshSnapshot) return;
     await _syncSnapshot(_generation, _syncRevision, _snapshotSymbolId!);
