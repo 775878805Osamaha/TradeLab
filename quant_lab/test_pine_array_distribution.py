@@ -53,7 +53,7 @@ class DistributionTests(unittest.TestCase):
                            (60, a + 3), (60.01, a + 7), (100, a + 7)):
             self.assertEqual(dispatch_array("percentile_nearest_rank", arr, pct), exact)
         self.assertEqual(dispatch_array("mode", arr), a + 3)
-        self.assertIsNone(dispatch_array("mode", PineArray("float", [None, 1, 2])))
+        self.assertEqual(dispatch_array("mode", PineArray("float", [None, 1, 2])), 1.0)
         self.assertIsNone(dispatch_array("mode", PineArray("int")))
         self.assertIsNone(dispatch_array("percentile_nearest_rank", PineArray("int", [None]), 50))
         self.assertEqual(arr.values, tuple(source))

@@ -191,3 +191,17 @@ TradeLab conservatively reports no positive numeric structure claim for an
 empty matrix or a matrix with missing elements. These boundaries are locally
 tested, not a TradingView parity claim. `matrix.is_stochastic` remains outside
 this slice. See the [matrix documentation](https://www.tradingview.com/pine-script-docs/language/matrices/#inspecting-a-matrix).
+
+### Matrix averages and modes
+
+The v5/v6 compiler and offline runtime accept `matrix.avg(id)` and
+`matrix.mode(id)`, including named IDs and equivalent receiver methods.
+They scan numeric cells without mutating the matrix, following the existing
+array reduction conventions for missing values and mode ties. Average
+returns a float; mode preserves numeric element type. Empty/all-missing
+inputs return typed `na`; all-distinct samples return the smallest value. Work is
+charged before each scan against the existing statement budget. See
+[TradingView's matrix calculations documentation](https://www.tradingview.com/pine-script-docs/language/matrices/#element-wise-calculations) and the [function reference](https://www.tradingview.com/pine-script-reference/v6/#fun_matrix.mode).
+Tests cover an independent oracle for 4,096 rectangular matrices, v5/v6
+warm-up typing, provisional rollback, and Replay checkpoint continuity.
+No native TradingView or Android execution comparison is claimed.

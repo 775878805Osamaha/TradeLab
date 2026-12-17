@@ -4,7 +4,7 @@ from __future__ import annotations
 from fractions import Fraction
 import math
 
-from pine_collections import MAX_ARRAY_SIZE, PineArray, PineCollectionError, _integer
+from pine_collections import MAX_ARRAY_SIZE, PineArray, PineCollectionError, _integer, numeric_cells_mode, reduce_numeric_cells
 
 MAX_MAP_PAIRS = MAX_ARRAY_SIZE // 2
 # The keys below have canonical value representations in the current VM.
@@ -19,13 +19,15 @@ MATRIX_INSPECTIONS = frozenset({
     "is_square", "is_binary", "is_zero", "is_identity", "is_diagonal",
     "is_antidiagonal", "is_symmetric", "is_antisymmetric", "is_triangular",
 })
+MATRIX_AGGREGATES = frozenset({"avg", "mode"})
+MATRIX_READ_SCANS = MATRIX_INSPECTIONS | MATRIX_AGGREGATES
 _MATRIX_ARITY = {
     "get": 2, "set": 3, "rows": 0, "columns": 0, "elements_count": 0,
     "row": 1, "col": 1, "copy": 0, "transpose": 0,
     "swap_rows": 2, "swap_columns": 2, "reshape": 2, "submatrix": range(5),
     "fill": range(1, 6), "reverse": 0, "sum": 1, "diff": 1, "mult": 1,
     "min": 0, "max": 0, "trace": 0, "det": 0, "inv": 0, "rank": 0,
-    **dict.fromkeys(MATRIX_INSPECTIONS, 0),
+    **dict.fromkeys(MATRIX_READ_SCANS, 0),
 }
 MAP_METHODS = frozenset(_MAP_ARITY)
 MATRIX_METHODS = frozenset(_MATRIX_ARITY)
@@ -38,7 +40,7 @@ MAP_NAMED_PARAMETERS = {
     "put": ("id", "key", "value"),
 }
 MATRIX_NAMED_PARAMETERS = {
-    **dict.fromkeys(MATRIX_INSPECTIONS, ("id",)),
+    **dict.fromkeys(MATRIX_READ_SCANS, ("id",)),
     **{name: ("id",) for name in ("rows", "columns", "elements_count",
                                    "copy", "transpose", "reverse", "min", "max", "trace", "det", "inv", "rank")},
     "get": ("id", "row", "column"),
@@ -487,6 +489,13 @@ def dispatch_matrix(method, receiver, *args):
     rows, cols, items = receiver._rows, receiver._columns, receiver._items
     if method in MATRIX_INSPECTIONS:
         return _inspect_matrix(method, receiver)
+    if method in MATRIX_AGGREGATES:
+        kind = receiver.element_type
+        if kind not in {"int", "float"}:
+            raise PineCollectionError(f"matrix.{method} requires a numeric matrix")
+        if method == "mode":
+            return numeric_cells_mode(items)
+        return reduce_numeric_cells(method, kind, items, namespace="matrix")
     if method in {"det", "inv"}:
         return _matrix_square_algebra(receiver, method)
     if method == "rank":

@@ -40,7 +40,7 @@ from pine_ta_stage12 import TA_STAGE12_NAMES, TAStage12Call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
 from pine_tabular_collections import (
-    MAP_NAMED_PARAMETERS, MATRIX_INSPECTIONS, MATRIX_NAMED_PARAMETERS, PineMap, PineMatrix,
+    MAP_NAMED_PARAMETERS, MATRIX_AGGREGATES, MATRIX_NAMED_PARAMETERS, MATRIX_READ_SCANS, PineMap, PineMatrix,
     matrix_inspection_work,
     construct_map, construct_matrix, dispatch_map, dispatch_matrix, matrix_product_work, matrix_rank_work,
 )
@@ -1352,7 +1352,7 @@ class PineRuntime:
                 if work > remaining:
                     raise PineCollectionError(f"array.{method} rank exceeds the per-update statement budget")
                 remaining-=work
-            if dispatch is dispatch_matrix and method in MATRIX_INSPECTIONS and not args:
+            if dispatch is dispatch_matrix and method in MATRIX_READ_SCANS and not args:
                 work=matrix_inspection_work(receiver,method)
                 if work > remaining:
                     raise PineCollectionError(f"matrix.{method} exceeds the per-update statement budget")
@@ -2445,7 +2445,7 @@ class PineRuntime:
         def tabular_result_type(namespace, method, args, requested, receiver=None):
             if namespace == "map" and method == "get":
                 names = MAP_NAMED_PARAMETERS[method]
-            elif namespace == "matrix" and method in ("get", "row", "col"):
+            elif namespace == "matrix" and (method in ("get", "row", "col") or method in MATRIX_AGGREGATES):
                 names = MATRIX_NAMED_PARAMETERS[method]
             else:
                 return None
@@ -2471,6 +2471,10 @@ class PineRuntime:
             arguments = container[len(namespace)+1:-1]
             if namespace == "map":
                 return arguments.split(",", 1)[1]
+            if method in MATRIX_AGGREGATES:
+                if arguments in {"float", "int"}:
+                    return "float" if method == "avg" else arguments
+                return None
             return arguments if method == "get" else f"array<{arguments}>"
 
         def inferred_expression(e, requested=False):
@@ -2629,7 +2633,7 @@ class PineRuntime:
                     return "int"
                 if "." in e.value and ("function", e.value) not in self.functions:
                     target, method = e.value.rsplit(".", 1)
-                    if method in ("get", "row", "col"):
+                    if method in ("get", "row", "col") or method in MATRIX_AGGREGATES:
                         if target in ("map", "matrix") and target not in current:
                             dtype = tabular_result_type(target, method, e.args, requested)
                             if dtype:

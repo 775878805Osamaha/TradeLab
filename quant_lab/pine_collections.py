@@ -166,11 +166,15 @@ _NUMERIC_REDUCTIONS = frozenset({"avg", "sum", "min", "max", "range"})
 
 
 def _reduce_numeric(method: str, receiver: PineArray) -> int | float | None:
+    return reduce_numeric_cells(method, receiver.element_type, receiver._items)
+
+
+def reduce_numeric_cells(method, kind, items, *, namespace="array"):
     # Pine array reductions ignore individual na samples, unlike arithmetic
     # between series values. An empty or all-na array has no numeric result.
-    if receiver.element_type not in {"int", "float"}:
-        raise PineCollectionError(f"array.{method} requires a numeric array")
-    values = (x for x in receiver._items if x is not None)
+    if kind not in {"int", "float"}:
+        raise PineCollectionError(f"{namespace}.{method} requires a numeric array")
+    values = (x for x in items if x is not None)
     first = next(values, None)
     if first is None:
         return None
@@ -183,7 +187,7 @@ def _reduce_numeric(method: str, receiver: PineArray) -> int | float | None:
         for value in values:
             lo, hi = min(lo, value), max(hi, value)
         result = hi - lo
-    elif method == "sum" and receiver.element_type == "int":
+    elif method == "sum" and kind == "int":
         return sum(values, first)
     else:
         count = 1
@@ -199,9 +203,9 @@ def _reduce_numeric(method: str, receiver: PineArray) -> int | float | None:
             total = math.fsum(samples())
             result = total / count if method == "avg" else total
         except OverflowError as exc:
-            raise PineCollectionError(f"array.{method} result must be finite") from exc
+            raise PineCollectionError(f"{namespace}.{method} result must be finite") from exc
     if type(result) is float and not math.isfinite(result):
-        raise PineCollectionError(f"array.{method} result must be finite")
+        raise PineCollectionError(f"{namespace}.{method} result must be finite")
     return result
 
 
@@ -313,13 +317,17 @@ def _covariance(left: PineArray, right: Any, biased: bool) -> float | None:
     return out
 
 
+def numeric_cells_mode(items):
+    counts = Counter(value for value in items if value is not None)
+    top = max(counts.values(), default=0)
+    return min(value for value, count in counts.items() if count == top) if top else None
+
+
 def _array_order_statistic(method: str, receiver: PineArray, percentage: Any = None) -> Any:
     if receiver.element_type not in {"int", "float"}:
         raise PineCollectionError(f"array.{method} requires a numeric array")
     if method == "mode":
-        counts = Counter(value for value in receiver._items if value is not None)
-        top = max(counts.values(), default=0)
-        return min(value for value, count in counts.items() if count == top) if top > 1 else None
+        return numeric_cells_mode(receiver._items)
     if method == "percentrank":
         if not receiver._items:
             if type(percentage) is not int:
