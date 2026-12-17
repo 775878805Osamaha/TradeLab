@@ -430,10 +430,21 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
             PreviewRow(
               key: const ValueKey('preview34-ctrader-refresh-snapshot'),
               title: l('تحديث لقطة BID/ASK', 'Refresh BID/ASK snapshot'),
-              subtitle: client.canRefreshSnapshot
-                  ? l('لقطة واحدة، وليست بثًا مباشرًا.',
-                      'One snapshot, not a live stream.')
-                  : l('جارٍ طلب لقطة واحدة…', 'Requesting one snapshot…'),
+              subtitle: switch (client.snapshotResult) {
+                PreviewCTraderSnapshotResult.requesting =>
+                  l('جارٍ طلب لقطة واحدة…', 'Requesting one snapshot…'),
+                PreviewCTraderSnapshotResult.stale =>
+                  l('لم تصل لقطة أحدث. لم يتغيّر السعر المعروض.',
+                    'No newer snapshot. The displayed quote was not updated.'),
+                PreviewCTraderSnapshotResult.expired =>
+                  l('انتهت صلاحية اللقطة. حدّث لعرض سعر حديث.',
+                    'Snapshot expired. Refresh to display a fresh quote.'),
+                PreviewCTraderSnapshotResult.unavailable =>
+                  l('تعذّر التحقق من لقطة جديدة.',
+                    'A new snapshot could not be verified.'),
+                _ => l('لقطة واحدة، وليست بثًا مباشرًا.',
+                      'One snapshot, not a live stream.'),
+              },
               onTap: client.canRefreshSnapshot
                   ? () => unawaited(client.refreshSnapshot())
                   : null,

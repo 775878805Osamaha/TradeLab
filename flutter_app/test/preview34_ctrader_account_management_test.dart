@@ -242,6 +242,7 @@ void main() {
       await font('AccountLatin','TRADELAB_ACCOUNT_FONT_EN');
       final launched=<Uri>[];
       final paths=<String>[];
+      var brokerClock = _now;
       final now=_now.millisecondsSinceEpoch;
       final expires=now+600000;
       final lease={'accountId':'12345678','expiresUtcMs':expires,'permission':'read_only'};
@@ -256,7 +257,7 @@ void main() {
         pendingReturnStore:selfService ? _PendingFixture() : null,autoSync:true,dedicatedOrigin:_root,
         verifiedAppLink:(host) async=>host=='tradelab-ctrader-preview-ro.vercel.app',
         launch:(url) async { launched.add(url); return true; },
-        clock:()=>_now,
+        clock:()=>brokerClock,
         client:MockClient((req) async {
           final path=req.url.path;
           paths.add(path);
@@ -442,8 +443,25 @@ void main() {
       expect(paths.skip(beforeCachedRefresh), ['/v1/owner-read/snapshot']);
       expect(broker.snapshot?.bid,2303, reason: 'a cached older price cannot replace a newer snapshot');
       expect(broker.snapshot?.utcMs,now);
+      expect(broker.snapshotResult, PreviewCTraderSnapshotResult.stale);
+      expect(find.text(lang == 'ar'
+          ? 'لم تصل لقطة أحدث. لم يتغيّر السعر المعروض.'
+          : 'No newer snapshot. The displayed quote was not updated.'), findsOneWidget);
       expect(broker.sync,PreviewCTraderSync.historyReady);
       if (!selfService) await _capture(t,'$lang-linked');
+      final beforeExpiry = paths.length;
+      brokerClock = _now.add(const Duration(milliseconds: 1500));
+      await t.pump(const Duration(milliseconds: 1500));
+      expect(broker.snapshot, isNull);
+      expect(broker.snapshotResult, PreviewCTraderSnapshotResult.expired);
+      expect(find.byKey(const ValueKey('preview34-ctrader-snapshot')), findsNothing);
+      expect(find.text(lang == 'ar'
+          ? 'انتهت صلاحية اللقطة. حدّث لعرض سعر حديث.'
+          : 'Snapshot expired. Refresh to display a fresh quote.'), findsOneWidget);
+      expect(paths.length, beforeExpiry, reason: 'expiry never polls the network');
+      expect(broker.sync, PreviewCTraderSync.historyReady);
+      expect(broker.canRefreshSnapshot, isTrue);
+      brokerClock = _now;
       await hit('preview34-ctrader-open-chart');
       expect(opened.single.code,'GOLD.TEST');
       await hit('preview34-ctrader-settings');
@@ -452,6 +470,7 @@ void main() {
       await hit('preview34-ctrader-update');
       expect(paths.skip(beforeFailedSync), ['/v1/owner-read/session']);
       expect(broker.sync, PreviewCTraderSync.sessionUnverified);
+      expect(broker.snapshotResult, PreviewCTraderSnapshotResult.idle);
       expect(broker.syncedSymbol, isNull);
       expect(broker.snapshot, isNull);
       expect(find.text(lang == 'ar' ? 'تعذّر تأكيد جلسة القراءة. لم تُجلب بيانات السوق.' :

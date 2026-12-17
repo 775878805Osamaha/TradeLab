@@ -35,6 +35,8 @@ enum Preview34CTraderPhase {
 enum PreviewCTraderPendingCancellation { idle, clearing, failed }
 
 typedef Preview34CTraderAccount = ({String broker, bool live, String accountSuffix});
+enum PreviewCTraderSnapshotResult { idle, requesting, accepted, stale, expired, unavailable }
+
 enum PreviewCTraderSync { idle, checking, catalogReady, historyReady, sessionUnverified, failed }
 
 const _prefix = '/auth/ctrader/preview34';
@@ -293,6 +295,7 @@ final class Preview34CTrader extends ChangeNotifier {
   TradeSymbol? _syncedSymbol;
   int? _snapshotSymbolId, _snapshotInFlightRevision, _lastSnapshotUtcMs;
   PreviewBidAsk? _snapshot;
+  var _snapshotResult = PreviewCTraderSnapshotResult.idle;
   Timer? _snapshotExpiry;
   int? _snapshotUntilMs;
   List<CTraderAccount> _accounts = const [];
@@ -304,6 +307,20 @@ final class Preview34CTrader extends ChangeNotifier {
 
   Preview34CTraderPhase get phase => _phase;
   PreviewCTraderSync get sync => _sync;
+  PreviewCTraderSnapshotResult get snapshotResult {
+    if (!_ownerData || !canRead || _snapshotSymbolId == null) {
+      return PreviewCTraderSnapshotResult.idle;
+    }
+    // Expiry only retires the quote; catalog and history remain verified.
+    // Derive this from the same clock fence that hides the price row so an
+    // overdue timer cannot leave the status claiming a displayed quote.
+    if (_lastSnapshotUtcMs != null && snapshot == null &&
+        (_snapshotResult == PreviewCTraderSnapshotResult.accepted ||
+            _snapshotResult == PreviewCTraderSnapshotResult.stale)) {
+      return PreviewCTraderSnapshotResult.expired;
+    }
+    return _snapshotResult;
+  }
   int get catalogCount => _catalogCount;
   int get sampleCandles => _sampleCandles;
   TradeSymbol? get syncedSymbol => _syncedSymbol;
@@ -500,6 +517,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
     _snapshotSymbolId = _lastSnapshotUtcMs = null;
+    _snapshotResult = PreviewCTraderSnapshotResult.idle;
     _dropSnapshot();
     _accounts = const [];
     _selected = null;
@@ -537,6 +555,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
     _snapshotSymbolId = _lastSnapshotUtcMs = null;
+    _snapshotResult = PreviewCTraderSnapshotResult.idle;
     _dropSnapshot();
     notifyListeners();
     if (!_current(stamp)) return false;
@@ -921,6 +940,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
     _snapshotSymbolId = _lastSnapshotUtcMs = null;
+    _snapshotResult = PreviewCTraderSnapshotResult.idle;
     _dropSnapshot();
     _status(Preview34CTraderPhase.ready);
     if (_autoSync && _ownerData) unawaited(syncSelectedAccount());
@@ -938,6 +958,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _catalogCount = _sampleCandles = 0;
     _syncedSymbol = null;
     _snapshotSymbolId = _lastSnapshotUtcMs = null;
+    _snapshotResult = PreviewCTraderSnapshotResult.idle;
     _dropSnapshot();
     notifyListeners();
     if (!current()) return;
@@ -1014,6 +1035,7 @@ final class Preview34CTrader extends ChangeNotifier {
         _snapshotSymbolId == id;
     if (!current() || _snapshotInFlightRevision == revision) return;
     _snapshotInFlightRevision = revision;
+    _snapshotResult = PreviewCTraderSnapshotResult.requesting;
     notifyListeners();
     try {
       if (!current()) return;
@@ -1021,13 +1043,24 @@ final class Preview34CTrader extends ChangeNotifier {
         .replace(queryParameters:{'symbol':'$id'}), headers:{
           'Authorization':'Bearer ${_token!}', 'Accept':'application/json',
         }).timeout(const Duration(seconds:9));
-      if (!current() || res.statusCode != 200 || res.bodyBytes.length > 1024) return;
+      if (!current()) return;
+      if (res.statusCode != 200 || res.bodyBytes.length > 1024) {
+        _snapshotResult = PreviewCTraderSnapshotResult.unavailable;
+        return;
+      }
       final now = _clock().millisecondsSinceEpoch, data = jsonDecode(res.body);
       final expires = data is Map<String,dynamic> ? data['expiresUtcMs'] : null;
       final quote = PreviewBidAsk.decode(res.body,id,now);
       if (quote == null || quote.utcMs > now || quote.utcMs <= now-2000 ||
-          expires is! int || expires <= now || expires > quote.utcMs+2000 ||
-          (_lastSnapshotUtcMs != null && quote.utcMs <= _lastSnapshotUtcMs!)) return;
+          expires is! int || expires <= now || expires > quote.utcMs+2000) {
+        _snapshotResult = PreviewCTraderSnapshotResult.unavailable;
+        return;
+      }
+      if (_lastSnapshotUtcMs != null && quote.utcMs <= _lastSnapshotUtcMs!) {
+        _snapshotResult = PreviewCTraderSnapshotResult.stale;
+        return;
+      }
+      _snapshotResult = PreviewCTraderSnapshotResult.accepted;
       _lastSnapshotUtcMs = quote.utcMs;
       _dropSnapshot();
       _snapshot = quote;
@@ -1039,6 +1072,9 @@ final class Preview34CTrader extends ChangeNotifier {
       });
       notifyListeners();
     } on Object {
+      if (current()) {
+        _snapshotResult = PreviewCTraderSnapshotResult.unavailable;
+      }
       // Catalog/history success does not promise a fresh market snapshot.
     } finally {
       if (_snapshotInFlightRevision == revision) {
