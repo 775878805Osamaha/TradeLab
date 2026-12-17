@@ -3,7 +3,7 @@ from hashlib import sha256
 import json
 import re
 
-from market_data import load_dataset
+from market_data import load_dataset_bytes
 from pipeline import canonical, scope
 
 _NAMESPACE = "tradelab.experiment.intent.v1"
@@ -24,18 +24,8 @@ def identify(lab, revision, seed_job_id):
 
     plan_pin = seed["receipt_sha256"]
     dataset_pin = seed["input_sha256"]
-    plan = json.loads(lab.get(plan_pin, max_bytes=512000))
-    if type(plan) is not dict or plan.keys() != {"study_bars", "manifest", "receipt"}:
-        raise ValueError("invalid development seed plan")
-    study_bars = plan["study_bars"]
-    if type(study_bars) is not int or study_bars < 500:
-        raise ValueError("invalid development seed split")
-    lab.get(dataset_pin)
-    lab.get(plan["manifest"], max_bytes=131072)
-    data = load_dataset(lab.root / dataset_pin, lab.root / plan["manifest"])
-    if (data.receipt != plan["receipt"] or data.receipt["sha256"] != dataset_pin
-            or scope(data) != (seed["provider"], seed["symbol"], seed["timeframe"])
-            or len(data.bars) != study_bars * 4 // 5):
+    actual_scope = _verified_development_scope(lab, plan_pin, dataset_pin)
+    if actual_scope != (seed["provider"], seed["symbol"], seed["timeframe"]):
         raise ValueError("development seed does not match its audited receipt")
 
     identity = {
@@ -51,6 +41,49 @@ def identify(lab, revision, seed_job_id):
         "seed_job_id": seed_job_id,
         "seed_job_state": seed["state"],
     }
+
+def _verified_development(lab, plan_pin, dataset_pin):
+    plan = json.loads(lab.get(plan_pin, max_bytes=512000))
+    if type(plan) is not dict or plan.keys() != {"study_bars", "manifest", "receipt"}:
+        raise ValueError("invalid development seed plan")
+    study_bars = plan["study_bars"]
+    if type(study_bars) is not int or study_bars < 500:
+        raise ValueError("invalid development seed split")
+    manifest = lab.get(plan["manifest"], max_bytes=131072)
+    raw = lab.get(dataset_pin)
+    data = load_dataset_bytes(raw, manifest)
+    if (data.receipt != plan["receipt"] or data.receipt["sha256"] != dataset_pin
+            or len(data.bars) != study_bars * 4 // 5):
+        raise ValueError("development seed does not match its audited receipt")
+    return data
+
+def _verified_development_scope(lab, plan_pin, dataset_pin):
+    return scope(_verified_development(lab, plan_pin, dataset_pin))
+
+
+def load_verified_record(lab, identifier):
+    """Recheck persisted development pins and return that exact immutable data."""
+    receipt = read_record(lab, identifier)
+    if receipt is None:
+        raise ValueError("unknown local development intent")
+    revision, plan, data = (receipt[field] for field in _PINS)
+    with lab.queue._transaction() as db:
+        admitted = db.execute(
+            "SELECT provider, symbol, timeframe FROM research_jobs "
+            "WHERE kind='development' AND receipt_sha256=? AND input_sha256=? "
+            "ORDER BY job_id LIMIT 1", (plan, data)
+        ).fetchone()
+    if admitted is None:
+        raise ValueError("known local development seed job required")
+    lab.strategy_registry().source(revision)
+    dataset = _verified_development(lab, plan, data)
+    if scope(dataset) != tuple(admitted):
+        raise ValueError("development seed does not match its audited receipt")
+    return {**receipt, "artifacts_rechecked": True, "executed": False}, dataset
+
+def verify_record(lab, identifier):
+    return load_verified_record(lab, identifier)[0]
+
 
 def record(lab, revision, seed_job_id):
     """Store only the verified identity, never results, source, or a job claim.

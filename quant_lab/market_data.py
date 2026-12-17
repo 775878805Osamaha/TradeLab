@@ -139,6 +139,22 @@ def load_dataset(path, manifest_path) -> Dataset:
     """
     with Path(manifest_path).open("rb") as handle:
         manifest_bytes = handle.read(2 * 1024 * 1024 + 1)
+
+    def read_data():
+        with Path(path).open("rb") as handle:
+            return handle.read(MAX_BYTES + 1)
+
+    return _load_dataset_snapshot(manifest_bytes, read_data)
+
+
+def load_dataset_bytes(raw: bytes, manifest_bytes: bytes) -> Dataset:
+    """Parse already captured immutable bytes using identical admission rules."""
+    if type(raw) is not bytes or type(manifest_bytes) is not bytes:
+        raise ValueError("market snapshots require immutable bytes")
+    return _load_dataset_snapshot(manifest_bytes, lambda: raw)
+
+
+def _load_dataset_snapshot(manifest_bytes, read_data) -> Dataset:
     if not manifest_bytes or len(manifest_bytes) > 2 * 1024 * 1024:
         raise ValueError("manifest must be nonempty and at most 2 MiB")
     m = json.loads(manifest_bytes, object_pairs_hook=_object)
@@ -208,8 +224,7 @@ def load_dataset(path, manifest_path) -> Dataset:
         raise ValueError("only binance and ctrader providers are allowed")
     if m.keys() - valid_fields:
         raise ValueError("unknown manifest field; never include credentials")
-    with Path(path).open("rb") as handle:
-        raw = handle.read(MAX_BYTES + 1)
+    raw = read_data()
     if not raw or len(raw) > MAX_BYTES:
         raise ValueError("input must be nonempty and at most 128 MiB")
     digest = hashlib.sha256(raw).hexdigest()

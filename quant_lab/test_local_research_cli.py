@@ -196,3 +196,92 @@ class LocalResearchCliTest(unittest.TestCase):
             list_records(self.lab)
         proc = self.invoke("list-intents")
         self.assertEqual((proc.returncode, proc.stdout), (2, ""))
+
+    def test_verify_intent_rechecks_real_frozen_inputs_without_worker(self):
+        csv, manifest = sample_for_api(self.root.parent)
+        job = self.lab.enqueue_development("private", csv, manifest, 500)
+        before = self.lab.queue.status(job)
+        row = self.registry.freeze("strategy", PINE, {},
+                                   author="private-owner", engine_version="local-v1")
+        pin = self.lab.record_development_intent(row["revision_sha256"], job)
+        identifier = pin["experiment_sha256"]
+        proc = self.invoke("verify-intent", identifier)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        checked = json.loads(proc.stdout)
+        self.assertTrue(checked["artifacts_rechecked"])
+        self.assertFalse(checked["executed"])
+        self.assertEqual(checked["status"], "intent_only")
+        self.assertNotIn("private", proc.stdout)
+        self.assertEqual(self.lab.queue.status(job), before)
+        self.assertEqual(self.registry.get(row["revision_sha256"]), row)
+        for artifact in (row["source_sha256"], before["input_sha256"], before["receipt_sha256"]):
+            path = self.root / artifact
+            original = path.read_bytes()
+            path.write_bytes(b"corruption")
+            rejected = self.invoke("verify-intent", identifier)
+            self.assertEqual((rejected.returncode, rejected.stdout), (2, ""))
+            self.assertNotIn(artifact, rejected.stderr)
+            path.write_bytes(original)
+            self.assertEqual(self.invoke("verify-intent", identifier).returncode, 0)
+        self.assertFalse(json.loads(self.invoke("read-intent", identifier).stdout)
+                         ["artifacts_rechecked"])
+
+
+    def test_verify_intent_checks_development_admission_before_artifact_reads(self):
+        from unittest.mock import patch
+        from experiment_identity import verify_record
+        csv, manifest = sample_for_api(self.root.parent)
+        job = self.lab.enqueue_development("dev", csv, manifest, 500)
+        row = self.registry.freeze("strategy", PINE, {},
+                                   author="owner", engine_version="local-v1")
+        receipt = self.lab.record_development_intent(row["revision_sha256"], job)
+        with self.lab.queue._transaction() as db:
+            db.execute("UPDATE research_jobs SET kind='unqualified_test' WHERE job_id=?", (job,))
+        with patch.object(self.lab, "get", side_effect=AssertionError("artifact read")) as read:
+            with self.assertRaisesRegex(ValueError, "development seed"):
+                verify_record(self.lab, receipt["experiment_sha256"])
+            read.assert_not_called()
+
+    def test_intent_inspection_distinguishes_strategy_indicator_and_rejection(self):
+        csv, manifest = sample_for_api(self.root.parent)
+        job = self.lab.enqueue_development("dev", csv, manifest, 500)
+        before = self.lab.queue.status(job)
+        sources = [
+            ("strategy", PINE, True, "accepted", "strategy"),
+            ("indicator", '//@version=6\nindicator("hidden label")\nplot(close)\n',
+             False, "accepted", "indicator"),
+            ("invalid", PINE + "plot(hidden_bad_identifier)\n", False, "rejected", None),
+        ]
+        for name, source, confirmed, outcome, kind in sources:
+            row = self.registry.freeze(name, source, {}, author="owner", engine_version="local-v1")
+            receipt = self.lab.record_development_intent(row["revision_sha256"], job)
+            proc = self.invoke("inspect-intent", receipt["experiment_sha256"])
+            self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+            proof = json.loads(proc.stdout)
+            self.assertEqual(proof["scope"], "local_development_preflight_only")
+            self.assertIs(proof["strategy_declaration_confirmed"], confirmed)
+            self.assertEqual(proof["compile"]["outcome"], outcome)
+            self.assertEqual(proof["compile"]["script_kind"], kind)
+            self.assertTrue(proof["intent"]["artifacts_rechecked"])
+            self.assertFalse(proof["validation_performed"])
+            self.assertFalse(proof["executed"])
+            self.assertEqual(proof["compile"]["state"], "DRAFT")
+            self.assertNotIn("hidden", proc.stdout)
+            self.assertEqual(self.registry.get(row["revision_sha256"]), row)
+        self.assertEqual(self.lab.queue.status(job), before)
+
+    def test_rechecks_opened_immutable_market_bytes_without_reopening_files(self):
+        from unittest.mock import patch
+        from experiment_identity import verify_record
+        csv, manifest = sample_for_api(self.root.parent)
+        job = self.lab.enqueue_development("dev", csv, manifest, 500)
+        row = self.registry.freeze("strategy", PINE, {},
+                                   author="owner", engine_version="local-v1")
+        pin = self.lab.record_development_intent(row["revision_sha256"], job)
+        with patch.object(Path, "open", side_effect=AssertionError("unexpected path reopen")):
+            proof = verify_record(self.lab, pin["experiment_sha256"])
+            self.assertTrue(proof["artifacts_rechecked"])
+            self.assertFalse(proof["executed"])
+            completed_job = self.lab.once()
+        self.assertEqual(completed_job, job)
+        self.assertEqual(self.lab.queue.status(job)["state"], "completed")

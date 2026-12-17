@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'preview34_ui.dart';
 import 'preview34_quant_report_store.dart';
 import 'preview34_quant_saved_reports.dart';
+import 'preview34_quant_intent_screen.dart';
 
 export 'preview34_quant_report_store.dart'
     show PreviewQuantWindow, PreviewQuantWindowId;
@@ -222,6 +223,13 @@ class _Preview34QuantWorkspaceScreenState
                   ),
                   child: Text(l('التقارير المحفوظة على الجهاز',
                       'Saved reports on this device')),
+                ),
+                TextButton(
+                  key: const Key('preview-quant-open-intent-receipt'),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const Preview34QuantIntentScreen()),
+                  ),
+                  child: Text(l('إيصال الاختبار البحثي', 'Research backtest receipt')),
                 ),
                 if (selected == null)
                   Text(l('لم تُضف نوافذ بعد.', 'No windows added yet.'),

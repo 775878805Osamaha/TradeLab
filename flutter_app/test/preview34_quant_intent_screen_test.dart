@@ -1,0 +1,93 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_receipt.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_screen.dart';
+
+String fixture({bool paperEligible = false}) {
+  final pin = 'f' * 64;
+  final body = jsonEncode({
+    'schema': 'tradelab.quant.intent-backtest.v1',
+    'scope': 'local_binance_spot_development_only',
+    'experiment_sha256': pin,
+    'strategy_revision_sha256': pin,
+    'development_plan_sha256': pin,
+    'development_data_sha256': pin,
+    'engine_sha256': pin,
+    'status': 'BACKTESTED',
+    'executed': true,
+    'validation_performed': false,
+    'paper_eligible': paperEligible,
+    'compile': {
+      'outcome': 'accepted',
+      'script_kind': 'strategy',
+      'diagnostics': [],
+    },
+    'backtest': {
+      'bars': 400,
+      'fills': 0,
+      'closed_trades': 0,
+      'source_sha256': pin,
+      'input_sha256': pin,
+      'market_sha256': pin,
+      'strategy_sha256': pin,
+      'final_equity': '100.125',
+      'final_net_profit': '0',
+      'final_open_profit': '0',
+      'max_drawdown': '0',
+    },
+  });
+  return jsonEncode({
+    'body': body,
+    'sha256': sha256.convert(utf8.encode(body)).toString(),
+  });
+}
+
+void main() {
+  test('accepts exact decimals, rejects rehashed paper eligibility', () {
+    expect(
+      QuantIntentReceipt.parse(fixture()).backtest!['final_equity'],
+      '100.125',
+    );
+    expect(
+      () => QuantIntentReceipt.parse(fixture(paperEligible: true)),
+      throwsFormatException,
+    );
+  });
+
+  testWidgets(
+    'explicit save survives remount and invalid replacement preserves prior bytes',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      const storage = FlutterSecureStorage();
+      const key = Preview34QuantIntentScreen.storageKey;
+      Future<void> open() async {
+        await tester.pumpWidget(
+          const MaterialApp(home: Preview34QuantIntentScreen()),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      final input = find.byKey(const Key('quant-intent-paste'));
+      final save = find.byKey(const Key('quant-intent-save'));
+      await tester.enterText(input, fixture());
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(await storage.read(key: key), fixture());
+      await tester.enterText(input, fixture(paperEligible: true));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(await storage.read(key: key), fixture());
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(find.byKey(const Key('quant-intent-status')), findsOneWidget);
+    },
+  );
+}

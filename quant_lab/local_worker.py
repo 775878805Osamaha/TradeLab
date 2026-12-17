@@ -8,7 +8,7 @@ import stat
 from tempfile import NamedTemporaryFile
 
 from jobs import JobQueue
-from market_data import MAX_BYTES, load_dataset
+from market_data import MAX_BYTES, load_dataset, load_dataset_bytes
 from pipeline import arabic_report, canonical, development, scope
 
 
@@ -37,6 +37,27 @@ class LocalLab:
         from experiment_identity import record
 
         return record(self, revision, seed_job_id)
+
+    def inspect_development_intent(self, identifier):
+        """Check development inputs and compile only; never enqueue a strategy."""
+        from experiment_identity import verify_record
+
+        receipt = verify_record(self, identifier)
+        proof = self.strategy_registry().compile_draft(receipt["strategy_revision_sha256"])
+        proof["diagnostics"] = [
+            {key: row[key] for key in ("code", "line", "column")}
+            for row in proof["diagnostics"]
+        ]
+        return {
+            "schema": 1,
+            "scope": "local_development_preflight_only",
+            "intent": receipt,
+            "compile": proof,
+            "strategy_declaration_confirmed": proof["outcome"] == "accepted"
+            and proof["script_kind"] == "strategy",
+            "executed": False,
+            "validation_performed": False,
+        }
 
     def phase1_capabilities(self, *, seed_job_id=None):
         """Summarize existing read policy without granting or running anything."""
@@ -98,9 +119,9 @@ class LocalLab:
 
     def run_development(self,lease):
         plan=json.loads(self.get(lease.receipt_sha256,max_bytes=512000))
-        self.get(lease.input_sha256)
-        self.get(plan["manifest"],max_bytes=131072)
-        dataset=load_dataset(self.root/lease.input_sha256,self.root/plan["manifest"])
+        manifest = self.get(plan["manifest"],max_bytes=131072)
+        raw = self.get(lease.input_sha256)
+        dataset = load_dataset_bytes(raw, manifest)
         if (dataset.receipt!=plan["receipt"] or dataset.receipt["sha256"]!=lease.input_sha256
                 or scope(dataset)!=(lease.provider,lease.symbol,lease.timeframe)):
             raise ValueError("queued source does not match its audited receipt")
@@ -132,6 +153,10 @@ def main():
     record = commands.add_parser("record-intent", help="Record a checked development intent without starting a job")
     record.add_argument("revision")
     record.add_argument("seed_job_id")
+    commands.add_parser("verify-intent", help="Recheck recorded development pins without starting work").add_argument("experiment_sha256")
+    commands.add_parser("inspect-intent", help="Recheck development pins and compile only").add_argument("experiment_sha256")
+    commands.add_parser("backtest-intent", help="Run one verified development-only Pine backtest").add_argument("experiment_sha256")
+    commands.add_parser("read-backtest", help="Read an immutable development backtest report").add_argument("experiment_sha256")
     commands.add_parser("list-intents", help="List verified local intent metadata without opening data")
     roles = commands.add_parser("research-roles", help="Read policy, not agent runtime status")
     roles.add_argument("--seed-job-id")
@@ -141,7 +166,7 @@ def main():
         print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
     elif a.command=="work-once":
         print(lab.once() or "")
-    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent", "list-intents"}:
+    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent", "list-intents", "verify-intent", "inspect-intent", "backtest-intent", "read-backtest"}:
         try:
             if a.command == "strategy-lineage":
                 chain = lab.strategy_registry().lineage(a.strategy_id)
@@ -164,9 +189,20 @@ def main():
                           "status", "recorded", "new_record")
                 result = {key: verified[key] for key in fields}
                 result.update(artifacts_rechecked=True, executed=False)
+            elif a.command == "verify-intent":
+                from experiment_identity import verify_record
+                result = verify_record(lab, a.experiment_sha256)
+            elif a.command == "inspect-intent":
+                result = lab.inspect_development_intent(a.experiment_sha256)
             elif a.command == "list-intents":
                 from experiment_identity import list_records
                 result = list_records(lab)
+            elif a.command in {"backtest-intent", "read-backtest"}:
+                from intent_backtest import execute, read_report
+                action = execute if a.command == "backtest-intent" else read_report
+                result = action(lab, a.experiment_sha256)
+                if result is None:
+                    raise ValueError("no completed local development evidence")
             elif a.command == "read-intent":
                 from experiment_identity import read_record
                 result = read_record(lab, a.experiment_sha256)
