@@ -40,6 +40,7 @@ import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_volume_layout.dart';
 import '../chart/chart_revealed_cache.dart';
+import '../chart/chart_revealed_anchor.dart';
 import '../chart/chart_replay_study.dart';
 import '../chart/chart_heikin_ashi_cache.dart';
 import '../chart/chart_price_label_layout.dart';
@@ -2083,11 +2084,37 @@ class _ChartScreenState extends State<ChartScreen>
       _crosshair = null;
       _studyCrosshairX = null;
       _visibleThrough = next;
+      if (next < oldDisplayCount) {
+        _retireUnrevealedDrawingInteractions(next);
+      }
     });
     if ((wasPlaying && !_playing) || openBefore != _training.openTradeCount) {
       _recordTraining();
     } else {
       _scheduleTrainingSave();
+    }
+  }
+
+  // Rewinding never deletes committed drawings or changes their undo history.
+  // Retire only actionable state that points outside the newly admitted prefix.
+  void _retireUnrevealedDrawingInteractions(int count) {
+    _finishDrawingDrag();
+    _selectedPattern = retainedRevealedDrawing(
+      _selectedPattern, _patterns, (p) => p.renderedAt(count));
+    _selectedShort = retainedRevealedDrawing(
+      _selectedShort, _shortPositions, (p) => p.visibleAt(count));
+    _selectedRectangle = retainedRevealedDrawing(
+      _selectedRectangle, _rectangles, (p) => p.visibleAt(count));
+    bool outside(ChartAnchor? anchor) =>
+      anchor != null && !isRevealedDrawingAnchor(anchor.index, count);
+    if (outside(_pendingAnchor) || outside(_secondChannelAnchor)) {
+      _pendingAnchor = null;
+      _secondChannelAnchor = null;
+    }
+    if (outside(_rectangleFirstCorner)) _rectangleFirstCorner = null;
+    if (outside(_shortEntryAnchor)) {
+      _shortEntryAnchor = null;
+      _shortStopPrice = null;
     }
   }
 

@@ -2,9 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
+import 'package:tradelab_flutter/chart/chart_revealed_anchor.dart';
 import 'package:tradelab_flutter/chart/chart_drawing_workspace.dart';
 import 'package:tradelab_flutter/chart/chart_price_rectangle.dart';
-import 'package:tradelab_flutter/chart/chart_revealed_anchor.dart';
 import 'package:tradelab_flutter/chart/chart_short_position.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 
@@ -35,6 +35,19 @@ void main() {
         fillColorValue: 0xFF654321, strokeWidth: 2.5),
     ],
   );
+
+  test('rewinding retires hidden drawing selections, not their saved geometry', () {
+    expect(retainedRevealedDrawing(0, snapshot.$2, (p) => p.renderedAt(10)), 0);
+    // Rewinding before the third pitchfork anchor also retires its selection.
+    expect(retainedRevealedDrawing(0, snapshot.$2, (p) => p.renderedAt(9)), isNull);
+    expect(retainedRevealedDrawing(0, snapshot.$3, (p) => p.visibleAt(20)), isNull);
+    expect(retainedRevealedDrawing(0, snapshot.$4, (p) => p.visibleAt(12)), isNull);
+    expect(retainedRevealedDrawing(-1, snapshot.$4, (p) => true), isNull);
+    expect(retainedRevealedDrawing(1, snapshot.$4, (p) => true), isNull);
+    expect(snapshot.$2.first.offsetAnchor!.index, 9);
+    expect(snapshot.$3.first.endIndex, 20);
+    expect(snapshot.$4.first.endIndex, 12);
+  });
 
   test('custom Fibonacci settings persist with exact source anchors and reject invalid levels',(){
     final p=ChartPattern(tool:ChartDrawingTool.fibonacci,start:const ChartAnchor(1,100),
