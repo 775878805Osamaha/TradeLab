@@ -100,10 +100,34 @@ def read_record(lab, identifier):
         ).fetchone()
     if row is None:
         return None
-    identity = {"namespace": _NAMESPACE, **dict(zip(_PINS, row, strict=True))}
-    if (_identity_sha(identity) != identifier
+    return _read_receipt(identifier, row)
+
+
+def _read_receipt(identifier, pins):
+    if (type(identifier) is not str or re.fullmatch(r"[0-9a-f]{64}", identifier) is None
             or any(type(value) is not str or re.fullmatch(r"[0-9a-f]{64}", value) is None
-                   for value in row)):
+                   for value in pins)):
+        raise ValueError("development intent metadata integrity check failed")
+    identity = {"namespace": _NAMESPACE, **dict(zip(_PINS, pins, strict=True))}
+    if _identity_sha(identity) != identifier:
         raise ValueError("development intent metadata integrity check failed")
     return {**identity, "experiment_sha256": identifier, "status": "intent_only",
             "recorded": True, "artifacts_rechecked": False}
+
+
+def list_records(lab):
+    """Return one bounded, verified metadata snapshot without opening artifacts."""
+    with lab.queue._transaction() as db:
+        table = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='development_intents_v1'"
+        ).fetchone()
+        rows = () if table is None else db.execute(
+            "SELECT experiment_sha256, strategy_revision_sha256, development_plan_sha256, "
+            "development_data_sha256 FROM development_intents_v1 "
+            "ORDER BY experiment_sha256 LIMIT ?", (_MAX_RECORDED_INTENTS + 1,)
+        ).fetchall()
+    if len(rows) > _MAX_RECORDED_INTENTS:
+        raise ValueError("local development intent quota exceeded")
+    return {"schema": 1, "scope": "local_development_intent_metadata",
+            "artifacts_rechecked": False, "executed": False,
+            "intents": [_read_receipt(row[0], row[1:]) for row in rows]}

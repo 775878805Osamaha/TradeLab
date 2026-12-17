@@ -152,3 +152,47 @@ class LocalResearchCliTest(unittest.TestCase):
         recorded = self.invoke("read-intent", proof["experiment_sha256"])
         self.assertEqual(recorded.returncode, 0)
         self.assertFalse(json.loads(recorded.stdout)["artifacts_rechecked"])
+
+
+    def test_lists_one_verified_snapshot_and_refuses_partial_corrupt_output(self):
+        empty = self.invoke("list-intents")
+        self.assertEqual((empty.returncode, json.loads(empty.stdout)["intents"]), (0, []))
+        csv, manifest = sample_for_api(self.root.parent)
+        job = self.lab.enqueue_development("private-request", csv, manifest, 500)
+        revisions = [self.registry.freeze("label_"+str(i), PINE, {"sequence": i},
+                                          author="private-owner", engine_version="local-v1")
+                     for i in range(3)]
+        pins = sorted(self.lab.record_development_intent(row["revision_sha256"], job)
+                      ["experiment_sha256"] for row in revisions)
+        before = self.lab.queue.status(job)
+        (self.root / before["input_sha256"]).unlink()
+        proc = self.invoke("list-intents")
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        found = json.loads(proc.stdout)
+        self.assertEqual([row["experiment_sha256"] for row in found["intents"]], pins)
+        self.assertFalse(found["artifacts_rechecked"])
+        self.assertFalse(found["executed"])
+        for row in found["intents"]:
+            self.assertEqual(row["status"], "intent_only")
+            self.assertNotIn("seed_job_id", row)
+        self.assertNotIn("private-owner", proc.stdout)
+        self.assertEqual(self.lab.queue.status(job), before)
+        with self.lab.queue._transaction() as db:
+            db.execute("UPDATE development_intents_v1 SET development_data_sha256=? "
+                       "WHERE experiment_sha256=?", ("0"*64, pins[-1]))
+        corrupt = self.invoke("list-intents")
+        self.assertEqual((corrupt.returncode, corrupt.stdout), (2, ""))
+        self.assertNotIn(pins[-1], corrupt.stderr)
+
+    def test_intent_snapshot_cannot_expand_beyond_existing_quota(self):
+        with self.lab.queue._transaction() as db:
+            db.execute("CREATE TABLE development_intents_v1 ("
+                       "experiment_sha256 TEXT PRIMARY KEY, strategy_revision_sha256 TEXT, "
+                       "development_plan_sha256 TEXT, development_data_sha256 TEXT)")
+            db.executemany("INSERT INTO development_intents_v1 VALUES (?,?,?,?)",
+                           ((f"{i:064x}", "a"*64, "b"*64, "c"*64) for i in range(257)))
+        from experiment_identity import list_records
+        with self.assertRaisesRegex(ValueError, "quota exceeded"):
+            list_records(self.lab)
+        proc = self.invoke("list-intents")
+        self.assertEqual((proc.returncode, proc.stdout), (2, ""))
