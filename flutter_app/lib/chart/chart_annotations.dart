@@ -446,8 +446,16 @@ class ChartPattern {
     final sameThird = third == null
         ? currentThird == null
         : currentThird != null && same(currentThird, third);
-    if (same(start, first) && same(end, endInput) && sameThird) return this;
-    return withAnchors(first: first, last: last, third: third);
+    final sameFirst = same(start, first);
+    final sameLast = same(end, endInput);
+    if (sameFirst && sameLast && sameThird) return this;
+    // A dialog parses every field, but only changed coordinates become new
+    // anchors. Preserve untouched geometry when editing just one point.
+    return withAnchors(
+      first: sameFirst ? start : first,
+      last: sameLast ? end : last,
+      third: sameThird ? currentThird : third,
+    );
   }
 
   /// A replayed historical series may show only a prefix. Never display an

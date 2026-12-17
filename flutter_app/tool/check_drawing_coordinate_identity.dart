@@ -23,11 +23,14 @@ void main() {
       }
       final edited = pattern.withCoordinates(
           first: ChartAnchor(start.index, start.price + .25), last: copied(end),
-          third: third, revealedCount: 70)!;
+          third: third == null ? null : copied(third), revealedCount: 70)!;
       if (identical(edited, pattern) || edited.start.price != start.price + .25 ||
           edited.strokeWidth != pattern.strokeWidth ||
           edited.colorValue != pattern.colorValue ||
-          (tool.oneAnchor && !identical(edited.start, edited.end))) {
+          (tool.oneAnchor
+            ? !identical(edited.start, edited.end)
+            : !identical(edited.end, end)) ||
+          !identical(edited.offsetAnchor, third)) {
         throw StateError('A real coordinate change was dropped: $tool');
       }
       final outside = pattern.withCoordinates(first: start, last: end,
