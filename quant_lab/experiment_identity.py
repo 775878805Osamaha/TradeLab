@@ -5,6 +5,14 @@ import json
 from market_data import load_dataset
 from pipeline import canonical, scope
 
+_NAMESPACE = "tradelab.experiment.intent.v1"
+_PINS = ("strategy_revision_sha256", "development_plan_sha256", "development_data_sha256")
+_MAX_RECORDED_INTENTS = 256
+
+
+def _identity_sha(identity):
+    return sha256(canonical(identity).encode()).hexdigest()
+
 
 def identify(lab, revision, seed_job_id):
     registry = lab.strategy_registry()
@@ -30,15 +38,47 @@ def identify(lab, revision, seed_job_id):
         raise ValueError("development seed does not match its audited receipt")
 
     identity = {
-        "namespace": "tradelab.experiment.intent.v1",
+        "namespace": _NAMESPACE,
         "strategy_revision_sha256": revision,
         "development_plan_sha256": plan_pin,
         "development_data_sha256": dataset_pin,
     }
     return {
         **identity,
-        "experiment_sha256": sha256(canonical(identity).encode()).hexdigest(),
+        "experiment_sha256": _identity_sha(identity),
         "status": "intent_only",
         "seed_job_id": seed_job_id,
         "seed_job_state": seed["state"],
     }
+
+def record(lab, revision, seed_job_id):
+    """Store only the verified identity, never results, source, or a job claim.
+
+    Every request rechecks the pinned development dataset and plan, including
+    deduplicated requests. Job state is observational and never persisted here.
+    """
+    proposal = identify(lab, revision, seed_job_id)
+    identifier = proposal["experiment_sha256"]
+    expected = tuple(proposal[field] for field in _PINS)
+    with lab.queue._transaction() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS development_intents_v1 (
+            experiment_sha256 TEXT PRIMARY KEY NOT NULL,
+            strategy_revision_sha256 TEXT NOT NULL,
+            development_plan_sha256 TEXT NOT NULL,
+            development_data_sha256 TEXT NOT NULL
+        )""")
+        row = db.execute(
+            "SELECT strategy_revision_sha256, development_plan_sha256, "
+            "development_data_sha256 FROM development_intents_v1 "
+            "WHERE experiment_sha256=?", (identifier,),
+        ).fetchone()
+        inserted = row is None
+        if inserted:
+            total = db.execute("SELECT count(*) FROM development_intents_v1").fetchone()[0]
+            if total >= _MAX_RECORDED_INTENTS:
+                raise ValueError("local development intent quota reached")
+            db.execute("INSERT INTO development_intents_v1 VALUES (?,?,?,?)",
+                       (identifier, *expected))
+        elif tuple(row) != expected:
+            raise ValueError("development intent metadata integrity check failed")
+    return {**proposal, "recorded": True, "new_record": inserted}

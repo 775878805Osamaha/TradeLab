@@ -32,6 +32,12 @@ class LocalLab:
 
         return identify(self, revision, seed_job_id)
 
+    def record_development_intent(self, revision, seed_job_id):
+        """Persist a checked development identity; do not schedule a draft."""
+        from experiment_identity import record
+
+        return record(self, revision, seed_job_id)
+
     def phase1_capabilities(self, *, seed_job_id=None):
         """Summarize existing read policy without granting or running anything."""
         from phase1_capabilities import project
