@@ -553,18 +553,27 @@ final class Preview34DeepBacktestDriver
       'end_ms': window.end.millisecondsSinceEpoch,
     });
     _running = true;
+    var progressFault = false;
     try {
       final reply = await runPreviewReplayWorker(
         acquire: (_) => _worker(),
         use: (w, checkActive) async {
           checkActive();
           var acceptingProgress = true;
+          var lastProgress = 0;
           PreviewHostBacktestControl? control;
           void report(int value) {
-            if (!acceptingProgress || !_current() || cancellation.requested) return;
-            if (value <= 0 || value >= count || value % 256 != 0) {
-              throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+            if (!acceptingProgress || progressFault || !_current() ||
+                cancellation.requested) return;
+            if (value <= 0 || value >= count || value % 256 != 0 ||
+                value < lastProgress) {
+              // A worker may deliver its terminal receipt even after its
+              // progress stream failed. Never publish that receipt.
+              progressFault = true;
+              return;
             }
+            if (value == lastProgress) return;
+            lastProgress = value;
             onProcessed(value);
           }
           try {
@@ -593,6 +602,9 @@ final class Preview34DeepBacktestDriver
       );
       if (cancellation.requested || !_current()) {
         throw const PreviewDeepFailure(PreviewDeepFailureKind.cancelled);
+      }
+      if (progressFault) {
+        throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
       }
       final result = _payload(reply, 'receipt');
       if (!_exact(result, {

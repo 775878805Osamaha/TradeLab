@@ -604,6 +604,49 @@ void main() {
     },
   );
 
+  for (final invalid in [256, 513, 620]) {
+    test('receipt cannot hide invalid native progress: $invalid', () async {
+      const fullRows = 620;
+      final completion = Completer<Map<String, Object?>>();
+      final worker = _ProgressWorker(terminal: completion.future);
+      final mount = _Worker(coverage: _ack('coverage', {
+        ..._scope,
+        'first_open_ms': 0,
+        'end_ms': fullRows * _frame,
+        'rows': fullRows,
+        'max_run_bars': 100000,
+        'archive_sha256': _pin,
+      }));
+      var acquired = 0;
+      final token = PreviewDeepCancellation();
+      final driver = (await Preview34DeepBacktestDriver.discover(
+        spotSymbol: 'BTCUSDT', timeframeMs: _frame, script: _script,
+        worker: () async => acquired++ == 0 ? mount : worker,
+        cancellation: token, current: () => true,
+      ))!;
+      final seen = <int>[];
+      final pending = expectLater(driver.run((
+        start: _window.start,
+        end: DateTime.fromMillisecondsSinceEpoch(fullRows * _frame, isUtc: true),
+      ), cancellation: token, onProcessed: seen.add),
+          throwsA(isA<PreviewDeepFailure>().having(
+            (e) => e.kind, 'kind', PreviewDeepFailureKind.engine,
+          )));
+      await Future<void>.delayed(Duration.zero);
+      worker.report!(512); // Coalescing can skip the first boundary.
+      worker.report!(512); // Duplicate callbacks do not republish.
+      worker.report!(invalid);
+      worker.report!(512); // A valid callback cannot clear the fault.
+      final reply = _receipt(processed: fullRows);
+      (reply['receipt'] as Map<String, Object?>)['end_ms'] = fullRows * _frame;
+      completion.complete(reply);
+      await pending;
+      expect(seen, [512]);
+      expect(token.requested, isFalse);
+      expect(worker.disposals, 1);
+    });
+  }
+
   test('a transport deadline is not a user cancellation', () async {
     final pending = Completer<Map<String, Object?>>();
     final mount = _Worker();
