@@ -135,6 +135,8 @@ final class QuantIntentReceipt {
 
   String get status => _body['status'] as String;
   String get experiment => _body['experiment_sha256'] as String;
+  String get strategyRevision => _body['strategy_revision_sha256'] as String;
+  String get developmentData => _body['development_data_sha256'] as String;
   Map<String, dynamic>? get backtest => _body['backtest'] == null
       ? null
       : Map.unmodifiable(_body['backtest'] as Map);

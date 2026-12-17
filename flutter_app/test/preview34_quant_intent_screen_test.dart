@@ -201,4 +201,54 @@ void main() {
     expect(find.byKey(const Key('quant-risk-reasons')), findsOneWidget);
   });
 
+  testWidgets('forward development receipt saves, rejects false authority and reopens', (tester) async {
+    final parent = QuantIntentReceipt.parse(fixture());
+    const storage = FlutterSecureStorage();
+    FlutterSecureStorage.setMockInitialValues({Preview34QuantIntentScreen.storageKey: fixture()});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    String wire(bool forged) {
+      final body = jsonEncode({
+        'schema': 'tradelab.quant.intent-forward-diagnostic.v1',
+        'scope': 'local_binance_spot_development_only',
+        'experiment_sha256': parent.experiment,
+        'strategy_revision_sha256': parent.strategyRevision,
+        'development_data_sha256': parent.developmentData,
+        'backtest_receipt_sha256': parent.digest,
+        'engine_sha256': 'a' * 64,
+        'selection_warning': 'full_development_already_available_not_out_of_sample',
+        'independent_holdout': false,
+        'qualification': forged,
+        'paper_eligible': false,
+        'prior_context_range': [0, 200],
+        'embargo_range': [200, 205],
+        'evaluation_range': [205, 400],
+        'evaluation_open_ms': 1735701900000,
+        'evaluation_end_ms': 1735713599999,
+        'status': 'DEVELOPMENT_DIAGNOSTIC',
+        'result': {...parent.backtest!, 'bars': 195, 'fills': 2, 'closed_trades': 1},
+      });
+      return jsonEncode({'body': body, 'sha256': sha256.convert(utf8.encode(body)).toString()});
+    }
+    await tester.pumpWidget(const MaterialApp(home: Preview34QuantIntentScreen()));
+    await tester.pumpAndSettle();
+    Future<void> open() async {
+      await tester.tap(find.byKey(const Key('quant-forward-open')));
+      await tester.pumpAndSettle();
+    }
+    await open();
+    final save = find.byKey(const Key('quant-forward-save'));
+    for (final forged in [false, true]) {
+      await tester.enterText(find.byKey(const Key('quant-forward-paste')), wire(forged));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(await storage.read(key: 'tradelab-quant-forward-review-v1'), wire(false));
+    }
+    expect(find.byKey(const Key('quant-forward-error')), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await open();
+    expect(find.byKey(const Key('quant-forward-result')), findsOneWidget);
+    expect(find.textContaining('not out-of-sample'), findsOneWidget);
+  });
 }

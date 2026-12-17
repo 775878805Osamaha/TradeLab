@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_ui.dart';
 import 'preview34_quant_risk_screen.dart';
+import 'preview34_quant_forward_screen.dart';
 import 'preview34_quant_role_receipt.dart';
 
 class Preview34QuantIntentScreen extends StatefulWidget {
@@ -181,6 +182,17 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          if (receipt != null && receipt.status == 'BACKTESTED')
+            IconButton(
+              key: const Key('quant-forward-open'),
+              tooltip: l('تشخيص التطوير على نافذة لاحقة', 'Forward development diagnostic'),
+              icon: const Icon(Icons.timeline),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => QuantForwardScreen(
+                  backtest: receipt, storage: widget.storage,
+                )),
+              ),
+            ),
           if (receipt != null)
             IconButton(
               key: const Key('quant-risk-open'),
