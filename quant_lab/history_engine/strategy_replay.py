@@ -101,6 +101,7 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
     target = scope["close_ms"]
     require(type(target) is int and 0 < target <= history.closed_at_ms and
             target % history.timeframe_ms == 0, "invalid sealed Replay close")
+    current_close = target
     stepping = "direction" in request
     confirming = "frame_sha256" in request
     reopening = request.get("command") == "deep_replay_reopen_latest"
@@ -168,6 +169,12 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             # Admit an actual broker-backed script before reading an anchor
             # candle or opening a checkpoint. Never reuse a restore-mutated seed.
             pristine = seed()
+            if stepping and direction == "backward":
+                # Attest the displayed close only after job and strategy
+                # admission, in the same lease. It must not enter the earlier
+                # frame, influence its execution or be used as a cache anchor.
+                _, = _iter_bars(lease, current_close-period, current_close, period, check)
+
             def take_seed():
                 nonlocal pristine
                 initial, pristine = pristine, None

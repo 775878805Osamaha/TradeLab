@@ -5,7 +5,7 @@ within that provider's approved series; it cannot supply rows, paths, quotes,
 authorization, a future data horizon, or larger resource limits.
 """
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from types import SimpleNamespace
 from time import monotonic
 import math
@@ -86,35 +86,9 @@ class PreviewHistory:
                    opening, symbol_mintick, wall_budget_seconds)
 
     def seek_strategy(self, request, *, checkpoint_store=None, cancelled=None, validate_response=None):
-        from .strategy_replay import _iter_bars, execute_strategy_replay
+        from .strategy_replay import execute_strategy_replay
 
-        history = self
-        if request.get("direction") == "backward":
-            # Snapshot this command's cursor. The evaluator still owns scope,
-            # pin, input and deadline admission, and creates the same route.
-            scope = request["scope"]
-            if type(scope) is dict and type(scope.get("close_ms")) is int:
-                scope = scope.copy()
-                request = request | {"scope": scope}
-                current = scope["close_ms"]
-                period = self.timeframe_ms
-
-                @contextmanager
-                def validate_current(check):
-                    with _owned_history_lease(self.open_history(check)) as lease:
-                        first, end = lease.first_open_ms, lease.end_ms
-                        if (type(first) is int and type(end) is int and
-                                0 <= first < current-period < current <= end <= self.closed_at_ms
-                                and first % period == end % period == 0):
-                            BacktestScope("binance", self.symbol, period, first,
-                                          current, end, MAX_ROWS).expected_bars()
-                            # This candle attests the displayed cursor only.
-                            # Neither it nor its values enter the earlier frame.
-                            _, = _iter_bars(lease, current-period, current, period, check)
-                        yield lease
-
-                history = replace(self, open_history=validate_current)
-        return execute_strategy_replay(history, request, checkpoint_store=checkpoint_store,
+        return execute_strategy_replay(self, request, checkpoint_store=checkpoint_store,
                                        cancelled=cancelled, validate_response=validate_response)
 
     def execute(self, command, request, *, cancelled=None, processed=None, validate_response=None,

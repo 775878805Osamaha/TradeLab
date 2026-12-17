@@ -643,10 +643,18 @@ class SealedStrategyReplayTests(unittest.TestCase):
             worker = ReplayProtocol(history_provider=replace(authenticated, open_history=tracked),
                                     checkpoint_store=store)
             request = self.command(139, persist=True, source='//@version=6\nindicator("Not a strategy")\nplot(close)')
-            reply = worker.handle(request)
-            self.assertFalse(reply["ok"])
-            self.assertNotIn("sealed_frame", reply)
-            self.assertEqual(observed, [])
+            variants = [
+                request,
+                request | {"command": "deep_replay_step", "direction": "backward",
+                           "archive_sha256": authenticated.archive_sha256, "persist": False},
+            ]
+            for variant in variants:
+                with self.subTest(command=variant["command"]):
+                    reply = worker.handle(variant)
+                    self.assertFalse(reply["ok"])
+                    self.assertIn("requires a strategy", reply["error"]["message"])
+                    self.assertNotIn("sealed_frame", reply)
+                    self.assertEqual(observed, [])
 
     def test_no_mounted_authority_gaps_or_future_publish_nothing(self):
         commands = [
