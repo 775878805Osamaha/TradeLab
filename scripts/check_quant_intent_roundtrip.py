@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "quant_lab"))
 
 from local_worker import LocalLab
+from test_intent_backtest import STRATEGY as FORWARD_WITNESS
 from test_local_worker import sample_for_api
 
 SOURCE = """//@version=6
@@ -157,6 +158,22 @@ def main():
             file.write_text(json.dumps({"body": raw, "sha256": hashlib.sha256(raw.encode()).hexdigest()}))
             run_command(risk_probe, ROOT / "flutter_app", expected=1)
 
+        forward_revision = lab.strategy_registry().freeze(
+            "forward-witness", FORWARD_WITNESS, {},
+            author="acceptance-harness", engine_version="test")
+        forward_intent = lab.record_development_intent(
+            forward_revision["revision_sha256"], seed)
+        forward_id = forward_intent["experiment_sha256"]
+        forward_parent = tmp / "forward-parent.json"
+        forward_parent.write_bytes(run_command(
+            [*cli, "backtest-intent", forward_id], ROOT, env=env))
+        forward = run_command([*cli, "validate-intent", forward_id], ROOT, env=env)
+        check(forward == run_command([*cli, "read-validation", forward_id], ROOT, env=env),
+              "forward development diagnostic changed after reopening")
+        file.write_bytes(forward)
+        run_command([*dart[:-1], "tool/check_quant_forward_receipt.dart",
+                     str(forward_parent), str(file)], ROOT / "flutter_app")
+
         if args.visual_fixtures:
             args.visual_fixtures.mkdir()
             for name, payload in (("intent.json", generated), ("timeline.json", timeline)):
@@ -172,6 +189,7 @@ def main():
                           "closed_trades": body["backtest"]["closed_trades"],
                           "reopened_identical": True, "rejected_tamper_cases": 2, "compiler_rejection_projected": True, "role_stages_projected": 4,
                           "roles_not_executed": 4, "role_tamper_cases_rejected": 3, "risk_tamper_cases_rejected": 4,
+                          "forward_tamper_cases_rejected": 7,
                           "independent_validation": False, "paper_eligible": False}))
 
 
