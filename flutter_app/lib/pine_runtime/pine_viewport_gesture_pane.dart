@@ -297,6 +297,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   static const _editExactCoordinates = 77;
   static const _editAngle = 78;
   static const _removeInteriorPoint = 79;
+  static const _reverseChain = 80;
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
@@ -3325,6 +3326,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   Future<void> _chooseDrawingStyle(PineWitnessTrend observed) async {
+    final scope = _drawingObjectScopes;
+    final reveal = _visibleInspectorEpoch;
+    final source = _axisTimes;
     final option = await showPreviewPanel<int>(
       context,
       previewLabel(context, 'تنسيق الرسم', 'Drawing style'),
@@ -3345,6 +3349,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   : previewLabel(panel, 'تبقى نقطتا الطرف كما هما', 'Keeps both endpoints'),
               onTap: !_canRemoveChainPoint(observed) ? null
                   : () => Navigator.pop(panel, _removeInteriorPoint),
+            ),
+          if (observed.kind.isChain)
+            PreviewRow(
+              key: const Key('drawing-reverse-chain'),
+              title: previewLabel(panel, 'عكس ترتيب النقاط', 'Reverse point order'),
+              subtitle: previewLabel(panel, 'يتبع السهم اتجاه المسار الجديد',
+                  'Endpoint arrows follow the new direction'),
+              onTap: PinePolylineGeometry.reversed(observed) == null ? null
+                  : () => Navigator.pop(panel, _reverseChain),
             ),
           if (observed.kind.hasExactMarketCoordinates || observed.kind.isWave || observed.kind.isHarmonic)
             PreviewRow(
@@ -3462,6 +3475,24 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       await _editAnnotationText(observed);
     } else if (option == _removeInteriorPoint) {
       await _chooseChainPointRemoval(observed);
+    } else if (option == _reverseChain) {
+      if (!_tickerVisible || !_appInteractive || !widget.drawingWitness ||
+          widget.witnessStyle?.editDrawings != true || _drawingEditStart != null ||
+          _pending != null || !_drawingRevealed(observed) ||
+          scope != _drawingObjectScopes || reveal != _visibleInspectorEpoch ||
+          !identical(source, _axisTimes)) return;
+      final updated = PinePolylineGeometry.reversed(observed);
+      final layout = _drawingLayout;
+      if (updated == null || layout == null || PineWitnessDrawingProjection.project(
+          updated, _axisTimes, _viewport, layout._scale, layout._size) == null) return;
+      final index = _selectedDrawing!;
+      setState(() {
+        _endGesture();
+        _recordDrawingChange();
+        _drawings = [..._drawings]..[index] = updated;
+      });
+      _drawingObjectsRevision.value++;
+      _refreshDrawingObjects();
     } else if (option == _editExactCoordinates) {
       await _editDrawingCoordinates(observed);
     } else if (option == _editAngle) {

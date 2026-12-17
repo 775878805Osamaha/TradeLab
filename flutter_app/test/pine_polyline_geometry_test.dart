@@ -56,6 +56,20 @@ void main() {
     expect(restored.last.extraPathAnchors, [c, d]);
   });
 
+  test('reverses raw vertices with arrow and closure semantics intact', () {
+    const path = PineWitnessTrend(a, b, kind: PineWitnessDrawingKind.path,
+        extraPathAnchors: [c, d], pathArrows: 2);
+    final reverse = PinePolylineGeometry.reversed(path)!;
+    expect(PinePolylineGeometry.anchors(reverse), [d, c, b, a]);
+    expect(reverse.pathArrows, 2);
+    expect(PinePolylineGeometry.anchors(PinePolylineGeometry.reversed(reverse)!),
+        [a, b, c, d]);
+    expect(PinePolylineGeometry.reversed(path.copyWith(positionLocked: true)), isNull);
+    const polygon = PineWitnessTrend(a, b, kind: PineWitnessDrawingKind.polyline,
+        extraPathAnchors: [c], polyClosed: true);
+    expect(PinePolylineGeometry.reversed(polygon)!.polyClosed, isTrue);
+  });
+
   test('removing an interior vertex preserves endpoints and rejects invalid closure', () {
     const path = PineWitnessTrend(a, b,
         kind: PineWitnessDrawingKind.path, extraPathAnchors: [c, d], pathArrows: 3);

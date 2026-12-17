@@ -46,6 +46,23 @@ final class PinePolylineGeometry {
         extraPathAnchors: points.skip(2).toList(growable: false));
   }
 
+  /// Reverse the authored sequence; arrow flags keep their start/end meaning.
+  static PineWitnessTrend? reversed(PineWitnessTrend drawing) {
+    if (!drawing.kind.isChain || drawing.positionLocked) return null;
+    final original = anchors(drawing);
+    final points = original.reversed.toList(growable: false);
+    if (!valid(drawing.kind, points,
+        closed: drawing.polyClosed, arrows: drawing.pathArrows)) return null;
+    if (Iterable<int>.generate(points.length).every((i) => original[i] == points[i])) {
+      return null;
+    }
+    return drawing.copyWith(
+      first: points[0],
+      last: points[1],
+      extraPathAnchors: points.skip(2).toList(growable: false),
+    );
+  }
+
   static PinePolylineGeometry? project(
       PineWitnessTrend drawing,
       List<int> times,

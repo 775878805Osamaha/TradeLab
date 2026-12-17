@@ -319,11 +319,27 @@ void main() {
         await tap(undo);
         expect(lines()[i],same(before));
       }
+      for (var i = 0; i < 2; i++) {
+        final before = lines()[i];
+        final other = lines()[1-i];
+        await select(i);
+        await tap(style);
+        await tap(key('drawing-reverse-chain'));
+        final updated = lines()[i];
+        expect(PinePolylineGeometry.anchors(updated),
+            orderedEquals(PinePolylineGeometry.anchors(before).reversed));
+        expect(updated.pathArrows, before.pathArrows);
+        expect(updated.polyClosed, before.polyClosed);
+        expect(lines()[1-i], same(other));
+        await tap(undo);
+        expect(lines()[i], same(before));
+      }
       await select(0);
       await tap(style);
       await tap(find.text(ar?'قفل موضع الرسم':'Lock drawing position'));
       await tap(style);
       expect(tester.widget<PreviewRow>(key('drawing-remove-chain-point')).onTap,isNull);
+      expect(tester.widget<PreviewRow>(key('drawing-reverse-chain')).onTap, isNull);
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);
