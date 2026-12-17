@@ -65,6 +65,9 @@ class ChartSourceTimeGrid {
         current.month != previous.month || current.day != previous.day;
   }
 
+  // Do not case-fold: 1m and 1M are distinct.
+  static bool _isDaily(String frame) => frame == '1D' || frame == '1d';
+
   /// Weekday labels are an intraday time-candle preference only. Range
   /// candles must preserve their actual tick time, even across midnight.
   static bool usesWeekdayLabel({
@@ -73,7 +76,7 @@ class ChartSourceTimeGrid {
     required bool dayBoundary,
     required bool weekdayOnLabels,
   }) => weekdayOnLabels && dayBoundary && !rangeMode &&
-      !const ['1D', '1W', '1M'].contains(timeframe);
+      !_isDaily(timeframe) && timeframe != '1W' && timeframe != '1M';
 
   /// Format a ruler mark from its authentic source timestamp, in the
   /// selected display timezone. Calendar candles need dates, not identical
@@ -91,7 +94,7 @@ class ChartSourceTimeGrid {
       return (text: '${months[displayed.month - 1]} ${displayed.year}',
           major: displayed.month == 1);
     }
-    if (!rangeMode && (timeframe == '1D' || timeframe == '1W')) {
+    if (!rangeMode && (_isDaily(timeframe) || timeframe == '1W')) {
       return (text: '${displayed.day} ${months[displayed.month - 1]}',
           major: displayed.day <= (timeframe == '1W' ? 7 : 1));
     }

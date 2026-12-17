@@ -679,7 +679,7 @@ class ChartCrosshairSnap {
       double center(int i) => viewport.chartX(
           index: i, candleCount: candleCount, plotWidth: plotWidth);
       if (!viewport.barWidth.isFinite || viewport.barWidth <= 0 ||
-          !center(0).isFinite || !center(candleCount - 1).isFinite) {
+          !(plotWidth / viewport.barWidth).isFinite || !center(0).isFinite || !center(candleCount - 1).isFinite) {
         return (x: x, index: null);
       }
       var start = 0;

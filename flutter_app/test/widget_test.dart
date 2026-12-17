@@ -1435,6 +1435,7 @@ void main() {
     addTearDown(controller.dispose);
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final mountedAt = tester.binding.clock.now();
     await tester.pumpWidget(TradeLabApp(controller: controller));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
@@ -1675,9 +1676,12 @@ void main() {
     expect((painter().priceScale as ChartPriceScale).inverted, isTrue);
     expect(identical(painter().candles, original), isTrue);
     expect(painter().shortPositions.single.entry, 35080.123456789);
-    // This long interaction sequence crosses the 30-second refresh tick.
-    // The single scheduled refresh must preserve the original OHLC object.
-    expect(historyRequests, 2);
+    // The scenario's animations advance the same fake clock as the 30-second
+    // poll. No drawing or layout action may cause additional history loads.
+    final expectedPolls = tester.binding.clock.now().difference(mountedAt)
+        .inSeconds ~/ 30;
+    expect(expectedPolls, greaterThan(0));
+    expect(historyRequests, 1 + expectedPolls);
     expect(tester.takeException(), isNull);
   });
 

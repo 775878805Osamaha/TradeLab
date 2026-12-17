@@ -55,11 +55,16 @@ class ChartTimeRulerPainter extends CustomPainter {
       final text = ChartCrosshairTimeLabel.fromSource(
         utcTimestampMs: timestamps[index], zone: symbolSettings.timeZone,
         rangeMode: rangeMode);
-      badge = TextPainter(text: TextSpan(text: text,
+      final painter = TextPainter(text: TextSpan(text: text,
         style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: Colors.white, fontSize: 9)),
         textDirection: TextDirection.ltr, maxLines: 1)..layout();
       badgeWidth = ChartCrosshairTimeLabel.badgeWidth(
-        measuredTextWidth: badge!.width, plotWidth: axis);
+        measuredTextWidth: painter.width, plotWidth: axis);
+      if (badgeWidth == 0) {
+        painter.dispose();
+        return;
+      }
+      badge = painter;
       badgeLeft = (center - badgeWidth / 2)
         .clamp(0.0, math.max(0.0, axis - badgeWidth)).toDouble();
       badgeColor = color;
