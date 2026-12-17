@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
 import 'package:tradelab_flutter/chart/chart_drawing_workspace.dart';
 import 'package:tradelab_flutter/chart/chart_price_rectangle.dart';
+import 'package:tradelab_flutter/chart/chart_revealed_anchor.dart';
 import 'package:tradelab_flutter/chart/chart_short_position.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 
@@ -300,12 +301,15 @@ void main() {
     }
     expect(pattern.renderedAt(9), isFalse);
     expect(pattern.renderedAt(10), isTrue);
+    // Negative indices are rejected by the position/rectangle constructors.
+    // Exercise the shared Replay predicate without constructing invalid models.
+    expect(isRevealedDrawingAnchor(-1, 6), isFalse);
     final position = snapshot.$3.first;
-    expect(position.reanchored(-1, 5).visibleAt(6), isFalse);
+    expect(() => position.reanchored(-1, 5), throwsAssertionError);
     expect(position.reanchored(0, 5).visibleAt(5), isFalse);
     expect(position.reanchored(0, 5).visibleAt(6), isTrue);
     final rectangle = snapshot.$4.first;
-    expect(rectangle.reanchored(-1, 5).visibleAt(6), isFalse);
+    expect(() => rectangle.reanchored(-1, 5), throwsAssertionError);
     expect(rectangle.reanchored(0, 5).visibleAt(5), isFalse);
     expect(rectangle.reanchored(0, 5).visibleAt(6), isTrue);
   });
