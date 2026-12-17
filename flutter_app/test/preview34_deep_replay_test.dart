@@ -446,6 +446,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('UTC playback stop does not seek ahead, overshoot, or gate manual steps',
+      (tester) async {
+    final driver = Driver();
+    await tester.binding.setSurfaceSize(const Size(320, 650));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+    ));
+    Finder by(String value) => find.byKey(ValueKey(value));
+    Future<void> select(String control, String utc) async {
+      await tester.tap(by(control));
+      await tester.pumpAndSettle();
+      await tester.enterText(by('preview34-history-date-input'), utc);
+      await tester.pumpAndSettle();
+      await tester.tap(by('preview34-history-date-submit'));
+      await tester.pumpAndSettle();
+    }
+
+    await select('preview34-deep-replay-date', '2026-12-13 13:20');
+    final first = stop - 3 * step;
+    driver.requests.single.$2.complete([bar(first)]);
+    await tester.pumpAndSettle();
+    await select('preview34-replay-set-stop', '2026-12-13 13:25');
+    expect(driver.requests, hasLength(1));
+    expect(by('preview34-replay-stop-status'), findsOneWidget);
+    await tester.tap(by('preview34-deep-replay-play'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(driver.requests.map((entry) => entry.$1), [first, first + step]);
+    driver.requests.last.$2.complete([bar(first + step)]);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
+    expect(driver.requests, hasLength(2));
+    expect(tester.widget<PreviewAction>(by('preview34-deep-replay-play')).onPressed, isNull);
+    expect(tester.widget<Text>(by('preview34-replay-stop-status')).data, contains('reached'));
+    await tester.tap(by('preview34-deep-replay-next'));
+    await tester.pump();
+    expect(driver.requests.last.$1, first + 2 * step);
+    driver.requests.last.$2.complete([bar(first + 2 * step)]);
+    await tester.pumpAndSettle();
+    await tester.tap(by('preview34-replay-clear-stop'));
+    await tester.pumpAndSettle();
+    expect(by('preview34-replay-stop-status'), findsNothing);
+    expect(tester.widget<PreviewAction>(by('preview34-deep-replay-play')).onPressed,
+        isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('explicit playback pause rejects an in-flight autoplay frame',
       (tester) async {
     final driver = Driver();

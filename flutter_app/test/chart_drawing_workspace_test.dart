@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
 import 'package:tradelab_flutter/chart/chart_revealed_anchor.dart';
 import 'package:tradelab_flutter/chart/chart_drawing_workspace.dart';
+import 'package:tradelab_flutter/chart/chart_drawing_slots.dart';
 import 'package:tradelab_flutter/chart/chart_price_rectangle.dart';
 import 'package:tradelab_flutter/chart/chart_short_position.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
@@ -35,6 +36,22 @@ void main() {
         fillColorValue: 0xFF654321, strokeWidth: 2.5),
     ],
   );
+
+  test('named local slots preserve legacy scope and reject cross-slot payloads', () {
+    final primary = ChartDrawingSlot.primary.key(scope);
+    final recovery = ChartDrawingSlot.recovery.key(scope);
+    expect(primary, scope);
+    expect(recovery, isNot(primary));
+    final first = ChartDrawingWorkspace.encode(snapshot, times, scope: primary);
+    final second = ChartDrawingWorkspace.encode(snapshot, times, scope: recovery);
+    expect(ChartDrawingWorkspace.count(
+        ChartDrawingWorkspace.decode(second, times, scope: recovery)),
+        ChartDrawingWorkspace.count(snapshot));
+    expect(() => ChartDrawingWorkspace.decode(first, times, scope: recovery),
+        throwsFormatException);
+    expect(() => ChartDrawingWorkspace.decode(second, times, scope: primary),
+        throwsFormatException);
+  });
 
   test('rewinding retires hidden drawing selections, not their saved geometry', () {
     expect(retainedRevealedDrawing(0, snapshot.$2, (p) => p.renderedAt(10)), 0);

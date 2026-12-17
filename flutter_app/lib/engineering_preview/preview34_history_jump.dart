@@ -17,10 +17,13 @@ Future<Preview34HistoryTarget?> showPreview34HistoryJump(
   int? firstOpenUtcMs,
   int? initialOpenUtcMs,
   bool checkpointCeiling = false,
+  bool playbackStop = false,
 }) {
   return showPreviewPanel<Preview34HistoryTarget>(
     context,
-    checkpointCeiling
+    playbackStop
+        ? previewLabel(context, 'إيقاف التشغيل عند إغلاق UTC', 'Stop playback at UTC close')
+        : checkpointCeiling
         ? previewLabel(context, 'فتح نقطة Replay حتى إغلاق UTC', 'Reopen checkpoint through UTC close')
         : previewLabel(context, 'الانتقال إلى تاريخ UTC', 'Go to UTC date'),
     _Preview34HistoryDateForm(
@@ -29,6 +32,7 @@ Future<Preview34HistoryTarget?> showPreview34HistoryJump(
       firstOpenUtcMs: firstOpenUtcMs,
       initialOpenUtcMs: initialOpenUtcMs,
       checkpointCeiling: checkpointCeiling,
+      playbackStop: playbackStop,
     ),
     compact: true,
     fitContent: true,
@@ -58,12 +62,13 @@ class _Preview34HistoryDateForm extends StatefulWidget {
     this.firstOpenUtcMs,
     this.initialOpenUtcMs,
     required this.checkpointCeiling,
+    required this.playbackStop,
   });
 
   final String interval;
   final DateTime Function() now;
   final int? firstOpenUtcMs, initialOpenUtcMs;
-  final bool checkpointCeiling;
+  final bool checkpointCeiling, playbackStop;
 
   @override
   State<_Preview34HistoryDateForm> createState() =>
@@ -82,7 +87,7 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
 
   Preview34HistoryTarget? _parse(String value) => Preview34HistoryTarget.validate(
         value, interval: widget.interval, nowUtc: widget.now(),
-        exactOpening: widget.checkpointCeiling,
+        exactOpening: widget.checkpointCeiling || widget.playbackStop,
       ).target;
 
   @override
@@ -265,7 +270,7 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
       _input.text,
       interval: widget.interval,
       nowUtc: widget.now(),
-      exactOpening: widget.checkpointCeiling,
+      exactOpening: widget.checkpointCeiling || widget.playbackStop,
     );
     final selected = _covered(validation.target) ? validation.target : null;
     final palette = PreviewPalette.of(context);
@@ -381,10 +386,12 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
             key: const Key('preview34-history-date-submit'),
             title: widget.checkpointCeiling
                 ? label('فتح أحدث نقطة حتى الإغلاق المحدد', 'Reopen latest point through selected close')
-                : label('فتح نافذة الشموع المغلقة', 'Open closed candles'),
+                : widget.playbackStop
+                    ? label('اضبط حد التشغيل عند هذا الإغلاق', 'Set stop at this close')
+                    : label('فتح نافذة الشموع المغلقة', 'Open closed candles'),
             subtitle: selected == null
                 ? null
-                : widget.checkpointCeiling
+                : widget.checkpointCeiling || widget.playbackStop
                     ? label(
                         'الإغلاق: ${preview34HistoryUtcMinute(selected.closeUtcMs)} UTC',
                         'Close: ${preview34HistoryUtcMinute(selected.closeUtcMs)} UTC',

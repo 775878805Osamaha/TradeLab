@@ -7,6 +7,7 @@ import '../pine_runtime/pine_workspace_chart.dart';
 import 'preview34_deep_replay_driver.dart';
 import 'preview34_history_jump.dart';
 import 'preview34_ui.dart';
+import 'preview34_replay_playback_range.dart';
 
 export 'preview34_deep_replay_driver.dart';
 
@@ -31,7 +32,7 @@ final class Preview34DeepReplayPane extends StatefulWidget {
 class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     with WidgetsBindingObserver {
   List<PineChartCandle> _rows = const [];
-  int? _target;
+  int? _target, _playbackStop;
   ({int cursor, int? anchor, bool checkpointSaved, String equity})? _outcome;
   int _generation = 0;
   bool _busy = false, _failed = false, _visible = false, _choosing = false;
@@ -84,8 +85,13 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     _playbackTimer = null;
     final driver = widget.driver;
     if (!_foreground || !_playing || _busy || !_visible) return;
-    final next = _rows.last.closeUtcMs + driver.durationMs;
-    if (next > driver.sealedThroughMs) {
+    final next = preview34NextPlaybackClose(
+      displayedClose: _rows.last.closeUtcMs,
+      step: driver.durationMs,
+      sealedThrough: driver.sealedThroughMs,
+      stop: _playbackStop,
+    );
+    if (next == null) {
       setState(_stopPlayback);
       return;
     }
@@ -274,11 +280,14 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     });
   }
 
-  Future<void> _pickDate({bool reopen = false}) async {
+  Future<void> _pickDate({bool reopen = false, bool playbackStop = false}) async {
     if (!_foreground || _choosing || _busy || _retiring) return;
     final driver = widget.driver;
     final generation = _generation;
     final visibleClose = _visible ? _rows.last.closeUtcMs : null;
+    if (playbackStop && (visibleClose == null ||
+        preview34NextPlaybackClose(displayedClose: visibleClose,
+          step: driver.durationMs, sealedThrough: driver.sealedThroughMs) == null)) return;
     if (reopen && (visibleClose == null || driver is! Preview34CheckpointReopenDriver ||
         !(driver as Preview34CheckpointReopenDriver).canReopenCheckpoint)) return;
 
@@ -289,8 +298,12 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
         context,
         interval: driver.interval,
         checkpointCeiling: reopen,
-        initialOpenUtcMs: _visible ? _rows.last.openUtcMs : null,
-        firstOpenUtcMs: driver is Preview34BoundedDeepReplayDriver
+        playbackStop: playbackStop,
+        initialOpenUtcMs: playbackStop ? (_playbackStop == null
+            ? visibleClose : _playbackStop! - driver.durationMs)
+            : _visible ? _rows.last.openUtcMs : null,
+        firstOpenUtcMs: playbackStop ? visibleClose
+            : driver is Preview34BoundedDeepReplayDriver
             ? driver.firstOpenUtcMs
             : null,
         clock: () => DateTime.fromMillisecondsSinceEpoch(
@@ -301,8 +314,16 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       if (mounted &&
           generation == _generation &&
           identical(driver, widget.driver) &&
-          target != null) {
-        unawaited(_seek(target.closeUtcMs, reopen: reopen));
+          target != null && _foreground) {
+        if (playbackStop) {
+          final stop = preview34PlaybackStop(
+            requestedClose: target.closeUtcMs, displayedClose: visibleClose!,
+            step: driver.durationMs, sealedThrough: driver.sealedThroughMs,
+          );
+          if (stop != null) setState(() => _playbackStop = stop);
+        } else {
+          unawaited(_seek(target.closeUtcMs, reopen: reopen));
+        }
       }
     } finally {
       _choosing = false;
@@ -318,7 +339,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       oldWidget.driver.close();
       _rows = const [];
       _outcome = null;
-      _target = null;
+      _target = _playbackStop = null;
       _retiring = _busy = _failed = _visible = _saving = _saveFailed =
           _reopenFailed = _reopening = _comparing = _compareFailed =
               _playbackSeek = false;
@@ -360,7 +381,12 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
         !_busy &&
         !_retiring &&
         position != null &&
-        position + step <= driver.sealedThroughMs;
+        preview34NextPlaybackClose(displayedClose: position,
+            step: step, sealedThrough: driver.sealedThroughMs,
+            stop: _playbackStop) != null;
+    final canSetStop = canStep && position != null &&
+        preview34NextPlaybackClose(displayedClose: position,
+            step: step, sealedThrough: driver.sealedThroughMs) != null;
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: Column(
@@ -645,6 +671,38 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                       showLabel: true,
                       onPressed: () => unawaited(_pickDate(reopen: true)),
                     ),
+                  ],
+                ),
+              if (canSetStop || _playbackStop != null)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PreviewAction(
+                      key: const Key('preview34-replay-set-stop'),
+                      label: l('تحديد إغلاق التوقف', 'Set playback stop'),
+                      showLabel: true,
+                      icon: Icons.flag_outlined,
+                      onPressed: canSetStop
+                          ? () => unawaited(_pickDate(playbackStop: true)) : null,
+                    ),
+                    if (_playbackStop case final stop?) ...[
+                      Text(
+                        position != null && position >= stop
+                            ? l('التوقف عند ${comparisonUtc(stop)} UTC · بلغ الحد',
+                                'Stop at ${comparisonUtc(stop)} UTC · reached')
+                            : l('التوقف عند ${comparisonUtc(stop)} UTC',
+                                'Stop at ${comparisonUtc(stop)} UTC'),
+                        key: const Key('preview34-replay-stop-status'),
+                      ),
+                      PreviewAction(
+                        key: const Key('preview34-replay-clear-stop'),
+                        label: l('إزالة حد التشغيل', 'Clear playback stop'),
+                        icon: Icons.clear,
+                        onPressed: canStep
+                            ? () => setState(() => _playbackStop = null) : null,
+                      ),
+                    ],
                   ],
                 ),
               if (compareAction != null) Center(child: compareAction),

@@ -1602,6 +1602,30 @@ void main() {
     expect(painter().shortPositions.single.entry, 35080.123456789);
     expect(painter().shortPositions.single.isLong, isTrue);
     expect(painter().shortPositions.single.startIndex, positions.single.startIndex);
+    Future<void> openSlots() async {
+      await openTree();
+      await tester.tap(find.byKey(const Key('drawing-workspace-recovery')));
+      await tester.pumpAndSettle();
+    }
+    final recovery = find.byKey(const Key('drawing-slot-state-recovery'));
+    final restoreRecovery = find.byKey(const Key('drawing-slot-restore-recovery'));
+    await openSlots();
+    expect(tester.widget<Text>(recovery).data, 'لا توجد نسخة محفوظة');
+    expect(tester.widget<TextButton>(restoreRecovery).onPressed, isNull);
+    final saveRecovery = find.byKey(const Key('drawing-slot-save-recovery'));
+    await tester.ensureVisible(saveRecovery);
+    await tester.tap(saveRecovery);
+    await tester.pumpAndSettle();
+    await openTree();
+    await tester.tap(find.byKey(const Key('drawing-object-delete-2-0')));
+    await tester.pumpAndSettle();
+    expect(painter().shortPositions, isEmpty);
+    await openSlots();
+    expect(tester.widget<Text>(recovery).data, contains('1 مراكز'));
+    await tester.ensureVisible(restoreRecovery);
+    await tester.tap(restoreRecovery);
+    await tester.pumpAndSettle();
+    expect(painter().shortPositions.single.entry, 35080.123456789);
     await openTree();
     await tester.tap(find.byKey(const Key('drawing-object-2-0')));
     await tester.pumpAndSettle();

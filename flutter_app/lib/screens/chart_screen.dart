@@ -16,6 +16,7 @@ import '../chart/chart_channel_settings_dialog.dart';
 import '../chart/chart_timezone_settings_dialog.dart';
 import '../chart/chart_resistance_settings_dialog.dart';
 import '../chart/chart_drawing_workspace.dart';
+import '../chart/chart_drawing_slots.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
 import '../chart/chart_short_position.dart';
@@ -3800,16 +3801,33 @@ class _ChartScreenState extends State<ChartScreen>
       ],
     )) ?? false;
 
-  Future<void> _saveDrawingWorkspace() async {
-    final key = _drawingWorkspaceKey;
-    if (key == null) return;
+  Future<void> _saveDrawingWorkspace({
+    ChartDrawingSlot slot = ChartDrawingSlot.primary,
+    bool checkedPreview = false,
+    String? previewRaw,
+  }) async {
+    final base = _drawingWorkspaceKey;
+    if (base == null) return;
+    final key = slot.key(base);
     final revision = _loadRevision;
     try {
       final existing = await _drawingFavoritesStorage.read(key: key);
-      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (checkedPreview && existing != previewRaw) {
+        _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+        return;
+      }
       if (existing != null && !await _confirmWorkspaceAction('استبدال الرسومات المحفوظة',
           'سيتم استبدال النسخة المحلية المحفوظة لهذا الرمز والإطار فقط.')) return;
-      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (checkedPreview) {
+        final latest = await _drawingFavoritesStorage.read(key: key);
+        if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+        if (latest != previewRaw) {
+          _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+          return;
+        }
+      }
       final encoded = ChartDrawingWorkspace.encode(_snapshotDrawings(), _actualTimestamps, scope: key);
       await _drawingFavoritesStorage.write(key: key, value: encoded);
       if (mounted) _drawingNotice('حُفظت نسخة محلية من الرسومات');
@@ -3818,22 +3836,40 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
-  Future<void> _restoreDrawingWorkspace() async {
-    final key = _drawingWorkspaceKey;
-    if (key == null || _drawingsLocked) return;
+  Future<void> _restoreDrawingWorkspace({
+    ChartDrawingSlot slot = ChartDrawingSlot.primary,
+    bool checkedPreview = false,
+    String? previewRaw,
+  }) async {
+    final base = _drawingWorkspaceKey;
+    if (base == null || _drawingsLocked) return;
+    final key = slot.key(base);
     final revision = _loadRevision;
     try {
       final raw = await _drawingFavoritesStorage.read(key: key);
-      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (checkedPreview && raw != previewRaw) {
+        _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+        return;
+      }
       if (raw == null) {
         _drawingNotice('لا توجد نسخة محفوظة لهذا الرمز والإطار');
         return;
       }
       if (_drawingObjectCount > 0 && !await _confirmWorkspaceAction('استعادة الرسومات',
           'ستُستبدل الرسومات الحالية بالنسخة المحفوظة. يمكنك التراجع.')) return;
-      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey || _drawingsLocked) return;
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey || _drawingsLocked) return;
       // Resolve against the current verified source after any paging and
       // after confirmation. No closest-timestamp substitution.
+      if (checkedPreview) {
+        final latest = await _drawingFavoritesStorage.read(key: key);
+        if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+        if (latest != previewRaw) {
+          _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+          return;
+        }
+      }
+      if (_drawingsLocked) return;
       final restored = ChartDrawingWorkspace.decode(raw, _actualTimestamps, scope: key);
       setState(() {
         _saveDrawingUndo();
@@ -3845,6 +3881,86 @@ class _ChartScreenState extends State<ChartScreen>
       if (mounted) _drawingNotice('بعض الشموع الأصلية غير محمّلة. حمّل تاريخًا أقدم ثم أعد الاستعادة.');
     } catch (_) {
       if (mounted) _drawingNotice('تعذر استعادة النسخة دون تغيير الرسومات الحالية.');
+    }
+  }
+
+  Future<void> _showDrawingRecovery() async {
+    final base = _drawingWorkspaceKey;
+    if (base == null) return;
+    final revision = _loadRevision;
+    bool stillCurrent() =>
+        mounted && revision == _loadRevision && base == _drawingWorkspaceKey;
+    final records = <ChartDrawingSlot, String?>{};
+    try {
+      for (final slot in ChartDrawingSlot.values) {
+        records[slot] = await _drawingFavoritesStorage.read(key: slot.key(base));
+        if (!stillCurrent()) return;
+      }
+    } catch (_) {
+      if (stillCurrent()) _drawingNotice('تعذرت قراءة نسخ الرسومات المحلية.');
+      return;
+    }
+
+    final descriptions = <ChartDrawingSlot, String>{};
+    final ready = <ChartDrawingSlot>{};
+    for (final slot in ChartDrawingSlot.values) {
+      final raw = records[slot];
+      if (raw == null) {
+        descriptions[slot] = 'لا توجد نسخة محفوظة';
+        continue;
+      }
+      try {
+        final snapshot = ChartDrawingWorkspace.decode(
+            raw, _actualTimestamps, scope: slot.key(base));
+        descriptions[slot] = '${snapshot.$1.length} خطوط · '
+            '${snapshot.$2.length} أدوات رسم · ${snapshot.$3.length} مراكز · '
+            '${snapshot.$4.length} مستطيلات';
+        ready.add(slot);
+      } on MissingDrawingTimestamp {
+        descriptions[slot] = 'تحتاج النسخة إلى تحميل الشموع الأصلية أولًا';
+      } catch (_) {
+        descriptions[slot] = 'النسخة لا تجتاز التحقق؛ لن تُستعاد';
+      }
+    }
+    final choice = await showDialog<({ChartDrawingSlot slot, bool restore})>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('نسخ الرسومات المحلية'),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final slot in ChartDrawingSlot.values) ...[
+              Text(slot == ChartDrawingSlot.primary ? 'النسخة الأساسية' : 'نسخة الاسترداد'),
+              Text(descriptions[slot]!, key: Key('drawing-slot-state-${slot.name}')),
+              Wrap(spacing: 8, children: [
+                TextButton(
+                  key: Key('drawing-slot-save-${slot.name}'),
+                  onPressed: () => Navigator.pop(dialogContext, (slot: slot, restore: false)),
+                  child: const Text('حفظ النسخة الحالية'),
+                ),
+                TextButton(
+                  key: Key('drawing-slot-restore-${slot.name}'),
+                  onPressed: _drawingsLocked || !ready.contains(slot) ? null :
+                    () => Navigator.pop(dialogContext, (slot: slot, restore: true)),
+                  child: const Text('استعادة هذه النسخة'),
+                ),
+              ]),
+            ],
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+        ],
+      ),
+    );
+    if (choice == null || !stillCurrent()) return;
+    if (choice.restore) {
+      await _restoreDrawingWorkspace(
+          slot: choice.slot, checkedPreview: true, previewRaw: records[choice.slot]);
+    } else {
+      await _saveDrawingWorkspace(
+          slot: choice.slot, checkedPreview: true, previewRaw: records[choice.slot]);
     }
   }
 
@@ -3998,6 +4114,14 @@ class _ChartScreenState extends State<ChartScreen>
                 () => Navigator.pop(sheetContext, (action: 'restore', kind: 0, index: 0, bar: null)),
               icon: const Icon(Icons.restore), label: const Text('استعادة'))),
           ])),
+          if (_drawingWorkspaceKey != null)
+            TextButton.icon(
+              key: const Key('drawing-workspace-recovery'),
+              onPressed: () => Navigator.pop(sheetContext,
+                (action: 'recovery', kind: 0, index: 0, bar: null)),
+              icon: const Icon(Icons.backup_outlined),
+              label: const Text('نسخ الرسومات المحلية'),
+            ),
           if (_drawingWorkspaceKey == null)
             const Padding(padding: EdgeInsets.all(8), child: Text(
               'حفظ الرسومات متاح بعد تحميل الشموع الزمنية، خارج Replay والرينج.')),
@@ -4035,6 +4159,7 @@ class _ChartScreenState extends State<ChartScreen>
     if (result == null || !mounted || revision != _loadRevision || replay != _replay ||
         (_mode == ChartMode.range && !identical(rangeSource, _actualRange))) return;
     if (result.action == 'save') { await _saveDrawingWorkspace(); return; }
+    if (result.action == 'recovery') { await _showDrawingRecovery(); return; }
     if (result.action == 'restore') { await _restoreDrawingWorkspace(); return; }
     final size = switch (result.kind) {
       0 => _levels.length, 1 => _patterns.length, 2 => _shortPositions.length,
