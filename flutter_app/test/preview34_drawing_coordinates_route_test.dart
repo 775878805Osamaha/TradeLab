@@ -247,6 +247,10 @@ void main() {
       expect(lines().first, same(trend));
       expect(lines().last, same(range));
 
+      // Undo deliberately clears selection. Reopen this exact drawing before
+      // exercising a second edit and verifying it consumes one Undo step.
+      expect(style, findsNothing);
+      await select(0);
       // A group shift is staged, applied once, and undone as one drawing edit.
       await editor();
       await tap(key('drawing-coordinate-shift-all-1'));
