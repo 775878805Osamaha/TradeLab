@@ -129,6 +129,9 @@ def main():
     lineage.add_argument("strategy_id")
     commands.add_parser("verify-draft", help="Compile a pinned Pine draft without running it").add_argument("revision")
     commands.add_parser("read-intent", help="Read a recorded development identity without opening data").add_argument("experiment_sha256")
+    record = commands.add_parser("record-intent", help="Record a checked development intent without starting a job")
+    record.add_argument("revision")
+    record.add_argument("seed_job_id")
     roles = commands.add_parser("research-roles", help="Read policy, not agent runtime status")
     roles.add_argument("--seed-job-id")
     a=p.parse_args()
@@ -137,7 +140,7 @@ def main():
         print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
     elif a.command=="work-once":
         print(lab.once() or "")
-    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent"}:
+    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent"}:
         try:
             if a.command == "strategy-lineage":
                 chain = lab.strategy_registry().lineage(a.strategy_id)
@@ -153,6 +156,13 @@ def main():
                     {key: item[key] for key in ("code", "line", "column")}
                     for item in result["diagnostics"]
                 ]
+            elif a.command == "record-intent":
+                verified = lab.record_development_intent(a.revision, a.seed_job_id)
+                fields = ("strategy_revision_sha256", "development_data_sha256",
+                          "development_plan_sha256", "experiment_sha256",
+                          "status", "recorded", "new_record")
+                result = {key: verified[key] for key in fields}
+                result.update(artifacts_rechecked=True, executed=False)
             elif a.command == "read-intent":
                 from experiment_identity import read_record
                 result = read_record(lab, a.experiment_sha256)

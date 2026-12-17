@@ -1,4 +1,4 @@
-"""Owner-local read surfaces over the real registry/policy; no workers run."""
+"""Owner-local research commands over real metadata; no workers run."""
 import json
 import os
 from pathlib import Path
@@ -118,3 +118,37 @@ class LocalResearchCliTest(unittest.TestCase):
         for key in ("seed_job_id", "seed_job_state", "result_sha256", "new_record"):
             self.assertNotIn(key, found)
         self.assertEqual(self.lab.queue.status(job)["state"], "queued")
+
+
+    def test_records_verified_intent_twice_but_never_enqueues_a_draft(self):
+        csv, manifest = sample_for_api(self.root.parent)
+        job = self.lab.enqueue_development("private-request", csv, manifest, 500)
+        before_job = self.lab.queue.status(job)
+        row = self.registry.freeze("strategy", PINE, {"source_hint": "private-setting"},
+                                   author="private-owner", engine_version="local-v1")
+        args = ("record-intent", row["revision_sha256"], job)
+        proc = self.invoke(*args)
+        self.assertEqual((proc.returncode, proc.stderr), (0, ""))
+        proof = json.loads(proc.stdout)
+        self.assertEqual(proof["status"], "intent_only")
+        self.assertTrue(proof["recorded"])
+        self.assertTrue(proof["new_record"])
+        self.assertTrue(proof["artifacts_rechecked"])
+        self.assertFalse(proof["executed"])
+        self.assertEqual(proof["strategy_revision_sha256"], row["revision_sha256"])
+        for hidden in (job, "private-", "strategy(", str(self.root)):
+            self.assertNotIn(hidden, proc.stdout)
+        repeated = self.invoke(*args)
+        self.assertEqual((repeated.returncode, repeated.stderr), (0, ""))
+        self.assertEqual(json.loads(repeated.stdout), {**proof, "new_record": False})
+        self.assertEqual(self.lab.queue.status(job), before_job)
+        self.assertEqual(self.registry.get(row["revision_sha256"]), row)
+
+        (self.root / proof["development_data_sha256"]).unlink()
+        rejected = self.invoke(*args)
+        self.assertEqual((rejected.returncode, rejected.stdout), (2, ""))
+        self.assertNotIn(job, rejected.stderr)
+        self.assertNotIn(proof["development_data_sha256"], rejected.stderr)
+        recorded = self.invoke("read-intent", proof["experiment_sha256"])
+        self.assertEqual(recorded.returncode, 0)
+        self.assertFalse(json.loads(recorded.stdout)["artifacts_rechecked"])
