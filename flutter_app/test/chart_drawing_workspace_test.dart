@@ -289,6 +289,27 @@ void main() {
       reason: 'A rectangle cannot collapse onto a single bar.');
   });
 
+  test('no drawing with a nonexistent endpoint renders in Replay', () {
+    final pattern = snapshot.$2.first;
+    for (final p in [
+      pattern.reanchored(-1, 8, offsetIndex: 9),
+      pattern.reanchored(1, -1, offsetIndex: 9),
+      pattern.reanchored(1, 8, offsetIndex: -1),
+    ]) {
+      expect(p.renderedAt(10), isFalse);
+    }
+    expect(pattern.renderedAt(9), isFalse);
+    expect(pattern.renderedAt(10), isTrue);
+    final position = snapshot.$3.first;
+    expect(position.reanchored(-1, 5).visibleAt(6), isFalse);
+    expect(position.reanchored(0, 5).visibleAt(5), isFalse);
+    expect(position.reanchored(0, 5).visibleAt(6), isTrue);
+    final rectangle = snapshot.$4.first;
+    expect(rectangle.reanchored(-1, 5).visibleAt(6), isFalse);
+    expect(rectangle.reanchored(0, 5).visibleAt(5), isFalse);
+    expect(rectangle.reanchored(0, 5).visibleAt(6), isTrue);
+  });
+
   test('focus source index keeps zoom and centers real historical candle', () {
     const v = ChartViewport(barWidth: 10, rightMarginBars: 4);
     final next = v.focusBar(index: 100, candleCount: 500, plotWidth: 300);

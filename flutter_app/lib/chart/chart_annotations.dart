@@ -1,3 +1,5 @@
+import 'chart_revealed_anchor.dart';
+
 /// Drawing objects use candle positions and real market prices, not pixel
 /// coordinates. Historical pagination shifts indices but never prices.
 enum ChartDrawingTool {
@@ -444,6 +446,8 @@ class ChartPattern {
   bool renderedAt(int revealedCount)=>!hidden&&visibleAt(revealedCount);
 
   bool visibleAt(int revealedCount) =>
-      start.index < revealedCount && end.index < revealedCount &&
-      (offsetAnchor == null || offsetAnchor!.index < revealedCount);
+      isRevealedDrawingAnchor(start.index, revealedCount) &&
+      isRevealedDrawingAnchor(end.index, revealedCount) &&
+      (offsetAnchor == null ||
+          isRevealedDrawingAnchor(offsetAnchor!.index, revealedCount));
 }

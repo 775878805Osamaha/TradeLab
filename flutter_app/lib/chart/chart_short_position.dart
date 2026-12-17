@@ -1,3 +1,5 @@
+import 'chart_revealed_anchor.dart';
+
 import 'dart:math' as math;
 
 /// A chart drawing, NOT an order. The historical class name is retained for compatibility. All prices are taken from chart gestures;
@@ -71,7 +73,8 @@ class ChartShortPosition {
   }
 
   bool visibleAt(int revealedCount) =>
-      startIndex < revealedCount && endIndex < revealedCount;
+      isRevealedDrawingAnchor(startIndex, revealedCount) &&
+      isRevealedDrawingAnchor(endIndex, revealedCount);
 }
 
 /// Hit testing and drawing share the exact same computed positions.
