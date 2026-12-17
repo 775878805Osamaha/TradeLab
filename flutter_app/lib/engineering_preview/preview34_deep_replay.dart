@@ -673,7 +673,9 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                     ),
                   ],
                 ),
-              if (canSetStop || _playbackStop != null)
+              // Reserve the controls while the verified candle remains visible;
+              // disabling an action during a seek must not resize the chart.
+              if (position != null || _playbackStop != null)
                 Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
