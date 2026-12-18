@@ -86,7 +86,7 @@ jobs:
           test -s "$QUANT_ICON_FONT"
           mkdir "$QUANT_RENDER"
           flutter test --reporter expanded test/preview34_quant_visual_evidence_test.dart
-          for view in backtest timeline risk scout forward; do
+          for view in backtest timeline agent-steps risk scout forward; do
             for lang in ar en; do
               test -s "$QUANT_RENDER/$view-$lang.png"
             done

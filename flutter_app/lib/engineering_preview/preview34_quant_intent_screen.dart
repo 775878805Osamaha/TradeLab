@@ -32,6 +32,7 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
   QuantIntentReceipt? _receipt;
   QuantRoleReceipt? _timeline;
   var _busy = true;
+  (String, String)? _expandedRole;
   late bool _diagnostics = widget.diagnosticsInitiallyOpen;
   String? _error;
 
@@ -362,25 +363,106 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
                       style: TextStyle(color: palette.muted)),
                   for (final id in QuantRoleReceipt.roles)
                     Builder(builder: (_) {
-                      final steps =
-                          timeline!.stages.where((entry) => entry.role == id);
+                      final steps = timeline!.stages
+                          .where((entry) => entry.role == id)
+                          .toList(growable: false);
+                      final identity = (timeline.envelope, id);
+                      final selected = _expandedRole == identity;
                       final rejected = steps
                           .any((entry) => entry.status.endsWith('REJECTED'));
-                      return Padding(
+                      final color = rejected
+                          ? scheme.error
+                          : steps.isEmpty
+                              ? palette.muted
+                              : scheme.primary;
+                      final label = rejected
+                          ? l('مرفوض', 'Rejected')
+                          : steps.isEmpty
+                              ? l('لم يُشغّل', 'Not run')
+                              : l('له مراحل مسجّلة', 'Recorded stages');
+                      final summary = ConstrainedBox(
+                        constraints: const BoxConstraints(
+                            minHeight: WorkbenchSpace.target),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Wrap(
+                                spacing: 8,
+                                runSpacing: 3,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(role(id),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700)),
+                                  DecoratedBox(
+                                    decoration: BoxDecoration(
+                                        color: color.withValues(alpha: .10),
+                                        borderRadius: BorderRadius.circular(5)),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      child: Text(label,
+                                          style: TextStyle(color: color)),
+                                    ),
+                                  ),
+                                ]),
+                          ),
+                        ),
+                      );
+                      return Column(
                         key: ValueKey('quant-role-state-$id'),
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Wrap(spacing: 8, runSpacing: 3, children: [
-                          Text(role(id),
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700)),
-                          Text(
-                              rejected
-                                  ? l('مرفوض', 'Rejected')
-                                  : steps.isEmpty
-                                      ? l('لم يُشغّل', 'Not run')
-                                      : l('له مراحل مسجّلة', 'Recorded stages'),
-                              style: TextStyle(color: palette.muted)),
-                        ]),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (steps.isEmpty)
+                            summary
+                          else
+                            Semantics(
+                              button: true,
+                              expanded: selected,
+                              child: Material(
+                                color: selected
+                                    ? scheme.surfaceContainerHigh
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(7),
+                                child: InkWell(
+                                  key: ValueKey('quant-role-toggle-$id'),
+                                  borderRadius: BorderRadius.circular(7),
+                                  onTap: () => setState(() {
+                                    _expandedRole = selected ? null : identity;
+                                  }),
+                                  child: summary,
+                                ),
+                              ),
+                            ),
+                          if (selected && steps.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                  16, 4, 8, 10),
+                              child: Column(
+                                key: ValueKey('quant-role-steps-$id'),
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  for (final step in steps)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 5),
+                                      child: Text(
+                                          '${task(step.task)} · ${switch (step.status) {
+                                        'accepted' =>
+                                          l('قُبلت الخطة', 'Plan accepted'),
+                                        'observed' => l('تم الرصد', 'Observed'),
+                                        'BACKTESTED' => l('اكتمل الاختبار',
+                                            'Backtest completed'),
+                                        'DEVELOPMENT_DIAGNOSTIC' => l(
+                                            'تشخيص تطوير فقط',
+                                            'Development diagnostic only'),
+                                        _ => l('لم يجتز الفحص', 'Not accepted'),
+                                      }}'),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
                       );
                     }),
                   if (timeline!.stages.length >= 2)

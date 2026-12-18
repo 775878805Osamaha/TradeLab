@@ -96,7 +96,8 @@ void main() {
         }
         final icons = FontLoader('MaterialIcons')
           ..addFont(Future.value(ByteData.sublistView(
-              File(Platform.environment['QUANT_ICON_FONT']!).readAsBytesSync())));
+              File(Platform.environment['QUANT_ICON_FONT']!)
+                  .readAsBytesSync())));
         await icons.load();
       });
       final intent = File('$fixtures/intent.json').readAsStringSync();
@@ -116,20 +117,20 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       const witness = ValueKey('quant-image');
       final shell = RepaintBoundary(
-          key: witness,
-          child: MaterialApp(
-            debugShowCheckedModeBanner: false,
-            locale: Locale(code),
-            supportedLocales: const [Locale('ar'), Locale('en')],
-            localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            theme: ThemeData(
-              fontFamily: 'QuantEvidence-$code',
-              fontFamilyFallback: [
-                code == 'ar' ? 'QuantEvidence-en' : 'QuantEvidence-ar',
-              ],
-            ),
-            home: const Preview34QuantIntentScreen(),
+        key: witness,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(code),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: ThemeData(
+            fontFamily: 'QuantEvidence-$code',
+            fontFamilyFallback: [
+              code == 'ar' ? 'QuantEvidence-en' : 'QuantEvidence-ar',
+            ],
           ),
+          home: const Preview34QuantIntentScreen(),
+        ),
       );
       await tester.pumpWidget(shell);
       await tester.pumpAndSettle();
@@ -158,7 +159,8 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('400').hitTestable(), findsOneWidget);
-      expect(find.byKey(const Key('quant-execution-count-chart')), findsOneWidget);
+      expect(
+          find.byKey(const Key('quant-execution-count-chart')), findsOneWidget);
       expect(find.byKey(const Key('quant-intent-paste')), findsNothing);
       expect(find.byKey(const Key('quant-advanced-diagnostics')), findsNothing);
       for (final id in QuantRoleReceipt.roles) {
@@ -180,14 +182,18 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining(code == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24')
+        find
+            .textContaining(
+                code == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24')
             .hitTestable(),
         findsOneWidget,
       );
       expect(
-        find.text(code == 'ar'
-            ? 'لم يُجرَ تحقق مستقل.'
-            : 'No independent validation was performed.').hitTestable(),
+        find
+            .text(code == 'ar'
+                ? 'لم يُجرَ تحقق مستقل.'
+                : 'No independent validation was performed.')
+            .hitTestable(),
         findsOneWidget,
       );
       await capture('risk');
@@ -208,6 +214,33 @@ void main() {
         findsOneWidget,
       );
       await capture('timeline');
+      final researcher =
+          find.byKey(const ValueKey('quant-role-toggle-strategy_researcher'));
+      final researchSteps =
+          find.byKey(const ValueKey('quant-role-steps-strategy_researcher'));
+      expect(
+          find.byKey(const ValueKey('quant-role-toggle-independent_validator')),
+          findsNothing);
+      expect(researchSteps, findsNothing);
+      await tester.scrollUntilVisible(researcher, 90, scrollable: scroll);
+      await tester.tap(researcher);
+      await tester.pumpAndSettle();
+      expect(researchSteps, findsOneWidget);
+      expect(find.descendant(of: researchSteps, matching: find.byType(Text)),
+          findsNWidgets(2));
+      expect(
+          find.textContaining(
+              code == 'ar' ? 'تشخيص تطوير فقط' : 'Development diagnostic only'),
+          findsOneWidget);
+      expect(find.byKey(const Key('quant-intent-paste')), findsNothing);
+      await tester.ensureVisible(researchSteps);
+      await tester.pumpAndSettle();
+      await capture('agent-steps');
+      await tester.ensureVisible(researcher);
+      await tester.pumpAndSettle();
+      await tester.tap(researcher);
+      await tester.pumpAndSettle();
+      expect(researchSteps, findsNothing);
 
       final scout = find.byKey(const Key('quant-scout-open'));
       await tester.scrollUntilVisible(scout, 100, scrollable: scroll);
@@ -242,7 +275,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(openForward.hitTestable(), findsOneWidget);
 
-      await storage.write(key: Preview34QuantIntentScreen.storageKey,
+      await storage.write(
+          key: Preview34QuantIntentScreen.storageKey,
           value: File('$fixtures/forward-parent.json').readAsStringSync());
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(shell);
@@ -261,15 +295,17 @@ void main() {
       expect(end.textDirection, TextDirection.ltr);
       final stats = tester.widget<Text>(result).data!;
       expect(stats, contains(code == 'ar' ? '195 من 400' : '195 of 400'));
-      expect(stats, contains(code == 'ar' ? '1 صفقة مغلقة' : '1 closed trades'));
-      expect(find.text(code == 'ar'
-          ? 'بيانات تطوير سبق إتاحتها؛ ليست عينة مستقلة.'
-          : 'Previously available development data; not out-of-sample.')
-          .hitTestable(), findsOneWidget);
+      expect(
+          stats, contains(code == 'ar' ? '1 صفقة مغلقة' : '1 closed trades'));
+      expect(
+          find
+              .text(code == 'ar'
+                  ? 'بيانات تطوير سبق إتاحتها؛ ليست عينة مستقلة.'
+                  : 'Previously available development data; not out-of-sample.')
+              .hitTestable(),
+          findsOneWidget);
       expect(await storage.read(key: QuantForwardScreen.storageKey), forward);
       await capture('forward');
-
-
     }, skip: fixtures == null || render == null);
   }
 }
