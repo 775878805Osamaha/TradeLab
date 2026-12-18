@@ -46,7 +46,16 @@ class _ChartPaperStore implements PaperJournalStore {
     return List.of(entries);
   }
   @override
-  Future<void> add(LedgerEntry entry) async => entries.add(entry);
+  Future<void> add(LedgerEntry entry) async {
+    // Match SQLite's generated identity, not the unsaved entry placeholder.
+    entries.add(LedgerEntry(
+      id: entries.length + 1, accountKey: entry.accountKey, kind: entry.kind,
+      timestampMs: entry.timestampMs, symbol: entry.symbol, side: entry.side,
+      quantity: entry.quantity, entryPrice: entry.entryPrice,
+      exitPrice: entry.exitPrice, fee: entry.fee, amount: entry.amount,
+      openedAtMs: entry.openedAtMs,
+    ));
+  }
   @override
   Future<void> delete(String accountKey, int id) async => throw UnimplementedError();
   @override
@@ -206,14 +215,30 @@ void main() {
     final store = _ChartPaperStore();
     final quotes = _ChartPaperQuotes();
     final lateTrade = Completer<BinanceTradeRange>();
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Preview34ChartScreen(
+    const frame = Key('paper-journal-evidence-frame');
+    final evidence = env['TRADELAB_PAPER_JOURNAL_EVIDENCE'];
+    if (evidence != null) {
+      await tester.runAsync(() async {
+        final loader = FontLoader('PaperEvidence')
+          ..addFont(Future.value(ByteData.sublistView(
+            File(env['EVIDENCE_ROBOTO']!).readAsBytesSync(),
+          )));
+        await loader.load();
+      });
+    }
+    final theme = ThemeData.dark();
+    await tester.pumpWidget(RepaintBoundary(key: frame, child: MaterialApp(
+      theme: evidence == null ? null : theme.copyWith(
+        textTheme: theme.textTheme.apply(fontFamily: 'PaperEvidence'),
+      ),
+      home: Scaffold(body: Preview34ChartScreen(
       active: true, symbols: symbols, onAccount: () {}, onImmersive: (_) {},
       openPine: () async => throw StateError('test disables runtime'),
       loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
       loadOlderMarket: (symbol, interval, endUtcMs) async => throw StateError('no paging requested'),
       paperQuoteProvider: quotes, paperJournalStore: store,
       loadRange: (_) => lateTrade.future,
-    ))));
+    )))));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('preview34-chart-more')));
     await tester.pumpAndSettle();
@@ -242,7 +267,7 @@ void main() {
     await tester.ensureVisible(journal);
     await tester.tap(journal.hitTestable());
     await tester.pumpAndSettle();
-    final position = find.byKey(const Key('preview34-paper-position-0'));
+    final position = find.byKey(const Key('preview34-paper-position-1'));
     expect(position, findsOneWidget);
     expect(quotes.reads, 1, reason: 'readback needs no market quote');
     await tester.tap(position.hitTestable());
@@ -254,6 +279,29 @@ void main() {
     expect(store.entries.single.kind, LedgerKind.closedTrade);
     expect(store.entries.single.exitPrice, 999);
     expect(find.textContaining('P/L: -2.0'), findsOneWidget);
+    final reconcile = find.text('Reconcile journal');
+    await tester.ensureVisible(reconcile);
+    await tester.tap(reconcile);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Open: 0 · Closed: 1'), findsOneWidget);
+    expect(find.textContaining('Gross P/L: -2.0'), findsOneWidget);
+    expect(find.textContaining('Recorded closed fees: 0.0'), findsOneWidget);
+    expect(find.textContaining('Net realized: -2.0'), findsOneWidget);
+    expect(find.textContaining('1 losses'), findsOneWidget);
+    if (evidence != null) {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frame));
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        try {
+          final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File('$evidence/paper-journal-en.png').writeAsBytesSync(
+            data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+          );
+        } finally {
+          image.dispose();
+        }
+      });
+    }
     expect(quotes.reads, 2);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

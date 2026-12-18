@@ -85,3 +85,18 @@ jobs:
           name: tradelab-drawing-object-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/drawing-object-evidence/
           if-no-files-found: error
+      - name: Render the local paper journal using a synthetic closed position
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_PAPER_JOURNAL_EVIDENCE="$RUNNER_TEMP/paper-journal-evidence"
+          mkdir "$TRADELAB_PAPER_JOURNAL_EVIDENCE"
+          flutter test --reporter expanded --plain-name 'Advanced Chart records verified Binance ask locally and hides paper trading in Replay' test/preview34_chart_journey_test.dart
+          test -s "$TRADELAB_PAPER_JOURNAL_EVIDENCE/paper-journal-en.png"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_PAPER_JOURNAL_EVIDENCE" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish local paper journal screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-paper-journal-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/paper-journal-evidence/
+          if-no-files-found: error
