@@ -30,8 +30,11 @@ final class PreviewMarketStat {
   final double last, changePercent;
   final int closeTime;
 
-  static PreviewMarketStat decode(String expected, Object? data, int now) {
-    if (!const {'BTCUSDT', 'ETHUSDT'}.contains(expected) ||
+  static PreviewMarketStat decode(String expected, Object? data, int now,
+      {TradeSymbol? admission}) {
+    final eligible = const {'BTCUSDT', 'ETHUSDT'}.contains(expected) ||
+        (admission?.code == expected && admission!.admittedPublicSpotFeed);
+    if (!eligible ||
         data is! Map<String, dynamic> ||
         data['symbol'] != expected) {
       throw const FormatException('Ticker source or identity mismatch');
@@ -250,10 +253,72 @@ final class PreviewSpotStats {
     }
   }
 
-  Future<PreviewMarketStat> _read(
-    http.AbortableRequest request,
-    String symbol,
+  /// Read at most twenty page-visible public spot tickers in one request.
+  /// A missing row is unavailable; a cross-symbol or duplicate row invalidates
+  /// the entire bounded response. No key, alternate host or implicit retries.
+  Future<Map<String, PreviewMarketStat>> loadVisible(
+    Iterable<TradeSymbol> symbols,
   ) async {
+    if (_closed) throw StateError('Preview ticker is closed');
+    final admitted = <String, TradeSymbol>{};
+    for (final symbol in symbols) {
+      if (!symbol.admittedPublicSpotFeed ||
+          admitted.containsKey(symbol.code) || admitted.length >= 20) {
+        throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
+      }
+      admitted[symbol.code] = symbol;
+    }
+    if (admitted.isEmpty) return const {};
+    final abort = Completer<void>();
+    _inFlight.add(abort);
+    final request = http.AbortableRequest(
+      'GET',
+      Uri.https('data-api.binance.vision', '/api/v3/ticker/24hr',
+          {'symbols': jsonEncode(admitted.keys.toList())}),
+      abortTrigger: abort.future,
+    )..followRedirects = false
+      ..headers['accept'] = 'application/json'
+      ..headers['cache-control'] = 'no-cache';
+    try {
+      final wire = await _fetch(request, 320 * 1024).timeout(timeout);
+      if (wire is! List || wire.length > admitted.length) {
+        throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
+      }
+      final result = <String, PreviewMarketStat>{};
+      final seen = <String>{};
+      final now = _clock().millisecondsSinceEpoch;
+      for (final record in wire) {
+        final code = record is Map<String, dynamic> ? record['symbol'] : null;
+        if (code is! String || !admitted.containsKey(code) || !seen.add(code)) {
+          throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
+        }
+        try {
+          result[code] = PreviewMarketStat.decode(code, record, now,
+              admission: admitted[code]);
+        } on FormatException {
+          // One stale or incorrectly shaped quote is not a price.
+        }
+      }
+      if (result.isEmpty) throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
+      return Map.unmodifiable(result);
+    } on TimeoutException {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.timeout);
+    } on FormatException {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
+    } on http.ClientException {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.network);
+    } finally {
+      _inFlight.remove(abort);
+      if (!abort.isCompleted) abort.complete();
+    }
+  }
+
+  Future<PreviewMarketStat> _read(http.AbortableRequest request, String symbol) async {
+    final wire = await _fetch(request, _byteLimit);
+    return PreviewMarketStat.decode(symbol, wire, _clock().millisecondsSinceEpoch);
+  }
+
+  Future<Object?> _fetch(http.AbortableRequest request, int byteLimit) async {
     final response = await _client.send(request);
     // No alternate host, retry or redirect after any provider response.
     final status = response.statusCode;
@@ -263,22 +328,18 @@ final class PreviewSpotStats {
     if (status == 418 || status == 429) {
       throw const PreviewSpotFailure(PreviewSpotFailureKind.rateLimit);
     }
-    if (status != 200 || (response.contentLength ?? 0) > _byteLimit) {
+    if (status != 200 || (response.contentLength ?? 0) > byteLimit) {
       throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
     }
     final bytes = <int>[];
     await for (final chunk in response.stream) {
-      if (bytes.length + chunk.length > _byteLimit) {
+      if (bytes.length + chunk.length > byteLimit) {
         throw const FormatException('Ticker unavailable');
       }
       bytes.addAll(chunk);
     }
     if (_closed) throw StateError('Preview ticker is closed');
-    return PreviewMarketStat.decode(
-      symbol,
-      jsonDecode(utf8.decode(bytes)),
-      _clock().millisecondsSinceEpoch,
-    );
+    return jsonDecode(utf8.decode(bytes));
   }
 
   void close() {

@@ -150,4 +150,137 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+  testWidgets(
+      'catalog search leads the same admitted SOL identity into the chart',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(460, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    const sol = TradeSymbol(
+        'SOLUSDT', 'SOL / USDT', InstrumentKind.crypto, TradeSource.binance,
+        spotCatalogAdmitted: true);
+    const btc = TradeSymbol(
+        'BTCUSDT', 'Bitcoin / USDT', InstrumentKind.crypto, TradeSource.binance,
+        spotCatalogAdmitted: true);
+    const eth = TradeSymbol('ETHUSDT', 'Ethereum / USDT', InstrumentKind.crypto,
+        TradeSource.binance,
+        spotCatalogAdmitted: true);
+    const ada = TradeSymbol(
+        'ADAUSDT', 'ADA / USDT', InstrumentKind.crypto, TradeSource.binance,
+        spotCatalogAdmitted: true);
+    final capture = Platform.environment['TRADELAB_EXPANDED_MARKETS_RENDER'];
+    final boundaryKey = GlobalKey();
+    if (capture != null) {
+      await tester.runAsync(() async {
+        final path = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
+        final loader = FontLoader('CatalogEvidence')
+          ..addFont(
+              Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
+        await loader.load();
+      });
+    }
+    Future<void> captureRoute(String name) async {
+      if (capture == null) return;
+      await tester.runAsync(() async {
+        final boundary = boundaryKey.currentContext!.findRenderObject()!
+            as RenderRepaintBoundary;
+        final image = await boundary.toImage();
+        try {
+          final data =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File('$capture/$name.png').writeAsBytesSync(
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+
+    final opened = <String>[];
+    final asked = <String>[];
+    await tester.pumpWidget(RepaintBoundary(
+        key: boundaryKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: const Locale('en'),
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: preview34Theme(Brightness.light,
+              fontFamily: capture == null ? null : 'CatalogEvidence'),
+          home: Preview34Shell(
+            dark: false,
+            onDark: (_) {},
+            locale: const Locale('en'),
+            onLocale: (_) {},
+            marketRefreshEnabled: true,
+            spotCatalogLoader: () async => [sol, btc, eth, ada],
+            statsLoader: (symbol) async {
+              asked.add(symbol);
+              final quote = <String, (TradeSymbol, String, String, String)>{
+                'BTCUSDT': (btc, '92501.42', '-1.25', '9250142.00'),
+                'ETHUSDT': (eth, '2975.50', '2.15', '297550.00'),
+                'SOLUSDT': (sol, '76.25', '1.25', '7625.00'),
+                'ADAUSDT': (ada, '0.41', '-0.70', '41.00'),
+              }[symbol]!;
+              final now = DateTime.now().millisecondsSinceEpoch;
+              return PreviewMarketStat.decode(symbol, {
+                'symbol': symbol,
+                'openTime': now - 86400000,
+                'closeTime': now,
+                'openPrice': quote.$2,
+                'highPrice': quote.$2,
+                'lowPrice': quote.$2,
+                'lastPrice': quote.$2,
+                'priceChangePercent': quote.$3,
+                'volume': '100',
+                'quoteVolume': quote.$4,
+                'count': 10,
+              }, now, admission: quote.$1);
+            },
+            marketLoader: (symbol, frame) async {
+              opened.add(symbol.code);
+              return PreviewFixture(
+                  '',
+                  'BINANCE:${symbol.code}',
+                  '5',
+                  [
+                    for (var i = 0; i < 20; i++)
+                      PineChartCandle(
+                          const TradeCandle(5, 6, 4, 5, sourceVolume: 1),
+                          1764547200000 + i * 300000,
+                          1764547200000 + (i + 1) * 300000)
+                  ],
+                  const [],
+                  null);
+            },
+          ),
+        )));
+    await tester.pumpAndSettle();
+    await tester.tap(key('preview34-tab-3'));
+    await tester.pumpAndSettle();
+    expect(key('preview34-markets-row-SOLUSDT'), findsOneWidget);
+    expect(key('preview34-markets-row-ADAUSDT'), findsOneWidget);
+    await captureRoute('catalog');
+    final search = find.descendant(
+        of: key('preview34-markets-browse'), matching: find.byType(TextField));
+    await tester.enterText(search, 'BINANCE:SOLUSDT');
+    await tester.pumpAndSettle();
+    expect(asked, contains('SOLUSDT'));
+    expect(tester.widget<Text>(key('preview34-markets-price-SOLUSDT')).data,
+        '76.25');
+    expect(tester.widget<Text>(key('preview34-markets-turnover-SOLUSDT')).data, '7625.00');
+    expect(key('preview34-markets-row-BTCUSDT'), findsNothing);
+    await captureRoute('sol-search');
+    final chart = key('preview34-markets-chart-SOLUSDT');
+    await tester.ensureVisible(chart);
+    await tester.tap(chart);
+    await tester.pumpAndSettle();
+    expect(opened.last, 'SOLUSDT');
+    expect(
+        tester.widget<PreviewAction>(key('preview34-symbol')).label, 'SOLUSDT');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

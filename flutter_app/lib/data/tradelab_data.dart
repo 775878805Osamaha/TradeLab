@@ -10,6 +10,7 @@ class TradeSymbol {
     this.source, {
     this.brokerCategory,
     this.brokerAssetClass,
+    this.spotCatalogAdmitted = false,
   });
 
   final String code;
@@ -18,6 +19,14 @@ class TradeSymbol {
   final TradeSource source;
   final String? brokerCategory;
   final String? brokerAssetClass;
+  final bool spotCatalogAdmitted;
+
+  bool get admittedPublicSpotFeed => source == TradeSource.binance &&
+      kind == InstrumentKind.crypto &&
+      (code == 'BTCUSDT' || code == 'ETHUSDT' ||
+          (spotCatalogAdmitted && _publicSpotCode.hasMatch(code)));
+
+  static final _publicSpotCode = RegExp(r'^[A-Z0-9]{1,16}USDT$');
 }
 
 const tradeSymbols = <TradeSymbol>[

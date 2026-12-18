@@ -108,6 +108,30 @@ class WatchlistController extends ChangeNotifier {
     return _favorites;
   }
 
+  List<TradeSymbol> _spotCatalog = const [];
+  List<TradeSymbol> get spotCatalog => _spotCatalog;
+  Iterable<TradeSymbol> get _catalog sync* {
+    final admitted = _spotCatalog.map((s) => s.code).toSet();
+    yield* tradeSymbols.where((s) => s.source != TradeSource.binance ||
+        !admitted.contains(s.code));
+    yield* _spotCatalog;
+  }
+
+  void replaceSpotCatalog(List<TradeSymbol> values) {
+    if (_disposed) return;
+    final seen = <String>{};
+    if (values.length > 1200 || values.any((symbol) =>
+        !symbol.admittedPublicSpotFeed || !symbol.spotCatalogAdmitted ||
+        tradeSymbols.any((s) => s.source != TradeSource.binance &&
+            s.code == symbol.code) || !seen.add(symbol.code))) return;
+    _spotCatalog = List.unmodifiable(values);
+    notifyListeners();
+  }
+
+  static bool _storedCode(String code) =>
+      tradeSymbols.any((s) => s.code == code) ||
+      RegExp(r'^[A-Z0-9]{1,16}USDT$').stringMatch(code) == code;
+
   Set<String> get favorites => Set.unmodifiable(_activeFavorites);
   WatchlistSort get sort => _sort;
   bool get compactQuotes => _compactQuotes;
@@ -124,10 +148,9 @@ class WatchlistController extends ChangeNotifier {
       if (decoded is! Map || decoded['version'] != 1) return;
       final names = decoded['favorites'];
       if (names is List) {
-        final allowed = tradeSymbols.map((s) => s.code).toSet();
         _favorites
           ..clear()
-          ..addAll(names.whereType<String>().where(allowed.contains));
+          ..addAll(names.whereType<String>().where(_storedCode).take(1200));
       }
       _restoreCollections(decoded['collections'], decoded['activeCollection'],
           decoded['nextCollectionId']);
@@ -153,7 +176,7 @@ class WatchlistController extends ChangeNotifier {
   }
 
   void toggleFavorite(String code) {
-    if (_disposed || !tradeSymbols.any((s) => s.code == code)) return;
+    if (_disposed || !_catalog.any((s) => s.code == code)) return;
     final members = _activeFavorites;
     if (!members.add(code)) members.remove(code);
     _changed();
@@ -162,9 +185,8 @@ class WatchlistController extends ChangeNotifier {
   // The V1 schema stores a literal code, not a source pair. Do not write
   // through that schema if the catalog could represent this code twice.
   String? _unambiguousPublicCode(TradeSymbol symbol) {
-    if (_disposed || symbol.source != TradeSource.binance ||
-        (symbol.code != 'BTCUSDT' && symbol.code != 'ETHUSDT')) return null;
-    final catalog = tradeSymbols.where((item) => item.code == symbol.code);
+    if (_disposed || !symbol.admittedPublicSpotFeed) return null;
+    final catalog = _catalog.where((item) => item.code == symbol.code);
     return catalog.length == 1 && catalog.single.source == symbol.source
         ? symbol.code
         : null;
@@ -223,6 +245,7 @@ class WatchlistController extends ChangeNotifier {
         draft.sourceId != _activeCollection ||
         draft.sourceName != activeCollectionName ||
         draft.sourceId == destinationId ||
+        !_catalog.any((s) => s.code == draft.code && s.admittedPublicSpotFeed) ||
         !_activeFavorites.contains(draft.code)) return false;
     final target = draft.targets.where((item) => item.id == destinationId)
         .firstOrNull;
@@ -253,7 +276,6 @@ class WatchlistController extends ChangeNotifier {
 
   void _restoreCollections(Object? raw, Object? selected, Object? next) {
     if (raw is! List || raw.length > maxCollections) return;
-    final allowed = tradeSymbols.map((s) => s.code).toSet();
     final nextGroups = <WatchlistCollection>[];
     final manualIds = <int>{};
     var highest = 0;
@@ -266,7 +288,7 @@ class WatchlistController extends ChangeNotifier {
           id >= _maxCollectionId ||
           name == null ||
           symbols is! List ||
-          symbols.length > allowed.length ||
+          symbols.length > 1200 ||
           nextGroups.any((entry) =>
               entry.id == id || entry.name.toLowerCase() == name.toLowerCase()))
         return;
@@ -275,7 +297,7 @@ class WatchlistController extends ChangeNotifier {
       nextGroups.add((
         id: id,
         name: name,
-        symbols: symbols.whereType<String>().where(allowed.contains).toSet()
+        symbols: symbols.whereType<String>().where(_storedCode).take(1200).toSet()
       ));
     }
     _collections
@@ -380,7 +402,7 @@ class WatchlistController extends ChangeNotifier {
     if (group.symbols.length < 2) return null;
     final order = _manualCollectionIds.contains(id)
         ? group.symbols
-        : tradeSymbols.map((symbol) => symbol.code).where(group.symbols.contains);
+        : _catalog.map((symbol) => symbol.code).where(group.symbols.contains);
     return WatchlistOrderDraft._(this, _revision, id, group.name, order);
   }
 
@@ -462,7 +484,8 @@ class WatchlistController extends ChangeNotifier {
     bool favoritesOnly = false,
   }) {
     final needle = query.trim().toLowerCase();
-    final result = tradeSymbols
+    final catalog = _catalog.toList(growable: false);
+    final result = catalog
         .where(
           (s) =>
               (category == null || s.kind == category) &&
@@ -486,7 +509,7 @@ class WatchlistController extends ChangeNotifier {
             (isFavorite(b.code) ? 1 : 0) - (isFavorite(a.code) ? 1 : 0);
         return priority != 0
             ? priority
-            : tradeSymbols.indexOf(a).compareTo(tradeSymbols.indexOf(b));
+            : catalog.indexOf(a).compareTo(catalog.indexOf(b));
       });
     }
     return result;

@@ -27,6 +27,8 @@ extension on _MarketOrder {
   }
 }
 
+enum PreviewSpotCatalogStatus { loading, unavailable, ready }
+
 /// The public preview catalog. Broker lists are never implied by the static
 /// watchlist symbols; this destination requests no account-backed data.
 class Preview34MarketsBrowse extends StatefulWidget {
@@ -39,6 +41,9 @@ class Preview34MarketsBrowse extends StatefulWidget {
     this.watch,
     this.active = true,
     this.showSpotHealth = false,
+    this.spotCatalog = const [],
+    this.onVisibleMarkets,
+    this.catalogStatus,
     this.spotFailure,
     this.clock = DateTime.now,
   });
@@ -50,6 +55,9 @@ class Preview34MarketsBrowse extends StatefulWidget {
   final WatchlistController? watch;
   final bool active;
   final bool showSpotHealth;
+  final List<TradeSymbol> spotCatalog;
+  final ValueChanged<List<TradeSymbol>>? onVisibleMarkets;
+  final PreviewSpotCatalogStatus? catalogStatus;
   final PreviewSpotFailure? spotFailure;
   final DateTime Function() clock;
 
@@ -63,6 +71,9 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
         symbol.source == TradeSource.binance &&
         const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code)),
   );
+  static const _pageSize = 20;
+  int _page = 0;
+  String _lastVisible = '';
   String _query = '';
   final _scroll = ScrollController();
   _MarketOrder _order = _MarketOrder.listed;
@@ -108,10 +119,11 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
   }
 
   Iterable<TradeSymbol> _search(String query) {
-    if (query.trim().isEmpty) return _catalog;
-    final matched =
-        previewFindSymbols(query).map((s) => (s.source, s.code)).toSet();
-    return _catalog.where((s) => matched.contains((s.source, s.code)));
+    final catalog = widget.spotCatalog.isEmpty ? _catalog : widget.spotCatalog;
+    if (query.trim().isEmpty) return catalog;
+    final matched = previewFindSymbols(query, extra: catalog)
+        .map((s) => (s.source, s.code)).toSet();
+    return catalog.where((s) => matched.contains((s.source, s.code)));
   }
 
   void _submit(String raw) {
@@ -213,8 +225,22 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
+    final matches = _search(_query).toList(growable: false);
+    final lastPage = matches.isEmpty ? 0 : (matches.length - 1) ~/ _pageSize;
+    final page = _page.clamp(0, lastPage);
+    final visible = matches.skip(page * _pageSize).take(_pageSize).toList();
+    final pageIdentity = visible.map((s) => s.code).join(',');
+    if (widget.active && widget.onVisibleMarkets != null &&
+        pageIdentity != _lastVisible) {
+      _lastVisible = pageIdentity;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.active && _lastVisible == pageIdentity) {
+          widget.onVisibleMarkets?.call(visible);
+        }
+      });
+    }
     final rows = previewMarketSnapshot(
-      _search(_query),
+      visible,
       widget.quotes,
       widget.clock().millisecondsSinceEpoch,
       sort: _order == _MarketOrder.listed || _order.turnover
@@ -257,7 +283,7 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
           padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 6),
           child: PreviewSearch(
             label: l('ابحث بالرمز أو المصدر', 'Search symbol or source'),
-            onChanged: (query) => setState(() => _query = query),
+            onChanged: (query) => setState(() { _query = query; _page = 0; }),
             onSubmitted: _submit,
           ),
         ),
@@ -291,6 +317,21 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                       style: TextStyle(color: p.ink, fontSize: 12),
                     ),
                   ),
+                ),
+              if (widget.catalogStatus != null)
+                Text(
+                  switch (widget.catalogStatus!) {
+                    PreviewSpotCatalogStatus.loading =>
+                      l('جارٍ قراءة قائمة Binance Spot…', 'Loading Binance Spot catalog…'),
+                    PreviewSpotCatalogStatus.unavailable =>
+                      l('تعذّرت قراءة قائمة الرموز. تُعرض الأزواج الأساسية فقط.',
+                        'Catalog unavailable. Showing the base pairs only.'),
+                    PreviewSpotCatalogStatus.ready =>
+                      l('${matches.length} زوجًا مطابقًا · ترتيب الصفحة الحالية',
+                        '${matches.length} matching pairs · sort applies to this page'),
+                  },
+                  key: const Key('preview34-spot-catalog-status'),
+                  style: TextStyle(color: p.muted, fontSize: 12),
                 ),
               if (widget.showSpotHealth)
                 PreviewSpotHealth(refreshing: widget.refreshing,
@@ -334,16 +375,40 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                             key: ValueKey('preview34-markets-row-${row.symbol.code}'),
                             symbol: row.symbol,
                             stat: row.stat,
-                            showTurnover: _order.turnover,
+                            showTurnover: _order.turnover || widget.spotCatalog.isNotEmpty,
                             onChart: () => _open(row.symbol),
                             onDetails: () => _details(row.symbol),
-                            onWatchlists: widget.watch == null
+                            onWatchlists: widget.watch == null ||
+                                  widget.watch!.publicTargets(row.symbol).isEmpty
                                 ? null : () => _watchlists(row.symbol),
                           ),
                         ),
                     ],
                   );
                 }),
+              if (lastPage > 0)
+                Row(
+                  children: [
+                    Expanded(child: OutlinedButton(
+                      key: const Key('preview34-markets-prev-page'),
+                      onPressed: page == 0 ? null : () {
+                        if (_scroll.hasClients) _scroll.jumpTo(0);
+                        setState(() => _page = page - 1);
+                      },
+                      child: Text(l('السابق', 'Previous')),
+                    )),
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('${page + 1} / ${lastPage + 1}')),
+                    Expanded(child: OutlinedButton(
+                      key: const Key('preview34-markets-next-page'),
+                      onPressed: page == lastPage ? null : () {
+                        if (_scroll.hasClients) _scroll.jumpTo(0);
+                        setState(() => _page = page + 1);
+                      },
+                      child: Text(l('التالي', 'Next')),
+                    )),
+                  ],
+                ),
             ],
           ),
         ),

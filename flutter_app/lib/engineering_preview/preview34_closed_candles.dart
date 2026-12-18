@@ -96,10 +96,8 @@ final class Preview34ClosedCandles {
     bool allowEqualBoundary = false,
   }) async {
     final minutes = preview34Timeframes[interval];
-    if (symbol.source != TradeSource.binance ||
-        symbol.kind != InstrumentKind.crypto ||
-        !const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code) ||
-        minutes == null) {
+    if (!symbol.admittedPublicSpotFeed || minutes == null ||
+        (allowEqualBoundary && !const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code))) {
       throw const MarketDataException('السوق غير متاح في المسار المعزول.');
     }
     if (_closed) throw StateError('Preview candle transport is closed');

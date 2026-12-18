@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 
 import '../data/tradelab_data.dart';
+import '../data/preview_spot_catalog.dart';
 import '../data/watchlist_controller.dart';
 import 'preview34_chart_screen.dart';
 import 'preview34_ctrader.dart';
@@ -32,6 +33,7 @@ class Preview34Shell extends StatefulWidget {
     this.marketLoader,
     this.statsLoader,
     this.marketRefreshEnabled = false,
+    this.spotCatalogLoader,
     this.issueQuoteCapability,
   });
   final bool dark;
@@ -41,6 +43,7 @@ class Preview34Shell extends StatefulWidget {
   final PreviewMarketLoader? marketLoader;
   final Future<PreviewMarketStat> Function(String)? statsLoader;
   final bool marketRefreshEnabled;
+  final Future<List<TradeSymbol>> Function()? spotCatalogLoader;
   final PreviewQuoteCapabilityIssuer? issueQuoteCapability;
   @override
   State<Preview34Shell> createState() => _Preview34ShellState();
@@ -57,6 +60,66 @@ class _Preview34ShellState extends State<Preview34Shell>
   int _tab = 1;
   bool _immersive = false;
   final _market = PreviewSpotStats();
+  final _catalogReader = PreviewSpotCatalog();
+  var _spotCatalog = const <TradeSymbol>[];
+  var _visibleMarketPage = const <TradeSymbol>[];
+  PreviewSpotCatalogStatus? _catalogStatus;
+  bool get _catalogEnabled => widget.marketRefreshEnabled &&
+      (widget.statsLoader == null || widget.spotCatalogLoader != null);
+
+  Future<void> _loadCatalog({bool manual = false}) async {
+    if (!_catalogEnabled || !_marketVisible || (_manualRetryOnly && !manual) ||
+        _catalogStatus == PreviewSpotCatalogStatus.loading ||
+        _catalogStatus == PreviewSpotCatalogStatus.ready ||
+        (_catalogStatus == PreviewSpotCatalogStatus.unavailable && !manual)) return;
+    setState(() => _catalogStatus = PreviewSpotCatalogStatus.loading);
+    try {
+      final rows = await (widget.spotCatalogLoader ?? _catalogReader.load)();
+      if (!mounted) return;
+      final accepted = <String, TradeSymbol>{};
+      for (final symbol in rows) {
+        if (!symbol.admittedPublicSpotFeed || !symbol.spotCatalogAdmitted ||
+            accepted.containsKey(symbol.code) ||
+            accepted.length >= PreviewSpotCatalog.maxSpotRows) {
+          throw const FormatException('Unexpected public catalog identity');
+        }
+        accepted[symbol.code] = symbol;
+      }
+      if (accepted.isEmpty) throw const FormatException('Empty catalog');
+      final base = tradeSymbols.where((s) => s.source == TradeSource.binance);
+      setState(() {
+        _spotCatalog = List.unmodifiable([
+          for (final s in base) if (accepted.containsKey(s.code)) accepted.remove(s.code)!,
+          ...accepted.values,
+        ]);
+        _catalogStatus = PreviewSpotCatalogStatus.ready;
+      });
+      _watch.replaceSpotCatalog(_spotCatalog);
+      if (_tab == 0 && _marketVisible && !_manualRetryOnly) {
+        _stopQuoteCycle();
+        unawaited(_refresh());
+      }
+    } on Object {
+      if (mounted) setState(() => _catalogStatus = PreviewSpotCatalogStatus.unavailable);
+    }
+  }
+
+  void _visibleMarketsChanged(List<TradeSymbol> symbols) {
+    if (!_catalogEnabled || _tab != 3) return;
+    if (_visibleMarketPage.map((s) => s.code).join(',') ==
+        symbols.map((s) => s.code).join(',')) return;
+    final initial = _spotCatalog.isEmpty && _visibleMarketPage.isEmpty;
+    _visibleMarketPage = List.unmodifiable(symbols);
+    if (!initial && _marketVisible && !_manualRetryOnly) {
+      _stopQuoteCycle();
+      unawaited(_refresh());
+    }
+  }
+
+  void _manualRefresh() {
+    unawaited(_loadCatalog(manual: true));
+    unawaited(_refresh(manual: true));
+  }
   final _quotes = <String, PreviewMarketStat>{};
   final _quoteExpiry = <String, Timer>{};
   bool _quoting = false;
@@ -83,6 +146,7 @@ class _Preview34ShellState extends State<Preview34Shell>
     if (!_foreground) {
       _stopQuoteCycle();
     } else if (_marketVisible && !_manualRetryOnly) {
+      unawaited(_loadCatalog());
       unawaited(_refresh());
     }
   }
@@ -131,33 +195,62 @@ class _Preview34ShellState extends State<Preview34Shell>
     });
     PreviewSpotFailure? failure;
     bool current() => mounted && generation == _quoteGeneration;
-    await Future.wait(
-      tradeSymbols.where((s) => s.source == TradeSource.binance).map((symbol) async {
-        try {
-          final quote = await (widget.statsLoader ?? _market.load)(symbol.code)
-              .timeout(const Duration(seconds: 8));
-          if (!current()) return;
-          final now = DateTime.now().millisecondsSinceEpoch;
-          if (quote.symbol != symbol.code || !quote.freshAt(now)) {
-            throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
-          }
-          final prior = _quotes[symbol.code];
-          if (prior != null && prior.closeTime > quote.closeTime) return;
-          setState(() => _quotes[symbol.code] = quote);
-          final expiry = widget.marketRefreshEnabled
-              ? quote.closeTime + 90001
-              : quote.previewExpiryAt(now);
-          _expireQuote(symbol.code, Duration(milliseconds: expiry - now));
-        } on Object catch (error) {
-          if (!current()) return;
-          final issue = error is PreviewSpotFailure
-              ? error
-              : PreviewSpotFailure(error is TimeoutException
-                  ? PreviewSpotFailureKind.timeout : PreviewSpotFailureKind.network);
-          if (failure == null || issue.requiresManualRetry) failure = issue;
+    final base = tradeSymbols.where((s) => s.source == TradeSource.binance);
+    final wanted = _tab == 3 && _visibleMarketPage.isNotEmpty
+        ? _visibleMarketPage
+        : _tab == 0 && _spotCatalog.isNotEmpty
+            ? _watch.visible(favoritesOnly: true)
+                .where((s) => s.admittedPublicSpotFeed).take(20).toList()
+            : base.toList();
+    final page = wanted.isEmpty ? base.toList() : wanted;
+
+    void accept(TradeSymbol symbol, PreviewMarketStat quote) {
+      if (!current()) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (quote.symbol != symbol.code || !quote.freshAt(now)) {
+        throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
+      }
+      final prior = _quotes[symbol.code];
+      if (prior != null && prior.closeTime > quote.closeTime) return;
+      setState(() => _quotes[symbol.code] = quote);
+      final expiry = widget.marketRefreshEnabled
+          ? quote.closeTime + 90001
+          : quote.previewExpiryAt(now);
+      _expireQuote(symbol.code, Duration(milliseconds: expiry - now));
+    }
+
+    void reject(Object error) {
+      if (!mounted) return;
+      final issue = error is PreviewSpotFailure ? error :
+          PreviewSpotFailure(error is TimeoutException
+              ? PreviewSpotFailureKind.timeout : PreviewSpotFailureKind.network);
+      if (issue.requiresManualRetry) {
+        _manualRetryOnly = true;
+        _spotFailure = issue;
+      }
+      if (failure == null || issue.requiresManualRetry) failure = issue;
+    }
+
+    if (_catalogEnabled && widget.statsLoader == null) {
+      try {
+        final quotes = await _market.loadVisible(page);
+        for (final symbol in page) {
+          final quote = quotes[symbol.code];
+          if (quote != null) accept(symbol, quote);
         }
-      }),
-    );
+      } on Object catch (error) {
+        reject(error);
+      }
+    } else {
+      await Future.wait(page.map((symbol) async {
+        try {
+          accept(symbol, await (widget.statsLoader ?? _market.load)(symbol.code)
+              .timeout(const Duration(seconds: 8)));
+        } on Object catch (error) {
+          reject(error);
+        }
+      }));
+    }
     _quoteRequestActive = false;
     if (!current()) {
       if (mounted && widget.marketRefreshEnabled && _marketVisible) {
@@ -192,6 +285,7 @@ class _Preview34ShellState extends State<Preview34Shell>
     _stopQuoteCycle();
     _cancelQuoteExpiry();
     _market.close();
+    _catalogReader.close();
     _watch.dispose();
     _research.dispose();
     _ctrader.dispose();
@@ -201,13 +295,21 @@ class _Preview34ShellState extends State<Preview34Shell>
 
   void _select(int index) {
     final wasVisible = _marketVisible;
+    final previousTab = _tab;
     setState(() => _tab = index);
     if (!widget.marketRefreshEnabled) {
       if (index == 0) unawaited(_refresh());
       return;
     }
     if (wasVisible && !_marketVisible) _stopQuoteCycle();
-    if (!wasVisible && _marketVisible) unawaited(_refresh());
+    if (!wasVisible && _marketVisible) {
+      unawaited(_loadCatalog());
+      unawaited(_refresh());
+    } else if (_marketVisible && previousTab != index && _catalogEnabled) {
+      _stopQuoteCycle();
+      unawaited(_loadCatalog());
+      unawaited(_refresh());
+    }
   }
 
   @override
@@ -232,7 +334,7 @@ class _Preview34ShellState extends State<Preview34Shell>
               watch: _watch,
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
-              onRefresh: () => unawaited(_refresh(manual: true)),
+              onRefresh: _manualRefresh,
               showSpotHealth: widget.marketRefreshEnabled,
               spotFailure: _spotFailure,
               onSelected: _openSymbol,
@@ -273,10 +375,13 @@ class _Preview34ShellState extends State<Preview34Shell>
             ),
             Preview34MarketsBrowse(
               active: _tab == 3,
+              spotCatalog: _spotCatalog,
+              catalogStatus: _catalogStatus,
+              onVisibleMarkets: _catalogEnabled ? _visibleMarketsChanged : null,
               watch: _watch,
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
-              onRefresh: () => unawaited(_refresh(manual: true)),
+              onRefresh: _manualRefresh,
               showSpotHealth: widget.marketRefreshEnabled,
               spotFailure: _spotFailure,
               onChart: _openSymbol,
@@ -428,6 +533,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     // unexpectedly opening the one symbol that happens to survive a filter.
     final matching = previewFindSymbols(
       raw,
+      extra: widget.watch.spotCatalog,
       category: _effectiveCategory,
     ).map((symbol) => (symbol.source, symbol.code)).toSet();
     final eligible = widget.watch
@@ -652,7 +758,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     final query = _query.trim();
     final matches = query.isEmpty
         ? null
-        : previewFindSymbols(query, category: _effectiveCategory)
+        : previewFindSymbols(query, category: _effectiveCategory, extra: widget.watch.spotCatalog)
             .map((s) => (s.source, s.code)).toSet();
     return widget.watch.visible(
       favoritesOnly: _effectiveOnly, category: _effectiveCategory,
@@ -1038,6 +1144,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                             ? null
                             : previewFindSymbols(
                                 _query,
+                                extra: widget.watch.spotCatalog,
                                 category: _effectiveCategory,
                               ).map((symbol) => (symbol.source, symbol.code)).toSet();
                         final visible = previewMarketSnapshot(

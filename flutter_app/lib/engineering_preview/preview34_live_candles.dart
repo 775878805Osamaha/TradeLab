@@ -29,9 +29,7 @@ final class Preview34LivePair {
   final String interval;
 
   static bool supports(TradeSymbol symbol, String interval) =>
-      symbol.source == TradeSource.binance &&
-      symbol.kind == InstrumentKind.crypto &&
-      const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code) &&
+      symbol.admittedPublicSpotFeed &&
       preview34Timeframes.containsKey(interval);
 
   int get durationMs => preview34Timeframes[interval]! * 60000;
