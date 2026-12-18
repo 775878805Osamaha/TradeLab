@@ -1171,7 +1171,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         title: l('نتائج المحاكاة', 'Simulation results'),
                       ),
                       if (broker.equityCurve.isNotEmpty)
-                        _EquityCurve(points: broker.equityCurve),
+                        PreviewDeepEquityCurve(points: broker.equityCurve),
                       PreviewRow(
                         key: const Key('deep-monthly-risk'),
                         title: l('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
@@ -1295,23 +1295,23 @@ class _DateRange extends StatelessWidget {
 
 /// Only completed worker samples can enter the result view. Their timestamps,
 /// not their list offsets, place them on the time axis.
-class _EquityCurve extends StatefulWidget {
-  const _EquityCurve({required this.points});
+class PreviewDeepEquityCurve extends StatefulWidget {
+  const PreviewDeepEquityCurve({super.key, required this.points});
 
   final List<PreviewDeepEquityPoint> points;
 
   @override
-  State<_EquityCurve> createState() => _EquityCurveState();
+  State<PreviewDeepEquityCurve> createState() => _EquityCurveState();
 }
 
-class _EquityCurveState extends State<_EquityCurve> {
+class _EquityCurveState extends State<PreviewDeepEquityCurve> {
   int? _selection, _anchor;
   bool _lookingUp = false;
   bool _drawdown = false;
   List<PreviewDeepEquityPoint> get points => widget.points;
 
   @override
-  void didUpdateWidget(covariant _EquityCurve oldWidget) {
+  void didUpdateWidget(covariant PreviewDeepEquityCurve oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.points, points)) {
       _selection = _anchor = null;

@@ -189,9 +189,14 @@ void main() {
       await tester.tap(k('deep-run'));
       await tester.pump();
       expect(driver.starts, 1);
-      driver.finish(broker: const PreviewDeepBrokerSummary(
+      driver.finish(broker: PreviewDeepBrokerSummary(
         fills: 48, closedTrades: 24, equity: '10', netProfit: '1',
         openProfit: '0', maxDrawdown: '1',
+        equityCurve: [
+          (openMs: driver.request.start.millisecondsSinceEpoch, equity: 9.0, drawdown: 0.0),
+          (openMs: driver.request.end.millisecondsSinceEpoch - 86400000,
+           equity: 10.0, drawdown: 0.0),
+        ],
       ));
       await tester.pumpAndSettle();
       expect(store.keys, ['saved']);
@@ -219,6 +224,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(language == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24'),
           findsOneWidget);
+      expect(k('quant-native-same-run-curve'), findsOneWidget);
+      final curve = tester.widget<PreviewDeepEquityCurve>(k('quant-native-same-run-curve'));
+      expect(curve.points, same(receipt.broker!.equityCurve));
       expect(acquisitions, 1);
     });
   }

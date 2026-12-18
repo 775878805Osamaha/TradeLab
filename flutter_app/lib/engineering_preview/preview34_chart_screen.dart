@@ -2610,14 +2610,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         workspace == null || minutes == null) return;
     final stamp = _context;
     final symbol = _symbol;
-    final fixture = _fixture;
     final interval = _interval;
     final frame = minutes * 60000;
     final store = QuantNativeReportStore();
     bool current() => mounted && widget.active && _current(stamp) &&
         _quantNativeAvailable && identical(_native, session) &&
-        identical(_symbol, symbol) && identical(_fixture, fixture) &&
+        identical(_symbol, symbol) &&
         identical(_workspace, workspace) && _interval == interval;
+    // Closed Spot candles can roll forward during the modal. This run is
+    // tied to the verified archive mount, not the live preview row objects.
     await Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => Preview34QuantNativeEntry(
         scripts: workspace.scripts, symbol: symbol.code, interval: interval,

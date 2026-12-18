@@ -227,7 +227,12 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
                 ),
               ),
             ],
-            SelectableText(report.sha256),
+            if (broker != null && broker.equityCurve.isNotEmpty)
+              PreviewDeepEquityCurve(
+                key: const Key('quant-native-same-run-curve'),
+                points: broker.equityCurve,
+              ),
+            SelectableText(report.sha256, textDirection: TextDirection.ltr),
           ],
         ],
       ),
