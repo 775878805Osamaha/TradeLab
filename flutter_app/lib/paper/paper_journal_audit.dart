@@ -11,6 +11,9 @@ typedef PaperJournalAudit = ({
   double gross,
   double recordedClosedFees,
   double net,
+  int profitable,
+  int losing,
+  int breakEven,
   PaperSideAudit long,
   PaperSideAudit short,
 });
@@ -21,6 +24,7 @@ PaperJournalAudit reconcilePaperJournal(
   required String symbol,
 }) {
   var open = 0, closed = 0;
+  var profitable = 0, losing = 0, breakEven = 0;
   var gross = 0.0, fees = 0.0, net = 0.0;
   final identities = <int>{};
   const none = (open: 0, closed: 0, gross: 0.0, fees: 0.0, net: 0.0);
@@ -61,7 +65,15 @@ PaperJournalAudit reconcilePaperJournal(
       closed++;
       gross += tradeGross;
       fees += entry.fee;
-      net += entry.realizedPnl;
+      final realized = entry.realizedPnl;
+      net += realized;
+      if (realized > 0) {
+        profitable++;
+      } else if (realized < 0) {
+        losing++;
+      } else {
+        breakEven++;
+      }
       if (!gross.isFinite || !fees.isFinite || !net.isFinite) {
         throw const FormatException(
           'Paper reconciliation exceeds numeric range',
@@ -75,6 +87,9 @@ PaperJournalAudit reconcilePaperJournal(
     gross: gross,
     recordedClosedFees: fees,
     net: net,
+    profitable: profitable,
+    losing: losing,
+    breakEven: breakEven,
     long: long,
     short: short,
   );
@@ -93,7 +108,7 @@ String encodePaperJournalAudit(
     symbol: symbol,
   );
   return const JsonEncoder.withIndent('  ').convert({
-    'schema': 'tradelab.paper_journal_summary.v2',
+    'schema': 'tradelab.paper_journal_summary.v3',
     'source': 'device_local_simulation',
     'symbol': symbol,
     'open_count': audit.open,
@@ -101,6 +116,14 @@ String encodePaperJournalAudit(
     'gross_realized': audit.gross,
     'recorded_closed_fees': audit.recordedClosedFees,
     'net_realized': audit.net,
+    'closed_outcomes': {
+      'profitable': audit.profitable,
+      'losing': audit.losing,
+      'break_even': audit.breakEven,
+      'profitable_fraction': audit.closed == 0
+          ? null
+          : audit.profitable / audit.closed,
+    },
     'sides': {
       for (final (name, side) in [('long', audit.long), ('short', audit.short)])
         name: {

@@ -88,11 +88,15 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
         accountKey: 'local:guest',
         symbol: widget.symbol.code,
       );
+      final rate = audit.closed == 0
+          ? '—'
+          : '${(100 * audit.profitable / audit.closed).toStringAsFixed(1)}%';
       return l(
         'مفتوحة: ${audit.open} · مغلقة: ${audit.closed}\n'
             'إجمالي الربح والخسارة: ${audit.gross}\n'
             'رسوم الإغلاقات المسجلة: ${audit.recordedClosedFees}\n'
             'صافي المحقق: ${audit.net}\n'
+            'الإغلاقات بعد الرسوم: ${audit.profitable} رابحة · ${audit.losing} خاسرة · ${audit.breakEven} تعادل · نسبة الربح: $rate\n'
             'شراء: ${audit.long.closed} مغلقة · رسوم ${audit.long.fees} · صافي ${audit.long.net}\n'
             'بيع: ${audit.short.closed} مغلقة · رسوم ${audit.short.fees} · صافي ${audit.short.net}\n'
             'القيود المحلية فقط؛ لا يتضمن أسعار المراكز المفتوحة أو أوامر وقف أو موافقة مخاطر.',
@@ -100,6 +104,7 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
             'Gross P/L: ${audit.gross}\n'
             'Recorded closed fees: ${audit.recordedClosedFees}\n'
             'Net realized: ${audit.net}\n'
+            'Closes after fees: ${audit.profitable} wins · ${audit.losing} losses · ${audit.breakEven} flat · Win rate: $rate\n'
             'Long: ${audit.long.closed} closed · Fees ${audit.long.fees} · Net ${audit.long.net}\n'
             'Short: ${audit.short.closed} closed · Fees ${audit.short.fees} · Net ${audit.short.net}\n'
             'Local entries only; no open-position valuation, stop orders or risk approval.',
