@@ -52,6 +52,31 @@ BinanceTradeRange _snapshot(List<Map<String, Object>> raw,
         cutoffUtcMs: cutoff);
 
 void main() {
+  test('Range and Renko ruler emits witnessed UTC times without duplicate labels', () {
+    final epoch = DateTime.utc(2026, 1, 1, 23, 59, 59).millisecondsSinceEpoch;
+    List<(int, String)> ticks(List<int> offsets, {int first = 0, int? end}) =>
+      preview34ObservedTradeAxisTicks(
+        barCount: offsets.length, first: first, end: end ?? offsets.length,
+        step: 110,
+        timeAt: (i) {
+          expect(i >= first && i < (end ?? offsets.length), isTrue);
+          return epoch + offsets[i];
+        },
+      ).toList();
+
+    expect(ticks([0, 0, 0, 0]), [(0, '23:59:59')]);
+    expect(ticks([0, 0, 250, 250, 600]), [
+      (0, '23:59:59.000'), (2, '23:59:59.250'), (4, '23:59:59.600'),
+    ]);
+    expect(ticks([0, 500, 1000, 1000]), [
+      (0, '01-01 23:59:59'), (2, '01-02 00:00:00'),
+    ]);
+    expect(ticks([0, 200, 200, 1000], first: 1, end: 3), [
+      (1, '23:59:59'),
+    ]);
+    expect(ticks([0], end: 0), isEmpty);
+  });
+
   testWidgets('Range Bar lists its exact prints, Renko offers no path',
       (t) async {
     final snapshot = _snapshot([

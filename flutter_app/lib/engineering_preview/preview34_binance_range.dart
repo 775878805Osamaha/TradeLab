@@ -840,6 +840,35 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   }
 }
 
+/// Samples timestamps only from the bars in this painted window. A source
+/// trade can yield several synthetic bricks; one instant gets one axis label,
+/// while brick inspection still exposes the original exact market trade.
+Iterable<(int, String)> preview34ObservedTradeAxisTicks({
+  required int barCount,
+  required int first,
+  required int end,
+  required double step,
+  required int Function(int) timeAt,
+}) sync* {
+  if (first < 0 || end <= first || end > barCount ||
+      !step.isFinite || step <= 0) return;
+  final firstMs = timeAt(first), lastMs = timeAt(end - 1);
+  final crossesDay = firstMs ~/ 86400000 != lastMs ~/ 86400000;
+  final subsecond = firstMs != lastMs && firstMs ~/ 1000 == lastMs ~/ 1000;
+  final spacing = crossesDay ? 100.0 : subsecond ? 85.0 : 69.0;
+  final stride = (spacing / step).clamp(1, barCount).ceil();
+  final seen = <int>{};
+  for (var i = first; i < end; i++) {
+    if ((barCount - i - 1) % stride != 0 && i != end - 1) continue;
+    final ms = timeAt(i);
+    if (!seen.add(subsecond ? ms : ms ~/ 1000)) continue;
+    final iso = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
+        .toIso8601String();
+    final clock = iso.substring(11, subsecond ? 23 : 19);
+    yield (i, crossesDay ? '${iso.substring(5, 10)} $clock' : clock);
+  }
+}
+
 class _RangePainter extends CustomPainter {
   const _RangePainter(this.bars, this.selected, this.step, this.y, this.accent,
       this.grid, this.labels, this.first, this.end, this.renko);
@@ -877,24 +906,24 @@ class _RangePainter extends CustomPainter {
           Rect.fromLTRB(
               x - width / 2, top, x + width / 2, math.max(top + 1, bottom)),
           paint);
-      if ((bars.length - i - 1) % (69 / step).ceil() == 0) {
-        final utc = DateTime.fromMillisecondsSinceEpoch(bar.utcMs, isUtc: true);
-        String two(int value) => value.toString().padLeft(2, '0');
-        final label = TextPainter(
-            textDirection: TextDirection.ltr,
-            text: TextSpan(
-                text: '${two(utc.hour)}:${two(utc.minute)}:${two(utc.second)}',
-                style: TextStyle(
-                    color: labels, fontSize: 10, fontFamily: 'sans-serif')))
-          ..layout();
-        label.paint(
-            canvas,
-            Offset(
-                (x - label.width / 2)
-                    .clamp(0.0, math.max(0, size.width - label.width)),
-                size.height - 17));
-        label.dispose();
+    }
+    var lastRight = -double.infinity;
+    for (final (index, text) in preview34ObservedTradeAxisTicks(
+        barCount: bars.length, first: first, end: end, step: step,
+        timeAt: (i) => bars[i].utcMs)) {
+      final x = (index + .5) * step;
+      final label = TextPainter(
+          textDirection: TextDirection.ltr,
+          text: TextSpan(text: text, style: TextStyle(
+              color: labels, fontSize: 10, fontFamily: 'sans-serif')))
+        ..layout();
+      final left = (x - label.width / 2)
+          .clamp(0.0, math.max(0, size.width - label.width)).toDouble();
+      if (label.width <= size.width && left >= lastRight + 6) {
+        label.paint(canvas, Offset(left, size.height - 17));
+        lastRight = left + label.width;
       }
+      label.dispose();
     }
   }
 
