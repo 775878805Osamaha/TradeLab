@@ -5,8 +5,8 @@ import os
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from math import expm1, fsum, log1p
-from statistics import StatisticsError, correlation, stdev
+from math import expm1, fsum, isclose, isfinite, log1p
+from statistics import StatisticsError, correlation, covariance, stdev
 
 from lab import Idea
 from market_data import load_dataset
@@ -21,7 +21,33 @@ class PortfolioInput:
     manifest_sha256: str
 
 
-def _benchmark(sleeves, cutoff):
+def _variance_attribution(sleeves, grid, start, stop):
+    legs = [sleeve.returns[start:stop] for sleeve in sleeves]
+    portfolio = [fsum(row) / len(legs) for row in zip(*legs, strict=True)]
+    variance = stdev(portfolio) ** 2
+    parts = [covariance(leg, portfolio) / len(legs) for leg in legs]
+    if not isclose(fsum(parts), variance, rel_tol=1e-9, abs_tol=1e-20):
+        raise AllocationBlocked("variance contributions failed reconciliation")
+    shares = (None,) * len(parts) if variance == 0 else tuple(v / variance for v in parts)
+    if not all(value is None or isfinite(value) for value in shares):
+        raise AllocationBlocked("nonfinite portfolio variance shares")
+    return {
+        "bars": len(portfolio),
+        "start_close": grid[start].isoformat(),
+        "end_close": grid[stop - 1].isoformat(),
+        "portfolio_returns_sha256": _digest(portfolio),
+        "variance_per_bar": variance,
+        "sleeves": [
+            {"strategy_id": sleeve.strategy_id,
+             "strategy_revision_sha256": sleeve.strategy_revision_sha256,
+             "returns_sha256": _digest(leg),
+             "variance_contribution": part, "variance_share": share}
+            for sleeve, leg, part, share in zip(sleeves, legs, parts, shares, strict=True)
+        ],
+    }
+
+
+def _benchmark(sleeves, cutoff, *, risk_attribution=False):
     """Fixed equal exposure for comparison only; no fitting or approval."""
     grid, ntrain = _validate(sleeves, cutoff)
     if len({s.exposure_group for s in sleeves}) != len(sleeves):
@@ -46,7 +72,7 @@ def _benchmark(sleeves, cutoff):
             return correlation(a,b)
         except StatisticsError:
             return None  # Undefined for an inactive sleeve; not zero.
-    return {"schema":"tradelab.quant.equal_weight_reference.v1",
+    report = {"schema":"tradelab.quant.equal_weight_reference.v1",
             "model":"fixed equal target weights each bar; sleeve simulator costs included; portfolio rebalance costs excluded",
             "annualization":"none",
             "bar_seconds":(grid[1]-grid[0]).total_seconds(),
@@ -58,10 +84,20 @@ def _benchmark(sleeves, cutoff):
                             "data_sha256":s.data_sha256,"manifest_sha256":s.manifest_sha256}
                            for s in sleeves],
             "risk_approval":False, "execution_allowed":False}
+    if risk_attribution:
+        report["variance_attribution"] = {
+            "method": "sample covariance of each sleeve with the fixed portfolio, times fixed weight",
+            "basis": "unannualized per-bar development returns",
+            "training": _variance_attribution(sleeves, grid, 0, ntrain),
+            "evaluation": _variance_attribution(sleeves, grid, ntrain, len(grid)),
+        }
+    return report
 
 
-def run_diagnostic(primary, additional, *, study_bars, benchmark_only=False):
+def run_diagnostic(primary, additional, *, study_bars, benchmark_only=False, risk_attribution=False):
     """Fit only on study train; evaluate on development validation, not final."""
+    if risk_attribution and not benchmark_only:
+        raise AllocationBlocked("variance attribution requires fixed equal weights")
     sources = (primary, *tuple(additional))
     if not 2 <= len(sources) <= 8:
         raise AllocationBlocked("diagnostic requires 2–8 owner-pinned development sources")
@@ -77,7 +113,8 @@ def run_diagnostic(primary, additional, *, study_bars, benchmark_only=False):
         # One fixed rule per source. No candidate selection or retuning here.
         sleeves.append(returns_for_strategy(data, Idea(4, 10, 0.), strategy_id=f"diagnostic-{index+1}"))
     cutoff = sleeves[0].closes[train_rows-1]
-    report = _benchmark(sleeves, cutoff) if benchmark_only else allocate(sleeves, train_through=cutoff)
+    report = (_benchmark(sleeves, cutoff, risk_attribution=risk_attribution)
+              if benchmark_only else allocate(sleeves, train_through=cutoff))
     if (report["risk_approval"] is not False or report["execution_allowed"] is not False
             or report["evaluation"]["weights_refit"] is not False):
         raise RuntimeError("portfolio diagnostic unexpectedly exceeded development scope")
@@ -100,12 +137,15 @@ def main():
                         metavar=("CSV", "MANIFEST", "CSV_SHA256", "MANIFEST_SHA256"))
     parser.add_argument("--study-bars", required=True, type=int,
                         help="declared study length; input must already contain only its 80%% development prefix")
+    parser.add_argument("--risk-attribution", action="store_true",
+                        help="add variance contributions on synchronized development returns")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     sources = [PortfolioInput(Path(csv), Path(manifest), data_sha, manifest_sha)
                for csv, manifest, data_sha, manifest_sha in args.source]
     try:
-        report = run_diagnostic(sources[0], sources[1:], study_bars=args.study_bars, benchmark_only=True)
+        report = run_diagnostic(sources[0], sources[1:], study_bars=args.study_bars,
+                                benchmark_only=True, risk_attribution=args.risk_attribution)
         digest = write_report(report, args.output)
     except (ValueError, OSError, ArithmeticError):
         parser.error("benchmark input, simulation or new output rejected")

@@ -1,17 +1,18 @@
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import csv
 from hashlib import sha256
 from importlib.util import find_spec
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import random
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from desk_portfolio import PortfolioInput, run_diagnostic
+from desk_portfolio import PortfolioInput, _variance_attribution, run_diagnostic
 from portfolio_research import AllocationBlocked
 
 
@@ -37,6 +38,56 @@ def make_sample(root, symbol, seed, n=400, offset=0):
 
 
 class DeskPortfolioTests(unittest.TestCase):
+    def test_variance_attribution_allows_hedges_and_never_invents_shares(self):
+        grid = [datetime(2025, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=i)
+                for i in range(4)]
+        def sleeve(name, values):
+            return SimpleNamespace(strategy_id=name, strategy_revision_sha256=name * 64,
+                                   returns=values)
+        first = sleeve("a", (.06, -.06, .06, -.06))
+        hedge = sleeve("b", (-.02, .02, -.02, .02))
+        report = _variance_attribution([first, hedge], grid, 0, 4)
+        self.assertAlmostEqual(report["variance_per_bar"], 4 * .02 ** 2 / 3)
+        self.assertAlmostEqual(report["sleeves"][0]["variance_share"], 1.5)
+        self.assertAlmostEqual(report["sleeves"][1]["variance_share"], -.5)
+        mirrored = sleeve("b", tuple(-x for x in first.returns))
+        flat = _variance_attribution([first, mirrored], grid, 0, 4)
+        self.assertEqual(flat["variance_per_bar"], 0)
+        self.assertEqual([row["variance_share"] for row in flat["sleeves"]], [None, None])
+
+    def test_attribution_cli_binds_separate_windows_and_exact_bytes(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            inputs = [make_sample(root, "BTCUSDT", 1), make_sample(root, "ETHUSDT", 2)]
+            command = [sys.executable, str(Path(__file__).with_name("desk_portfolio.py")),
+                       "--study-bars", "500", "--risk-attribution"]
+            for source in inputs:
+                command.extend(["--source", str(source.csv), str(source.manifest),
+                                source.csv_sha256, source.manifest_sha256])
+            bodies = []
+            for name in ("a.json", "b.json"):
+                route = root / name
+                wire = json.loads(subprocess.check_output([*command, "--output", str(route)]))
+                bodies.append(route.read_bytes())
+                self.assertEqual(wire["sha256"], sha256(bodies[-1]).hexdigest())
+            self.assertEqual(*bodies)
+            report = json.loads(bodies[0])
+            attribution = report.pop("variance_attribution")
+            self.assertEqual(report, run_diagnostic(inputs[0], inputs[1:],
+                                                    study_bars=500, benchmark_only=True))
+            for window, benchmark in ((attribution["training"], report["train"]),
+                                      (attribution["evaluation"], report["evaluation"]["benchmark"])):
+                self.assertEqual(window["bars"], benchmark["bars"])
+                self.assertEqual(window["portfolio_returns_sha256"], benchmark["returns_sha256"])
+                self.assertEqual(window["start_close"], benchmark["start_close"])
+                self.assertEqual(window["end_close"], benchmark["end_close"])
+                self.assertAlmostEqual(sum(row["variance_contribution"] for row in window["sleeves"]),
+                                       benchmark["stddev_per_bar"] ** 2)
+            self.assertLess(attribution["training"]["end_close"], attribution["evaluation"]["start_close"])
+            self.assertFalse(report["risk_approval"])
+            with self.assertRaisesRegex(AllocationBlocked, "fixed equal weights"):
+                run_diagnostic(inputs[0], inputs[1:], study_bars=500, risk_attribution=True)
+
     def test_owner_pins_and_exact_partition_required(self):
         with TemporaryDirectory() as temp:
             root=Path(temp)
