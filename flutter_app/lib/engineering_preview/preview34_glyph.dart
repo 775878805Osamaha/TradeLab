@@ -49,6 +49,9 @@ class PreviewGlyph extends StatelessWidget {
     Icons.visibility_off_outlined,
     Icons.search,
     Icons.sort,
+    Icons.flag_outlined,
+    Icons.compare_arrows,
+    Icons.event,
     Icons.code,
     Icons.history,
     Icons.close,
@@ -227,6 +230,19 @@ class _GlyphPainter extends CustomPainter {
       case Icons.folder_open_outlined:
         p([3, 18.5, 3, 6, 9, 6, 11, 8, 19, 8, 19, 11]);
         p([3, 18.5, 6, 11, 22, 11, 19, 18.5], close: true);
+      case Icons.flag_outlined:
+        p([6, 21, 6, 4, 12, 4, 14, 7, 20, 7, 20, 15, 13, 15, 11, 12, 6, 12]);
+      case Icons.compare_arrows:
+        p([4, 8, 19, 8]);
+        p([16, 5, 19, 8, 16, 11]);
+        p([20, 16, 5, 16]);
+        p([8, 13, 5, 16, 8, 19]);
+      case Icons.event:
+        rect(4, 5, 16, 15, 2);
+        p([4, 10, 20, 10]);
+        p([8, 3, 8, 7]);
+        p([16, 3, 16, 7]);
+        rect(9, 13, 5, 4, .5);
       case Icons.sort:
         p([4, 6, 20, 6]);
         p([4, 12, 15, 12]);

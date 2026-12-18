@@ -46,7 +46,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   Preview34ReplayEquityComparison? _comparison;
   Timer? _playbackTimer;
   bool _playing = false, _playbackSeek = false;
-  bool _foreground = true;
+  bool _foreground = true, _manualResume = false;
   int _speed = 1;
   static const _speeds = [1, 2, 4];
 
@@ -67,7 +67,10 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       _foreground = foreground;
       // Ordinary seeks may retire normally. No playback can start while
       // backgrounded, and foregrounding never restarts it automatically.
-      if (!_foreground) _stopPlayback();
+      if (!_foreground) {
+        if (_playing || _playbackSeek) _manualResume = true;
+        _stopPlayback();
+      }
     });
     // A late autoplay frame must not move the last visible cursor. This
     // uses the same worker retirement as the explicit Pause action and
@@ -127,7 +130,10 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       }
       return;
     }
-    setState(() => _playing = true);
+    setState(() {
+      _manualResume = false;
+      _playing = true;
+    });
     _schedulePlayback();
   }
 
@@ -343,6 +349,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       _rows = const [];
       _outcome = null;
       _target = _playbackStop = null;
+      _manualResume = false;
       _retiring = _busy = _failed = _visible = _saving = _saveFailed =
           _reopenFailed = _reopening = _comparing = _compareFailed =
               _playbackSeek = false;
@@ -409,6 +416,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       if (position >= driver.sealedThroughMs) {
         return l('بلغ نهاية الأرشيف', 'Archive end reached');
       }
+      if (_manualResume) return l('استأنف يدويًا', 'Tap Play');
       return l('متوقف مؤقتًا', 'Paused');
     }
 
@@ -594,7 +602,9 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                 icon: _playing ? Icons.pause : Icons.play_arrow,
                 label: _playing
                     ? l('إيقاف التشغيل مؤقتًا', 'Pause playback')
-                    : l('تشغيل Replay', 'Play Replay'),
+                    : _manualResume
+                        ? l('استئناف Replay', 'Resume Replay')
+                        : l('تشغيل Replay', 'Play Replay'),
                 onPressed: _playing || canPlay ? _togglePlayback : null,
               ),
               PreviewAction(

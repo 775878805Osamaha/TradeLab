@@ -444,6 +444,12 @@ void main() {
     // Backgrounding cancels only autoplay, leaving the manually confirmed
     // frame on screen. Resuming must request that same successor again.
     expect(shown(), first + step);
+    expect(tester.widget<Text>(status).data, 'Tap Play');
+    expect(tester.getRect(find.byType(PineWorkspaceChart)), rect);
+    expect(tester.widget<PreviewAction>(by('preview34-deep-replay-play')).label,
+        'Resume Replay');
+    expect(find.descendant(of: by('preview34-replay-set-stop'),
+        matching: find.byType(Icon)), findsNothing);
     await tap('preview34-deep-replay-play');
     await tester.pump(const Duration(seconds: 1));
     expect(driver.requests.map((r) => r.$1),
@@ -451,6 +457,7 @@ void main() {
     driver.requests.last.$2.complete([bar(first + 2 * step)]);
     await tester.pump();
     expect(shown(), first + 2 * step);
+    expect(tester.widget<Text>(status).data, 'Playing');
     await tester.pump(const Duration(seconds: 1));
     expect(driver.requests.last.$1, stop);
     driver.requests.last.$2.complete([bar(stop)]);

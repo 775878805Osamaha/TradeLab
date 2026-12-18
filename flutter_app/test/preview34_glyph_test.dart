@@ -9,6 +9,9 @@ void main() {
     final sample = [
       Icons.search,
       Icons.sort,
+      Icons.flag_outlined,
+      Icons.compare_arrows,
+      Icons.event,
       Icons.show_chart,
       Icons.bookmark_border,
       Icons.content_copy,
@@ -24,7 +27,7 @@ void main() {
     ];
     expect(sample.every(PreviewGlyph.supported.contains), isTrue);
     await tester.pumpWidget(MaterialApp(
-        home: Row(children: [
+        home: Wrap(children: [
       for (var i = 0; i < sample.length; i++)
         PreviewGlyph(sample[i], key: ValueKey(i), color: Colors.white),
     ])));
