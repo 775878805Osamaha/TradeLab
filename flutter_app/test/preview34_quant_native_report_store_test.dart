@@ -248,7 +248,7 @@ void main() {
       await tester.ensureVisible(fingerprints);
       await tester.tap(fingerprints);
       await tester.pumpAndSettle();
-      final provenance = report!.marketProvenance!;
+      final provenance = report.marketProvenance!;
       final fields = tester.widgetList<SelectableText>(
         find.byType(SelectableText),
       );
