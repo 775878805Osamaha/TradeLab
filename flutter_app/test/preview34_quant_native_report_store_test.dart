@@ -123,7 +123,7 @@ void main() {
   for (final code in ['ar', 'en']) {
     testWidgets('render actual signed Quant run and fresh reopen in $code',
         (tester) async {
-      debugPrintSynchronously('native Quant $code: load fonts');
+      stderr.writeln('native Quant $code: load fonts');
       final wire = jsonDecode(File(fixturePath).readAsStringSync()) as Map<String, dynamic>;
       final script = _script(code: wire['source'] as String, inputs: const {});
       tester.view.devicePixelRatio = 1;
@@ -138,7 +138,7 @@ void main() {
         }
       });
       FlutterSecureStorage.setMockInitialValues({});
-      debugPrintSynchronously('native Quant $code: mount app');
+      stderr.writeln('native Quant $code: mount app');
       const surface = ValueKey('quant-native-evidence');
       Finder keyed(String key) => find.byKey(ValueKey(key));
       Future<void> capture(String name, Finder anchor) async {
@@ -200,7 +200,7 @@ void main() {
       await tester.ensureVisible(keyed('deep-run'));
       await tester.tap(keyed('deep-run'));
       await tester.pumpAndSettle();
-      debugPrintSynchronously('native Quant $code: read stored receipt');
+      stderr.writeln('native Quant $code: read stored receipt');
       // Channel completion may be scheduled on the real Dart event loop.
       // Do not await that completion while the widget clock is frozen.
       final report = await tester.runAsync(() =>
@@ -210,7 +210,7 @@ void main() {
       expect(report?.processed, 400);
       expect(report?.broker?.closedTrades, 24);
       expect(report?.broker?.equityCurve, hasLength(256));
-      debugPrintSynchronously('native Quant $code: capture executed route');
+      stderr.writeln('native Quant $code: capture executed route');
       await capture('native-run', keyed('deep-run-status'));
       final back = keyed('deep-back');
       expect(back, findsOneWidget);
@@ -225,7 +225,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(keyed('quant-native-reopen'));
       await tester.pumpAndSettle();
-      debugPrintSynchronously('native Quant $code: capture reopened route');
+      stderr.writeln('native Quant $code: capture reopened route');
       await capture('native-reopen', closed);
     }, skip: render == null || fixturePath.isEmpty);
   }
