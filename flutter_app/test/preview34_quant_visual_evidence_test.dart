@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_forward_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_role_receipt.dart';
@@ -110,8 +111,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       const witness = ValueKey('quant-image');
-      await tester.pumpWidget(
-        RepaintBoundary(
+      final shell = RepaintBoundary(
           key: witness,
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
@@ -126,8 +126,8 @@ void main() {
             ),
             home: const Preview34QuantIntentScreen(),
           ),
-        ),
       );
+      await tester.pumpWidget(shell);
       await tester.pumpAndSettle();
 
       Future<void> capture(String name) async {
@@ -212,6 +212,43 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('quant-risk-open')).hitTestable(), findsOneWidget);
+
+      // A forward run belongs to a different backtest and must not render
+      // until its exact parent is reopened from local secure storage.
+      const storage = FlutterSecureStorage();
+      final forward = File('$fixtures/forward.json').readAsStringSync();
+      await storage.write(key: QuantForwardScreen.storageKey, value: forward);
+      final openForward = find.byKey(const Key('quant-forward-open'));
+      final result = find.byKey(const Key('quant-forward-result'));
+      await tester.tap(openForward);
+      await tester.pumpAndSettle();
+      expect(result, findsNothing);
+      final forwardAppBar = find.byType(AppBar).hitTestable();
+      expect(forwardAppBar, findsOneWidget);
+      final localizations = MaterialLocalizations.of(tester.element(forwardAppBar));
+      final back = find.byTooltip(localizations.backButtonTooltip).hitTestable();
+      expect(back, findsOneWidget);
+      await tester.tap(back);
+      await tester.pumpAndSettle();
+      expect(openForward.hitTestable(), findsOneWidget);
+
+      await storage.write(key: Preview34QuantIntentScreen.storageKey,
+          value: File('$fixtures/forward-parent.json').readAsStringSync());
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(shell);
+      await tester.pumpAndSettle();
+      await tester.tap(openForward);
+      await tester.pumpAndSettle();
+      expect(result.hitTestable(), findsOneWidget);
+      final stats = tester.widget<Text>(result).data!;
+      expect(stats, contains(code == 'ar' ? '195 من 400' : '195 of 400'));
+      expect(stats, contains(code == 'ar' ? '1 صفقة مغلقة' : '1 closed trades'));
+      expect(find.text(code == 'ar'
+          ? 'بيانات تطوير سبق إتاحتها؛ ليست عينة مستقلة.'
+          : 'Previously available development data; not out-of-sample.')
+          .hitTestable(), findsOneWidget);
+      expect(await storage.read(key: QuantForwardScreen.storageKey), forward);
+      await capture('forward');
 
 
     }, skip: fixtures == null || render == null);

@@ -78,6 +78,8 @@ jobs:
           flutter test --reporter expanded test/pine_drawing_object_manager_test.dart
           test -s "$TRADELAB_OBJECT_RENDER/ar-filtered-hidden.png"
           test -s "$TRADELAB_OBJECT_RENDER/en-filtered-hidden.png"
+          test -s "$TRADELAB_OBJECT_RENDER/ar-filtered-locked.png"
+          test -s "$TRADELAB_OBJECT_RENDER/en-filtered-locked.png"
           python ../scripts/stamp_flutter_evidence.py "$TRADELAB_OBJECT_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
       - name: Publish drawing object screenshots
         uses: actions/upload-artifact@v4
@@ -121,4 +123,21 @@ jobs:
         with:
           name: tradelab-deep-stopped-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/deep-stopped-evidence/
+          if-no-files-found: error
+
+      - name: Render witnessed TPO navigation in the actual pilot panel
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_TPO_WITNESS_DIR="$RUNNER_TEMP/tpo-witness-evidence"
+          mkdir "$TRADELAB_TPO_WITNESS_DIR"
+          flutter test --reporter expanded --plain-name 'moves only between witnessed times on the selected price row' test/preview34_tpo_pilot_test.dart
+          test -s "$TRADELAB_TPO_WITNESS_DIR/tpo-latest-witness.png"
+          test -s "$TRADELAB_TPO_WITNESS_DIR/tpo-earlier-witness.png"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_TPO_WITNESS_DIR" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish TPO witness navigation screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-tpo-witness-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/tpo-witness-evidence/
           if-no-files-found: error

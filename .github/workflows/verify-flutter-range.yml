@@ -83,7 +83,7 @@ jobs:
           export QUANT_RENDER="$RUNNER_TEMP/quant-render"
           mkdir "$QUANT_RENDER"
           flutter test --reporter expanded test/preview34_quant_visual_evidence_test.dart
-          for view in backtest timeline risk scout; do
+          for view in backtest timeline risk scout forward; do
             for lang in ar en; do
               test -s "$QUANT_RENDER/$view-$lang.png"
             done

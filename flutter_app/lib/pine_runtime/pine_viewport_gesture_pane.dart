@@ -2690,6 +2690,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               _drawings = [..._drawings, _fencePlotTextUpdate(drawing.copyWith())];
               return;
             }
+            if (action == _DrawingObjectAction.positionLock) {
+              _drawings = [..._drawings]..[index] =
+                  _fencePlotTextUpdate(drawing.copyWith(
+                      positionLocked: !drawing.positionLocked));
+              return;
+            }
             if (action == _DrawingObjectAction.delete) {
               _drawings = [..._drawings]..removeAt(index);
               if (selected != null && selected > index) {

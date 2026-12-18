@@ -1,6 +1,6 @@
 part of 'pine_viewport_gesture_pane.dart';
 
-enum _DrawingObjectAction { select, locate, visibility, duplicate, delete }
+enum _DrawingObjectAction { select, locate, visibility, positionLock, duplicate, delete }
 
 String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
   String l(String ar, String en) => previewLabel(context, ar, en);
@@ -308,6 +308,12 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                     ? l('إظهار الرسم', 'Show drawing')
                     : l('إخفاء الرسم', 'Hide drawing'),
                 _DrawingObjectAction.visibility),
+            action('lock',
+                drawing.positionLocked ? l('فتح القفل', 'Unlock') : l('قفل', 'Lock'),
+                drawing.positionLocked
+                    ? l('افتح قفل موضع الرسم', 'Unlock drawing position')
+                    : l('اقفل موضع الرسم', 'Lock drawing position'),
+                _DrawingObjectAction.positionLock),
             action('duplicate', l('نسخ', 'Duplicate'),
                 l('نسخ الرسم', 'Duplicate drawing'), _DrawingObjectAction.duplicate,
                 enabled: widget.canDuplicate()),

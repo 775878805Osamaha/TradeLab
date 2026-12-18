@@ -171,7 +171,7 @@ Future<void> _openForm(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
-Future<void> _snapArabic(WidgetTester t, String target) async {
+Future<void> _snapTpo(WidgetTester t, String target) async {
   final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(_root));
   final png = await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 1);
@@ -208,11 +208,30 @@ void main() {
 
   testWidgets('moves only between witnessed times on the selected price row',
       (t) async {
+    final captures = Platform.environment['TRADELAB_TPO_WITNESS_DIR'];
+    if (captures != null) {
+      t.view.physicalSize = const Size(390, 760);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.runAsync(() async {
+        final fonts = FontLoader('TpoWitness')
+          ..addFont(Future.value(ByteData.sublistView(
+            File(Platform.environment['EVIDENCE_ROBOTO']!).readAsBytesSync(),
+          )));
+        await fonts.load();
+      });
+    }
     final receipt = (await t.runAsync(
       () => _qualified((startUtcMs: _start, rowTicks: 10)),
     ))!;
-    await t.pumpWidget(MaterialApp(
-      home: Preview34TpoPilot(receipt: receipt),
+    await t.pumpWidget(RepaintBoundary(
+      key: _root,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: captures == null ? null : ThemeData(fontFamily: 'TpoWitness'),
+        home: Preview34TpoPilot(receipt: receipt),
+      ),
     ));
     await t.pumpAndSettle();
     final earlier = find.byKey(const Key('preview34-tpo-earlier-block'));
@@ -220,11 +239,21 @@ void main() {
     final witness = find.byKey(const Key('preview34-tpo-witness'));
     expect(t.widget<Text>(witness).data, contains('#1010'));
     expect(t.widget<IconButton>(later).onPressed, isNull);
+    if (captures != null) {
+      await t.ensureVisible(witness);
+      await t.pumpAndSettle();
+      await _snapTpo(t, '$captures/tpo-latest-witness.png');
+    }
     await t.ensureVisible(earlier);
     await t.tap(earlier);
     await t.pumpAndSettle();
     expect(t.widget<Text>(witness).data, contains('#1005'));
     expect(t.widget<IconButton>(earlier).onPressed, isNull);
+    if (captures != null) {
+      await t.ensureVisible(witness);
+      await t.pumpAndSettle();
+      await _snapTpo(t, '$captures/tpo-earlier-witness.png');
+    }
     await t.ensureVisible(later);
     await t.tap(later);
     await t.pumpAndSettle();
@@ -450,7 +479,7 @@ void main() {
     await t.tap(next);
     await t.pumpAndSettle();
     expect(t.widget<PreviewAction>(next).onPressed, isNull);
-    if (evidence != null) await _snapArabic(t, evidence);
+    if (evidence != null) await _snapTpo(t, evidence);
 
     final row = find.byKey(const Key('preview34-tpo-row-ticks'));
     await t.ensureVisible(row);
@@ -551,7 +580,7 @@ void main() {
 
     final coverage = find.byKey(const Key('preview34-tpo-coverage'));
     final coverageBefore = t.widget<Text>(coverage).data;
-    if (beforeImage != null) await _snapArabic(t, beforeImage);
+    if (beforeImage != null) await _snapTpo(t, beforeImage);
     await apply('0');
     expect(
         find.byKey(const Key('preview34-tpo-regroup-invalid')), findsOneWidget);
@@ -588,7 +617,7 @@ void main() {
     } else {
       expect(fineCause, findsNothing);
     }
-    if (evidence != null) await _snapArabic(t, evidence);
+    if (evidence != null) await _snapTpo(t, evidence);
     await apply('10');
     expect(t.widget<Text>(coverage).data, coverageBefore);
     expect(t.widget<Text>(witnessKey).data, sourceBefore);
@@ -625,7 +654,7 @@ void main() {
     }
     final evidenceVa = Platform.environment['TRADELAB_TPO_VALUE_AREA_EVIDENCE'];
     if (evidenceVa != null && public != null) {
-      await _snapArabic(t, evidenceVa);
+      await _snapTpo(t, evidenceVa);
     }
     Future<void> tapArea(String id) async {
       final target = find.byKey(Key('preview34-tpo-$id'));
@@ -667,7 +696,7 @@ void main() {
       if (evidenceVa != null && public != null) {
         await t.ensureVisible(witnessTime);
         await t.pumpAndSettle();
-        await _snapArabic(t, evidenceVa.replaceFirst(RegExp(r'\.png$'), '-100pct-$name.png'));
+        await _snapTpo(t, evidenceVa.replaceFirst(RegExp(r'\.png$'), '-100pct-$name.png'));
       }
     }
     final highWitness = t.widget<Text>(witnessKey).data;
