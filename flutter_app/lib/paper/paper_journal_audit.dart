@@ -3,12 +3,16 @@ import 'dart:convert';
 import 'paper_ledger.dart';
 
 /// Read-only reconciliation of persisted closes, not a broker/risk receipt.
+typedef PaperSideAudit = ({int open, int closed, double gross, double fees, double net});
+
 typedef PaperJournalAudit = ({
   int open,
   int closed,
   double gross,
   double recordedClosedFees,
   double net,
+  PaperSideAudit long,
+  PaperSideAudit short,
 });
 
 PaperJournalAudit reconcilePaperJournal(
@@ -18,16 +22,44 @@ PaperJournalAudit reconcilePaperJournal(
 }) {
   var open = 0, closed = 0;
   var gross = 0.0, fees = 0.0, net = 0.0;
+  final identities = <int>{};
+  const none = (open: 0, closed: 0, gross: 0.0, fees: 0.0, net: 0.0);
+  var long = none, short = none;
   for (final entry in entries) {
     if (entry.accountKey != accountKey || entry.symbol != symbol) continue;
-    if (entry.kind == LedgerKind.openTrade) {
-      entry.validate();
+    if (entry.kind != LedgerKind.openTrade && entry.kind != LedgerKind.closedTrade) {
+      continue;
+    }
+    entry.validate();
+    if (entry.id < 1 || !identities.add(entry.id)) {
+      throw const FormatException('Invalid or duplicate scoped paper trade id');
+    }
+    final isLong = entry.side == PaperSide.buy;
+    final side = isLong ? long : short;
+    final isClose = entry.kind == LedgerKind.closedTrade;
+    final tradeGross = isClose
+        ? (entry.exitPrice! - entry.entryPrice!) * entry.quantity! * (isLong ? 1 : -1)
+        : 0.0;
+    final next = (
+      open: side.open + (isClose ? 0 : 1),
+      closed: side.closed + (isClose ? 1 : 0),
+      gross: side.gross + tradeGross,
+      fees: side.fees + (isClose ? entry.fee : 0),
+      net: side.net + (isClose ? entry.realizedPnl : 0),
+    );
+    if (!next.gross.isFinite || !next.fees.isFinite || !next.net.isFinite) {
+      throw const FormatException('Paper side reconciliation exceeds numeric range');
+    }
+    if (isLong) {
+      long = next;
+    } else {
+      short = next;
+    }
+    if (!isClose) {
       open++;
-    } else if (entry.kind == LedgerKind.closedTrade) {
-      entry.validate();
+    } else {
       closed++;
-      final sign = entry.side == PaperSide.buy ? 1 : -1;
-      gross += (entry.exitPrice! - entry.entryPrice!) * entry.quantity! * sign;
+      gross += tradeGross;
       fees += entry.fee;
       net += entry.realizedPnl;
       if (!gross.isFinite || !fees.isFinite || !net.isFinite) {
@@ -43,6 +75,8 @@ PaperJournalAudit reconcilePaperJournal(
     gross: gross,
     recordedClosedFees: fees,
     net: net,
+    long: long,
+    short: short,
   );
 }
 
@@ -59,7 +93,7 @@ String encodePaperJournalAudit(
     symbol: symbol,
   );
   return const JsonEncoder.withIndent('  ').convert({
-    'schema': 'tradelab.paper_journal_summary.v1',
+    'schema': 'tradelab.paper_journal_summary.v2',
     'source': 'device_local_simulation',
     'symbol': symbol,
     'open_count': audit.open,
@@ -67,6 +101,16 @@ String encodePaperJournalAudit(
     'gross_realized': audit.gross,
     'recorded_closed_fees': audit.recordedClosedFees,
     'net_realized': audit.net,
+    'sides': {
+      for (final (name, side) in [('long', audit.long), ('short', audit.short)])
+        name: {
+          'open_count': side.open,
+          'closed_count': side.closed,
+          'gross_realized': side.gross,
+          'recorded_closed_fees': side.fees,
+          'net_realized': side.net,
+        },
+    },
     'unavailable': ['open_valuation', 'stop_orders', 'risk_approval'],
   });
 }

@@ -46,7 +46,9 @@ void main() {
     symbol: 'BTCUSDT',
   );
   if (audit !=
-      (open: 1, closed: 2, gross: 0.0, recordedClosedFees: 3.0, net: -3.0)) {
+      (open: 1, closed: 2, gross: 0.0, recordedClosedFees: 3.0, net: -3.0,
+       long: (open: 1, closed: 1, gross: 10.0, fees: 1.0, net: 9.0),
+       short: (open: 0, closed: 1, gross: -10.0, fees: 2.0, net: -12.0))) {
     throw StateError('unexpected audit: $audit');
   }
   final empty = reconcilePaperJournal(
@@ -54,12 +56,13 @@ void main() {
     accountKey: 'local:other',
     symbol: 'BTCUSDT',
   );
-  if (empty !=
-      (open: 0, closed: 0, gross: 0.0, recordedClosedFees: 0.0, net: 0.0)) {
+  if (empty.open != 0 || empty.closed != 0 || empty.net != 0 ||
+      empty.long.closed != 0 || empty.short.closed != 0) {
     throw StateError('account fence failed: $empty');
   }
   for (final invalid in [
     [entry(8, fee: double.nan)],
+    [entry(1), entry(1, side: PaperSide.sell)],
     [entry(9, quantity: 3e307), entry(10, quantity: 3e307)],
   ]) {
     try {
@@ -79,8 +82,8 @@ void main() {
     symbol: 'BTCUSDT',
   );
   final exported = jsonDecode(encoded) as Map<String, dynamic>;
-  if (exported.length != 9 ||
-      exported['schema'] != 'tradelab.paper_journal_summary.v1' ||
+  if (exported.length != 10 ||
+      exported['schema'] != 'tradelab.paper_journal_summary.v2' ||
       exported['source'] != 'device_local_simulation' ||
       exported['symbol'] != 'BTCUSDT' ||
       exported['open_count'] != 1 ||
@@ -88,6 +91,8 @@ void main() {
       exported['gross_realized'] != 0 ||
       exported['recorded_closed_fees'] != 3 ||
       exported['net_realized'] != -3 ||
+      exported['sides']['long']['recorded_closed_fees'] != 1 ||
+      exported['sides']['short']['net_realized'] != -12 ||
       (exported['unavailable'] as List).join(',') !=
           'open_valuation,stop_orders,risk_approval' ||
       encoded.contains('local:guest') ||
@@ -101,5 +106,5 @@ void main() {
           )) {
     throw StateError('export did not match scoped stored simulation');
   }
-  print('5 paper reconciliation and export cases passed');
+  print('6 paper reconciliation and export cases passed');
 }

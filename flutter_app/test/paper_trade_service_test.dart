@@ -158,6 +158,8 @@ void main() {
     await tester.tap(copy);
     await tester.pump();
     expect(jsonDecode(writes.single)['net_realized'], 9);
+    expect(jsonDecode(writes.single)['sides']['long']['net_realized'], 9);
+    expect(jsonDecode(writes.single)['sides']['short']['closed_count'], 0);
     expect(jsonDecode(writes.single)['recorded_closed_fees'], 1);
     final staleCallback = tester.widget<TextButton>(copy).onPressed!;
     await journal.useAccount('11');

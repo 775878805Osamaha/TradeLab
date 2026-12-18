@@ -93,11 +93,15 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
             'إجمالي الربح والخسارة: ${audit.gross}\n'
             'رسوم الإغلاقات المسجلة: ${audit.recordedClosedFees}\n'
             'صافي المحقق: ${audit.net}\n'
+            'شراء: ${audit.long.closed} مغلقة · رسوم ${audit.long.fees} · صافي ${audit.long.net}\n'
+            'بيع: ${audit.short.closed} مغلقة · رسوم ${audit.short.fees} · صافي ${audit.short.net}\n'
             'القيود المحلية فقط؛ لا يتضمن أسعار المراكز المفتوحة أو أوامر وقف أو موافقة مخاطر.',
         'Open: ${audit.open} · Closed: ${audit.closed}\n'
             'Gross P/L: ${audit.gross}\n'
             'Recorded closed fees: ${audit.recordedClosedFees}\n'
             'Net realized: ${audit.net}\n'
+            'Long: ${audit.long.closed} closed · Fees ${audit.long.fees} · Net ${audit.long.net}\n'
+            'Short: ${audit.short.closed} closed · Fees ${audit.short.fees} · Net ${audit.short.net}\n'
             'Local entries only; no open-position valuation, stop orders or risk approval.',
       );
     } on FormatException {
