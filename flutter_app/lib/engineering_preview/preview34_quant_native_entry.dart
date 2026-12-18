@@ -102,8 +102,8 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
     } on Object catch (error) {
       if (_active && identical(_selected, script)) {
         setState(() {
-          _report = null;
-          _status = error is QuantNativeReportCapacity ? 'full' : 'error';
+          _report = receipt;
+          _status = error is QuantNativeReportCapacity ? 'full' : 'unsaved';
         });
       }
     }
@@ -137,6 +137,7 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
     final s = _selected;
     String l(String ar, String en) => previewLabel(context, ar, en);
     final provenance = report.marketProvenance;
+    final saved = _status == 'saved';
     await showPreviewPanel<void>(
       context,
       l('التشخيص المتقدم والتدقيق', 'Advanced Diagnostics & Audit'),
@@ -156,8 +157,11 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
           key: const Key('quant-native-advanced-audit'),
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(l('البصمات تخص هذا التشغيل المحفوظ فقط.',
-                'These fingerprints belong to this saved run only.')),
+            Text(saved
+              ? l('البصمات تخص هذا التشغيل المحفوظ فقط.',
+                  'These fingerprints belong to this saved run only.')
+              : l('البصمات تخص نتيجة التشغيل الحالية غير المحفوظة.',
+                  'These fingerprints belong to the current unsaved run.')),
             const SizedBox(height: 8),
             field(l('بصمة التقرير', 'Report fingerprint'), report.sha256),
             if (provenance != null && provenance.valid) ...[
@@ -271,6 +275,9 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
               'امتلأت النتائج المحلية. بقيت التقارير السابقة دون تغيير.',
               'Local report storage is full. All prior reports were kept.',
             )),
+          if (_status == 'unsaved')
+            Text(l('تعذّر حفظ النتيجة. تبقى معروضة في هذه الجلسة فقط.',
+                'Could not save the result. It is visible in this session only.')),
           if (_status == 'error')
             Text(
               l(
@@ -284,8 +291,9 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
               key: const Key('quant-native-result-summary'),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  PreviewHeading(title: l('النتيجة الموثّقة المحفوظة',
-                      'Saved verified result')),
+                  PreviewHeading(title: _status == 'saved'
+                    ? l('النتيجة الموثّقة المحفوظة', 'Saved verified result')
+                    : l('نتيجة التشغيل الحالية · غير محفوظة', 'Current run · not saved')),
                   const SizedBox(height: 7),
                   Text(
                     '${report.window.start.toIso8601String()} → ${report.window.end.toIso8601String()}',

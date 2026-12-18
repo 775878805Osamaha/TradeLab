@@ -142,6 +142,7 @@ void main() {
       Zone.root.run(() => FlutterSecureStorage.setMockInitialValues({}));
       stderr.writeln('native Quant $code: mount app');
       Future<PreviewDeepReceipt?>? requestedReport;
+      var rejectSave = false;
       const surface = ValueKey('quant-native-evidence');
       Finder keyed(String key) => find.byKey(ValueKey(key));
       Future<void> capture(String name, Finder anchor) async {
@@ -187,8 +188,13 @@ void main() {
               // The store serializes writes globally. Start disk-channel
               // work outside FakeAsync so its barrier cannot be stranded
               // when the visual test changes locale or evicts its widget tree.
-              save: (s, receipt) => Zone.root.run(() => store.save(symbol: 'BTCUSDT',
-                timeframeMs: period, script: s, receipt: receipt)),
+              save: (s, receipt) {
+                if (rejectSave) {
+                  return Future<void>.error(const QuantNativeReportCapacity());
+                }
+                return Zone.root.run(() => store.save(symbol: 'BTCUSDT',
+                    timeframeMs: period, script: s, receipt: receipt));
+              },
               read: (s) {
                 final pending = Zone.root.run(() =>
                   store.read(symbol: 'BTCUSDT', timeframeMs: period, script: s));
@@ -268,6 +274,30 @@ void main() {
       expect(tester.widget<Text>(keyed('deep-equity-sample')).data,
           contains('Z · '));
       await capture('native-drawdown', curve);
+      rejectSave = true;
+      await tester.ensureVisible(keyed('quant-native-run'));
+      await tester.tap(keyed('quant-native-run'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(keyed('deep-period-all'));
+      await tester.tap(keyed('deep-period-all'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(keyed('deep-run'));
+      await tester.tap(keyed('deep-run'));
+      await tester.pumpAndSettle();
+      await tester.tap(keyed('deep-back'));
+      await tester.pumpAndSettle();
+      final unsaved = find.text(code == 'ar'
+          ? 'نتيجة التشغيل الحالية · غير محفوظة' : 'Current run · not saved');
+      expect(closed, findsOneWidget);
+      expect(unsaved, findsOneWidget);
+      expect(find.text(code == 'ar'
+          ? 'النتيجة الموثّقة المحفوظة' : 'Saved verified result'), findsNothing);
+      final unchanged = await tester.runAsync(() =>
+        _read(QuantNativeReportStore(), script: script)
+            .timeout(const Duration(seconds: 10)));
+      expect(unchanged?.sha256, report.sha256);
+      await capture('native-unsaved-capacity', unsaved);
+
 
       final fingerprints = keyed('quant-native-market-provenance');
       await tester.ensureVisible(fingerprints);
