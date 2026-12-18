@@ -37,21 +37,33 @@ class TradeShellNavigation extends StatelessWidget {
         ),
         child: SafeArea(
           top: false,
-          child: Row(
-            children: [
-              for (var index = 0; index < _tabs.length; index++)
-                Expanded(
-                  child: _ShellTab(
-                    key: ValueKey('trade-shell-tab-$index'),
-                    index: index,
-                    label: arabic ? _tabs[index].$1 : _tabs[index].$2,
-                    icon: _tabs[index].$3,
-                    activeIcon: _tabs[index].$4,
-                    active: index == selectedIndex,
-                    onTap: () => onSelected(index),
-                  ),
-                ),
-            ],
+          // Some localized labels wrap at larger text scales. Give each
+          // destination the full height of the tallest tab so neither the
+          // indicator nor the bottom of the touch target drifts.
+          child: FocusTraversalGroup(
+            policy: OrderedTraversalPolicy(),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < _tabs.length; index++)
+                    Expanded(
+                      child: FocusTraversalOrder(
+                        order: NumericFocusOrder(index.toDouble()),
+                        child: _ShellTab(
+                          key: ValueKey('trade-shell-tab-$index'),
+                          index: index,
+                          label: arabic ? _tabs[index].$1 : _tabs[index].$2,
+                          icon: _tabs[index].$3,
+                          activeIcon: _tabs[index].$4,
+                          active: index == selectedIndex,
+                          onTap: () => onSelected(index),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

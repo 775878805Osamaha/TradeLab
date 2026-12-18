@@ -7,6 +7,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart
 import 'package:tradelab_flutter/engineering_preview/preview34_settings.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/widgets/trade_shell_navigation.dart';
 
 Finder by(String key) => find.byKey(ValueKey(key));
 
@@ -64,6 +65,48 @@ void main() {
 
   for (final locale in const [Locale('en'), Locale('ar')]) {
     final ar = locale.languageCode == 'ar';
+    testWidgets('custom shell destinations align and remain tappable at large text ($locale)',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(260, 590);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final selected = <int>[];
+      await tester.pumpWidget(MaterialApp(
+        locale: locale,
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.85),
+            padding: const EdgeInsets.only(bottom: 22),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          bottomNavigationBar: TradeShellNavigation(
+            selectedIndex: 0, onSelected: selected.add),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final boxes = [for (var i = 0; i < 4; i++)
+        tester.getRect(by('trade-shell-tab-$i'))];
+      expect(ar ? boxes.first.left : boxes.last.left,
+          greaterThan(ar ? boxes.last.left : boxes.first.left));
+      for (final box in boxes) {
+        expect(box.top, boxes.first.top);
+        expect(box.bottom, boxes.first.bottom);
+        expect(box.height, greaterThanOrEqualTo(48));
+        expect(box.bottom, closeTo(568, .01));
+      }
+      for (final box in boxes) {
+        await tester.tapAt(Offset(box.center.dx, box.bottom - 2));
+      }
+      expect(selected, [0, 1, 2, 3]);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets(
         'compact quotes and independent favorites (${locale.languageCode})',
         (tester) async {
