@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import role_runtime as runtime
@@ -63,6 +64,9 @@ with _own_research_worker(LocalLab(sys.argv[1])):
 """
         with subprocess.Popen(
             [sys.executable, "-c", runner, str(self.h.lab.root)],
+            # unittest discovery adds this directory to the parent process's
+            # sys.path, but the child interpreter does not inherit that change.
+            cwd=Path(__file__).resolve().parent,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True,
         ) as active:
