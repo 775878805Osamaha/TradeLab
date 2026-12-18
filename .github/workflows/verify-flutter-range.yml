@@ -81,6 +81,9 @@ jobs:
           export QUANT_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
           export QUANT_FIXTURES="$RUNNER_TEMP/quant-synthetic-fixtures"
           export QUANT_RENDER="$RUNNER_TEMP/quant-render"
+          sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
+          export QUANT_ICON_FONT="$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+          test -s "$QUANT_ICON_FONT"
           mkdir "$QUANT_RENDER"
           flutter test --reporter expanded test/preview34_quant_visual_evidence_test.dart
           for view in backtest timeline risk scout forward; do

@@ -24,6 +24,7 @@ class _QuantForwardState extends State<QuantForwardScreen> {
   bool busy = true;
   bool unavailable = false;
   bool error = false;
+  bool showImport = false;
 
   @override
   void initState() {
@@ -46,6 +47,7 @@ class _QuantForwardState extends State<QuantForwardScreen> {
     setState(() {
       receipt = loaded;
       unavailable = hidden;
+      showImport = loaded == null;
       busy = false;
     });
   }
@@ -83,14 +85,85 @@ class _QuantForwardState extends State<QuantForwardScreen> {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final current = receipt;
+    final palette = PreviewPalette.of(context);
+    Widget note(String label, {Key? key}) => Semantics(
+      liveRegion: true,
+      child: Text(label, key: key, style: TextStyle(color: palette.muted)),
+    );
     return Scaffold(
       appBar: AppBar(
-          title: Text(l('تشخيص التطوير على نافذة لاحقة',
-              'Forward development diagnostic'))),
+        title: Text(l('تشخيص التطوير على نافذة لاحقة',
+            'Forward development diagnostic')),
+      ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text(l('بحث فقط؛ لا اعتماد ولا إذن تداول. البصمة لا تثبت هوية المصدر.',
+        if (current != null)
+          DecoratedBox(
+            key: const Key('quant-forward-saved-card'),
+            decoration: BoxDecoration(
+              color: palette.layer,
+              border: Border.all(color: palette.line),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l('النتيجة المحفوظة', 'Saved diagnostic'),
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 8),
+                  Text(l('بيانات تطوير سبق إتاحتها؛ ليست عينة مستقلة.',
+                      'Previously available development data; not out-of-sample.')),
+                  const SizedBox(height: 12),
+                  Text(l('نافذة التشخيص (UTC)', 'Diagnostic window (UTC)')),
+                  Text(l('البداية', 'Start')),
+                  Text(current.open.toIso8601String(),
+                      key: const Key('quant-forward-start-utc'),
+                      textDirection: TextDirection.ltr),
+                  const SizedBox(height: 4),
+                  Text(l('النهاية', 'End')),
+                  Text(current.end.toIso8601String(),
+                      key: const Key('quant-forward-end-utc'),
+                      textDirection: TextDirection.ltr),
+                  const SizedBox(height: 12),
+                  if (current.bars == null)
+                    Text(l('رُفض التشغيل؛ لا نتائج متاحة.',
+                        'Run rejected; no results available.'))
+                  else
+                    Text(
+                      l('${current.bars} من ${current.totalBars} شمعة · ${current.fills} تنفيذًا افتراضيًا · ${current.closed} صفقة مغلقة',
+                          '${current.bars} of ${current.totalBars} bars · ${current.fills} simulated fills · ${current.closed} closed trades'),
+                      key: const Key('quant-forward-result'),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (busy && current == null)
+          note(l('جارٍ التحقق من الإيصال المحلي…', 'Checking local receipt…')),
+        if (unavailable)
+          note(l('لا يمكن عرض الإيصال المخزّن لهذا الاختبار.',
+              'The saved receipt cannot be shown for this backtest.')),
+        if (!busy && current == null && !unavailable)
+          note(l('لا يوجد تشخيص محفوظ لهذا الاختبار.',
+              'No saved diagnostic for this backtest.')),
+        const SizedBox(height: 12),
+        note(l('بحث فقط؛ لا اعتماد ولا إذن تداول. البصمة لا تثبت هوية المصدر.',
             'Research only; no approval or trading permission. A checksum does not authenticate the source.')),
-        TextField(
+        if (current != null) ...[
+          const SizedBox(height: 8),
+          PreviewAction(
+            key: const Key('quant-forward-advanced-import'),
+            label: showImport
+                ? l('إخفاء استيراد الإيصال', 'Hide receipt import')
+                : l('استيراد إيصال يدويًا', 'Import a receipt manually'),
+            showLabel: true,
+            onPressed: busy ? null : () => setState(() => showImport = !showImport),
+          ),
+        ],
+        if (showImport) ...[
+          TextField(
             controller: input,
             enabled: !busy,
             minLines: 2,
@@ -101,36 +174,18 @@ class _QuantForwardState extends State<QuantForwardScreen> {
             enableSuggestions: false,
             maxLength: QuantForwardReceipt.maxBytes,
             decoration: InputDecoration(
-                labelText:
-                    l('ألصق إيصال التشخيص', 'Paste diagnostic receipt'))),
-        OutlinedButton(
+              labelText: l('ألصق إيصال التشخيص', 'Paste diagnostic receipt'),
+            ),
+          ),
+          if (error)
+            note(l('إيصال غير مطابق أو تعذّر حفظه.',
+                'Receipt did not match or could not be saved.'),
+                key: const Key('quant-forward-error')),
+          OutlinedButton(
             key: const Key('quant-forward-save'),
             onPressed: busy ? null : save,
-            child: Text(l('تحقق من التطابق واحفظ', 'Check match and save'))),
-        if (error)
-          Text(
-              l('إيصال غير مطابق أو تعذّر حفظه.',
-                  'Receipt did not match or could not be saved.'),
-              key: const Key('quant-forward-error')),
-        if (unavailable)
-          Text(l('لا يمكن عرض الإيصال المخزّن لهذا الاختبار.',
-              'The saved receipt cannot be shown for this backtest.')),
-        if (current != null) ...[
-          const Divider(),
-          Text(l('بيانات تطوير سبق إتاحتها؛ ليست عينة مستقلة.',
-              'Previously available development data; not out-of-sample.')),
-          Text(l('نافذة التشخيص (UTC)', 'Diagnostic window (UTC)')),
-          Text(
-              '${current.open.toIso8601String()} → ${current.end.toIso8601String()}',
-              textDirection: TextDirection.ltr),
-          if (current.bars == null)
-            Text(l('رُفض التشغيل؛ لا نتائج متاحة.',
-                'Run rejected; no results available.'))
-          else
-            Text(
-                l('${current.bars} من ${current.totalBars} شمعة · ${current.fills} تنفيذًا افتراضيًا · ${current.closed} صفقة مغلقة',
-                    '${current.bars} of ${current.totalBars} bars · ${current.fills} simulated fills · ${current.closed} closed trades'),
-                key: const Key('quant-forward-result')),
+            child: Text(l('تحقق من التطابق واحفظ', 'Check match and save')),
+          ),
         ],
       ]),
     );

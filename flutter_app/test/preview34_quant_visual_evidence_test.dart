@@ -94,6 +94,10 @@ void main() {
             );
           await loader.load();
         }
+        final icons = FontLoader('MaterialIcons')
+          ..addFont(Future.value(ByteData.sublistView(
+              File(Platform.environment['QUANT_ICON_FONT']!).readAsBytesSync())));
+        await icons.load();
       });
       final intent = File('$fixtures/intent.json').readAsStringSync();
       final timeline = File('$fixtures/timeline.json').readAsStringSync();
@@ -240,6 +244,15 @@ void main() {
       await tester.tap(openForward);
       await tester.pumpAndSettle();
       expect(result.hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('quant-forward-paste')), findsNothing);
+      final start = tester.widget<Text>(
+          find.byKey(const Key('quant-forward-start-utc')).hitTestable());
+      final end = tester.widget<Text>(
+          find.byKey(const Key('quant-forward-end-utc')).hitTestable());
+      expect(start.data, '2025-01-01T03:25:00.000Z');
+      expect(end.data, '2025-01-01T06:40:00.000Z');
+      expect(start.textDirection, TextDirection.ltr);
+      expect(end.textDirection, TextDirection.ltr);
       final stats = tester.widget<Text>(result).data!;
       expect(stats, contains(code == 'ar' ? '195 من 400' : '195 of 400'));
       expect(stats, contains(code == 'ar' ? '1 صفقة مغلقة' : '1 closed trades'));

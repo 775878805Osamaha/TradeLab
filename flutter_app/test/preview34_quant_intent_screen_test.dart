@@ -250,5 +250,12 @@ void main() {
     await open();
     expect(find.byKey(const Key('quant-forward-result')), findsOneWidget);
     expect(find.textContaining('not out-of-sample'), findsOneWidget);
+    expect(find.byKey(const Key('quant-forward-paste')), findsNothing);
+    final importer = find.byKey(const Key('quant-forward-advanced-import'));
+    await tester.ensureVisible(importer);
+    await tester.tap(importer);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('quant-forward-paste')), findsOneWidget);
+    expect(await storage.read(key: 'tradelab-quant-forward-review-v1'), wire(false));
   });
 }
