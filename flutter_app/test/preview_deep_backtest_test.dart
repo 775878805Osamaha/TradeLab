@@ -197,9 +197,9 @@ void main() {
       expect(store.keys, ['saved']);
       final receipt = store[script.id]!;
       expect(receipt.broker?.closedTrades, 24);
-      // WidgetTester.pageBack searches for the English Material tooltip.
-      // Tap the actual Material button so this also exercises Arabic Back.
-      final back = find.byType(BackButton).hitTestable();
+      // Deep Backtesting uses a custom chrome action, not a Material
+      // BackButton. Use the same control in both locales.
+      final back = k('deep-back');
       expect(back, findsOneWidget);
       await tester.tap(back);
       await tester.pumpAndSettle();
