@@ -33,6 +33,13 @@ void main() {
   }
   if (folder != null) {
     setUpAll(() async {
+      final iconFont = Platform.environment['TRADELAB_QUANT_REPORT_ICON_FONT'];
+      if (iconFont != null) {
+        final bytes = File(iconFont).readAsBytesSync();
+        await (FontLoader('MaterialIcons')
+              ..addFont(Future.value(ByteData.sublistView(bytes))))
+            .load();
+      }
       for (final (family, filename) in [
         ('ReportLatin', 'NotoSans-Regular.ttf'),
         ('ReportArabic', 'NotoSansArabic-Regular.ttf'),
@@ -127,19 +134,35 @@ void main() {
               ),
             ),
           ));
-      Future<void> tap(String name, [String? scrollKey]) async {
+      Future<void> reveal(String name, String scrollKey) async {
         final target = _key(name);
-        if (scrollKey != null && target.hitTestable().evaluate().isEmpty) {
+        if (target.hitTestable().evaluate().isEmpty) {
           final area = _key(scrollKey);
           final scrollable =
               find.descendant(of: area, matching: find.byType(Scrollable));
-          await t.scrollUntilVisible(target, 140, scrollable: scrollable);
+          // The previous action can leave this lazy list below the next
+          // target (pin is below Saved reports). Look from the leading edge
+          // so downward discovery can also reach controls above the offset.
+          if (target.evaluate().isEmpty) {
+            final position = t.state<ScrollableState>(scrollable).position;
+            position.jumpTo(position.minScrollExtent);
+            await t.pumpAndSettle();
+            await t.scrollUntilVisible(target, 140, scrollable: scrollable);
+          } else {
+            await t.ensureVisible(target);
+          }
           await t.pumpAndSettle();
           if (target.hitTestable().evaluate().isEmpty) {
             await t.drag(area, const Offset(0, -130));
             await t.pumpAndSettle();
           }
         }
+        expect(target.hitTestable(), findsOneWidget, reason: name);
+      }
+
+      Future<void> tap(String name, [String? scrollKey]) async {
+        if (scrollKey != null) await reveal(name, scrollKey);
+        final target = _key(name);
         expect(target.hitTestable(), findsOneWidget, reason: name);
         await t.tap(target);
         await t.pumpAndSettle();
@@ -185,7 +208,8 @@ void main() {
       await restart();
 
       await lab();
-      expect(_key('preview-quant-empty'), findsOneWidget,
+      await reveal('preview-quant-empty', 'preview-quant-scroll');
+      expect(_key('preview-quant-empty').hitTestable(), findsOneWidget,
           reason: 'A report pin does not persist the session shelf.');
       await tap('preview-quant-open-saved', 'preview-quant-scroll');
       await tap('preview-quant-report-$suffix', 'preview-quant-saved-list');
