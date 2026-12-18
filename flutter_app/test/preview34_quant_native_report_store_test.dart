@@ -244,6 +244,18 @@ void main() {
       await tester.pumpAndSettle();
       stderr.writeln('native Quant $code: capture reopened route');
       await capture('native-reopen', closed);
+      final fingerprints = keyed('quant-native-market-provenance');
+      await tester.ensureVisible(fingerprints);
+      await tester.tap(fingerprints);
+      await tester.pumpAndSettle();
+      final provenance = report!.marketProvenance!;
+      final fields = tester.widgetList<SelectableText>(
+        find.byType(SelectableText),
+      );
+      expect(fields.any((f) => f.data == provenance.archiveSha256 &&
+          f.textDirection == TextDirection.ltr), isTrue);
+      expect(fields.any((f) => f.data == provenance.marketSha256 &&
+          f.textDirection == TextDirection.ltr), isTrue);
     }, skip: render == null || fixturePath.isEmpty);
   }
 

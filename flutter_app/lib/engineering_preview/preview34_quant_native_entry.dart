@@ -233,6 +233,19 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
                 ),
               ),
             ],
+            if (report.marketProvenance case final provenance?
+                when provenance.valid)
+              OutlinedButton(
+                key: const Key('quant-native-market-provenance'),
+                onPressed: !_active
+                    ? null
+                    : () => unawaited(
+                        showPreviewDeepMarketProvenance(context, provenance),
+                      ),
+                child: Text(
+                  l('بصمات بيانات المحاكاة', 'Simulation data fingerprints'),
+                ),
+              ),
             if (broker != null && broker.equityCurve.isNotEmpty)
               PreviewDeepEquityCurve(
                 key: const Key('quant-native-same-run-curve'),

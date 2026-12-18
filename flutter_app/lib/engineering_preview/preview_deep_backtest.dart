@@ -216,6 +216,30 @@ final class PreviewDeepBrokerSummary {
   final PineMonthlyRisk? monthlyRisk;
 }
 
+/// Display only the data fingerprints supplied by the same engine receipt.
+Future<void> showPreviewDeepMarketProvenance(
+  BuildContext context,
+  PreviewDeepMarketProvenance provenance,
+) async {
+  if (!provenance.valid) return;
+  String l(String ar, String en) => previewLabel(context, ar, en);
+  await showPreviewPanel<void>(
+    context,
+    l('بصمات بيانات المحاكاة', 'Simulation data fingerprints'),
+    Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l('بصمة الأرشيف', 'Archive SHA-256')),
+        SelectableText(provenance.archiveSha256, textDirection: TextDirection.ltr),
+        Text(l('بصمة بيانات السوق', 'Market data SHA-256')),
+        SelectableText(provenance.marketSha256, textDirection: TextDirection.ltr),
+      ],
+    ),
+    fitContent: true,
+  );
+}
+
 final _summaryHash = RegExp(r'^[0-9a-f]{64}$');
 final _summaryMarket = RegExp(r'^(?:[A-Z0-9_]{2,16}:)?[A-Z0-9._-]{2,32}$');
 final _summaryFrame = RegExp(r'^[A-Za-z0-9]{1,12}$');
@@ -1150,21 +1174,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         key: const Key('deep-market-provenance'),
                         title: l('بصمات بيانات المحاكاة', 'Simulation data fingerprints'),
                         subtitle: l('من الإيصال النهائي للمحرك', 'From the final engine receipt'),
-                        onTap: () => showPreviewPanel<void>(
-                          context,
-                          l('بصمات بيانات المحاكاة', 'Simulation data fingerprints'),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(l('بصمة الأرشيف', 'Archive SHA-256')),
-                              SelectableText(provenance.archiveSha256, textDirection: TextDirection.ltr),
-                              Text(l('بصمة بيانات السوق', 'Market data SHA-256')),
-                              SelectableText(provenance.marketSha256, textDirection: TextDirection.ltr),
-                            ],
-                          ),
-                          fitContent: true,
-                        ),
+                        onTap: () => showPreviewDeepMarketProvenance(context, provenance),
                       ),
                     if (_receipt?.broker case final broker?) ...[
                       PreviewHeading(
