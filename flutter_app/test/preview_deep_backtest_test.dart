@@ -197,8 +197,13 @@ void main() {
       expect(store.keys, ['saved']);
       final receipt = store[script.id]!;
       expect(receipt.broker?.closedTrades, 24);
-      await tester.pageBack();
+      // WidgetTester.pageBack searches for the English Material tooltip.
+      // Tap the actual Material button so this also exercises Arabic Back.
+      final back = find.byType(BackButton).hitTestable();
+      expect(back, findsOneWidget);
+      await tester.tap(back);
       await tester.pumpAndSettle();
+      expect(k('quant-native-strategy-saved'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       await mountEntry();
