@@ -493,6 +493,10 @@ void main() {
     const root = Key('footprint-evidence');
     final evidence = Platform.environment['TRADELAB_FOOTPRINT_EVIDENCE'];
     final pocEvidence = Platform.environment['TRADELAB_FOOTPRINT_POC_EVIDENCE'];
+    final intervalEvidence =
+        Platform.environment['TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE'];
+    final usesEvidenceFont =
+        evidence != null || pocEvidence != null || intervalEvidence != null;
     final public = Platform.environment['TRADELAB_RANGE_PUBLIC'];
     BinanceTradeRange snapshot;
     if (public != null) {
@@ -511,12 +515,22 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
     addTearDown(t.view.resetDevicePixelRatio);
-    if (evidence != null || pocEvidence != null) {
+    if (usesEvidenceFont) {
       final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
           .readAsBytesSync();
       for (final font in ['FootprintEvidence', 'sans-serif']) {
         await (FontLoader(font)
               ..addFont(Future.value(ByteData.sublistView(raw))))
+            .load();
+      }
+      final sdk = Platform.environment['FLUTTER_ROOT'];
+      final icons = Platform.environment['EVIDENCE_ICONS'] ??
+          (sdk == null ? null :
+            '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+      if (icons != null) {
+        final bytes = File(icons).readAsBytesSync();
+        await (FontLoader('MaterialIcons')
+              ..addFont(Future.value(ByteData.sublistView(bytes))))
             .load();
       }
     }
@@ -532,9 +546,7 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
-              fontFamily: evidence == null && pocEvidence == null
-                  ? null
-                  : 'FootprintEvidence'),
+              fontFamily: usesEvidenceFont ? 'FootprintEvidence' : null),
           home: Scaffold(
               body: Preview34ChartScreen(
             active: true,
@@ -595,18 +607,74 @@ void main() {
         t.widget<Text>(witness).data,
         contains(
             'right witness #${snapshot.trades[latest.boundaryWitnessOrdinal].id}'));
+    Future<void> captureInterval(String name) async {
+      if (intervalEvidence == null) return;
+      expect(t.takeException(), isNull);
+      // Record the whole evidence card without changing the functional
+      // route's compact viewport or active interval before and after capture.
+      final originalSize = t.view.physicalSize;
+      t.view.physicalSize = Size(originalSize.width, 1080);
+      await t.pumpAndSettle();
+      await t.ensureVisible(witness);
+      await t.pumpAndSettle();
+      final witnessRect = t.getRect(witness);
+      final surfaceRect = t.getRect(find.byKey(root));
+      expect(witnessRect.isEmpty, isFalse);
+      expect(surfaceRect.contains(witnessRect.center), isTrue);
+      final scroll = Scrollable.maybeOf(t.element(witness));
+      if (scroll != null) {
+        expect(t.getRect(find.byWidget(scroll.widget)).contains(witnessRect.center),
+            isTrue);
+      }
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      await t.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File('$intervalEvidence/footprint-$name-en.png').writeAsBytesSync(
+              png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
+        } finally {
+          image.dispose();
+        }
+      });
+      t.view.physicalSize = originalSize;
+      await t.pumpAndSettle();
+    }
+
+    if (intervalEvidence != null) expect(events.length, greaterThanOrEqualTo(2));
+    await captureInterval('latest');
     if (events.length >= 2) {
       final previous = find.byKey(
           Key('preview34-binance-footprint-interval-${events.length - 2}'));
+      await t.ensureVisible(previous);
       await t.tap(previous);
       await t.pumpAndSettle();
       expect(
           t.widget<Text>(witness).data,
           contains(
               'right witness #${snapshot.trades[events[events.length - 2].boundaryWitnessOrdinal].id}'));
-      await t.tap(find.byKey(
-          Key('preview34-binance-footprint-interval-${events.length - 1}')));
+      await captureInterval('previous');
+      final latestButton = find.byKey(
+          Key('preview34-binance-footprint-interval-${events.length - 1}'));
+      await t.ensureVisible(latestButton);
+      await t.tap(latestButton);
       await t.pumpAndSettle();
+    }
+
+    if (intervalEvidence != null) {
+      File('$intervalEvidence/evidence.json').writeAsStringSync(jsonEncode({
+        'renderer': 'Flutter widget on Linux',
+        'trades': public == null ? 'synthetic_test_fixture' : 'offline_public_snapshot',
+        'android_verified': false,
+        'device_or_reference_parity': false,
+        'route': 'actual_inline_volume_footprint',
+        'symbol': 'BTCUSDT',
+        'interval_ms': 1000,
+        'right_witness_ids': {
+          'latest': snapshot.trades[latest.boundaryWitnessOrdinal].id,
+          'previous': snapshot.trades[events[events.length - 2].boundaryWitnessOrdinal].id,
+        },
+      }));
     }
 
     final unchangedWitness = t.widget<Text>(witness).data;

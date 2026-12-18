@@ -21,6 +21,8 @@ jobs:
         working-directory: flutter_app
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -35,9 +37,32 @@ jobs:
           sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
           echo "EVIDENCE_ICONS=$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf" >> "$GITHUB_ENV"
       - run: flutter test --reporter expanded test/chart_visual_evidence_test.dart
+      - name: Verify evidence manifest policy
+        run: python -m unittest discover -s ../scripts -p test_stamp_flutter_evidence.py
+      - name: Bind chart PNGs to the tested checkout
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python ../scripts/stamp_flutter_evidence.py build/chart_visual_evidence --head "$TRADELAB_EVIDENCE_HEAD"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tradelab-chart-render-evidence-${{ github.run_id }}
           path: flutter_app/build/chart_visual_evidence/
+          if-no-files-found: error
+      - name: Render witnessed Footprint intervals in the actual chart route
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE="$RUNNER_TEMP/footprint-interval-evidence"
+          mkdir "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE"
+          flutter test --reporter expanded --plain-name 'qualified real route shows side ladders and witnesses; empty interval settings never guess' test/preview34_binance_footprint_test.dart
+          test -s "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE/footprint-latest-en.png"
+          test -s "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE/footprint-previous-en.png"
+          test -s "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE/evidence.json"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish Footprint interval screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-footprint-interval-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/footprint-interval-evidence/
           if-no-files-found: error
