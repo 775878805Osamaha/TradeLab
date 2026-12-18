@@ -1,3 +1,4 @@
+import 'dart:async' show Zone;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -137,8 +138,9 @@ void main() {
             ..addFont(Future.value(ByteData.sublistView(font.readAsBytesSync())))).load().timeout(const Duration(seconds: 10));
         }
       });
-      FlutterSecureStorage.setMockInitialValues({});
+      Zone.root.run(() => FlutterSecureStorage.setMockInitialValues({}));
       stderr.writeln('native Quant $code: mount app');
+      Future<PreviewDeepReceipt?>? requestedReport;
       const surface = ValueKey('quant-native-evidence');
       Finder keyed(String key) => find.byKey(ValueKey(key));
       Future<void> capture(String name, Finder anchor) async {
@@ -181,9 +183,17 @@ void main() {
                 cancellation: token, current: () => true,
                 worker: () async => _SignedFixtureWorker(wire),
               ),
-              save: (s, receipt) => store.save(symbol: 'BTCUSDT',
-                timeframeMs: period, script: s, receipt: receipt),
-              read: (s) => store.read(symbol: 'BTCUSDT', timeframeMs: period, script: s),
+              // The store serializes writes globally. Start disk-channel
+              // work outside FakeAsync so its barrier cannot be stranded
+              // when the visual test changes locale or evicts its widget tree.
+              save: (s, receipt) => Zone.root.run(() => store.save(symbol: 'BTCUSDT',
+                timeframeMs: period, script: s, receipt: receipt)),
+              read: (s) {
+                final pending = Zone.root.run(() =>
+                  store.read(symbol: 'BTCUSDT', timeframeMs: period, script: s));
+                requestedReport = pending;
+                return pending;
+              },
             ),
           ),
         ));
@@ -218,12 +228,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
+      requestedReport = null;
       await mount();
       final closed = find.text(code == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24');
       expect(closed, findsNothing);
       await tester.tap(keyed('quant-native-strategy-native-test'));
       await tester.pumpAndSettle();
       await tester.tap(keyed('quant-native-reopen'));
+      await tester.pumpAndSettle();
+      expect(requestedReport, isNotNull);
+      final loaded = await tester.runAsync(() =>
+        requestedReport!.timeout(const Duration(seconds: 10)));
+      expect(loaded?.sha256, report!.sha256);
       await tester.pumpAndSettle();
       stderr.writeln('native Quant $code: capture reopened route');
       await capture('native-reopen', closed);
