@@ -69,9 +69,12 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       // backgrounded, and foregrounding never restarts it automatically.
       if (!_foreground) _stopPlayback();
     });
-    // The visible frame is the user's authority for these explicit actions.
-    // Do not publish a newly saved or reopened frame from an inactive pane.
-    if (!foreground && (_saving || _reopening || _comparing)) _cancel();
+    // A late autoplay frame must not move the last visible cursor. This
+    // uses the same worker retirement as the explicit Pause action and
+    // leaves ordinary user-initiated seeks unchanged.
+    if (!foreground && (_playbackSeek || _saving || _reopening || _comparing)) {
+      _cancel();
+    }
   }
 
   void _stopPlayback() {

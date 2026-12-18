@@ -436,8 +436,16 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump(const Duration(seconds: 5));
     expect(driver.requests, hasLength(3));
-    expect(shown(), first + 2 * step);
+    // Backgrounding cancels only autoplay, leaving the manually confirmed
+    // frame on screen. Resuming must request that same successor again.
+    expect(shown(), first + step);
     await tap('preview34-deep-replay-play');
+    await tester.pump(const Duration(seconds: 1));
+    expect(driver.requests.map((r) => r.$1),
+        [first, first + step, first + 2 * step, first + 2 * step]);
+    driver.requests.last.$2.complete([bar(first + 2 * step)]);
+    await tester.pump();
+    expect(shown(), first + 2 * step);
     await tester.pump(const Duration(seconds: 1));
     expect(driver.requests.last.$1, stop);
     driver.requests.last.$2.complete([bar(stop)]);
@@ -493,59 +501,73 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('explicit playback pause rejects an in-flight autoplay frame',
-      (tester) async {
-    final driver = Driver();
-    await tester.binding.setSurfaceSize(const Size(320, 620));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
-    ));
-    Finder by(String value) => find.byKey(ValueKey(value));
-    Future<void> tap(String value) => tester.tap(by(value));
-    int shown() => tester.widget<PineWorkspaceChart>(
-        find.byType(PineWorkspaceChart)).historicalCandles.last.closeUtcMs;
-    await tap('preview34-deep-replay-date');
-    await tester.pumpAndSettle();
-    await tester.enterText(by('preview34-history-date-input'), '2026-12-13 13:20');
-    await tester.pumpAndSettle();
-    await tap('preview34-history-date-submit');
-    await tester.pumpAndSettle();
-    final first = stop - 3 * step;
-    driver.requests.single.$2.complete([bar(first)]);
-    await tester.pumpAndSettle();
-    final chart = tester.element(find.byType(PineWorkspaceChart));
-    await tap('preview34-deep-replay-speed'); // 2x, one real step per 500 ms.
-    await tap('preview34-deep-replay-play');
-    await tester.pump(const Duration(milliseconds: 500));
-    final inFlight = driver.requests.last;
-    expect(inFlight.$1, first + step);
-    final beforePause = driver.cancels;
-    await tap('preview34-deep-replay-play');
-    await tester.pump();
-    expect(driver.cancels, beforePause + 1);
-    expect(shown(), first);
-    expect(tester.widget<PreviewAction>(by('preview34-deep-replay-play')).onPressed, isNull);
-    expect(tester.widget<PreviewAction>(by('preview34-deep-replay-next')).onPressed, isNull);
-    inFlight.$2.complete([bar(first + step)]);
-    await tester.pumpAndSettle();
-    expect(shown(), first);
-    expect(tester.element(find.byType(PineWorkspaceChart)), same(chart));
-    await tester.pump(const Duration(seconds: 2));
-    expect(driver.requests, hasLength(2));
-    await tap('preview34-deep-replay-play');
-    await tester.pump(const Duration(milliseconds: 499));
-    expect(driver.requests, hasLength(2));
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(driver.requests.map((r) => r.$1), [first, first + step, first + step]);
-    driver.requests.last.$2.complete([bar(first + step)]);
-    await tester.pump();
-    expect(shown(), first + step);
-    await tap('preview34-deep-replay-play');
-    await tester.pumpAndSettle();
-    expect(driver.requests, hasLength(3));
-    expect(tester.takeException(), isNull);
-  });
+  for (final background in [false, true]) {
+    testWidgets('${background ? 'backgrounding' : 'explicit pause'} rejects an in-flight autoplay frame',
+        (tester) async {
+      final driver = Driver();
+      await tester.binding.setSurfaceSize(const Size(320, 620));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+      ));
+      Finder by(String value) => find.byKey(ValueKey(value));
+      Future<void> tap(String value) => tester.tap(by(value));
+      int shown() => tester.widget<PineWorkspaceChart>(
+          find.byType(PineWorkspaceChart)).historicalCandles.last.closeUtcMs;
+      await tap('preview34-deep-replay-date');
+      await tester.pumpAndSettle();
+      await tester.enterText(by('preview34-history-date-input'), '2026-12-13 13:20');
+      await tester.pumpAndSettle();
+      await tap('preview34-history-date-submit');
+      await tester.pumpAndSettle();
+      final first = stop - 3 * step;
+      driver.requests.single.$2.complete([bar(first)]);
+      await tester.pumpAndSettle();
+      final chart = tester.element(find.byType(PineWorkspaceChart));
+      await tap('preview34-deep-replay-speed'); // 2x, one real step per 500 ms.
+      await tap('preview34-deep-replay-play');
+      await tester.pump(const Duration(milliseconds: 500));
+      final inFlight = driver.requests.last;
+      expect(inFlight.$1, first + step);
+      final beforePause = driver.cancels;
+      if (background) {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      } else {
+        await tap('preview34-deep-replay-play');
+      }
+      await tester.pump();
+      expect(driver.cancels, beforePause + 1);
+      expect(shown(), first);
+      expect(tester.widget<PreviewAction>(by('preview34-deep-replay-play')).onPressed, isNull);
+      expect(tester.widget<PreviewAction>(by('preview34-deep-replay-next')).onPressed, isNull);
+      inFlight.$2.complete([bar(first + step)]);
+      await tester.pumpAndSettle();
+      expect(shown(), first);
+      expect(tester.element(find.byType(PineWorkspaceChart)), same(chart));
+      if (background) {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+      }
+      await tester.pump(const Duration(seconds: 2));
+      expect(driver.requests, hasLength(2));
+      await tap('preview34-deep-replay-play');
+      await tester.pump(const Duration(milliseconds: 499));
+      expect(driver.requests, hasLength(2));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(driver.requests.map((r) => r.$1), [first, first + step, first + step]);
+      driver.requests.last.$2.complete([bar(first + step)]);
+      await tester.pump();
+      expect(shown(), first + step);
+      await tap('preview34-deep-replay-play');
+      await tester.pumpAndSettle();
+      expect(driver.requests, hasLength(3));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('cancelled forward lookup keeps and resumes from verified cursor',
       (tester) async {
