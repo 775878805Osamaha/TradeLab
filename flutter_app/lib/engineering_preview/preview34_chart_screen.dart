@@ -58,6 +58,8 @@ import 'preview34_symbol_picker.dart';
 import 'preview34_symbol_details.dart';
 import 'preview34_market_compare.dart';
 import 'preview34_quant_workspace.dart';
+import 'preview34_quant_native_entry.dart';
+import 'preview34_quant_native_report_store.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
 import 'preview34_replay_transport.dart';
@@ -2591,6 +2593,49 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
+  bool get _quantNativeAvailable =>
+      _native is NativePreview34PineSession &&
+      _symbol.source == TradeSource.binance &&
+      preview34Timeframes.containsKey(_interval) &&
+      _canKeepRawSpot(_fixture) &&
+      !_fullSynthetic && _replay == null && _deepReplay == null &&
+      !_loading && _marketIssue == null && _privatePreview == null &&
+      (_workspace?.scripts.any((s) => s.kind == PineLaneKind.strategy) ?? false);
+
+  Future<void> _openQuantNative() async {
+    final session = _native;
+    final workspace = _workspace;
+    final minutes = preview34Timeframes[_interval];
+    if (!_quantNativeAvailable || session is! NativePreview34PineSession ||
+        workspace == null || minutes == null) return;
+    final stamp = _context;
+    final symbol = _symbol;
+    final fixture = _fixture;
+    final interval = _interval;
+    final frame = minutes * 60000;
+    final store = QuantNativeReportStore();
+    bool current() => mounted && widget.active && _current(stamp) &&
+        _quantNativeAvailable && identical(_native, session) &&
+        identical(_symbol, symbol) && identical(_fixture, fixture) &&
+        identical(_workspace, workspace) && _interval == interval;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => Preview34QuantNativeEntry(
+        scripts: workspace.scripts, symbol: symbol.code, interval: interval,
+        current: current,
+        discover: (script, cancellation) => session.discoverDeepBacktest(
+          spotSymbol: symbol.code, timeframeMs: frame, script: script,
+          cancellation: cancellation, current: current,
+        ),
+        save: (script, receipt) => store.save(
+          symbol: symbol.code, timeframeMs: frame, script: script, receipt: receipt,
+        ),
+        read: (script) => store.read(
+          symbol: symbol.code, timeframeMs: frame, script: script,
+        ),
+      ),
+    ));
+  }
+
   Future<void> _chartActions() async {
     final stamp = _context;
     final action = await showPreviewPanel<String>(
@@ -2684,6 +2729,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                   ? () => Navigator.pop(panel, 'results')
                   : null,
             ),
+            if (_quantNativeAvailable)
+              PreviewRow(
+                key: const Key('preview34-quant-native-option'),
+                title: previewLabel(panel, 'اختبار Quant Lab', 'Quant Lab backtest'),
+                subtitle: previewLabel(panel, 'استراتيجيات Pine المحفوظة',
+                    'Saved Pine strategies'),
+                onTap: () => Navigator.pop(panel, 'quant_native'),
+              ),
             if (_canOpenDeepReplay)
               PreviewRow(
                 key: const Key('preview34-deep-replay-option'),
@@ -2719,6 +2772,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       fitContent: true,
     );
     if (!mounted || !widget.active || !_current(stamp)) return;
+    if (action == 'quant_native') await _openQuantNative();
     if (action == 'results') {
       final session = _native;
       final fixture = _fixture;

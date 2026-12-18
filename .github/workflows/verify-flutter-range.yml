@@ -65,6 +65,10 @@ jobs:
         run: flutter pub get
       - name: Verify real Pine research receipts across Python and Dart
         run: python ../scripts/check_quant_intent_roundtrip.py --dart "$(command -v dart)" --visual-fixtures "$RUNNER_TEMP/quant-synthetic-fixtures"
+      - name: Verify no-clipboard Quant archive report against signed worker evidence
+        run: |
+          python ../scripts/export_quant_native_archive_fixture.py "$RUNNER_TEMP/quant-native-signed-wire.json"
+          flutter test --concurrency=1 --dart-define=TRADELAB_NATIVE_QUANT_FIXTURE="$RUNNER_TEMP/quant-native-signed-wire.json" test/preview34_quant_native_report_store_test.dart
       - name: Render bilingual Quant research receipts (Linux synthetic evidence)
         run: |
           sudo apt-get update -qq

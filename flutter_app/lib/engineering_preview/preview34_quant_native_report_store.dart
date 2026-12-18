@@ -1,0 +1,218 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../pine_runtime/pine_workspace.dart';
+import 'preview_deep_backtest.dart';
+
+/// A single owner-local report from the signed archive run. Import has no
+/// access to this slot. Binding a save to the selected script and settings
+/// prevents a result from an older revision masquerading as the current one.
+final class QuantNativeReportStore {
+  QuantNativeReportStore({
+    FlutterSecureStorage storage = const FlutterSecureStorage(),
+  }) : _storage = storage;
+
+  static const storageKey = 'tradelab-quant-native-archive-report-v1';
+  static const _maxWire = 49152;
+  static const _maxUtcMs = 253402300799999;
+  static const _maxBars = 100000;
+  static const _maxPoints = 256;
+  static final _sha = RegExp(r'^[0-9a-f]{64}$');
+  static final _symbol = RegExp(r'^[A-Z0-9][A-Z0-9._-]{1,31}$');
+  static final _metric = RegExp(r'^-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]{1,4})?$');
+  static Future<void> _writes = Future<void>.value();
+  final FlutterSecureStorage _storage;
+
+  static String _digest(Object value) =>
+      sha256.convert(utf8.encode(jsonEncode(value))).toString();
+
+  static String _scope(String symbol, int frame, PineWorkspaceScript script) {
+    if (!_symbol.hasMatch(symbol) || frame < 1 || frame > 864000000 ||
+        script.kind != PineLaneKind.strategy) {
+      throw const FormatException('Native research scope');
+    }
+    final keys = script.inputs.keys.toList()..sort();
+    return _digest([
+      symbol, frame, script.id, _digest(script.source),
+      for (final key in keys) [key, script.inputs[key]],
+    ]);
+  }
+
+  static bool _keys(Map row, Set<String> fields) =>
+      row.length == fields.length && fields.every(row.containsKey);
+
+  static String _hash(Object? raw) {
+    if (raw is! String || !_sha.hasMatch(raw)) {
+      throw const FormatException('Native research fingerprint');
+    }
+    return raw;
+  }
+
+  static int _uint(Object? raw, {int maximum = _maxUtcMs}) {
+    if (raw is! int || raw < 0 || raw > maximum) {
+      throw const FormatException('Native research integer');
+    }
+    return raw;
+  }
+
+  static double _number(Object? raw) {
+    if (raw is! num || !raw.toDouble().isFinite) {
+      throw const FormatException('Native research point');
+    }
+    return raw.toDouble();
+  }
+
+  static String _decimal(Object? raw, {bool nonnegative = false}) {
+    if (raw is! String || raw.length > 128 || !_metric.hasMatch(raw) ||
+        !(double.tryParse(raw)?.isFinite ?? false) ||
+        (nonnegative && raw.startsWith('-'))) {
+      throw const FormatException('Native research metric');
+    }
+    return raw;
+  }
+
+  static ({String scope, int frame, PreviewDeepReceipt receipt}) _decode(
+      String raw) {
+    if (raw.length > _maxWire) {
+      throw const FormatException('Native research storage size');
+    }
+    final envelope = jsonDecode(raw);
+    if (envelope is! Map || !_keys(envelope, {'body', 'sha256'}) ||
+        envelope['body'] is! String ||
+        sha256.convert(utf8.encode(envelope['body'] as String)).toString() !=
+            _hash(envelope['sha256'])) {
+      throw const FormatException('Native research storage checksum');
+    }
+    final body = jsonDecode(envelope['body'] as String);
+    if (body is! Map || !_keys(body, {
+      'version', 'scope', 'frame', 'start', 'end', 'bars', 'receipt',
+      'archive', 'market', 'fills', 'closed', 'equity', 'net', 'open',
+      'drawdown', 'points',
+    }) || body['version'] is! int || body['version'] != 1) {
+      throw const FormatException('Native research storage schema');
+    }
+    final scope = _hash(body['scope']);
+    final frame = _uint(body['frame'], maximum: 864000000);
+    final start = _uint(body['start']);
+    final end = _uint(body['end']);
+    final bars = _uint(body['bars'], maximum: _maxBars);
+    if (frame == 0 || bars == 0 || end <= start ||
+        start % frame != 0 || end - start != frame * bars) {
+      throw const FormatException('Native research window');
+    }
+    final points = body['points'];
+    if (points is! List || points.length > _maxPoints ||
+        points.length > bars) {
+      throw const FormatException('Native research curve');
+    }
+    final equity = _decimal(body['equity']);
+    final maxDrawdown = _decimal(body['drawdown'], nonnegative: true);
+    final curve = <PreviewDeepEquityPoint>[];
+    var previous = start - frame;
+    for (final point in points) {
+      if (point is! List || point.length != 3) {
+        throw const FormatException('Native research point shape');
+      }
+      final time = _uint(point[0]);
+      final value = _number(point[1]);
+      final drawdown = point[2] == null ? null : _number(point[2]);
+      if (time <= previous || time < start || time >= end ||
+          (time - start) % frame != 0 ||
+          (drawdown != null &&
+              (drawdown < 0 || drawdown > double.parse(maxDrawdown)))) {
+        throw const FormatException('Native research point range');
+      }
+      curve.add((openMs: time, equity: value, drawdown: drawdown));
+      previous = time;
+    }
+    if (curve.isNotEmpty &&
+        (curve.first.openMs != start || curve.last.openMs != end - frame ||
+            curve.last.equity != double.parse(equity))) {
+      throw const FormatException('Native research curve endpoint');
+    }
+    return (
+      scope: scope,
+      frame: frame,
+      receipt: PreviewDeepReceipt(
+        window: (
+          start: DateTime.fromMillisecondsSinceEpoch(start, isUtc: true),
+          end: DateTime.fromMillisecondsSinceEpoch(end, isUtc: true),
+        ),
+        processed: bars,
+        sha256: _hash(body['receipt']),
+        marketProvenance: PreviewDeepMarketProvenance(
+          archiveSha256: _hash(body['archive']),
+          marketSha256: _hash(body['market']),
+        ),
+        broker: PreviewDeepBrokerSummary(
+          fills: _uint(body['fills']),
+          closedTrades: _uint(body['closed']),
+          equity: equity,
+          netProfit: _decimal(body['net']),
+          openProfit: _decimal(body['open']),
+          maxDrawdown: maxDrawdown,
+          equityCurve: List.unmodifiable(curve),
+        ),
+      ),
+    );
+  }
+
+  Future<void> save({
+    required String symbol,
+    required int timeframeMs,
+    required PineWorkspaceScript script,
+    required PreviewDeepReceipt receipt,
+  }) async {
+    final scope = _scope(symbol, timeframeMs, script);
+    final broker = receipt.broker;
+    final provenance = receipt.marketProvenance;
+    if (broker == null || provenance == null ||
+        !receipt.window.start.isUtc || !receipt.window.end.isUtc ||
+        receipt.window.start.microsecond != 0 ||
+        receipt.window.end.microsecond != 0 ||
+        broker.equityCurve.length > _maxPoints) {
+      throw const FormatException('Native research receipt required');
+    }
+    final body = jsonEncode({
+      'version': 1, 'scope': scope, 'frame': timeframeMs,
+      'start': receipt.window.start.millisecondsSinceEpoch,
+      'end': receipt.window.end.millisecondsSinceEpoch,
+      'bars': receipt.processed, 'receipt': receipt.sha256,
+      'archive': provenance.archiveSha256, 'market': provenance.marketSha256,
+      'fills': broker.fills, 'closed': broker.closedTrades,
+      'equity': broker.equity, 'net': broker.netProfit,
+      'open': broker.openProfit, 'drawdown': broker.maxDrawdown,
+      'points': [for (final point in broker.equityCurve)
+        [point.openMs, point.equity, point.drawdown]],
+    });
+    // The local checksum detects damaged storage; the signed worker is
+    // the authority for the original receipt, not this local checksum.
+    final raw = jsonEncode({
+      'body': body,
+      'sha256': sha256.convert(utf8.encode(body)).toString(),
+    });
+    _decode(raw);
+    final pending = _writes.then((_) => _storage.write(
+      key: storageKey, value: raw,
+    ));
+    // Unsuccessful writing must not poison storage for later executions.
+    _writes = pending.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    await pending;
+  }
+
+  Future<PreviewDeepReceipt?> read({
+    required String symbol,
+    required int timeframeMs,
+    required PineWorkspaceScript script,
+  }) async {
+    final scope = _scope(symbol, timeframeMs, script);
+    await _writes;
+    final raw = await _storage.read(key: storageKey);
+    if (raw == null) return null;
+    final saved = _decode(raw);
+    return saved.scope == scope && saved.frame == timeframeMs
+        ? saved.receipt : null;
+  }
+}

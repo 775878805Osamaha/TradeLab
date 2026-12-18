@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_native_entry.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
 import 'package:tradelab_flutter/pine_runtime/preview_host_backtest_control.dart';
@@ -141,6 +143,81 @@ Future<void> captureEvidence(WidgetTester tester, {
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets('Quant selects, runs and reopens the scoped strategy in $language',
+        (tester) async {
+      final script = PineWorkspaceScript(id: 'saved', title: 'Saved Pine',
+          kind: PineLaneKind.strategy, source: 'strategy("Test")');
+      final other = PineWorkspaceScript(id: 'other', title: 'Other Pine',
+          kind: PineLaneKind.strategy, source: 'strategy("Other")');
+      final indicator = PineWorkspaceScript(id: 'indicator', title: 'Indicator',
+          kind: PineLaneKind.indicator, source: 'indicator("Test")');
+      final driver = _Driver(mounted());
+      final store = <String, PreviewDeepReceipt>{};
+      var acquisitions = 0;
+      Future<void> mountEntry() async {
+        await tester.pumpWidget(MaterialApp(
+          locale: Locale(language),
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: preview34Theme(Brightness.light),
+          home: Preview34QuantNativeEntry(
+            scripts: [script, other, indicator],
+            symbol: 'BTCUSDT', interval: '1D', current: () => true,
+            discover: (s, token) async {
+              acquisitions++;
+              expect(s, same(script));
+              expect(token.requested, isFalse);
+              return driver;
+            },
+            save: (s, receipt) async { store[s.id] = receipt; },
+            read: (s) async => store[s.id],
+          ),
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      await mountEntry();
+      expect(k('quant-native-strategy-indicator'), findsNothing);
+      expect(k('quant-native-run'), findsNothing);
+      await tester.tap(k('quant-native-strategy-saved'));
+      await tester.pump();
+      await tester.tap(k('quant-native-run'));
+      await tester.pumpAndSettle();
+      expect(acquisitions, 1);
+      await tester.ensureVisible(k('deep-run'));
+      await tester.tap(k('deep-run'));
+      await tester.pump();
+      expect(driver.starts, 1);
+      driver.finish(broker: const PreviewDeepBrokerSummary(
+        fills: 48, closedTrades: 24, equity: '10', netProfit: '1',
+        openProfit: '0', maxDrawdown: '1',
+      ));
+      await tester.pumpAndSettle();
+      expect(store.keys, ['saved']);
+      final receipt = store[script.id]!;
+      expect(receipt.broker?.closedTrades, 24);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await mountEntry();
+      await tester.tap(k('quant-native-strategy-other'));
+      await tester.pump();
+      await tester.tap(k('quant-native-reopen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Closed trades: 24'), findsNothing);
+      expect(find.text('الصفقات المغلقة: 24'), findsNothing);
+      await tester.tap(k('quant-native-strategy-saved'));
+      await tester.pump();
+      await tester.tap(k('quant-native-reopen'));
+      await tester.pumpAndSettle();
+      expect(find.text(language == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24'),
+          findsOneWidget);
+      expect(acquisitions, 1);
+    });
+  }
+
   for (final language in ['en', 'ar']) {
     testWidgets('shows exact read-only window coverage in $language', (tester) async {
       final driver = _PreflightDriver(mounted(budget: 200));
