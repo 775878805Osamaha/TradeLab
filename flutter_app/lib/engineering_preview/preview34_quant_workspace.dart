@@ -54,6 +54,7 @@ class _Preview34QuantWorkspaceScreenState
     extends State<Preview34QuantWorkspaceScreen> {
   PreviewQuantWindowId? _selection;
   bool _compare = false;
+  bool _diagnosticsOpen = false;
 
   PreviewQuantReportResult? _pinResult;
   PreviewQuantWindowId? _pinSubject;
@@ -171,6 +172,48 @@ class _Preview34QuantWorkspaceScreenState
     );
   }
 
+  Widget _researchOverview(BuildContext context, int windows) {
+    final p = PreviewPalette.of(context);
+    final store = widget.workspace.reports;
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final saved = switch (store.state) {
+      PreviewQuantReportState.ready => store.reports.length.toString(),
+      PreviewQuantReportState.unavailable => l('غير متاح', 'Unavailable'),
+      _ => l('جارٍ التحميل', 'Loading'),
+    };
+    Widget metric(String label, String value, String key) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(color: p.muted)),
+        Text(value, key: Key(key), style: TextStyle(
+          fontSize: 21, fontWeight: FontWeight.w700, color: p.ink)),
+      ],
+    );
+    return Container(
+      key: const Key('preview-quant-overview'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: p.layer,
+        border: Border.all(color: p.line),
+        borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(l('نظرة عامة على البحث', 'Research overview'),
+          style: TextStyle(fontSize: 19, color: p.ink,
+              fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 20, runSpacing: 8, children: [
+          metric(l('نوافذ الجلسة', 'Session windows'), '$windows',
+              'preview-quant-session-count'),
+          metric(l('تقارير السوق المحفوظة', 'Saved market reports'), saved,
+              'preview-quant-saved-count'),
+        ]),
+        const SizedBox(height: 8),
+        Text(l('لتشغيل اختبار Pine محفوظ دون لصق: افتح أدوات الشارت ثم اختبار Quant Lab. يظهر الخيار فقط عند توفر مصدر مؤهل.',
+            'To run saved Pine without pasting, open Chart actions, then Quant Lab backtest. The action is shown only with an eligible source.'),
+            style: TextStyle(color: p.muted)),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
@@ -202,6 +245,8 @@ class _Preview34QuantWorkspaceScreenState
               key: const Key('preview-quant-scroll'),
               padding: const EdgeInsets.all(12),
               children: [
+                _researchOverview(context, entries.length),
+                const SizedBox(height: 12),
                 Text(l('سجل أبحاث هذه الجلسة', 'Research in this session'),
                     style: TextStyle(
                         color: p.ink,
@@ -224,6 +269,16 @@ class _Preview34QuantWorkspaceScreenState
                   child: Text(l('التقارير المحفوظة على الجهاز',
                       'Saved reports on this device')),
                 ),
+                OutlinedButton.icon(
+                  key: const Key('preview-quant-diagnostics'),
+                  onPressed: () => setState(
+                      () => _diagnosticsOpen = !_diagnosticsOpen),
+                  icon: Icon(_diagnosticsOpen
+                      ? Icons.expand_less : Icons.expand_more),
+                  label: Text(l('التشخيص المتقدم والتدقيق',
+                      'Advanced Diagnostics & Audit')),
+                ),
+                if (_diagnosticsOpen)
                 TextButton(
                   key: const Key('preview-quant-open-intent-receipt'),
                   onPressed: () => Navigator.of(context).push<void>(

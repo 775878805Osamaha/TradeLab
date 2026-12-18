@@ -143,7 +143,7 @@ void main() {
       (tester) async {
     await openAtPhoneSize(tester);
     final toolbar = find.byKey(const Key('chart-reference-toolbar'));
-    final navigation = find.byType(NavigationBar);
+    final navigation = find.byKey(const Key('trade-shell-navigation'));
     expect(toolbar, findsOneWidget);
     expect(navigation, findsOneWidget);
     expect(tester.getTopLeft(navigation).dy -

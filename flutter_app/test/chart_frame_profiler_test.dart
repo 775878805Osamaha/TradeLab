@@ -27,6 +27,26 @@ void main() {
       buildUs: [10], rasterUs: [], totalUs: [15]), throwsArgumentError);
   });
 
+  test('primary painter trace identifies recording scope and runs exactly once', () {
+    expect(ChartFrameProfiler.primaryPaintEvent,
+        'TradeLab.Chart.PrimaryPaint.record');
+    expect(ChartFrameProfiler.paintEvidence(
+      sourceBars: 400, replay: true, chartKind: 'candles'), {
+      'renderer': 'flutter_custom_painter',
+      'metric': 'synchronous_display_list_recording',
+      'sourceBarCount': 400,
+      'replay': true,
+      'chartKind': 'candles',
+    });
+    var paints = 0;
+    ChartFrameProfiler.tracePrimaryPaint(() { paints++; },
+      sourceBars: 400, replay: false, chartKind: 'candles');
+    expect(paints, 1);
+    final failure = StateError('paint failed');
+    expect(() => ChartFrameProfiler.tracePrimaryPaint(() => throw failure,
+      sourceBars: 400, replay: false, chartKind: 'candles'), throwsA(same(failure)));
+  });
+
   test('profiler is opt-in by default in test and release', () {
     expect(ChartFrameProfiler.enabled, isFalse);
   });

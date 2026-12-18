@@ -109,6 +109,44 @@ void main() {
   });
 
   for (final locale in ['ar', 'en']) {
+    testWidgets('$locale overview reports actual counts; diagnostics are opt-in',
+        (t) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      final lab = PreviewQuantWorkspace();
+      addTearDown(lab.dispose);
+      await t.pumpWidget(MaterialApp(
+        locale: Locale(locale),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Preview34QuantWorkspaceScreen(workspace: lab),
+      ));
+      await t.pumpAndSettle();
+      final count = _key('preview-quant-session-count');
+      final saved = _key('preview-quant-saved-count');
+      expect(t.widget<Text>(count).data, '0');
+      expect(t.widget<Text>(saved).data, '0');
+      final diagnostics = _key('preview-quant-diagnostics');
+      final receipt = _key('preview-quant-open-intent-receipt');
+      expect(receipt, findsNothing);
+      expect(lab.add(const PreviewQuantWindow(
+        interval: '5m', firstClose: _t0, lastClose: _t0 + 7 * 300000,
+        samples: 7, btc: .01, eth: -.02, correlation: .5,
+      )), PreviewQuantAdd.added);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(count).data, '1');
+      expect(t.widget<Text>(saved).data, '0');
+      await t.ensureVisible(diagnostics);
+      await t.tap(diagnostics);
+      await t.pumpAndSettle();
+      await t.ensureVisible(receipt);
+      expect(receipt, findsOneWidget);
+      await t.tap(receipt);
+      await t.pumpAndSettle();
+      expect(receipt, findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets(
         '$locale 240dp 1.25 scale: save two actual Compare windows then inspect and remove',
         (t) async {
@@ -156,7 +194,9 @@ void main() {
         final scrollParent = switch (label) {
           'preview-compare-confirm' => 'preview-compare-setup',
           'preview-compare-save-research' => 'preview-compare-research-panel',
-          _ when label.startsWith('preview-quant-remove-') =>
+          _ when label.startsWith('preview-quant-remove-') ||
+              label.startsWith('preview-quant-select-') ||
+              label == 'preview-quant-compare' =>
             'preview-quant-scroll',
           _ => null,
         };
@@ -164,7 +204,11 @@ void main() {
           final area = _key(scrollParent);
           final scrollable =
               find.descendant(of: area, matching: find.byType(Scrollable));
-          await t.scrollUntilVisible(control, 140, scrollable: scrollable);
+          if (control.evaluate().isNotEmpty) {
+            await t.ensureVisible(control);
+          } else {
+            await t.scrollUntilVisible(control, 140, scrollable: scrollable);
+          }
           await t.pumpAndSettle();
           if (control.hitTestable().evaluate().isEmpty) {
             await t.drag(area, const Offset(0, -150));
@@ -188,7 +232,13 @@ void main() {
       }
 
       await settings();
-      expect(_key('preview-quant-empty'), findsOneWidget);
+      final empty = _key('preview-quant-empty');
+      await t.scrollUntilVisible(empty, 140,
+          scrollable: find.descendant(
+            of: _key('preview-quant-scroll'),
+            matching: find.byType(Scrollable),
+          ));
+      expect(empty.hitTestable(), findsOneWidget);
       await tap('preview-quant-back');
       await tap('preview34-tab-1');
 
@@ -244,6 +294,13 @@ void main() {
           }
         });
       }
+      final sessionScroll = find.descendant(
+        of: _key('preview-quant-scroll'),
+        matching: find.byType(Scrollable),
+      );
+      final position = t.state<ScrollableState>(sessionScroll).position;
+      position.jumpTo(position.minScrollExtent);
+      await t.pumpAndSettle();
       await tap('preview-quant-select-1');
       expect(find.text('Binance Spot · 5m'), findsNothing);
       expect(find.text('Binance Spot · 15m'), findsOneWidget);

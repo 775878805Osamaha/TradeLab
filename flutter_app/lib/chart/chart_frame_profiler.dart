@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:developer' show Timeline;
 import 'dart:ui' show FrameTiming;
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,31 @@ class ChartFrameProfiler {
   static const enabled = bool.fromEnvironment(
       'TRADELAB_PROFILE_CHART', defaultValue: false);
   static const sampleSize = 120;
+
+  static const primaryPaintEvent = 'TradeLab.Chart.PrimaryPaint.record';
+
+  /// Workload metadata only. It does not identify the market or claim FPS.
+  static Map<String, Object> paintEvidence({
+    required int sourceBars,
+    required bool replay,
+    required String chartKind,
+  }) => {
+    'renderer': 'flutter_custom_painter',
+    'metric': 'synchronous_display_list_recording',
+    'sourceBarCount': sourceBars,
+    'replay': replay,
+    'chartKind': chartKind,
+  };
+
+  /// CPU-side recording only; engine raster and display presentation are
+  /// separate stages. This opt-in event is captured by the chart device trace.
+  static void tracePrimaryPaint(void Function() paint, {
+    required int sourceBars,
+    required bool replay,
+    required String chartKind,
+  }) => Timeline.timeSync(primaryPaintEvent, paint, arguments: paintEvidence(
+    sourceBars: sourceBars, replay: replay, chartKind: chartKind));
+
 
   final List<int> _buildUs = [];
   final List<int> _rasterUs = [];
@@ -75,7 +101,8 @@ class ChartFrameProfiler {
       _totalUs.add(frame.totalSpan.inMicroseconds);
       if (_totalUs.length >= sampleSize) {
         final metrics = {
-          'source': 'android-flutter-frame-timing',
+          'source': '${defaultTargetPlatform.name}-flutter-frame-timing',
+          'scope': 'application_scheduler_not_display_fps',
           ...summarize(buildUs: _buildUs, rasterUs: _rasterUs, totalUs: _totalUs),
         };
         // No token/account/price history leaves the device.

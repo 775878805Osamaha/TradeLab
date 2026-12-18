@@ -13,6 +13,7 @@ import 'screens/chart_screen.dart';
 import 'screens/markets_screen.dart';
 import 'screens/results_screen.dart';
 import 'theme/tradelab_theme.dart';
+import 'widgets/trade_shell_navigation.dart';
 
 void main() {
   // Release builds otherwise replace a failed widget with an opaque grey area.
@@ -157,29 +158,6 @@ class _TradeLabShellState extends State<TradeLabShell> {
 
   @override
   Widget build(BuildContext context) {
-    final destinations = const [
-      NavigationDestination(
-        icon: Icon(Icons.bookmark_border),
-        selectedIcon: Icon(Icons.bookmark, color: TradeColors.blue),
-        label: 'قائمة المراقبة',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.show_chart_outlined),
-        selectedIcon: Icon(Icons.show_chart, color: TradeColors.blue),
-        label: 'رسوم بيانية',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.bar_chart_outlined),
-        selectedIcon: Icon(Icons.bar_chart, color: TradeColors.blue),
-        label: 'النتائج',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.account_balance_outlined),
-        selectedIcon: Icon(Icons.account_balance, color: TradeColors.blue),
-        label: 'الحساب',
-      ),
-    ];
-
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -220,16 +198,15 @@ class _TradeLabShellState extends State<TradeLabShell> {
           ],
         ),
       ),
-      bottomNavigationBar: _selectedIndex == 1 && _immersiveChart ? null : DecoratedBox(
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outline))),
-        child: NavigationBar(
-        selectedIndex: _selectedIndex,
-        destinations: destinations,
-        onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
-          if (index == 0) _market.refreshQuotes();
-        },
-      )),
+      bottomNavigationBar: _selectedIndex == 1 && _immersiveChart
+          ? null
+          : TradeShellNavigation(
+              selectedIndex: _selectedIndex,
+              onSelected: (index) {
+                setState(() => _selectedIndex = index);
+                if (index == 0) _market.refreshQuotes();
+              },
+            ),
     );
   }
 }

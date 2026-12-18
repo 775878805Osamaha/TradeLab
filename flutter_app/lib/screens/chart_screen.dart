@@ -7336,6 +7336,15 @@ class _CandleChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (ChartFrameProfiler.enabled) {
+      ChartFrameProfiler.tracePrimaryPaint(() => _recordPaint(canvas, size),
+        sourceBars: candles.length, replay: replayActive, chartKind: kind.name);
+    } else {
+      _recordPaint(canvas, size);
+    }
+  }
+
+  void _recordPaint(Canvas canvas, Size size) {
     final background = Color(panel.resolvedBackground(dark));
     canvas.drawRect(Offset.zero & size, Paint()..color = background);
     final axisInk = Color(panel.resolvedAxisInk(dark));

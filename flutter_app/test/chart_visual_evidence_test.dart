@@ -114,8 +114,8 @@ void main() {
     await loadEvidenceFont('Noto Sans Arabic','EVIDENCE_ARABIC');
     await loadEvidenceFont('MaterialIcons','EVIDENCE_ICONS');
   });
-  for (final dark in [false, true]) {
-    testWidgets('capture complete redesigned application shell dark=$dark', (tester) async {
+  for (final (dark, arabic) in [(false, true), (true, true), (false, false), (true, false)]) {
+    testWidgets('capture complete redesigned application shell dark=$dark arabic=$arabic', (tester) async {
       FlutterSecureStorage.setMockInitialValues({});
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
       await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -147,11 +147,12 @@ void main() {
       const key = Key('full-shell-evidence');
       final theme = dark ? TradeTheme.dark() : TradeTheme.light();
       await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(debugShowCheckedModeBanner: false,
-        locale: const Locale('ar'), supportedLocales: const [Locale('ar'), Locale('en')],
+        locale: Locale(arabic ? 'ar' : 'en'), supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
         theme: _evidenceShellTheme(theme),
-        builder: (context, child) => Directionality(textDirection: TextDirection.rtl,
+        builder: (context, child) => Directionality(
+          textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
           child: child ?? const SizedBox.shrink()),
         home: TradeLabShell(controller: market, journal: journal,
           darkMode: dark, onDarkModeChanged: (_) {}),
@@ -168,7 +169,22 @@ void main() {
             return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
           } finally { image.dispose(); }
         });
-        File('${dir.path}/shell-${dark ? "dark" : "light"}-$screen.png').writeAsBytesSync(bytes!);
+        File('${dir.path}/shell-${dark ? "dark" : "light"}${arabic ? "" : "-en"}-$screen.png').writeAsBytesSync(bytes!);
+      }
+      final nav = find.byKey(const Key('trade-shell-navigation'));
+      final watchTab = find.byKey(const ValueKey('trade-shell-tab-0'));
+      final accountTab = find.byKey(const ValueKey('trade-shell-tab-3'));
+      final tabCenters = tester.getCenter(watchTab).dx - tester.getCenter(accountTab).dx;
+      expect(arabic ? tabCenters : -tabCenters, greaterThan(0));
+      expect(tester.getSize(watchTab).height, greaterThanOrEqualTo(48));
+      expect(find.descendant(of: nav, matching: find.text(arabic ? 'رسوم بيانية' : 'Chart')),
+          findsOneWidget);
+      if (!arabic) {
+        await capture('chart');
+        await tester.tap(watchTab);
+        await tester.pumpAndSettle();
+        await capture('watchlist');
+        return;
       }
       await tester.tap(find.byKey(const Key('symbol-picker')));
       await tester.pumpAndSettle();
@@ -180,7 +196,7 @@ void main() {
       await tester.pumpAndSettle();
       await capture('chart');
       for (final (label, screen) in [('قائمة المراقبة', 'watchlist'), ('النتائج', 'results'), ('الحساب', 'account')]) {
-        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.tap(find.descendant(of: find.byKey(const Key('trade-shell-navigation')), matching: find.text(label)));
         await tester.pumpAndSettle();
         if (screen == 'results') {
           expect(journal.error, isNull);
@@ -189,7 +205,7 @@ void main() {
           final positions = find.text('المراكز التجريبية المفتوحة');
           expect(tester.widget<Text>(profit).data, '+30.00 USD');
           final curveTop = tester.getTopLeft(curve).dy;
-          expect(curveTop, lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy));
+          expect(curveTop, lessThan(tester.getTopLeft(find.byKey(const Key('trade-shell-navigation'))).dy));
           if (positions.evaluate().isNotEmpty) {
             expect(curveTop, lessThan(tester.getTopLeft(positions).dy));
           }
