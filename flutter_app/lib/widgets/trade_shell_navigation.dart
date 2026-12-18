@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import 'trade_design_system.dart';
+
 /// Four real shell routes. The shell continues to own selection/navigation.
 class TradeShellNavigation extends StatelessWidget {
   const TradeShellNavigation({
@@ -13,15 +15,10 @@ class TradeShellNavigation extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   static const _tabs = [
-    ('قائمة المراقبة', 'Watchlist', Icons.bookmark_border, Icons.bookmark),
-    ('رسوم بيانية', 'Chart', Icons.show_chart_outlined, Icons.show_chart),
-    ('النتائج', 'Results', Icons.bar_chart_outlined, Icons.bar_chart),
-    (
-      'الحساب',
-      'Account',
-      Icons.account_balance_outlined,
-      Icons.account_balance
-    ),
+    ('قائمة المراقبة', 'Watchlist', TradeGlyph.watch),
+    ('رسوم بيانية', 'Chart', TradeGlyph.chart),
+    ('النتائج', 'Results', TradeGlyph.results),
+    ('الحساب', 'Account', TradeGlyph.wallet),
   ];
 
   @override
@@ -55,7 +52,6 @@ class TradeShellNavigation extends StatelessWidget {
                           index: index,
                           label: arabic ? _tabs[index].$1 : _tabs[index].$2,
                           icon: _tabs[index].$3,
-                          activeIcon: _tabs[index].$4,
                           active: index == selectedIndex,
                           onTap: () => onSelected(index),
                         ),
@@ -77,14 +73,13 @@ class _ShellTab extends StatelessWidget {
     required this.index,
     required this.label,
     required this.icon,
-    required this.activeIcon,
     required this.active,
     required this.onTap,
   });
 
   final int index;
   final String label;
-  final IconData icon, activeIcon;
+  final TradeGlyph icon;
   final bool active;
   final VoidCallback onTap;
 
@@ -135,8 +130,7 @@ class _ShellTab extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(active ? activeIcon : icon,
-                        size: 19, color: foreground),
+                    child: TradeVectorIcon(icon, size: 19, color: foreground),
                   ),
                   const SizedBox(height: 2),
                   Text(

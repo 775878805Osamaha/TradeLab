@@ -163,6 +163,10 @@ void main() {
     final replay = find.byTooltip('تشغيل Replay داخل الشارت');
     final drawings = find.byTooltip('أدوات الرسم');
     final analysis = find.byTooltip('محور التحليل');
+    for (final glyph in ['candles', 'replay', 'draw', 'sliders']) {
+      expect(find.descendant(of: toolbar,
+          matching: find.byKey(ValueKey('trade-vector-$glyph'))), findsOneWidget);
+    }
     final indicator = find.descendant(of: toolbar, matching: find.byTooltip('المؤشرات'));
     final date = find.byTooltip('الانتقال إلى تاريخ');
     for (final width in [320.0, 390.0]) {

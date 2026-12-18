@@ -158,6 +158,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('400').hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('quant-execution-count-chart')), findsOneWidget);
+      expect(find.byKey(const Key('quant-intent-paste')), findsNothing);
+      expect(find.byKey(const Key('quant-advanced-diagnostics')), findsNothing);
+      for (final id in QuantRoleReceipt.roles) {
+        expect(find.byKey(ValueKey('quant-role-state-$id')), findsOneWidget);
+      }
       await capture('backtest');
       final scroll = find
           .descendant(
@@ -204,7 +210,7 @@ void main() {
       await capture('timeline');
 
       final scout = find.byKey(const Key('quant-scout-open'));
-      await tester.scrollUntilVisible(scout, -100, scrollable: scroll);
+      await tester.scrollUntilVisible(scout, 100, scrollable: scroll);
       await tester.tap(scout);
       await tester.pumpAndSettle();
       final scoutSample = find.text(code == 'ar'

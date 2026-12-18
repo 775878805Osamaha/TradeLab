@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'preview34_ui.dart';
+import '../widgets/trade_design_system.dart';
 import 'preview34_quant_report_store.dart';
 import 'preview34_quant_saved_reports.dart';
 import 'preview34_quant_intent_screen.dart';
@@ -189,12 +190,9 @@ class _Preview34QuantWorkspaceScreenState
           fontSize: 21, fontWeight: FontWeight.w700, color: p.ink)),
       ],
     );
-    return Container(
+    return WorkbenchSurface(
       key: const Key('preview-quant-overview'),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: p.layer,
-        border: Border.all(color: p.line),
-        borderRadius: BorderRadius.circular(10)),
+      highlight: true,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(l('نظرة عامة على البحث', 'Research overview'),
           style: TextStyle(fontSize: 19, color: p.ink,
@@ -269,6 +267,15 @@ class _Preview34QuantWorkspaceScreenState
                   child: Text(l('التقارير المحفوظة على الجهاز',
                       'Saved reports on this device')),
                 ),
+                PreviewAction(
+                  key: const Key('preview-quant-open-dashboard'),
+                  label: l('لوحة البحث والوكلاء', 'Research and agent dashboard'),
+                  showLabel: true,
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                        builder: (_) => const Preview34QuantIntentScreen()),
+                  ),
+                ),
                 OutlinedButton.icon(
                   key: const Key('preview-quant-diagnostics'),
                   onPressed: () => setState(
@@ -282,7 +289,8 @@ class _Preview34QuantWorkspaceScreenState
                 TextButton(
                   key: const Key('preview-quant-open-intent-receipt'),
                   onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(builder: (_) => const Preview34QuantIntentScreen()),
+                    MaterialPageRoute(builder: (_) => const Preview34QuantIntentScreen(
+                        diagnosticsInitiallyOpen: true)),
                   ),
                   child: Text(l('إيصال الاختبار البحثي', 'Research backtest receipt')),
                 ),

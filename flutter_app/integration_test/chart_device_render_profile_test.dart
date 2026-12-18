@@ -80,10 +80,17 @@ void main() {
       'profile_build': profile,
     };
     final center=Offset(rect.left+(rect.width-61)*.55,rect.center.dy);
+    const gestureSteps = 240;
+    const gestureTick = Duration(milliseconds: 16);
     final reports=<String,Object>{};
-    Future<void> measure(String name,Future<void> Function() action) async {
+    Future<void> measure(String name, Finder target,
+        Future<void> Function() action) async {
       await tester.pumpAndSettle();
       await Future<void>.delayed(const Duration(seconds:2));
+      // An indicator pane or resize handle can occupy a different rectangle
+      // than the main plot. Record the actual touch surface per scenario.
+      expect(target.hitTestable(), findsOneWidget);
+      final bounds = tester.getRect(target);
       final frames=<FrameTiming>[];
       void collect(List<FrameTiming> batch)=>frames.addAll(batch);
       SchedulerBinding.instance.addTimingsCallback(collect);
@@ -115,25 +122,34 @@ void main() {
         'not_measured':['compositor_presentation','pointer_to_present',
           'gpu_utilization','thermal','battery','process_rss'],
         'physical_device_confirmation_required':true,
-        'workload':workload};
+        'workload':workload,
+        'gesture': {
+          'script_version': 'trade-chart-gestures-1',
+          'steps': gestureSteps,
+          'requested_tick_ms': gestureTick.inMilliseconds,
+          'target_left': bounds.left,
+          'target_top': bounds.top,
+          'target_width': bounds.width,
+          'target_height': bounds.height,
+        }};
       reports[name]=report;
       debugPrint('TRADELAB_DEVICE_RENDER '+jsonEncode({'scenario':name,...report}));
     }
-    await measure('pan',() async {
+    await measure('pan',chart,() async {
       final finger=await tester.startGesture(center);
-      for(var i=0;i<240;i++){
+      for(var i=0;i<gestureSteps;i++){
         await finger.moveBy(Offset(i%40<20?3:-3,0));
-        await tester.pump(const Duration(milliseconds:16));
+        await tester.pump(gestureTick);
       }
       await finger.up();
     });
-    await measure('pinch',() async {
+    await measure('pinch',chart,() async {
       final left=await tester.startGesture(center-const Offset(25,0),pointer:1);
       final right=await tester.startGesture(center+const Offset(25,0),pointer:2);
-      for(var i=0;i<240;i++){
+      for(var i=0;i<gestureSteps;i++){
         final d=i%40<20?2.0:-2.0;
         await left.moveBy(Offset(-d,0));await right.moveBy(Offset(d,0));
-        await tester.pump(const Duration(milliseconds:16));
+        await tester.pump(gestureTick);
       }
       await left.up();await right.up();
     });
@@ -155,41 +171,41 @@ void main() {
     final pane=find.byKey(const Key('chart-study-gesture-macd'));
     expect(pane,findsOneWidget);
     final studyCenter=tester.getCenter(pane);
-    await measure('multi_pane_pan',() async {
+    await measure('multi_pane_pan',pane,() async {
       final finger=await tester.startGesture(studyCenter);
-      for(var i=0;i<240;i++){
+      for(var i=0;i<gestureSteps;i++){
         await finger.moveBy(Offset(i%40<20?3:-3,0));
-        await tester.pump(const Duration(milliseconds:16));
+        await tester.pump(gestureTick);
       }
       await finger.up();
     });
-    await measure('multi_pane_pinch',() async {
+    await measure('multi_pane_pinch',pane,() async {
       final left=await tester.startGesture(studyCenter-const Offset(25,0),pointer:1);
       final right=await tester.startGesture(studyCenter+const Offset(25,0),pointer:2);
-      for(var i=0;i<240;i++){
+      for(var i=0;i<gestureSteps;i++){
         final d=i%40<20?2.0:-2.0;
         await left.moveBy(Offset(-d,0));await right.moveBy(Offset(d,0));
-        await tester.pump(const Duration(milliseconds:16));
+        await tester.pump(gestureTick);
       }
       await left.up();await right.up();
     });
-    await measure('crosshair_tracking',() async {
+    await measure('crosshair_tracking',pane,() async {
       final finger=await tester.startGesture(studyCenter);
       await tester.pump(const Duration(milliseconds:650));
-      for(var i=0;i<240;i++){
+      for(var i=0;i<gestureSteps;i++){
         await finger.moveBy(Offset(i%40<20?2:-2,0));
-        await tester.pump(const Duration(milliseconds:16));
+        await tester.pump(gestureTick);
       }
       await finger.up();
       await tester.tapAt(studyCenter);
     });
     final handle=find.byKey(const Key('chart-study-resize-handle'));
     expect(handle,findsOneWidget);
-    await measure('study_resize',() async {
+    await measure('study_resize',handle,() async {
       final finger=await tester.startGesture(tester.getCenter(handle));
-      for(var i=0;i<240;i++){
+      for(var i=0;i<gestureSteps;i++){
         await finger.moveBy(Offset(0,i%40<20?-2:2));
-        await tester.pump(const Duration(milliseconds:16));
+        await tester.pump(gestureTick);
       }
       await finger.up();
     });

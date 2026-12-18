@@ -41,3 +41,8 @@ interval and rows, scenario, logical chart size and pixel ratio. Android
 profile mode is required but is not by itself physical-device evidence.
 Flutter build, raster and total span tails remain distinct; the legacy
 `latency_p95_us` field is Flutter total span, not pointer-to-presentation.
+
+Match the gesture script version, requested cadence, step count and actual
+touch-surface rectangle per scenario. A matched main-chart viewport does not
+prove a matched indicator pane or resize handle. Requested cadence is not
+measured input latency or display refresh.

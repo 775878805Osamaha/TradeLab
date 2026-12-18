@@ -126,6 +126,21 @@ void main() {
       final saved = _key('preview-quant-saved-count');
       expect(t.widget<Text>(count).data, '0');
       expect(t.widget<Text>(saved).data, '0');
+      final dashboard = _key('preview-quant-open-dashboard');
+      await t.ensureVisible(dashboard);
+      await t.tap(dashboard);
+      await t.pumpAndSettle();
+      expect(_key('quant-timeline-heading'), findsOneWidget);
+      expect(_key('quant-intent-paste'), findsNothing);
+      final dashboardBar = find.byType(AppBar).hitTestable();
+      expect(dashboardBar, findsOneWidget);
+      final localizations =
+          MaterialLocalizations.of(t.element(dashboardBar));
+      final back = find.byTooltip(localizations.backButtonTooltip).hitTestable();
+      expect(back, findsOneWidget);
+      await t.tap(back);
+      await t.pumpAndSettle();
+      expect(dashboard.hitTestable(), findsOneWidget);
       final diagnostics = _key('preview-quant-diagnostics');
       final receipt = _key('preview-quant-open-intent-receipt');
       expect(receipt, findsNothing);

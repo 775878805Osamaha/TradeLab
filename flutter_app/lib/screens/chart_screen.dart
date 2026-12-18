@@ -1,3 +1,4 @@
+import '../widgets/trade_design_system.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -4574,9 +4575,21 @@ class _ChartScreenState extends State<ChartScreen>
         icon: Container(width: 34, height: 34, alignment: Alignment.center,
           decoration: BoxDecoration(color: active ? TradeColors.blue.withValues(alpha: .10) : Colors.transparent,
             borderRadius: BorderRadius.circular(7)),
-          child: Icon(icon, size: 21,
-            color: active ? TradeColors.blue : Theme.of(context).colorScheme.onSurface)),
+          child: _toolGlyph(icon,
+            active ? TradeColors.blue : Theme.of(context).colorScheme.onSurface)),
       );
+
+  Widget _toolGlyph(IconData icon, Color color) {
+    final glyph = switch (icon) {
+      Icons.candlestick_chart_outlined => TradeGlyph.candles,
+      Icons.replay_circle_filled_outlined => TradeGlyph.replay,
+      Icons.edit_outlined => TradeGlyph.draw,
+      Icons.tune_outlined => TradeGlyph.sliders,
+      _ => null,
+    };
+    return glyph == null ? Icon(icon, size: 21, color: color)
+        : TradeVectorIcon(glyph, color: color);
+  }
 
   void _zoomBy(double factor) {
     _momentum.stop();
@@ -5802,7 +5815,7 @@ class _ChartScreenState extends State<ChartScreen>
           )),
           // Whole action slots fit at rest in both directions; extra tools
           // remain available through the same horizontal scroll surface.
-          action(icon: Icons.more_horiz,
+          action(icon: Icons.candlestick_chart_outlined,
               label: 'نوع الشموع', onPressed: _showChartTypePicker),
           action(icon: Icons.replay_circle_filled_outlined,
               label: _replay ? 'إغلاق Replay' : 'تشغيل Replay داخل الشارت',

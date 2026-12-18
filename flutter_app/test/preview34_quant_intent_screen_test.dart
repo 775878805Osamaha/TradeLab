@@ -69,7 +69,7 @@ void main() {
       const key = Preview34QuantIntentScreen.storageKey;
       Future<void> open() async {
         await tester.pumpWidget(
-          const MaterialApp(home: Preview34QuantIntentScreen()),
+          const MaterialApp(home: Preview34QuantIntentScreen(diagnosticsInitiallyOpen: true)),
         );
         await tester.pumpAndSettle();
       }
@@ -127,7 +127,7 @@ void main() {
         {'body': body, 'sha256': sha256.convert(utf8.encode(body)).toString()});
     Future<void> open() async {
       await tester
-          .pumpWidget(const MaterialApp(home: Preview34QuantIntentScreen()));
+          .pumpWidget(const MaterialApp(home: Preview34QuantIntentScreen(diagnosticsInitiallyOpen: true)));
       await tester.pumpAndSettle();
     }
 
