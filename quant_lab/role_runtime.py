@@ -4,6 +4,7 @@ from hashlib import sha256
 
 import intent_backtest
 import intent_validation
+from role_market_scout import profile
 from experiment_identity import load_verified_record, read_record
 from pipeline import canonical
 from runtime_probe.contract import MAX_ROWS
@@ -108,7 +109,8 @@ def run(lab, identifier):
                 raise ValueError("market scout requires contiguous closed data")
             status, details = "observed", {"bars": len(bars), "open": bars[0].time.isoformat(),
                                           "close": bars[-1].close_time.isoformat(),
-                                          "data_sha256": intent["development_data_sha256"]}
+                                          "data_sha256": intent["development_data_sha256"],
+                                          "market_profile_sha256": profile(lab, identifier, data)}
         else:
             adapter = intent_backtest.execute if i == 2 else intent_validation.validate
             receipt = adapter(lab, identifier)
