@@ -11,6 +11,8 @@ void main() {
       Icons.show_chart,
       Icons.bookmark_border,
       Icons.content_copy,
+      Icons.save_outlined,
+      Icons.receipt_long_outlined,
       Icons.folder_open_outlined,
       Icons.settings_outlined,
       Icons.ssid_chart,

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'pine_code_editor.dart';
 import 'pine_editor_diagnostic_lease.dart';
 import '../engineering_preview/preview34_ui.dart';
+import '../widgets/trade_design_system.dart';
 import 'pine_literal_inputs.dart';
 import 'pine_models.dart';
 import 'pine_run_logs.dart';
@@ -124,6 +125,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   late final _title = TextEditingController(text: widget.initial?.title ?? '');
   late final _source = PineSourceController(text: widget.initial?.source ?? '');
   final _nameFocus = FocusNode();
+  late final _draftSignals = Listenable.merge([_title, _source]);
   bool _revealName = false;
   late PineLaneKind _kind = widget.initial?.kind ?? PineLaneKind.indicator;
   late bool _enabled = widget.initial?.enabled ?? false;
@@ -957,14 +959,46 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                     child: Row(
                       children: [
                         Expanded(
-                            child: Text(
-                          _kind == PineLaneKind.strategy
-                              ? l('تشغيل محاكاة محلية', 'Local simulation')
-                              : l('يُضاف المؤشر إلى الشارت', 'Apply to chart'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: preview.muted, fontSize: 12),
-                        )),
+                          child: ListenableBuilder(
+                            listenable: _draftSignals,
+                            builder: (context, _) {
+                              final dirty = _dirty;
+                              final pristine = widget.initial == null
+                                  ? l('مسودة جديدة', 'New draft')
+                                  : l('بلا تعديلات', 'No changes');
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      dirty
+                                          ? l('تعديلات غير محفوظة', 'Unsaved changes')
+                                          : pristine,
+                                      key: const ValueKey('pine-editor-draft-status'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: dirty ? palette.primary : preview.ink,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    Text(
+                                      _kind == PineLaneKind.strategy
+                                          ? l('تشغيل محاكاة محلية', 'Local simulation')
+                                          : l('يُضاف المؤشر إلى الشارت', 'Apply to chart'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: preview.muted, fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: WorkbenchSpace.gap),
                         Flexible(child: run),
                       ],
                     ),

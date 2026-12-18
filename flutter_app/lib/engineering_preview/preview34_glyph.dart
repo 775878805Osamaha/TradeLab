@@ -25,6 +25,8 @@ class PreviewGlyph extends StatelessWidget {
     Icons.bookmark_border,
     Icons.info_outline,
     Icons.content_copy,
+    Icons.save_outlined,
+    Icons.receipt_long_outlined,
     Icons.folder_open_outlined,
     Icons.show_chart,
     Icons.candlestick_chart,
@@ -126,6 +128,15 @@ class _GlyphPainter extends CustomPainter {
         canvas.drawArc(Rect.fromCircle(center: Offset(x, y), radius: r), start,
             sweep, false, ink);
     switch (icon) {
+      case Icons.save_outlined:
+        p([5, 4, 16, 4, 20, 8, 20, 20, 4, 20, 4, 4], close: true);
+        p([8, 4, 8, 9, 15, 9, 15, 4]);
+        p([8, 20, 8, 14, 16, 14, 16, 20]);
+      case Icons.receipt_long_outlined:
+        p([6, 19, 6, 4, 18, 4, 18, 19, 15, 17, 12, 19, 9, 17], close: true);
+        p([9, 8, 15, 8]);
+        p([9, 11.5, 15, 11.5]);
+        p([9, 15, 12, 15]);
       case Icons.content_copy:
         p([8.5, 5, 8.5, 3.5, 20, 3.5, 20, 16.5, 18.5, 16.5]);
         rect(4, 7, 12.5, 13.5, 1.2);
