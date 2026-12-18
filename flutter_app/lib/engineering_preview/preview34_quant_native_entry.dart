@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../pine_runtime/pine_workspace.dart';
+import '../widgets/trade_design_system.dart';
 import 'preview34_ui.dart';
 import 'preview34_quant_native_report_store.dart';
 import 'preview_deep_backtest.dart';
@@ -130,6 +131,46 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
     }
   }
 
+  Future<void> _openSavedAudit(PreviewDeepReceipt report) async {
+    if (!_active || !identical(report, _report) ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    final s = _selected;
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final provenance = report.marketProvenance;
+    await showPreviewPanel<void>(
+      context,
+      l('التشخيص المتقدم والتدقيق', 'Advanced Diagnostics & Audit'),
+      Builder(builder: (context) {
+        if (!_active || !identical(report, _report) ||
+            !identical(s, _selected)) return const SizedBox.shrink();
+        Widget field(String label, String digest) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+              SelectableText(digest, textDirection: TextDirection.ltr),
+            ],
+          ),
+        );
+        return Column(
+          key: const Key('quant-native-advanced-audit'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l('البصمات تخص هذا التشغيل المحفوظ فقط.',
+                'These fingerprints belong to this saved run only.')),
+            const SizedBox(height: 8),
+            field(l('بصمة التقرير', 'Report fingerprint'), report.sha256),
+            if (provenance != null && provenance.valid) ...[
+              field(l('بصمة الأرشيف', 'Archive fingerprint'), provenance.archiveSha256),
+              field(l('بصمة بيانات السوق', 'Market data fingerprint'), provenance.marketSha256),
+            ],
+          ],
+        );
+      }),
+      fitContent: true,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -140,18 +181,24 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
     final selected = _selected;
     final report = _report;
     final broker = report?.broker;
+    Widget metric(String text) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.layer,
+        border: Border.all(color: palette.line),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(title: Text(l('اختبار Quant Lab', 'Quant Lab backtest'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: palette.layer,
-              border: Border.all(color: palette.line),
-              borderRadius: BorderRadius.circular(10),
-            ),
+          WorkbenchSurface(
+            highlight: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -232,52 +279,48 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
               ),
             ),
           if (report != null) ...[
-            Text(l('النتيجة الموثّقة المحفوظة', 'Saved verified result')),
-            Text(
-              '${report.window.start.toIso8601String()} → ${report.window.end.toIso8601String()}',
+            const SizedBox(height: WorkbenchSpace.gap),
+            WorkbenchSurface(
+              key: const Key('quant-native-result-summary'),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PreviewHeading(title: l('النتيجة الموثّقة المحفوظة',
+                      'Saved verified result')),
+                  const SizedBox(height: 7),
+                  Text(
+                    '${report.window.start.toIso8601String()} → ${report.window.end.toIso8601String()}',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(fontSize: 11, color: palette.muted),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    metric(l('الشموع: ${report.processed}', 'Candles: ${report.processed}')),
+                    if (broker != null) ...[
+                      metric(l('التنفيذات المحاكاة: ${broker.fills}',
+                          'Simulated fills: ${broker.fills}')),
+                      metric(l('الصفقات المغلقة: ${broker.closedTrades}',
+                          'Closed trades: ${broker.closedTrades}')),
+                      metric(l('صافي الربح المحاكى: ${broker.netProfit}',
+                          'Simulated net profit: ${broker.netProfit}')),
+                    ],
+                  ]),
+                ],
+              ),
             ),
-            Text(
-              l('الشموع: ${report.processed}', 'Candles: ${report.processed}'),
-            ),
-            if (broker != null) ...[
-              Text(
-                l(
-                  'التنفيذات المحاكاة: ${broker.fills}',
-                  'Simulated fills: ${broker.fills}',
-                ),
-              ),
-              Text(
-                l(
-                  'الصفقات المغلقة: ${broker.closedTrades}',
-                  'Closed trades: ${broker.closedTrades}',
-                ),
-              ),
-              Text(
-                l(
-                  'صافي الربح المحاكى: ${broker.netProfit}',
-                  'Simulated net profit: ${broker.netProfit}',
-                ),
-              ),
-            ],
-            if (report.marketProvenance case final provenance?
-                when provenance.valid)
-              OutlinedButton(
-                key: const Key('quant-native-market-provenance'),
-                onPressed: !_active
-                    ? null
-                    : () => unawaited(
-                        showPreviewDeepMarketProvenance(context, provenance),
-                      ),
-                child: Text(
-                  l('بصمات بيانات المحاكاة', 'Simulation data fingerprints'),
-                ),
-              ),
+            const SizedBox(height: WorkbenchSpace.gap),
             if (broker != null && broker.equityCurve.isNotEmpty)
               PreviewDeepEquityCurve(
                 key: const Key('quant-native-same-run-curve'),
                 points: broker.equityCurve,
               ),
-            SelectableText(report.sha256, textDirection: TextDirection.ltr),
+            PreviewAction(
+              key: const Key('quant-native-market-provenance'),
+              label: l('التشخيص المتقدم والتدقيق', 'Advanced Diagnostics & Audit'),
+              showLabel: true,
+              onPressed: !_active || _busy
+                  ? null
+                  : () => unawaited(_openSavedAudit(report)),
+            ),
           ],
         ],
       ),

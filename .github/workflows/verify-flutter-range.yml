@@ -109,7 +109,10 @@ jobs:
           export QUANT_NATIVE_RENDER="$RUNNER_TEMP/quant-native-render"
           mkdir "$QUANT_NATIVE_RENDER"
           flutter test --reporter expanded --concurrency=1 --dart-define=TRADELAB_NATIVE_QUANT_FIXTURE="$RUNNER_TEMP/quant-native-signed-wire.json" test/preview34_quant_native_report_store_test.dart
-          test "$(find "$QUANT_NATIVE_RENDER" -maxdepth 1 -name '*.png' | wc -l)" -eq 4
+          test "$(find "$QUANT_NATIVE_RENDER" -maxdepth 1 -name '*.png' | wc -l)" -eq 6
+          for lang in ar en; do
+            test -s "$QUANT_NATIVE_RENDER/native-drawdown-$lang.png"
+          done
           python ../scripts/stamp_flutter_evidence.py "$QUANT_NATIVE_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
           printf '%s\n' '{"source":"signed_synthetic_native_worker","renderer":"Flutter test on Linux","android_verified":false}' > "$QUANT_NATIVE_RENDER/evidence.json"
       - name: Publish native Quant Linux evidence

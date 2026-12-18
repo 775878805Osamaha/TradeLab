@@ -251,14 +251,35 @@ void main() {
       await tester.pumpAndSettle();
       stderr.writeln('native Quant $code: capture reopened route');
       await capture('native-reopen', closed);
+      expect(keyed('quant-native-result-summary'), findsOneWidget);
+      expect(find.text(report.sha256), findsNothing);
+      expect(keyed('quant-native-advanced-audit'), findsNothing);
+      final drawdownToggle = keyed('deep-curve-select-drawdown');
+      await tester.ensureVisible(drawdownToggle);
+      await tester.pumpAndSettle();
+      await tester.tap(drawdownToggle);
+      await tester.pumpAndSettle();
+      final curve = keyed('deep-drawdown-curve');
+      expect(curve, findsOneWidget);
+      await tester.ensureVisible(curve);
+      await tester.pumpAndSettle();
+      await tester.tap(curve);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(keyed('deep-equity-sample')).data,
+          contains('Z · '));
+      await capture('native-drawdown', curve);
+
       final fingerprints = keyed('quant-native-market-provenance');
       await tester.ensureVisible(fingerprints);
       await tester.tap(fingerprints);
       await tester.pumpAndSettle();
+      expect(keyed('quant-native-advanced-audit'), findsOneWidget);
       final provenance = report.marketProvenance!;
       final fields = tester.widgetList<SelectableText>(
         find.byType(SelectableText),
       );
+      expect(fields.any((f) => f.data == report.sha256 &&
+          f.textDirection == TextDirection.ltr), isTrue);
       expect(fields.any((f) => f.data == provenance.archiveSha256 &&
           f.textDirection == TextDirection.ltr), isTrue);
       expect(fields.any((f) => f.data == provenance.marketSha256 &&
