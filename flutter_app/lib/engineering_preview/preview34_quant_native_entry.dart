@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../pine_runtime/pine_workspace.dart';
 import 'preview34_ui.dart';
+import 'preview34_quant_native_report_store.dart';
 import 'preview_deep_backtest.dart';
 
 typedef QuantNativeDiscover = Future<PreviewDeepDriver?> Function(
@@ -97,11 +98,11 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
           _status = 'saved';
         });
       }
-    } on Object {
+    } on Object catch (error) {
       if (_active && identical(_selected, script)) {
         setState(() {
           _report = null;
-          _status = 'error';
+          _status = error is QuantNativeReportCapacity ? 'full' : 'error';
         });
       }
     }
@@ -192,6 +193,11 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
                 'No saved result for this scope and strategy revision.',
               ),
             ),
+          if (_status == 'full')
+            Text(l(
+              'امتلأت النتائج المحلية. بقيت التقارير السابقة دون تغيير.',
+              'Local report storage is full. All prior reports were kept.',
+            )),
           if (_status == 'error')
             Text(
               l(

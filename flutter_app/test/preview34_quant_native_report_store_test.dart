@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_native_entry.dart';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_native_report_store.dart';
@@ -266,6 +267,37 @@ void main() {
     final record = (await storage.read(key: QuantNativeReportStore.storageKey))!;
     expect(record, isNot(contains('Private')));
     expect(record, isNot(contains('BTCUSDT')));
+  });
+
+  test('migrates one report and serializes four independent results', () async {
+    final store = QuantNativeReportStore();
+    await _save(store, _result());
+    final stored = (await storage.read(key: QuantNativeReportStore.storageKey))!;
+    final v2 = jsonDecode(jsonDecode(stored)['body'] as String) as Map;
+    final initial = jsonEncode((v2['reports'] as List).single);
+    await storage.write(key: QuantNativeReportStore.storageKey, value: jsonEncode({
+      'body': initial, 'sha256': sha256.convert(utf8.encode(initial)).toString(),
+    }));
+    expect((await _read(store))!.broker!.equityCurve, hasLength(3));
+
+    Future<void> saveRevision(int revision) => QuantNativeReportStore().save(
+      symbol: 'BTCUSDT', timeframeMs: period,
+      script: _script(inputs: {'x': revision}), receipt: _result(points: false),
+    );
+    await Future.wait([saveRevision(1), saveRevision(2), saveRevision(3)]);
+    final beforeLimit = await storage.read(key: QuantNativeReportStore.storageKey);
+    await expectLater(saveRevision(4), throwsA(isA<QuantNativeReportCapacity>()));
+    expect(await storage.read(key: QuantNativeReportStore.storageKey), beforeLimit);
+
+    final last = QuantNativeReportStore();
+    expect((await _read(last))!.broker!.equityCurve, hasLength(3));
+    for (final revision in [1, 2, 3]) {
+      final result = await _read(last, script: _script(inputs: {'x': revision}));
+      expect(result!.broker!.equityCurve, isEmpty);
+    }
+    expect(await _read(last, script: _script(inputs: {'x': 4})), isNull);
+    await _save(last, _result(points: false)); // Same scope replaces at capacity.
+    expect((await _read(last))!.broker!.equityCurve, isEmpty);
   });
 
   test('rejects broken receipts and damaged storage without inventing curves', () async {

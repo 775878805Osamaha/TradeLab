@@ -6,9 +6,13 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../pine_runtime/pine_workspace.dart';
 import 'preview_deep_backtest.dart';
 
-/// A single owner-local report from the signed archive run. Import has no
-/// access to this slot. Binding a save to the selected script and settings
-/// prevents a result from an older revision masquerading as the current one.
+final class QuantNativeReportCapacity implements Exception {
+  const QuantNativeReportCapacity();
+}
+
+/// Bounded owner-local reports from signed archive runs. Import has no
+/// access. Each scope keeps its latest result; unrelated completed results
+/// are never silently evicted and the original storage byte cap is unchanged.
 final class QuantNativeReportStore {
   QuantNativeReportStore({
     FlutterSecureStorage storage = const FlutterSecureStorage(),
@@ -16,6 +20,7 @@ final class QuantNativeReportStore {
 
   static const storageKey = 'tradelab-quant-native-archive-report-v1';
   static const _maxWire = 49152;
+  static const maxScopes = 4;
   static const _maxUtcMs = 253402300799999;
   static const _maxBars = 100000;
   static const _maxPoints = 256;
@@ -73,8 +78,8 @@ final class QuantNativeReportStore {
     return raw;
   }
 
-  static ({String scope, int frame, PreviewDeepReceipt receipt}) _decode(
-      String raw) {
+  static Iterable<Map> _open(String? raw) {
+    if (raw == null) return const [];
     if (raw.length > _maxWire) {
       throw const FormatException('Native research storage size');
     }
@@ -86,7 +91,30 @@ final class QuantNativeReportStore {
       throw const FormatException('Native research storage checksum');
     }
     final body = jsonDecode(envelope['body'] as String);
-    if (body is! Map || !_keys(body, {
+    if (body is! Map || body['version'] is! int) {
+      throw const FormatException('Native research storage schema');
+    }
+    if (body['version'] == 1) return [body]; // Preserve pre-index reports.
+    final rows = body['reports'];
+    if (body['version'] != 2 || !_keys(body, {'version', 'reports'}) ||
+        rows is! List || rows.isEmpty || rows.length > maxScopes ||
+        rows.any((row) => row is! Map)) {
+      throw const FormatException('Native research report index');
+    }
+    return List<Map>.from(rows);
+  }
+
+  static String _wrap(Map body) {
+    final encoded = jsonEncode(body);
+    return jsonEncode({
+      'body': encoded,
+      'sha256': sha256.convert(utf8.encode(encoded)).toString(),
+    });
+  }
+
+  static ({String scope, int frame, PreviewDeepReceipt receipt}) _decode(
+      Map body) {
+    if (!_keys(body, {
       'version', 'scope', 'frame', 'start', 'end', 'bars', 'receipt',
       'archive', 'market', 'fills', 'closed', 'equity', 'net', 'open',
       'drawdown', 'points',
@@ -175,7 +203,7 @@ final class QuantNativeReportStore {
         broker.equityCurve.length > _maxPoints) {
       throw const FormatException('Native research receipt required');
     }
-    final body = jsonEncode({
+    final body = <String, Object?>{
       'version': 1, 'scope': scope, 'frame': timeframeMs,
       'start': receipt.window.start.millisecondsSinceEpoch,
       'end': receipt.window.end.millisecondsSinceEpoch,
@@ -186,17 +214,27 @@ final class QuantNativeReportStore {
       'open': broker.openProfit, 'drawdown': broker.maxDrawdown,
       'points': [for (final point in broker.equityCurve)
         [point.openMs, point.equity, point.drawdown]],
+    };
+    _decode(body);
+    final pending = _writes.then((_) async {
+      final prior = await _storage.read(key: storageKey);
+      final reports = <String, Map>{};
+      for (final row in _open(prior)) {
+        final existing = _decode(row);
+        if (reports.containsKey(existing.scope)) {
+          throw const FormatException('Duplicate native research scope');
+        }
+        reports[existing.scope] = row;
+      }
+      reports[scope] = body;
+      // The local checksum detects damaged storage. The signed worker is
+      // the authority for the original receipt, not this checksum.
+      final raw = _wrap({'version': 2, 'reports': reports.values.toList()});
+      if (reports.length > maxScopes || raw.length > _maxWire) {
+        throw const QuantNativeReportCapacity();
+      }
+      await _storage.write(key: storageKey, value: raw);
     });
-    // The local checksum detects damaged storage; the signed worker is
-    // the authority for the original receipt, not this local checksum.
-    final raw = jsonEncode({
-      'body': body,
-      'sha256': sha256.convert(utf8.encode(body)).toString(),
-    });
-    _decode(raw);
-    final pending = _writes.then((_) => _storage.write(
-      key: storageKey, value: raw,
-    ));
     // Unsuccessful writing must not poison storage for later executions.
     _writes = pending.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     await pending;
@@ -210,9 +248,17 @@ final class QuantNativeReportStore {
     final scope = _scope(symbol, timeframeMs, script);
     await _writes;
     final raw = await _storage.read(key: storageKey);
-    if (raw == null) return null;
-    final saved = _decode(raw);
-    return saved.scope == scope && saved.frame == timeframeMs
-        ? saved.receipt : null;
+    PreviewDeepReceipt? result;
+    final seen = <String>{};
+    for (final row in _open(raw)) {
+      final saved = _decode(row);
+      if (!seen.add(saved.scope)) {
+        throw const FormatException('Duplicate native research scope');
+      }
+      if (saved.scope == scope && saved.frame == timeframeMs) {
+        result = saved.receipt;
+      }
+    }
+    return result;
   }
 }
