@@ -9,6 +9,40 @@ void main(){
     candles:[TradeCandle(10,13,9,12),TradeCandle(12,15,11,14)],
     timestamps:[1000,2000,3000],series:{'RSI':[null,67,99]},
     symbol:'BTCUSDT',source:'binance',timeframe:'1m',replay:true,selected:1);
+  for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+    testWidgets('exact signed value stays on one line at 260dp $direction',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(260, 1700);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      const exact = -4.123456789012345e-98;
+      final data = ChartDataWindow(
+        candles: const [TradeCandle(10, 13, 9, 12)],
+        timestamps: const [60000], series: const {'Exact': [exact]},
+        symbol: 'BTCUSDT', source: 'binance', timeframe: '1m',
+        replay: false, selected: 0,
+      );
+      await tester.pumpWidget(MaterialApp(home: MediaQuery(
+        data: const MediaQueryData(size: Size(260, 1700),
+          textScaler: TextScaler.linear(1.6)),
+        child: Directionality(textDirection: direction,
+          child: ChartDataWindowPage(data: data)),
+      )));
+      final found = find.byKey(const ValueKey('chart-data-Exact'));
+      await tester.ensureVisible(found);
+      final widget = tester.widget<SelectableText>(found);
+      expect(widget.maxLines, 1);
+      expect(widget.data, exact.toString());
+      expect(find.ancestor(of: found, matching: find.byKey(
+        const ValueKey('chart-data-value-scroll-Exact'))), findsOneWidget);
+      expect(tester.getTopLeft(found).dy,
+        greaterThan(tester.getTopLeft(find.text('Exact')).dy));
+      expect(data.copyAt(0), contains('Exact\t${exact.toString()}'));
+      expect(data.csv(0, 0), contains(exact.toString()));
+      expect(tester.takeException(), isNull);
+    });
+  }
   test('broker tick count is separate from exchange volume and hidden during formation', () {
     ChartDataWindow window(String source, {String kind = 'OHLC'}) => ChartDataWindow(
       candles: const [TradeCandle(10,13,9,12,sourceVolume:0),

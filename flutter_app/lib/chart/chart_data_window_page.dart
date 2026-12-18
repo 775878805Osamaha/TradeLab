@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'chart_data_window.dart';
@@ -89,17 +91,10 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         const Divider(),
         for(final e in d.valuesAt(_index).entries)
           if(e.key!=d.volumeColumn||e.value!=null)
-          Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Row(children:[
-            Expanded(child:Text(switch (e.key) {
-              'Base asset volume' => 'حجم التداول بالعملة الأساسية',
-              'Broker tick count' => 'عدد تحديثات السعر لدى الوسيط',
-              _ => e.key,
-            }, textDirection: e.key == 'Base asset volume' || e.key == 'Broker tick count'
-              ? TextDirection.rtl : TextDirection.ltr)),
-            Flexible(child:SelectableText(ChartDataWindow.format(e.value),
-              key:ValueKey('chart-data-${e.key}'),textDirection:TextDirection.ltr,
-              style:const TextStyle(fontWeight:FontWeight.w500))),
-          ])),
+            _ChartDataValueRow(
+              name: e.key,
+              exactValue: ChartDataWindow.format(e.value),
+            ),
         if(gap!=null&&(gap.priceGap!=0||(gap.nominalIntervals??0)>1))...[
           const Divider(),
           Text('فحص اتصال الشموع',key:const Key('chart-data-gap-evidence'),
@@ -120,6 +115,57 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         const Text('— تعني أن القيمة غير متاحة أو أن المؤشر لم يستكمل فترة التهيئة.'),
         const SizedBox(height:12),
       ]))));
+  }
+}
+
+// Keep the numeric lexeme exact (including sign/exponent), independent of
+// surrounding UI direction. An unusually long value remains swipeable rather
+// than truncated or broken mid-number. Clipboard/CSV still use the model.
+class _ChartDataValueRow extends StatelessWidget {
+  const _ChartDataValueRow({required this.name, required this.exactValue});
+
+  final String name;
+  final String exactValue;
+
+  @override
+  Widget build(BuildContext context) {
+    final translated = switch (name) {
+      'Base asset volume' => 'حجم التداول بالعملة الأساسية',
+      'Broker tick count' => 'عدد تحديثات السعر لدى الوسيط',
+      _ => name,
+    };
+    final label = Text(translated,
+      textDirection: translated == name ? TextDirection.ltr : TextDirection.rtl);
+    final value = Directionality(
+      textDirection: TextDirection.ltr,
+      child: SingleChildScrollView(
+        key: ValueKey('chart-data-value-scroll-$name'),
+        scrollDirection: Axis.horizontal,
+        primary: false,
+        child: SelectableText(exactValue,
+          key: ValueKey('chart-data-$name'),
+          maxLines: 1,
+          style: const TextStyle(fontWeight: FontWeight.w500,
+            fontFeatures: [FontFeature.tabularFigures()])),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final effectiveWidth = constraints.maxWidth /
+            (MediaQuery.textScalerOf(context).scale(14) / 14);
+        return effectiveWidth < 340
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [label, const SizedBox(height: 3), value],
+              )
+            : Row(children: [
+                Expanded(child: label),
+                const SizedBox(width: 12),
+                Expanded(child: value),
+              ]);
+      }),
+    );
   }
 }
 
