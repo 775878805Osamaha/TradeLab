@@ -2618,6 +2618,64 @@ class _ChartScreenState extends State<ChartScreen>
     if (verifiedRange == null && _liveRequested) unawaited(_loadRealHistory());
   }
 
+  Widget _marketEmptyCard(ColorScheme colors) {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    String l(String arText, String enText) => ar ? arText : enText;
+    final accountAction = !_loading && !_liveRequested &&
+        _selectedSymbol.source == TradeSource.ctrader ? widget.onOpenAccount : null;
+    final source = _selectedSymbol.source == TradeSource.ctrader
+        ? 'cTrader' : 'Binance';
+    final description = _loading
+        ? l('جارِ تحميل شموع السوق الفعلية…', 'Loading market candles…')
+        : !_liveRequested
+            ? l('اربط حساب cTrader من شاشة الحساب لعرض شموع الذهب والفوركس الحقيقية.',
+                'Connect cTrader in Account to view market candles for gold and forex.')
+            : l(_loadError ?? 'لا توجد شموع متاحة من المصدر.',
+                'No candles are available from the selected source.');
+    return WorkbenchSurface(
+      highlight: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$source / $_symbol', textDirection: TextDirection.ltr,
+            style: TextStyle(color: colors.primary, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(_loading ? l('تحميل البيانات', 'Loading data')
+              : l('لا توجد شموع للعرض', 'No candles to display'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Semantics(liveRegion: _loading, child: Text(description,
+            key: const Key('chart-source-empty'),
+            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant))),
+          if (_loading) ...[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(minHeight: 2),
+          ] else ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              TextButton(
+                key: const Key('chart-empty-choose-symbol'),
+                onPressed: _showSymbolPicker,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48)),
+                child: Text(l('اختر رمزًا', 'Choose symbol')),
+              ),
+              if (accountAction != null)
+                TextButton(
+                  key: const Key('chart-empty-open-account'),
+                  onPressed: accountAction,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48)),
+                  child: Text(l('افتح الحساب', 'Open Account')),
+                ),
+            ]),
+          ],
+        ],
+      ),
+    );
+  }
+
   Future<void> _showSymbolPicker() async {
     _momentum.stop();
     final selected = await showModalBottomSheet<TradeSymbol>(
@@ -6555,23 +6613,17 @@ class _ChartScreenState extends State<ChartScreen>
               ),
             ))),
           if (candles.isEmpty)
-            Positioned.fill(child: IgnorePointer(child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 30),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  if (_loading)
-                    const CircularProgressIndicator(strokeWidth: 2),
-                  if (_loading) const SizedBox(height: 14),
-                  Text(_loading ? 'جارِ تحميل شموع السوق الفعلية…'
-                    : !_liveRequested
-                        ? 'اربط حساب cTrader من شاشة الحساب لعرض شموع الذهب والفوركس الحقيقية.'
-                        : _loadError ?? 'لا توجد شموع متاحة من المصدر.',
-                    key: const Key('chart-source-empty'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
-                ]),
+            Positioned.fill(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 328),
+                    child: _marketEmptyCard(colors),
+                  ),
+                ),
               ),
-            ))),
+            ),
           if (_choosingReplayAnchor)
             Positioned(left: 0, right: 61, top: 0, bottom: timeRulerHeight,
               child: IgnorePointer(child: ValueListenableBuilder<Offset?>(

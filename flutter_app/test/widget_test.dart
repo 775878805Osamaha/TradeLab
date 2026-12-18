@@ -139,6 +139,36 @@ void main() {
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
   });
 
+  testWidgets('empty chart opens existing symbol search and account', (tester) async {
+    await openAtPhoneSize(tester);
+    await tester.tap(find.byKey(const Key('chart-empty-choose-symbol')));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const Key('chart-symbol-search'));
+    expect(search.hitTestable(), findsOneWidget);
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: search), findsOneWidget);
+    final labels = MaterialLocalizations.of(tester.element(search));
+    expect(find.byWidgetPredicate((widget) => widget is ModalBarrier &&
+      widget.dismissible && widget.semanticsLabel == labels.scrimLabel &&
+      widget.semanticsOnTapHint == labels.scrimOnTapHint(labels.bottomSheetLabel)),
+      findsOneWidget);
+    final sheetBounds = tester.getRect(sheet);
+    expect(sheetBounds.top, greaterThan(0));
+    // The custom symbol sheet dismisses by its localized modal barrier.
+    await tester.tapAt(Offset(sheetBounds.center.dx, sheetBounds.top / 2));
+    await tester.pumpAndSettle();
+    expect(search, findsNothing);
+    expect(sheet, findsNothing);
+    expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chart-empty-open-account')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-empty-open-account')).hitTestable(), findsNothing);
+    final nav = find.byKey(const ValueKey('trade-shell-tab-3'));
+    final semantics = tester.getSemantics(nav);
+    expect(semantics.flagsCollection.isSelected.toBoolOrNull(), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('chart tools touch the bottom navigation without an info footer',
       (tester) async {
     await openAtPhoneSize(tester);
@@ -347,14 +377,53 @@ void main() {
   });
 
   testWidgets('chart accepts one-finger drag and returns to latest', (tester) async {
-    await openAtPhoneSize(tester);
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    var candleRequests = 0;
+    final market = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      expect(request.url.queryParameters['symbol'], 'BTCUSDT');
+      expect(request.url.queryParameters['interval'], '1m');
+      candleRequests++;
+      return bars(60000, 160);
+    })), clock: () => DateTime.utc(2026, 12, 7, 12));
+    addTearDown(market.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: market));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+
+    expect(candleRequests, 1);
+    expect(find.byKey(const Key('chart-source-empty')), findsNothing);
     final chart = find.byKey(const Key('chart-gesture-area'));
-    await tester.drag(chart, const Offset(-130, 0));
+    dynamic painter() => tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    ChartViewport viewport() => painter().viewport as ChartViewport;
+    expect(painter().candles.length, 160);
+    expect(viewport().scrollBars, 0);
+
+    final rect = tester.getRect(chart);
+    final onPricePane = Offset(rect.left + (rect.width - 61) * .55, rect.center.dy);
+    await tester.timedDragFrom(onPricePane, const Offset(100, 0),
+      const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.byTooltip('العودة إلى أحدث شمعة'));
-    await tester.tap(find.byTooltip('العودة إلى أحدث شمعة'));
+    expect(viewport().scrollBars, greaterThan(0));
+
+    final latest = find.byTooltip('العودة إلى أحدث شمعة');
+    await tester.ensureVisible(latest);
+    expect(latest.hitTestable(), findsOneWidget);
+    await tester.tap(latest);
     await tester.pumpAndSettle();
+    expect(viewport().scrollBars, 0);
+    expect(painter().candles.length, 160);
+    expect(candleRequests, 1, reason: 'Returning to the edge uses the same admitted series');
     expect(tester.takeException(), isNull);
   });
 

@@ -179,6 +179,9 @@ void main() {
       expect(tester.getSize(watchTab).height, greaterThanOrEqualTo(48));
       expect(find.descendant(of: nav, matching: find.text(arabic ? 'رسوم بيانية' : 'Chart')),
           findsOneWidget);
+      expect(find.byKey(const Key('chart-source-empty')).hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('chart-empty-choose-symbol')).hitTestable(), findsOneWidget);
+      await capture('no-feed-chart');
       if (!arabic) {
         await capture('chart');
         await tester.tap(watchTab);
@@ -186,7 +189,7 @@ void main() {
         await capture('watchlist');
         return;
       }
-      await tester.tap(find.byKey(const Key('symbol-picker')));
+      await tester.tap(find.byKey(const Key('chart-empty-choose-symbol')));
       await tester.pumpAndSettle();
       await capture('symbol-picker');
       await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
