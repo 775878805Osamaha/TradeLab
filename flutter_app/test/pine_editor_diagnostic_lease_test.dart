@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,27 @@ import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
 void main() {
   const jump = ValueKey('pine-jump-to-error');
   const details = ValueKey('pine-diagnostic-details');
+  const detailsJump = ValueKey('pine-diagnostic-details-jump');
+  const captureKey = ValueKey('pine-diagnostic-capture');
+  final captures = Platform.environment['TRADELAB_PINE_DIAGNOSTIC_RENDER'];
+
+  Future<void> capture(WidgetTester tester, String language) async {
+    if (captures == null) return;
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(captureKey),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      try {
+        final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+        File('$captures/pine-native-diagnostic-$language.png').writeAsBytesSync(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+        );
+      } finally {
+        image.dispose();
+      }
+    });
+  }
 
   Widget host(
     PineSourceController source, {
@@ -20,12 +43,15 @@ void main() {
     String language = 'en',
   }) => MaterialApp(
     locale: Locale(language),
+    theme: captures == null
+        ? null
+        : ThemeData(fontFamily: language == 'ar' ? 'EvidenceAR' : 'EvidenceEN'),
     supportedLocales: const [Locale('ar'), Locale('en')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context)
           .copyWith(textScaler: const TextScaler.linear(1.25)),
-      child: child!,
+      child: RepaintBoundary(key: captureKey, child: child!),
     ),
     home: Scaffold(
       body: PineCodeEditor(
@@ -140,6 +166,20 @@ void main() {
       tester.view.physicalSize = const Size(240, 660);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      if (captures != null) {
+        await tester.runAsync(() async {
+          for (final (family, name) in [
+            ('EvidenceAR', 'TRADELAB_PINE_DIAGNOSTIC_AR_FONT'),
+            ('EvidenceEN', 'TRADELAB_PINE_DIAGNOSTIC_EN_FONT'),
+          ]) {
+            final loader = FontLoader(family)
+              ..addFont(Future.value(ByteData.sublistView(
+                File(env[name]!).readAsBytesSync(),
+              )));
+            await loader.load();
+          }
+        });
+      }
       final source =
           '//@version=6\r\nindicator("Diagnostic witness")\r\n'
           '${'// existing context\r\n' * 35}if barstate.isfirst\r\n'
@@ -213,6 +253,16 @@ void main() {
         await tester.tap(find.byKey(details));
         await tester.pumpAndSettle();
         expect(find.text(diagnostic.message), findsWidgets);
+        final touchAction = find.byKey(detailsJump);
+        expect(touchAction.hitTestable(), findsOneWidget);
+        await capture(tester, language);
+        edit.selection = const TextSelection.collapsed(offset: 0);
+        await tester.tap(touchAction);
+        await tester.pumpAndSettle();
+        expect(edit.selection.extentOffset, source.indexOf('runtime.error'));
+        expect(edit.text, source);
+        await tester.tap(find.byKey(details));
+        await tester.pumpAndSettle();
         lease.retire();
         await tester.pumpAndSettle();
         expect(
@@ -224,6 +274,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text(diagnostic.message), findsNothing);
+        expect(find.byKey(detailsJump), findsNothing);
         await tester.tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
         await tester.pumpAndSettle();
         expect(target, findsNothing);

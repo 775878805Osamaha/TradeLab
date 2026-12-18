@@ -323,6 +323,33 @@ void main() {
     source.dispose();
   });
 
+  testWidgets('touch details action selects the exact diagnostic location', (
+    tester,
+  ) async {
+    const draft = '// 😀\nplot(close)';
+    final source = PineSourceController(text: draft);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PineCodeEditor(
+            controller: source,
+            diagnostic: const PineDiagnostic(
+              'compile', 'Invalid input', line: 2, column: 6,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('pine-diagnostic-details')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pine-diagnostic-details-jump')));
+    await tester.pumpAndSettle();
+    expect(source.selection, TextSelection.collapsed(offset: draft.indexOf('close')));
+    expect(source.text, draft);
+    await tester.pumpWidget(const SizedBox());
+    source.dispose();
+  });
+
   testWidgets('matching bracket navigates without editing the draft', (
     tester,
   ) async {

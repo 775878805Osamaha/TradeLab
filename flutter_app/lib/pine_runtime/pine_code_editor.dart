@@ -2589,39 +2589,51 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                             key: const ValueKey('pine-diagnostic-details'),
                             icon: Icons.info_outline,
                             label: l('تفاصيل التشخيص', 'Diagnostic details'),
-                            onPressed: () => showPreviewPanel<void>(
-                              context,
-                              l('تفاصيل التشخيص', 'Diagnostic details'),
-                              ListenableBuilder(
-                                listenable: Listenable.merge([
-                                  widget.controller, widget.diagnosticLease,
-                                ]),
-                                builder: (context, _) => Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: identical(_currentDiagnostic(), diagnostic)
-                                      ? Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            SelectableText(diagnostic.message),
-                                            if (widget.enabled && _diagnosticOffset(diagnostic) != null)
-                                              Padding(
-                                                padding: const EdgeInsets.only(top: 12),
-                                                child: Text(
+                            onPressed: () async {
+                              final action = await showPreviewPanel<bool>(
+                                context,
+                                l('تفاصيل التشخيص', 'Diagnostic details'),
+                                ListenableBuilder(
+                                  listenable: Listenable.merge([
+                                    widget.controller, widget.diagnosticLease,
+                                  ]),
+                                  builder: (context, _) => Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: identical(_currentDiagnostic(), diagnostic)
+                                        ? Column(
+                                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                                            children: [
+                                              SelectableText(diagnostic.message),
+                                              if (widget.enabled && _diagnosticOffset(diagnostic) != null) ...[
+                                                PreviewAction(
+                                                  key: const ValueKey('pine-diagnostic-details-jump'),
+                                                  label: l(
+                                                    'انتقل إلى موضع التشخيص',
+                                                    'Go to diagnostic location',
+                                                  ),
+                                                  showLabel: true,
+                                                  onPressed: () => Navigator.pop(context, true),
+                                                ),
+                                                Text(
                                                   l(
                                                     'من حقل الكود اضغط F8 للانتقال إلى الموضع.',
                                                     'From the code field, press F8 to jump to this location.',
                                                   ),
                                                   key: const ValueKey('pine-diagnostic-shortcut'),
                                                 ),
-                                              ),
-                                          ],
-                                        )
-                                      : Text(l('لم يعد التشخيص صالحًا لهذا السياق.',
-                                          'This diagnostic is no longer current.')),
+                                              ],
+                                            ],
+                                          )
+                                        : Text(l('لم يعد التشخيص صالحًا لهذا السياق.',
+                                            'This diagnostic is no longer current.')),
+                                  ),
                                 ),
-                              ),
-                              fitContent: true,
-                            ),
+                                fitContent: true,
+                                waitForDismissal: true,
+                              );
+                              if (!mounted || action != true || !widget.enabled) return;
+                              _jump(diagnostic, measured.height, style, scaler);
+                            },
                           ),
                         ],
                       ),
