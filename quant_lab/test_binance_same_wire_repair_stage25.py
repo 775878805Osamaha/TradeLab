@@ -29,7 +29,9 @@ class SameWireGapRepairTest(unittest.IsolatedAsyncioTestCase):
 
         async def recv():
             nonlocal frame_no, failed_seq, second_gap_sequence
-            await asyncio.sleep(.003)
+            # This case tests the provider response, not wire pacing. Yield
+            # fairly without spending the short hold on 25 timer wakeups.
+            await asyncio.sleep(0 if mode == "rate_limit" else .003)
             symbol = tuple(seq)[frame_no % 2]
             frame_no += 1
             # Inject the second gap only after the actual repair publishes.
