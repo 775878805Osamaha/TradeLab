@@ -4664,16 +4664,40 @@ class _ChartScreenState extends State<ChartScreen>
   Future<void> _showPriceAxisMenu() async {
     _momentum.stop();
     await showModalBottomSheet<void>(context: context, showDragHandle: true,
-      builder: (sheetContext) => SafeArea(child: SingleChildScrollView(
+      builder: (sheetContext) {
+        final arabic = Localizations.localeOf(sheetContext).languageCode == 'ar';
+        String l(String ar, String en) => arabic ? ar : en;
+        final manual = _manualPriceScale != null;
+        String modeLabel(String mode) => switch (mode) {
+          'تلقائي' => l(mode, 'Linear'),
+          'لوغاريتمي' => l(mode, 'Logarithmic'),
+          'النسبة المئوية' => l(mode, 'Percentage'),
+          'مؤشر 100' => l(mode, 'Indexed to 100'),
+          _ => mode,
+        };
+        return SafeArea(child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const TradeSectionTitle('مقياس السعر'),
+          TradeSectionTitle(l('مقياس السعر', 'Price scale')),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text(
+              manual ? l('مدى يدوي', 'Manual range') : l('مدى تلقائي', 'Automatic range'),
+              key: const Key('price-axis-range-state'),
+              style: Theme.of(sheetContext).textTheme.labelMedium,
+            ),
+          ),
           for (final mode in ChartScaleSettings.scaleModes)
             ListTile(
               key: Key('price-mode-$mode'),
-              title: Text(mode),
+              title: Text(modeLabel(mode)),
+              selected: mode == _scaleSettings.scaleMode,
               trailing: mode == _scaleSettings.scaleMode
                 ? const Icon(Icons.check) : null,
               onTap: () {
+                if (mode == _scaleSettings.scaleMode) {
+                  Navigator.pop(sheetContext);
+                  return;
+                }
                 final updated = _scaleSettings.copyWith(scaleMode: mode);
                 setState(() { _scaleSettings = updated; _manualPriceScale = null; });
                 unawaited(_saveScaleSettings(updated));
@@ -4681,7 +4705,7 @@ class _ChartScreenState extends State<ChartScreen>
               }),
           ListTile(
             key: const Key('price-mode-invert'),
-            title: const Text('عكس المقياس'),
+            title: Text(l('عكس المقياس', 'Invert scale')),
             trailing: _scaleSettings.inverted ? const Icon(Icons.check) : null,
             onTap: () {
               final updated = _scaleSettings.copyWith(inverted: !_scaleSettings.inverted);
@@ -4691,7 +4715,7 @@ class _ChartScreenState extends State<ChartScreen>
             }),
           ListTile(
             key: const Key('price-scale-price-only'),
-            title: const Text('تحجيم السعر فقط'),
+            title: Text(l('تحجيم السعر فقط', 'Scale price only')),
             trailing: _scaleSettings.scalePriceOnly ? const Icon(Icons.check) : null,
             onTap: () {
               final updated =
@@ -4700,13 +4724,16 @@ class _ChartScreenState extends State<ChartScreen>
               unawaited(_saveScaleSettings(updated));
               Navigator.pop(sheetContext);
             }),
-          ListTile(title: const Text('إعادة التحجيم التلقائي'),
+          ListTile(
+            key: const Key('price-axis-reset-auto'),
+            title: Text(l('إعادة التحجيم التلقائي', 'Reset to automatic range')),
             onTap: () {
               setState(() => _manualPriceScale = null);
               Navigator.pop(sheetContext);
             }),
         ]),
-      )),
+      ));
+      },
     );
   }
 

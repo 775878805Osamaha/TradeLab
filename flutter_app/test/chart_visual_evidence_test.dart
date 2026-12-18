@@ -416,6 +416,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(viewport().barWidth,greaterThan(beforeZoom));
         await capture('pinch');
+        if (width == 390) {
+          await tester.longPress(find.byKey(const Key('chart-price-axis-gesture')));
+          await tester.pumpAndSettle();
+          final state = find.byKey(const Key('price-axis-range-state'));
+          expect(state.hitTestable(), findsOneWidget);
+          expect(tester.widget<Text>(state).data,
+              anyOf('مدى تلقائي', 'Automatic range'));
+          await capture('price-scale-menu');
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(state, findsNothing);
+        }
         final timeAxis = find.byKey(const Key('chart-time-axis-gesture'));
         final timeRect = tester.getRect(timeAxis);
         final preAxis = viewport().barWidth;

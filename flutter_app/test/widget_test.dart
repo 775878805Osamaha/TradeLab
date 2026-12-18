@@ -1483,6 +1483,18 @@ void main() {
     expect(zoomedScale.maximum - zoomedScale.minimum,
       lessThan(initialScale.maximum - initialScale.minimum));
     expect(find.byKey(const Key('chart-reset-price-scale')), findsOneWidget);
+    await tester.longPress(axis);
+    await tester.pumpAndSettle();
+    final rangeState = tester.widget<Text>(
+      find.byKey(const Key('price-axis-range-state')),
+    );
+    expect(rangeState.data, anyOf('مدى يدوي', 'Manual range'));
+    await tester.tap(find.byKey(const Key('price-mode-لوغاريتمي')));
+    await tester.pumpAndSettle();
+    final preservedScale = painter().priceScale as ChartPriceScale;
+    expect(preservedScale.minimum, zoomedScale.minimum);
+    expect(preservedScale.maximum, zoomedScale.maximum);
+    expect(find.byKey(const Key('chart-reset-price-scale')), findsOneWidget);
     await tester.tap(find.byKey(const Key('chart-reset-price-scale')));
     await tester.pumpAndSettle();
     expect((painter().priceScale as ChartPriceScale).minimum, initialScale.minimum);
