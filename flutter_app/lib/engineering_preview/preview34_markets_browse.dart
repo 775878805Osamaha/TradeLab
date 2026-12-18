@@ -306,17 +306,37 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                     key: const Key('preview34-markets-empty'),
                     style: TextStyle(color: p.ink))
               else
-                for (final row in rows)
-                  _PublicMarketCard(
-                    key: ValueKey('preview34-markets-row-${row.symbol.code}'),
-                    symbol: row.symbol,
-                    stat: row.stat,
-                    showTurnover: _order.turnover,
-                    onChart: () => _open(row.symbol),
-                    onDetails: () => _details(row.symbol),
-                    onWatchlists: widget.watch == null
-                        ? null : () => _watchlists(row.symbol),
-                  ),
+                LayoutBuilder(builder: (context, constraints) {
+                  const gap = 10.0;
+                  final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                  final minCardWidth = 270 + (textScale - 1).clamp(0, 2) * 125;
+                  final available = constraints.maxWidth;
+                  final columns = rows.length > 1 &&
+                          available >= minCardWidth * 2 + gap
+                      ? 2
+                      : 1;
+                  final width = (available - gap * (columns - 1)) / columns;
+                  return Wrap(
+                    key: const Key('preview34-markets-responsive-grid'),
+                    spacing: gap,
+                    children: [
+                      for (final row in rows)
+                        SizedBox(
+                          width: width,
+                          child: _PublicMarketCard(
+                            key: ValueKey('preview34-markets-row-${row.symbol.code}'),
+                            symbol: row.symbol,
+                            stat: row.stat,
+                            showTurnover: _order.turnover,
+                            onChart: () => _open(row.symbol),
+                            onDetails: () => _details(row.symbol),
+                            onWatchlists: widget.watch == null
+                                ? null : () => _watchlists(row.symbol),
+                          ),
+                        ),
+                    ],
+                  );
+                }),
             ],
           ),
         ),

@@ -48,6 +48,7 @@ class PreviewGlyph extends StatelessWidget {
     Icons.visibility_outlined,
     Icons.visibility_off_outlined,
     Icons.search,
+    Icons.sort,
     Icons.code,
     Icons.history,
     Icons.close,
@@ -100,7 +101,8 @@ class _GlyphPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     canvas.save();
     canvas.scale(size.width / 24, size.height / 24);
-    if (rtl && (icon == Icons.chevron_right || icon == Icons.arrow_back)) {
+    if (rtl && (icon == Icons.chevron_right || icon == Icons.arrow_back ||
+        icon == Icons.sort)) {
       canvas.translate(24, 0);
       canvas.scale(-1, 1);
     }
@@ -225,6 +227,10 @@ class _GlyphPainter extends CustomPainter {
       case Icons.folder_open_outlined:
         p([3, 18.5, 3, 6, 9, 6, 11, 8, 19, 8, 19, 11]);
         p([3, 18.5, 6, 11, 22, 11, 19, 18.5], close: true);
+      case Icons.sort:
+        p([4, 6, 20, 6]);
+        p([4, 12, 15, 12]);
+        p([4, 18, 10, 18]);
       case Icons.search:
         ring(10.5, 10.5, 5.8);
         p([15, 15, 20, 20]);

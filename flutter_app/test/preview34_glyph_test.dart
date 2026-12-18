@@ -8,6 +8,7 @@ void main() {
       (tester) async {
     final sample = [
       Icons.search,
+      Icons.sort,
       Icons.show_chart,
       Icons.bookmark_border,
       Icons.content_copy,

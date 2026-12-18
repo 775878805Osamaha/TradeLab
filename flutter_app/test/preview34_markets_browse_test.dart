@@ -40,6 +40,79 @@ void main() {
   }
 
   for (final locale in ['ar', 'en']) {
+    testWidgets('$locale Markets reflows at 150% without changing the chart route', (t) async {
+      final ar = locale == 'ar';
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(790, 475);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+      final now = DateTime.utc(2025, 12, 1, 12);
+      final ms = now.millisecondsSinceEpoch;
+      final opened = <String>[];
+      var refreshes = 0;
+      await t.pumpWidget(RepaintBoundary(
+        key: _capturer,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          locale: Locale(locale),
+          theme: preview34Theme(ar ? Brightness.dark : Brightness.light,
+              fontFamily: capture == null ? null : ar ? 'MarketsArabic' : 'MarketsLatin',
+              fontFamilyFallback: capture == null ? null :
+                  const ['MarketsLatin', 'MarketsArabic']),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: Scaffold(body: Preview34MarketsBrowse(
+            quotes: {
+              'BTCUSDT': PreviewMarketStat('BTCUSDT', 100.5, 2, ms),
+              'ETHUSDT': PreviewMarketStat('ETHUSDT', 25.75, -1, ms),
+            },
+            refreshing: false,
+            onRefresh: () => refreshes++,
+            onChart: (symbol) => opened.add(symbol.code),
+            clock: () => now,
+          )),
+        ),
+      ));
+      await t.pumpAndSettle();
+      expect(find.descendant(of: _key('preview34-markets-sort'),
+          matching: find.byType(Icon)), findsNothing);
+      final btc = _key('preview34-markets-row-BTCUSDT');
+      final eth = _key('preview34-markets-row-ETHUSDT');
+      expect(t.getTopLeft(btc).dy, t.getTopLeft(eth).dy);
+      expect(ar ? t.getTopLeft(btc).dx > t.getTopLeft(eth).dx
+          : t.getTopLeft(btc).dx < t.getTopLeft(eth).dx, isTrue);
+      expect(t.widget<Text>(_key('preview34-markets-price-ETHUSDT')).data, '25.75');
+      if (capture != null) {
+        await t.runAsync(() async {
+          final boundary = t.renderObject<RenderRepaintBoundary>(_key('market-browse-capture'));
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            File('$capture/TradeLab-Markets-Wide-$locale-Linux.png')
+                .writeAsBytesSync(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      t.view.physicalSize = const Size(650, 760);
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(btc).dx, t.getTopLeft(eth).dx);
+      expect(t.getTopLeft(btc).dy, lessThan(t.getTopLeft(eth).dy));
+      final open = _key('preview34-markets-chart-ETHUSDT');
+      await t.ensureVisible(open);
+      expect(open.hitTestable(), findsOneWidget);
+      await t.tap(open);
+      expect(opened, ['ETHUSDT']);
+      expect(refreshes, 0);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets(
         '$locale narrow Markets search and explicit refresh use existing chart owner',
         (t) async {
