@@ -333,6 +333,7 @@ jobs:
             test/pine_preview_output_test.dart \
             test/paper_ledger_test.dart \
             test/paper_journal_controller_test.dart \
+            test/paper_journal_audit_test.dart \
             test/paper_trade_service_test.dart
       - uses: actions/setup-python@v5
         with:
