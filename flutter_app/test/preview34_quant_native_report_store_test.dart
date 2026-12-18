@@ -123,6 +123,7 @@ void main() {
   for (final code in ['ar', 'en']) {
     testWidgets('render actual signed Quant run and fresh reopen in $code',
         (tester) async {
+      debugPrintSynchronously('native Quant $code: load fonts');
       final wire = jsonDecode(File(fixturePath).readAsStringSync()) as Map<String, dynamic>;
       final script = _script(code: wire['source'] as String, inputs: const {});
       tester.view.devicePixelRatio = 1;
@@ -133,9 +134,11 @@ void main() {
         for (final language in ['ar', 'en']) {
           final font = File(Platform.environment['QUANT_${language.toUpperCase()}_FONT']!);
           await (FontLoader('QuantNativeEvidence-$language')
-            ..addFont(Future.value(ByteData.sublistView(font.readAsBytesSync())))).load();
+            ..addFont(Future.value(ByteData.sublistView(font.readAsBytesSync())))).load().timeout(const Duration(seconds: 10));
         }
       });
+      FlutterSecureStorage.setMockInitialValues({});
+      debugPrintSynchronously('native Quant $code: mount app');
       const surface = ValueKey('quant-native-evidence');
       Finder keyed(String key) => find.byKey(ValueKey(key));
       Future<void> capture(String name, Finder anchor) async {
@@ -145,9 +148,11 @@ void main() {
         expect(tester.takeException(), isNull);
         final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(surface));
         final bytes = await tester.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 1);
+          final image = await boundary.toImage(pixelRatio: 1)
+              .timeout(const Duration(seconds: 10));
           try {
-            final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            final png = (await image.toByteData(format: ui.ImageByteFormat.png)
+                .timeout(const Duration(seconds: 10)))!;
             return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
           } finally {
             image.dispose();
@@ -195,12 +200,21 @@ void main() {
       await tester.ensureVisible(keyed('deep-run'));
       await tester.tap(keyed('deep-run'));
       await tester.pumpAndSettle();
-      final report = await _read(QuantNativeReportStore(), script: script);
+      debugPrintSynchronously('native Quant $code: read stored receipt');
+      // Channel completion may be scheduled on the real Dart event loop.
+      // Do not await that completion while the widget clock is frozen.
+      final report = await tester.runAsync(() =>
+        _read(QuantNativeReportStore(), script: script)
+          .timeout(const Duration(seconds: 10)));
+      await tester.pumpAndSettle();
       expect(report?.processed, 400);
       expect(report?.broker?.closedTrades, 24);
       expect(report?.broker?.equityCurve, hasLength(256));
+      debugPrintSynchronously('native Quant $code: capture executed route');
       await capture('native-run', keyed('deep-run-status'));
-      await tester.pageBack();
+      final back = keyed('deep-back');
+      expect(back, findsOneWidget);
+      await tester.tap(back);
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -211,6 +225,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(keyed('quant-native-reopen'));
       await tester.pumpAndSettle();
+      debugPrintSynchronously('native Quant $code: capture reopened route');
       await capture('native-reopen', closed);
     }, skip: render == null || fixturePath.isEmpty);
   }
