@@ -31,6 +31,7 @@ class Preview34Shell extends StatefulWidget {
     required this.onLocale,
     this.marketLoader,
     this.statsLoader,
+    this.marketRefreshEnabled = false,
     this.issueQuoteCapability,
   });
   final bool dark;
@@ -39,12 +40,14 @@ class Preview34Shell extends StatefulWidget {
   final ValueChanged<Locale> onLocale;
   final PreviewMarketLoader? marketLoader;
   final Future<PreviewMarketStat> Function(String)? statsLoader;
+  final bool marketRefreshEnabled;
   final PreviewQuoteCapabilityIssuer? issueQuoteCapability;
   @override
   State<Preview34Shell> createState() => _Preview34ShellState();
 }
 
-class _Preview34ShellState extends State<Preview34Shell> {
+class _Preview34ShellState extends State<Preview34Shell>
+    with WidgetsBindingObserver {
   final _watch = WatchlistController(
     preferenceKey: 'tradelab-preview34-watchlist-v1',
   );
@@ -57,9 +60,36 @@ class _Preview34ShellState extends State<Preview34Shell> {
   final _quotes = <String, PreviewMarketStat>{};
   final _quoteExpiry = <String, Timer>{};
   bool _quoting = false;
+  bool _foreground = true;
+  bool _manualRetryOnly = false;
+  bool _quoteRequestActive = false;
+  PreviewSpotFailure? _spotFailure;
+  Timer? _quoteRefresh;
+  int _quoteGeneration = 0;
+
+  bool get _marketVisible => _foreground && (_tab == 0 || _tab == 3);
+
+  void _stopQuoteCycle() {
+    _quoteRefresh?.cancel();
+    _quoteRefresh = null;
+    _quoteGeneration++;
+    _quoting = false;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!widget.marketRefreshEnabled) return;
+    _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) {
+      _stopQuoteCycle();
+    } else if (_marketVisible && !_manualRetryOnly) {
+      unawaited(_refresh());
+    }
+  }
 
   void _openSymbol(TradeSymbol symbol) {
     if (!mounted) return;
+    if (widget.marketRefreshEnabled && _marketVisible) _stopQuoteCycle();
     setState(() => _tab = 1);
     _symbol.value = symbol;
     _symbol.value = null;
@@ -85,44 +115,81 @@ class _Preview34ShellState extends State<Preview34Shell> {
     });
   }
 
-  Future<void> _refresh() async {
-    if (_quoting) return;
-    _cancelQuoteExpiry();
+  Future<void> _refresh({bool manual = false}) async {
+    if (_quoting || (widget.marketRefreshEnabled && !_marketVisible)) return;
+    if (!manual && _manualRetryOnly) return;
+    if (_quoteRequestActive) return;
+    _quoteRequestActive = true;
+    _quoteRefresh?.cancel();
+    if (manual) _manualRetryOnly = false;
+    final generation = ++_quoteGeneration;
+    if (!widget.marketRefreshEnabled) _cancelQuoteExpiry();
     setState(() {
       _quoting = true;
-      _quotes.clear();
+      _spotFailure = null;
+      if (!widget.marketRefreshEnabled) _quotes.clear();
     });
+    PreviewSpotFailure? failure;
+    bool current() => mounted && generation == _quoteGeneration;
     await Future.wait(
-      tradeSymbols.where((s) => s.source == TradeSource.binance).map((
-        symbol,
-      ) async {
+      tradeSymbols.where((s) => s.source == TradeSource.binance).map((symbol) async {
         try {
           final quote = await (widget.statsLoader ?? _market.load)(symbol.code)
               .timeout(const Duration(seconds: 8));
+          if (!current()) return;
           final now = DateTime.now().millisecondsSinceEpoch;
-          if (!mounted || quote.symbol != symbol.code || !quote.freshAt(now))
-            return;
+          if (quote.symbol != symbol.code || !quote.freshAt(now)) {
+            throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
+          }
+          final prior = _quotes[symbol.code];
+          if (prior != null && prior.closeTime > quote.closeTime) return;
           setState(() => _quotes[symbol.code] = quote);
-          _expireQuote(
-            symbol.code,
-            Duration(milliseconds: quote.previewExpiryAt(now) - now),
-          );
-        } on Object {
-          // A failed symbol never suppresses a healthy independent quote.
+          final expiry = widget.marketRefreshEnabled
+              ? quote.closeTime + 90001
+              : quote.previewExpiryAt(now);
+          _expireQuote(symbol.code, Duration(milliseconds: expiry - now));
+        } on Object catch (error) {
+          if (!current()) return;
+          final issue = error is PreviewSpotFailure
+              ? error
+              : PreviewSpotFailure(error is TimeoutException
+                  ? PreviewSpotFailureKind.timeout : PreviewSpotFailureKind.network);
+          if (failure == null || issue.requiresManualRetry) failure = issue;
         }
       }),
     );
-    if (mounted) setState(() => _quoting = false);
+    _quoteRequestActive = false;
+    if (!current()) {
+      if (mounted && widget.marketRefreshEnabled && _marketVisible) {
+        unawaited(_refresh());
+      }
+      return;
+    }
+    setState(() {
+      _spotFailure = failure;
+      _manualRetryOnly = failure?.requiresManualRetry ?? false;
+      _quoting = false;
+    });
+    if (widget.marketRefreshEnabled && _marketVisible && !_manualRetryOnly) {
+      _quoteRefresh = Timer(const Duration(seconds: 30), () => unawaited(_refresh()));
+    }
   }
 
   @override
   void initState() {
     super.initState();
+    if (widget.marketRefreshEnabled) {
+      WidgetsBinding.instance.addObserver(this);
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    }
     unawaited(_watch.load());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stopQuoteCycle();
     _cancelQuoteExpiry();
     _market.close();
     _watch.dispose();
@@ -133,8 +200,14 @@ class _Preview34ShellState extends State<Preview34Shell> {
   }
 
   void _select(int index) {
+    final wasVisible = _marketVisible;
     setState(() => _tab = index);
-    if (index == 0) unawaited(_refresh());
+    if (!widget.marketRefreshEnabled) {
+      if (index == 0) unawaited(_refresh());
+      return;
+    }
+    if (wasVisible && !_marketVisible) _stopQuoteCycle();
+    if (!wasVisible && _marketVisible) unawaited(_refresh());
   }
 
   @override
@@ -159,7 +232,9 @@ class _Preview34ShellState extends State<Preview34Shell> {
               watch: _watch,
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
-              onRefresh: () => unawaited(_refresh()),
+              onRefresh: () => unawaited(_refresh(manual: true)),
+              showSpotHealth: widget.marketRefreshEnabled,
+              spotFailure: _spotFailure,
               onSelected: _openSymbol,
             ),
             TickerMode(
@@ -201,7 +276,9 @@ class _Preview34ShellState extends State<Preview34Shell> {
               watch: _watch,
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
-              onRefresh: () => unawaited(_refresh()),
+              onRefresh: () => unawaited(_refresh(manual: true)),
+              showSpotHealth: widget.marketRefreshEnabled,
+              spotFailure: _spotFailure,
               onChart: _openSymbol,
             ),
           ],
@@ -253,6 +330,8 @@ class Preview34Markets extends StatefulWidget {
     required this.onRefresh,
     required this.onSelected,
     this.active = true,
+    this.showSpotHealth = false,
+    this.spotFailure,
     this.clock = DateTime.now,
   });
   final WatchlistController watch;
@@ -262,6 +341,8 @@ class Preview34Markets extends StatefulWidget {
   final ValueChanged<TradeSymbol> onSelected;
   final DateTime Function() clock;
   final bool active;
+  final bool showSpotHealth;
+  final PreviewSpotFailure? spotFailure;
   @override
   State<Preview34Markets> createState() => _Preview34MarketsState();
 }
@@ -824,6 +905,9 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               ),
             ],
           ),
+        if (widget.showSpotHealth)
+          PreviewSpotHealth(refreshing: widget.refreshing,
+              quotes: widget.quotes.length, failure: widget.spotFailure),
         Padding(
           key: const Key('preview34-market-search-slot'),
           padding: const EdgeInsets.symmetric(horizontal: 12),

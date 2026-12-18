@@ -111,7 +111,8 @@ void main() {
       }),
     );
     expect((await ticker.load('BTCUSDT')).last, 925.01);
-    await expectLater(ticker.load('BTCUSDT'), throwsFormatException);
+    await expectLater(ticker.load('BTCUSDT'), throwsA(isA<PreviewSpotFailure>()
+        .having((e) => e.kind, 'kind', PreviewSpotFailureKind.access)));
     await expectLater(ticker.load('XAUUSD'), throwsFormatException);
     expect(sent, 2);
     ticker.close();
@@ -127,7 +128,8 @@ void main() {
         throw http.RequestAbortedException();
       }),
     );
-    await expectLater(ticker.load('BTCUSDT'), throwsA(isA<TimeoutException>()));
+    await expectLater(ticker.load('BTCUSDT'), throwsA(isA<PreviewSpotFailure>()
+        .having((e) => e.kind, 'kind', PreviewSpotFailureKind.timeout)));
     await aborted.future.timeout(const Duration(seconds: 1));
     ticker.close();
   });
@@ -143,7 +145,8 @@ void main() {
           ]),
           200),
     ));
-    await expectLater(ticker.load('BTCUSDT'), throwsFormatException);
+    await expectLater(ticker.load('BTCUSDT'), throwsA(isA<PreviewSpotFailure>()
+        .having((e) => e.kind, 'kind', PreviewSpotFailureKind.invalid)));
     ticker.close();
   });
 

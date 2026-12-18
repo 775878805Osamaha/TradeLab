@@ -145,6 +145,65 @@ final class PreviewSpot24hWindow {
   }
 }
 
+enum PreviewSpotFailureKind { network, timeout, access, rateLimit, invalid }
+
+final class PreviewSpotFailure implements Exception {
+  const PreviewSpotFailure(this.kind);
+  final PreviewSpotFailureKind kind;
+
+  bool get requiresManualRetry =>
+      kind == PreviewSpotFailureKind.access ||
+      kind == PreviewSpotFailureKind.rateLimit;
+
+  String label(BuildContext context) => switch (kind) {
+    PreviewSpotFailureKind.network => previewLabel(context,
+        'تعذّر الاتصال بمصدر الأسعار.', 'Could not reach the price provider.'),
+    PreviewSpotFailureKind.timeout => previewLabel(context,
+        'لم يستجب مصدر الأسعار في الوقت المحدد.', 'The price provider timed out.'),
+    PreviewSpotFailureKind.access => previewLabel(context,
+        'مصدر الأسعار لا يسمح بالوصول من هذا الاتصال.',
+        'The price provider did not allow access from this connection.'),
+    PreviewSpotFailureKind.rateLimit => previewLabel(context,
+        'مصدر الأسعار يحدّ الطلبات. أعد المحاولة لاحقًا.',
+        'The price provider is limiting requests. Try again later.'),
+    PreviewSpotFailureKind.invalid => previewLabel(context,
+        'لم تصل أسعار حديثة قابلة للتحقق.',
+        'The provider did not return verifiable recent prices.'),
+  };
+}
+
+final class PreviewSpotHealth extends StatelessWidget {
+  const PreviewSpotHealth({
+    super.key, required this.refreshing, required this.quotes, this.failure,
+  });
+
+  final bool refreshing;
+  final int quotes;
+  final PreviewSpotFailure? failure;
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final state = refreshing
+        ? l('جارٍ تحديث بيانات Binance Spot…', 'Refreshing Binance Spot data…')
+        : quotes > 0
+            ? l('لقطات أسعار Binance Spot · $quotes', 'Binance Spot snapshots · $quotes')
+            : l('لا توجد أسعار حديثة من Binance Spot.', 'No recent Binance Spot prices.');
+    final palette = PreviewPalette.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
+        child: Text(
+          failure == null ? state : '$state\n${failure!.label(context)}',
+          key: const Key('preview34-spot-health'),
+          style: TextStyle(color: palette.muted, fontSize: 12),
+        ),
+      ),
+    );
+  }
+}
+
 final class PreviewSpotStats {
   PreviewSpotStats({
     http.Client? client,
@@ -179,6 +238,12 @@ final class PreviewSpotStats {
           ..headers['cache-control'] = 'no-cache';
     try {
       return await _read(request, symbol).timeout(timeout);
+    } on TimeoutException {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.timeout);
+    } on FormatException {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
+    } on http.ClientException {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.network);
     } finally {
       _inFlight.remove(abort);
       if (!abort.isCompleted) abort.complete();
@@ -191,9 +256,15 @@ final class PreviewSpotStats {
   ) async {
     final response = await _client.send(request);
     // No alternate host, retry or redirect after any provider response.
-    if (response.statusCode != 200 ||
-        (response.contentLength ?? 0) > _byteLimit) {
-      throw const FormatException('Ticker unavailable');
+    final status = response.statusCode;
+    if (status == 403 || status == 451) {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.access);
+    }
+    if (status == 418 || status == 429) {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.rateLimit);
+    }
+    if (status != 200 || (response.contentLength ?? 0) > _byteLimit) {
+      throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
     }
     final bytes = <int>[];
     await for (final chunk in response.stream) {

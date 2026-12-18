@@ -65,6 +65,7 @@ class _EngineeringPreview34State extends State<EngineeringPreview34> {
           GlobalCupertinoLocalizations.delegate,
         ],
         home: Preview34Shell(
+          marketRefreshEnabled: true,
           dark: _preferences.dark,
           onDark: (enabled) => _change(dark: enabled),
           locale: Locale(_preferences.language),

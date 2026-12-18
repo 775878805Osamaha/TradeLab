@@ -38,6 +38,8 @@ class Preview34MarketsBrowse extends StatefulWidget {
     required this.onChart,
     this.watch,
     this.active = true,
+    this.showSpotHealth = false,
+    this.spotFailure,
     this.clock = DateTime.now,
   });
 
@@ -47,6 +49,8 @@ class Preview34MarketsBrowse extends StatefulWidget {
   final ValueChanged<TradeSymbol> onChart;
   final WatchlistController? watch;
   final bool active;
+  final bool showSpotHealth;
+  final PreviewSpotFailure? spotFailure;
   final DateTime Function() clock;
 
   @override
@@ -288,7 +292,10 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                     ),
                   ),
                 ),
-              if (widget.refreshing)
+              if (widget.showSpotHealth)
+                PreviewSpotHealth(refreshing: widget.refreshing,
+                    quotes: widget.quotes.length, failure: widget.spotFailure),
+              if (widget.refreshing && !widget.showSpotHealth)
                 Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),
                     child: Semantics(
