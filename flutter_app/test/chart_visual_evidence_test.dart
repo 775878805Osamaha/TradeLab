@@ -187,6 +187,10 @@ void main() {
         await tester.tap(watchTab);
         await tester.pumpAndSettle();
         await capture('watchlist');
+        await tester.tap(accountTab);
+        await tester.pumpAndSettle();
+        expect(find.text('Read-only mode'), findsOneWidget);
+        await capture('account');
         return;
       }
       await tester.tap(find.byKey(const Key('chart-empty-choose-symbol')));

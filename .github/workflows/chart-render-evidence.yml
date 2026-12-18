@@ -37,6 +37,14 @@ jobs:
           sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
           echo "EVIDENCE_ICONS=$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf" >> "$GITHUB_ENV"
       - run: flutter test --reporter expanded test/chart_visual_evidence_test.dart
+      - name: Verify bilingual account and source-state captures
+        run: |
+          for theme in light dark; do
+            for locale in "" "-en"; do
+              test -s "build/chart_visual_evidence/shell-$theme$locale-account.png"
+              test -s "build/chart_visual_evidence/shell-$theme$locale-no-feed-chart.png"
+            done
+          done
       - name: Verify evidence manifest policy
         run: python -m unittest discover -s ../scripts -p test_stamp_flutter_evidence.py
       - name: Bind chart PNGs to the tested checkout
