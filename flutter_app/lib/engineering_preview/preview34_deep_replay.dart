@@ -390,6 +390,28 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     final canSetStop = canStep && position != null &&
         preview34NextPlaybackClose(displayedClose: position,
             step: step, sealedThrough: driver.sealedThroughMs) != null;
+    String transportStatus() {
+      if (!_foreground) return l('متوقف في الخلفية', 'Paused in background');
+      if (_retiring) return l('جارٍ إيقاف الطلب…', 'Stopping seek…');
+      if (_comparing) return l('جارٍ التحقق من المقارنة…', 'Checking checkpoint comparison…');
+      if (_compareFailed) return l('تعذّرت مقارنة نقطة سابقة موثقة', 'No earlier verified comparison');
+      if (_reopening) return l('جارٍ فتح نقطة محفوظة…', 'Reopening checkpoint…');
+      if (_reopenFailed) return l('لم تُفتح نقطة موثّقة', 'No verified checkpoint reopened');
+      if (_saving) return l('جارٍ حفظ النقطة…', 'Saving checkpoint…');
+      if (_busy) return l('جارٍ التحقق من الموضع…', 'Verifying Replay position…');
+      if (_failed) return l('تعذّر الانتقال · الموضع السابق الموثّق',
+          'Seek failed · showing the last verified position');
+      if (_playing) return l('قيد التشغيل', 'Playing');
+      if (position == null) return l('بانتظار اختيار البداية', 'Choose a start');
+      if (_playbackStop != null && position >= _playbackStop!) {
+        return l('بلغ حد التشغيل', 'Playback stop reached');
+      }
+      if (position >= driver.sealedThroughMs) {
+        return l('بلغ نهاية الأرشيف', 'Archive end reached');
+      }
+      return l('متوقف مؤقتًا', 'Paused');
+    }
+
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: Column(
@@ -510,6 +532,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Flexible(
+                  flex: 3,
                   child: Text(
                     position == null
                         ? l('لا موضع موثّق بعد', 'No verified position')
@@ -520,33 +543,19 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                     textDirection: position == null ? null : TextDirection.ltr,
                   ),
                 ),
-                if (_visible && (_failed || _retiring || _reopening || _reopenFailed || _comparing || _compareFailed)) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    flex: 2,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _retiring
-                            ? l('جارٍ إيقاف الطلب…', 'Stopping seek…')
-                            : _comparing
-                            ? l('جارٍ التحقق من المقارنة…', 'Checking checkpoint comparison…')
-                            : _compareFailed
-                            ? l('تعذّرت مقارنة نقطة سابقة موثقة', 'No earlier verified comparison')
-                            : _reopening
-                            ? l('جارٍ فتح نقطة محفوظة…', 'Reopening checkpoint…')
-                            : _reopenFailed
-                            ? l('لم تُفتح نقطة موثّقة', 'No verified checkpoint reopened')
-                            : l(
-                                'تعذّر الانتقال · الموضع السابق الموثّق',
-                                'Seek failed · showing the last verified position',
-                              ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 2,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      transportStatus(),
+                      key: const Key('preview34-deep-replay-transport-status'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ],
+                ),
               ],
             ),
           ),

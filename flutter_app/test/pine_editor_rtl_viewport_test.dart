@@ -36,6 +36,27 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('localized source coordinates share exact compiler column mapping',
+      (tester) async {
+    final controller = PineSourceController(text: '// 😀abc\r\nplot(close)');
+    addTearDown(controller.dispose);
+    await open(tester, controller);
+    final field = find.byKey(const ValueKey('pine-line-number'));
+    final go = find.byKey(const ValueKey('pine-confirm-line'));
+    await tester.tap(find.byKey(const ValueKey('pine-go-to-line')));
+    await tester.pumpAndSettle();
+    await tester.enterText(field, '١:٩٩');
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    expect(field, findsOneWidget);
+    await tester.enterText(field, '۱:٥');
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(controller.selection, const TextSelection.collapsed(offset: 5));
+    expect(controller.text, '// 😀abc\r\nplot(close)');
+  });
+
   test('declaration outline indexes exact global offsets and ignores calls', () {
     final source = PineSourceController(text: [
       '//@version=6',

@@ -411,15 +411,19 @@ void main() {
     await tester.pumpAndSettle();
     final rect = tester.getRect(find.byType(PineWorkspaceChart));
     final time = tester.widget<Text>(by('preview34-deep-replay-close')).data;
+    final status = by('preview34-deep-replay-transport-status');
+    expect(tester.widget<Text>(status).data, 'Paused');
     await tap('preview34-deep-replay-next');
     await tester.pump();
     expect(driver.requests.last.$1, first + step);
+    expect(tester.widget<Text>(status).data, 'Verifying Replay position…');
     expect(shown(), first);
     expect(tester.getRect(find.byType(PineWorkspaceChart)), rect);
     expect(tester.widget<Text>(by('preview34-deep-replay-close')).data, time);
     driver.requests.last.$2.complete([bar(first + step)]);
     await tester.pumpAndSettle();
     expect(shown(), first + step);
+    expect(tester.widget<Text>(status).data, 'Paused');
 
     await tap('preview34-deep-replay-play');
     await tester.pump(const Duration(seconds: 1));
@@ -430,6 +434,7 @@ void main() {
     driver.requests.last.$2.complete([bar(first + 2 * step)]);
     await tester.pump(const Duration(seconds: 5));
     expect(driver.requests, hasLength(3));
+    expect(tester.widget<Text>(status).data, 'Paused in background');
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -451,6 +456,7 @@ void main() {
     driver.requests.last.$2.complete([bar(stop)]);
     await tester.pumpAndSettle();
     expect(shown(), stop);
+    expect(tester.widget<Text>(status).data, 'Archive end reached');
     expect(tester.takeException(), isNull);
   });
 

@@ -172,6 +172,12 @@ void main() {
         (tester) async {
       final source = await mount(tester, locale, brightness);
       final before = source.selection;
+      final vertical = tester.widget<TextField>(key('pine-code-field'))
+          .scrollController!;
+      final horizontal = tester.widget<SingleChildScrollView>(
+          key('pine-code-horizontal')).controller!;
+      final originalVerticalPosition = vertical.position;
+      final originalHorizontalPosition = horizontal.position;
       expect(key('pine-go-to-line'), findsOneWidget);
       await tester.tap(key('pine-go-to-line'));
       await tester.pumpAndSettle();
@@ -191,7 +197,25 @@ void main() {
       final field = tester.widget<TextField>(key('pine-code-field'));
       expect(field.scrollController!.offset, greaterThan(1000));
       expect(field.focusNode!.hasFocus, isTrue);
+      await tester.tap(key('pine-go-to-line'));
+      await tester.pumpAndSettle();
+      final prior = source.selection;
+      await tester.enterText(key('pine-line-number'), '88:9999');
+      await tester.tap(key('pine-confirm-line'));
+      await tester.pumpAndSettle();
+      expect(source.selection, prior);
+      expect(find.text(locale == 'ar'
+          ? 'موضع خارج نطاق النص' : 'Location out of range'), findsOneWidget);
+      await tester.enterText(key('pine-line-number'), locale == 'ar' ? '۸۸:٣' : '88:3');
+      await tester.pumpAndSettle();
+      await capture(tester, '$id-go-to-coordinate');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      expect(source.selection.extentOffset,
+          source.offsetForLocation(88, 3, strict: true));
       expect(source.text, sourceText);
+      expect(vertical.positions.single, same(originalVerticalPosition));
+      expect(horizontal.positions.single, same(originalHorizontalPosition));
       expect(tester.takeException(), isNull);
     });
   }

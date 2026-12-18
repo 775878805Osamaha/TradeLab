@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../engineering_preview/preview34_ui.dart';
 import 'pine_models.dart';
 import 'pine_editor_diagnostic_lease.dart';
+import 'pine_source_location.dart';
 
 enum _TokenKind {
   code,
@@ -1357,14 +1358,10 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
 
   void _goToLine(double height, TextStyle style, TextScaler scaler) {
     if (!widget.enabled || !_lineInput.value.composing.isCollapsed) return;
-    final normalized = String.fromCharCodes(_lineInput.text.trim().runes.map(
-      (digit) => digit >= 0x660 && digit <= 0x669 ? digit - 0x630
-          : digit >= 0x6f0 && digit <= 0x6f9 ? digit - 0x6c0 : digit,
-    ));
-    final line = RegExp(r'^[0-9]+$').hasMatch(normalized)
-        ? int.tryParse(normalized) : null;
-    final offset = line == null
-        ? null : widget.controller.offsetForLocation(line, 1);
+    final target = parsePineSourceLocation(_lineInput.text);
+    final offset = target == null ? null : widget.controller.offsetForLocation(
+      target.line, target.column, strict: true,
+    );
     if (offset == null) {
       setState(() => _invalidLine = true);
       return;
@@ -2157,10 +2154,12 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                             key: const ValueKey('pine-line-number'),
                             controller: _lineInput,
                             focusNode: _lineFocus,
-                            keyboardType: TextInputType.number,
+                            keyboardType: TextInputType.visiblePassword,
                             textInputAction: TextInputAction.go,
                             textDirection: TextDirection.ltr,
                             enableIMEPersonalizedLearning: false,
+                            enableSuggestions: false,
+                            autocorrect: false,
                             onEditingComplete: _lineInput.clearComposing,
                             onSubmitted: (_) =>
                                 _goToLine(measured.height, style, scaler),
@@ -2171,13 +2170,14 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                             },
                             decoration: previewFieldDecoration(context,
                               label: l(
-                                'رقم السطر (1–${widget.controller.lineCount})',
-                                'Line number (1–${widget.controller.lineCount})',
+                                'السطر:العمود (1–${widget.controller.lineCount})',
+                                'Line:column (1–${widget.controller.lineCount})',
                               ),
                             ).copyWith(
                               errorText: _invalidLine
-                                  ? l('رقم سطر خارج النطاق',
-                                      'Line number out of range')
+                                  ? (_lineInput.text.contains(':')
+                                      ? l('موضع خارج نطاق النص', 'Location out of range')
+                                      : l('رقم سطر خارج النطاق', 'Line number out of range'))
                                   : null,
                             ),
                           ),
@@ -2348,6 +2348,10 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                     ),
                   ),
                 Expanded(
+                  // Find/Go To and suggestions can insert children on both
+                  // sides in the same frame. Keep the source viewport mounted
+                  // so its controllers cannot attach to a second editor.
+                  key: const ValueKey('pine-source-viewport'),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: ink.surface,
