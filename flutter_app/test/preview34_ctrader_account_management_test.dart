@@ -407,6 +407,16 @@ void main() {
         await t.pumpAndSettle();
         return;
       }
+      if (selfService && Platform.environment.containsKey("TRADELAB_ACCOUNT_EVIDENCE")) {
+        final eligible =
+            find.byKey(const ValueKey('preview34-ctrader-account-eligibility'));
+        await t.ensureVisible(eligible);
+        await t.pumpAndSettle();
+        expect(eligible.hitTestable(), findsOneWidget);
+        expect(find.textContaining(_token), findsNothing);
+        expect(t.takeException(), isNull);
+        await _capture(t, '$lang-eligible-demo');
+      }
       await hit('preview34-ctrader-account-0');
       expect(broker.sync,PreviewCTraderSync.historyReady);
       expect(broker.catalogCount,1);
@@ -420,6 +430,15 @@ void main() {
       expect(find.textContaining('GOLD.TEST'), findsWidgets);
       expect(find.textContaining(DateTime.fromMillisecondsSinceEpoch(now - 200,
           isUtc: true).toIso8601String()), findsOneWidget);
+      if (selfService && Platform.environment.containsKey("TRADELAB_ACCOUNT_EVIDENCE")) {
+        final snapshot = find.byKey(const ValueKey('preview34-ctrader-snapshot'));
+        await t.ensureVisible(snapshot);
+        await t.pumpAndSettle();
+        expect(snapshot.hitTestable(), findsOneWidget);
+        expect(find.textContaining(_token), findsNothing);
+        expect(t.takeException(), isNull);
+        await _capture(t, '$lang-synced-demo');
+      }
       final oldOpenChart = t.widget<PreviewRow>(
           find.byKey(const ValueKey('preview34-ctrader-open-chart'))).onTap!;
       final oldRefreshQuote = t.widget<PreviewRow>(
@@ -469,6 +488,17 @@ void main() {
       expect(paths.length, beforeExpiry, reason: 'expiry never polls the network');
       expect(broker.sync, PreviewCTraderSync.historyReady);
       expect(broker.canRefreshSnapshot, isTrue);
+      if (selfService && Platform.environment.containsKey("TRADELAB_ACCOUNT_EVIDENCE")) {
+        final expired = find.text(lang == 'ar'
+            ? 'انتهت صلاحية اللقطة. حدّث لعرض سعر حديث.'
+            : 'Snapshot expired. Refresh to display a fresh quote.');
+        await t.ensureVisible(expired);
+        await t.pumpAndSettle();
+        expect(expired.hitTestable(), findsOneWidget);
+        expect(find.textContaining(_token), findsNothing);
+        expect(t.takeException(), isNull);
+        await _capture(t, '$lang-expired-quote');
+      }
       brokerClock = _now;
       await hit('preview34-ctrader-open-chart');
       expect(opened.single.code,'GOLD.TEST');

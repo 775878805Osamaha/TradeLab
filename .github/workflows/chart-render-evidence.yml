@@ -149,3 +149,27 @@ jobs:
           name: tradelab-tpo-witness-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/tpo-witness-evidence/
           if-no-files-found: error
+
+      - name: Render read-only cTrader account states from mock transport
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_ACCOUNT_EVIDENCE="$RUNNER_TEMP/ctrader-mock-account"
+          export TRADELAB_ACCOUNT_FONT_EN="$EVIDENCE_ROBOTO"
+          export TRADELAB_ACCOUNT_FONT_AR="$EVIDENCE_ARABIC"
+          mkdir "$TRADELAB_ACCOUNT_EVIDENCE"
+          flutter test --reporter expanded --plain-name 'account center' test/preview34_ctrader_account_management_test.dart
+          for lang in ar en; do
+            for state in eligible-demo synced-demo expired-quote; do
+              test -s "$TRADELAB_ACCOUNT_EVIDENCE/$lang-$state.png"
+            done
+          done
+          printf '%s\n' '{"source":"synthetic mock transport","owner_connected":false,"android_verified":false}' > "$TRADELAB_ACCOUNT_EVIDENCE/evidence.json"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_ACCOUNT_EVIDENCE" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish mock cTrader account screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-ctrader-mock-account-${{ github.run_id }}
+          path: ${{ runner.temp }}/ctrader-mock-account/
+          if-no-files-found: error
+          retention-days: 14
