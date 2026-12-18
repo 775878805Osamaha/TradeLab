@@ -208,7 +208,7 @@ def _apply(runtime, state, *, cursor, last_close, viewport=None, route=None):
     runtime.__dict__.update(state)
 
 
-def _restore_calculated(runtime, items, *, cancelled=None):
+def _restore_calculated(runtime, items, *, context=None, cancelled=None):
     if type(items) is not list or len(items) > 40:
         raise CheckpointError("invalid calculated request checkpoint collection")
     declarations = tuple(x for x in runtime.program.statements if x.mode in {"type", "function", "method"})
@@ -263,7 +263,9 @@ def _restore_calculated(runtime, items, *, cancelled=None):
                             compact_object_storage=runtime._compact_object_storage,
                             chart_standard=runtime.chart_meta.get("chart.is_standard"),
                             observed_chart=observed, _program=program, _probe=expr,
-                            _main_timeframe=runtime._main_timeframe)
+                            _main_timeframe=runtime._main_timeframe,
+                            _main_tickerid=(context.chart_ticker_id if context else None)
+                                           or runtime._main_tickerid)
         _apply(child, dynamic, cursor=count, last_close=last_close)
         runtime.remote_contexts[key] = child, calculated
 
@@ -287,5 +289,5 @@ def restore(document, cursor, engines, bar, *, context=None, cancelled=None):
         _apply(runtime, record[1], cursor=cursor, last_close=bar.time_close, viewport=bar.time, route=route)
         if runtime.last_strategy_receipt != row[2]:
             raise CheckpointError("durable Replay broker receipt changed")
-        _restore_calculated(runtime, record[2], cancelled=cancelled)
+        _restore_calculated(runtime, record[2], context=context, cancelled=cancelled)
     return engines, state[2]

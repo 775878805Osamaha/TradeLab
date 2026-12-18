@@ -6,6 +6,7 @@ fixtures and do not claim a comparison with native Pine output.
 import unittest
 from tempfile import TemporaryDirectory
 
+from pine_feed_context import RequestContext
 from pine_frontend import PineError, compile_pine
 from pine_runtime import Bar, PineRuntime
 from pine_replay_checkpoint_store import ReplayCheckpointStore
@@ -100,3 +101,54 @@ plot(array.size(children))
                 self.assertEqual(b.seek(12).processed_bars, 0)
                 self.assertEqual(b.checkpoint_restore_status, ("disk", 0))
                 self.assertEqual(b.seek(23).scripts, expected)
+
+    def test_main_ticker_uses_root_for_nested_identity_and_exact_restart(self):
+        source = """//@version=6
+indicator("Nested symbol")
+string ctx = request.security("X:B", "2", request.security(syminfo.main_tickerid, "2", syminfo.tickerid + "|" + syminfo.main_tickerid), gaps=barmerge.gaps_on)
+if not na(ctx)
+    log.info(ctx)
+"""
+        rows = tuple(bar(i) for i in range(32))
+        feeds = {(symbol,"2"): [bar(i,2*MIN) for i in range(16)]
+                 for symbol in ("X:A","X:B")}
+        vm = PineRuntime(source, chart_symbol="X:A", chart_timeframe="1", feeds=feeds)
+        for i, row in enumerate(rows):
+            with self.subTest(i=i):
+                self.assertEqual(vm.step(row).logs, ("X:A|X:A",) if i%2 else ())
+        # Nested durable requests are explicitly outside the checkpoint profile.
+        scalar = source.replace(
+            'request.security(syminfo.main_tickerid, "2", syminfo.tickerid + "|" + syminfo.main_tickerid)',
+            'syminfo.tickerid + "|" + syminfo.main_tickerid')
+        scripts = (ReplayScript("root-id", scalar, {"feeds": feeds}),)
+        route = RequestContext("replay", "root-id", chart_ticker_id="X:A|adjusted")
+        with TemporaryDirectory() as root:
+            with ReplayCheckpointStore(root) as store:
+                a = create(rows, scripts, checkpoint_store=store, max_checkpoints=0, request_context=route)
+                a.seek(12)
+                self.assertGreater(a.persist_checkpoint(), 0)
+                expected = a.seek(24).scripts
+                self.assertEqual(expected[0][1].logs, ("X:B|X:A|adjusted",))
+            with ReplayCheckpointStore(root) as store:
+                b = create(rows, scripts, checkpoint_store=store, max_checkpoints=0, request_context=route)
+                self.assertEqual(b.seek(12).processed_bars, 0)
+                self.assertEqual(b.checkpoint_restore_status, ("disk", 0))
+                self.assertEqual(b.seek(24).scripts, expected)
+        with self.assertRaisesRegex(PineError, "syminfo.main_tickerid requires Pine v6"):
+            compile_pine(source.replace("version=6","version=5").replace(
+                'indicator("Nested symbol")', 'indicator("Nested symbol", dynamic_requests=true)'))
+
+    def test_main_ticker_in_lower_peer_intrabars_and_empty_array(self):
+        source = """//@version=6
+indicator("Lower symbol")
+array<string> peers = request.security_lower_tf("X:B", "1", syminfo.tickerid + "|" + syminfo.main_tickerid, ignore_invalid_symbol=true)
+if array.size(peers) > 0
+    log.info(array.get(peers, 0))
+plot(array.size(peers))
+"""
+        vm = PineRuntime(source, chart_symbol="X:A", chart_timeframe="2",
+                         feeds={("X:B","1"): [bar(i) for i in range(6)]})
+        self.assertEqual(vm.step(bar(0,2*MIN)).logs, ("X:B|X:A",))
+        self.assertEqual(vm.step(bar(1,2*MIN)).plots, (("Plot",2),))
+        missing = PineRuntime(source, chart_symbol="X:A", chart_timeframe="2")
+        self.assertEqual(missing.step(bar(0,2*MIN)).plots, (("Plot",0),))

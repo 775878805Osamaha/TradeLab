@@ -291,7 +291,7 @@ class PineRuntime:
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
                  verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False, margin_policy=None,
-                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, incremental_graph_validation=False, compact_graph_leaf_packets=False, _program=None, _probe=None, _main_timeframe=None):
+                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, incremental_graph_validation=False, compact_graph_leaf_packets=False, _program=None, _probe=None, _main_timeframe=None, _main_tickerid=None):
         self.program = compile_pine(source) if _program is None else _program
         self._v5 = self.program.version == 5
         self._numeric_literals = {}
@@ -454,6 +454,7 @@ class PineRuntime:
             prefix,sep,ticker=chart_symbol.partition(":")
             self.chart_meta.update({"syminfo.tickerid":chart_symbol,"syminfo.prefix":prefix if sep else "",
                                     "syminfo.ticker":ticker if sep else prefix})
+        self._main_tickerid = chart_symbol if self._probe is None else _main_tickerid
         self.feeds={}
         self.remote_series={}
         for key,bars in (feeds or {}).items():
@@ -646,6 +647,10 @@ class PineRuntime:
         qualified_ticker=request_context.chart_ticker_id if request_context else None
         if qualified_ticker is not None:
             current["syminfo.tickerid"]=qualified_ticker
+        if not v5:
+            main_id = (qualified_ticker if self._probe is None else None) or self._main_tickerid
+            if main_id is not None:
+                current["syminfo.main_tickerid"] = main_id
         current.update({"barstate.isfirst": self.count == 0,
                         "barstate.isnew": not live or self.pending is None,
                         "barstate.isconfirmed": confirmed, "barstate.ishistory": not live,
@@ -906,7 +911,8 @@ class PineRuntime:
                                   compact_object_storage=self._compact_object_storage,
                                   chart_standard=self.chart_meta.get("chart.is_standard"),
                                   observed_chart=observed,_program=program,_probe=item,
-                                  _main_timeframe=self._main_timeframe)
+                                  _main_timeframe=self._main_timeframe,
+                                  _main_tickerid=current.get("syminfo.main_tickerid"))
                 if item.tag == "call" and item.value == "request.security":
                     # Nested selection is compiler-fenced to a bounded scalar chain.
                     # Share read-only input registries and raw projections, never chart
@@ -2480,7 +2486,7 @@ class PineRuntime:
         def inferred_expression(e, requested=False):
             fields={"open":"float","high":"float","low":"float","close":"float","volume":"float",
                     "time":"int","time_close":"int","bar_index":"int",
-                    **dict.fromkeys(("syminfo.tickerid", "syminfo.ticker", "syminfo.prefix"), "string"),
+                    **dict.fromkeys(("syminfo.tickerid", "syminfo.main_tickerid", "syminfo.ticker", "syminfo.prefix"), "string"),
                     **dict.fromkeys(PRICE_AVERAGE_FIELDS, "float")} if requested else {}
             if e.tag=="name":
                 if e.value in fields:
