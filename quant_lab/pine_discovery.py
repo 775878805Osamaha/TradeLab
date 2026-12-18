@@ -8,6 +8,7 @@ import argparse
 import json
 
 from intent_backtest import execute, read_report
+from research_worker_lease import ResearchWorkerBusy, own_research_worker
 
 _PERIODS = (5, 12)
 _MAX_ROWS = 4000
@@ -36,6 +37,11 @@ def discover(lab, seed):
             or receipt["scope"].get("market") != "spot"
             or receipt.get("price_basis") != "last_trade"):
         raise ValueError("discovery requires Binance Spot last-trade development data")
+    with own_research_worker(lab):
+        return _discover_owned(lab, seed)
+
+
+def _discover_owned(lab, seed):
     results = []
     for period in _PERIODS:
         revision = lab.strategy_registry().freeze(
@@ -61,7 +67,11 @@ def main():
     parser.add_argument("--root", required=True)
     parser.add_argument("seed")
     args = parser.parse_args()
-    print(json.dumps(discover(LocalLab(args.root), args.seed), sort_keys=True))
+    try:
+        result = discover(LocalLab(args.root), args.seed)
+    except ResearchWorkerBusy:
+        parser.exit(2, "local research worker busy; retry after the running job finishes\n")
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":

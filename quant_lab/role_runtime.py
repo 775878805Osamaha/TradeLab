@@ -1,13 +1,11 @@
 """Explicit owner-local research orchestration; no scheduler or trading grants."""
 import json
-import os
-import stat
-from contextlib import contextmanager
 from hashlib import sha256
 
 import intent_backtest
 import intent_validation
 from role_market_scout import profile
+from research_worker_lease import own_research_worker as _own_research_worker
 from experiment_identity import load_verified_record, read_record
 from pipeline import canonical
 from runtime_probe.contract import MAX_ROWS
@@ -91,33 +89,6 @@ def _record(lab, identifier, phase, previous, status, details):
                            "WHERE intent=? AND phase=?", (identifier, phase)).fetchone()
         if tuple(found) != (status, digest, previous):
             raise ValueError("research step changed while running")
-
-
-class ResearchWorkerBusy(ValueError):
-    """An explicit research run already owns the local worker."""
-
-
-@contextmanager
-def _own_research_worker(lab):
-    """Only one explicit research run may spend this owner-local budget.
-
-    An OS-held lock needs no persisted running flag or stale lease takeover:
-    process exit closes the descriptor. Durable results remain in SQLite.
-    """
-    import fcntl
-
-    fd = os.open(lab.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    try:
-        meta = os.fstat(fd)
-        if meta.st_uid != os.getuid() or meta.st_mode & (stat.S_IRWXG | stat.S_IRWXO):
-            raise ValueError("research worker directory is not owner-only")
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise ResearchWorkerBusy("local research worker busy") from exc
-        yield
-    finally:
-        os.close(fd)
 
 
 def run(lab, identifier):

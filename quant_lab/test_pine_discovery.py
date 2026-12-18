@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 from intent_backtest import read_report
 from local_worker import LocalLab
 from pine_discovery import discover
+from research_worker_lease import own_research_worker
 from test_local_worker import sample_for_api
 
 
@@ -37,6 +38,12 @@ class PineDiscoveryTest(unittest.TestCase):
             job = lab.enqueue_development("ema-catalog-fixture", src, manifest, 500)
             cli = [sys.executable, str(Path(__file__).with_name("pine_discovery.py")),
                    "--root", str(lab.root), job]
+            with own_research_worker(lab):
+                busy = subprocess.run(cli, capture_output=True, timeout=15)
+                self.assertEqual(busy.returncode, 2)
+                self.assertEqual(busy.stdout, b"")
+                self.assertIn(b"local research worker busy", busy.stderr)
+                self.assertNotIn(b"Traceback", busy.stderr)
             first = subprocess.check_output(cli, timeout=15)
             self.assertEqual(first, subprocess.check_output(cli, timeout=15))
             result = json.loads(first)

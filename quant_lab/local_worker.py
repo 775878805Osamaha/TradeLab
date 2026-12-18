@@ -211,7 +211,8 @@ def main():
                 if result is None:
                     raise ValueError("no completed local development evidence")
             elif a.command in {"run-research", "read-research", "export-research"}:
-                from role_runtime import ResearchWorkerBusy, read, run
+                from research_worker_lease import ResearchWorkerBusy
+                from role_runtime import read, run
                 action = run if a.command == "run-research" else read
                 try:
                     result = action(lab, a.experiment_sha256)
