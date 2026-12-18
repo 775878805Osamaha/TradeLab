@@ -296,16 +296,26 @@ void main() {
     await tester.enterText(keyed('pine-code-field'), source);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Unsaved changes'), findsOneWidget);
+    final status = keyed('pine-editor-draft-status');
+    expect(tester.widget<Text>(status).data, 'Unsaved changes');
+    final exitHeading = find.byWidgetPredicate(
+      (widget) => widget is Text &&
+          widget.key != const ValueKey('pine-editor-draft-status') &&
+          widget.data == 'Unsaved changes',
+    );
+    expect(exitHeading, findsOneWidget);
     expect(exits, 1);
     await tester.tap(keyed('pine-editor-draft-keep'));
     await tester.pumpAndSettle();
+    expect(exitHeading, findsNothing);
+    expect(tester.widget<Text>(status).data, 'Unsaved changes');
     final field = find.descendant(
         of: keyed('pine-code-field'), matching: find.byType(EditableText));
     expect(tester.widget<EditableText>(field).controller.text, source);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
+    expect(exitHeading, findsOneWidget);
     await tester.tap(keyed('pine-editor-draft-save'));
     await tester.pumpAndSettle();
     expect(exits, 2);
