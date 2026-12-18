@@ -346,7 +346,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   }
 
   Widget _tradeReceipt(BuildContext context, String prefix,
-      BinanceRangeTrade trade, int? selected) {
+      BinanceRangeTrade trade, int? selected, ValueChanged<int> inspect) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final units = widget.snapshot.assets;
     final amount = BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
@@ -398,7 +398,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                     onPressed: selected + direction < bounds.$1 ||
                             selected + direction > bounds.$2
                         ? null
-                        : () => _inspect(selected + direction, focus: true),
+                        : () => inspect(selected + direction),
                   )),
             Expanded(
                 child: Text(
@@ -473,6 +473,15 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     final rawTrade = selection?.market ??
         (admittedOrdinal == null ? null : snapshot.trades[admittedOrdinal]);
     final selected = selection == null ? -1 : selection.eventIndex - _offset;
+    final observedOffset = _offset;
+    final observedZoom = _zoom;
+    final last = _bars.length - 1;
+    void inspectObserved(int index, {bool focus = false, bool plot = false}) {
+      if (!mounted || !identical(snapshot, widget.snapshot) ||
+          !identical(observedTape, _model) || address != _selected ||
+          observedOffset != _offset || (plot && observedZoom != _zoom)) return;
+      _inspect(index, focus: focus);
+    }
     final previous = _adjacentWitness(selected, -1);
     final next = _adjacentWitness(selected, 1);
     return Scaffold(
@@ -645,10 +654,10 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                   compact: true,
                   previous: previous == null
                       ? null
-                      : () => _inspect(previous, focus: true),
-                  next: next == null ? null : () => _inspect(next, focus: true),
+                      : () => inspectObserved(previous, focus: true),
+                  next: next == null ? null : () => inspectObserved(next, focus: true),
                   latest: selected < 0
-                      ? () => _inspect(_bars.length - 1, focus: true)
+                      ? () => inspectObserved(last, focus: true)
                       : null,
                 ),
               ]),
@@ -697,7 +706,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                                         if (suppressTap()) return;
                                         final i = (tap.localPosition.dx / step)
                                             .floor();
-                                        _inspect(i);
+                                        inspectObserved(i, plot: true);
                                       },
                                       child: CustomPaint(
                                         key: Key('$prefix-plot'),
@@ -816,7 +825,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
               ),
               if (_showTradeReceipt)
                 _tradeReceipt(
-                    context, prefix, rawTrade, selected < 0 ? null : selected),
+                    context, prefix, rawTrade, selected < 0 ? null : selected,
+                    (index) => inspectObserved(index, focus: true)),
             ],
             const SizedBox(height: 8),
             Text(

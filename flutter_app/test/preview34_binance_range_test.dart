@@ -16,6 +16,7 @@ import 'package:tradelab_flutter/data/fixed_tick_renko.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_binance_range.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_event_axis_pinch.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_event_witness_navigation.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
@@ -1143,6 +1144,7 @@ void main() {
       expect(admitted.trades, hasLength(80));
       const root = Key('focal-evidence-root');
       final committedTicks = <int>[];
+      var pinCommits = 0;
       final visualDir = Platform.environment['TRADELAB_TRADE_PINCH_EVIDENCE'];
       if (visualDir != null) {
         t.view.physicalSize = const Size(390, 750);
@@ -1166,6 +1168,7 @@ void main() {
             snapshot: admitted,
             kind: kind,
             onTicksCommitted: committedTicks.add,
+            onPinCommitted: (_) => pinCommits++,
           ),
         ),
       ));
@@ -1230,6 +1233,12 @@ void main() {
       expect(t.widget<Text>(key('trade')).data, raw);
       expect(t.widget<Text>(key('time')).data, utc);
       await capture('after');
+      Preview34EventWitnessNavigation navigation() =>
+          t.widget<Preview34EventWitnessNavigation>(
+            find.byType(Preview34EventWitnessNavigation),
+          );
+      final retiredNavigation = navigation().previous ?? navigation().next;
+      expect(retiredNavigation, isNotNull);
       // Reprojection may run while the two fingers remain down. It retires
       // the prior visual scope rather than transferring its ongoing gesture.
       Future<void> applyProjection(int ticks, {required bool viaKeyboard}) async {
@@ -1270,6 +1279,19 @@ void main() {
       expect(t.widget<Text>(key('trade')).data, raw);
       expect(t.widget<Text>(key('time')).data, utc);
       expect(t.widget<Text>(key('close')).data, price);
+      final beforeStale = pinCommits;
+      retiredNavigation!();
+      await t.pumpAndSettle();
+      expect(pinCommits, beforeStale);
+      expect(t.widget<Text>(key('trade')).data, raw);
+      expect(t.widget<Text>(key('time')).data, utc);
+      final freshNavigation = navigation().previous ?? navigation().next;
+      expect(freshNavigation, isNotNull);
+      freshNavigation!();
+      await t.pumpAndSettle();
+      expect(pinCommits, beforeStale + 1);
+      final navigated = t.widget<Text>(key('trade')).data;
+      expect(navigated, isNot(raw));
       await t.ensureVisible(plot);
       await t.pumpAndSettle();
       expect(plot.hitTestable(), findsOneWidget);
@@ -1277,7 +1299,7 @@ void main() {
       await t.drag(plot, const Offset(-110, 0));
       await t.pumpAndSettle();
       expect(scroll.offset, lessThan(beforeDrag));
-      expect(t.widget<Text>(key('trade')).data, raw);
+      expect(t.widget<Text>(key('trade')).data, navigated);
       expect(t.takeException(), isNull);
     });
   }
