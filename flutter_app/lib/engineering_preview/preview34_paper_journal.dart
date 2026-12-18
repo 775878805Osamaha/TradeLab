@@ -78,6 +78,87 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
     }
   }
 
+  Future<void> _inspectClose(LedgerEntry entry, int generation) async {
+    final journal = widget.service.journal;
+    final symbol = widget.symbol.code;
+    bool current() =>
+        mounted &&
+        identical(widget.service.journal, journal) &&
+        widget.symbol.code == symbol &&
+        journal.accountGeneration == generation &&
+        journal.accountKey == 'local:guest' &&
+        !journal.busy &&
+        journal.error == null &&
+        entry.accountKey == 'local:guest' &&
+        entry.symbol == symbol &&
+        entry.kind == LedgerKind.closedTrade &&
+        journal.entries.any((row) => identical(row, entry));
+    if (!current()) return;
+    await showPreviewPanel<void>(
+      context,
+      l('تفاصيل الإغلاق التجريبي', 'Simulated close details'),
+      ListenableBuilder(
+        listenable: journal,
+        builder: (context, _) {
+          if (!current()) {
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(l('لم يعد القيد متاحًا في هذا الدفتر.',
+                  'This entry is no longer available in this journal.')),
+            );
+          }
+          try {
+            final audit = reconcilePaperJournal(
+              [entry], accountKey: 'local:guest', symbol: symbol,
+            );
+            final closed = DateTime.fromMillisecondsSinceEpoch(
+              entry.timestampMs, isUtc: true,
+            ).toIso8601String();
+            Widget metric(String label, String value) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label),
+                  Text(value, textDirection: TextDirection.ltr,
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                ],
+              ),
+            );
+            return Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 12),
+              child: Column(
+                key: const Key('preview34-paper-close-details'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '$symbol · ${entry.side == PaperSide.buy ? l('شراء', 'Buy') : l('بيع', 'Sell')}',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  metric(l('وقت الإغلاق (UTC)', 'Closed at (UTC)'), closed),
+                  metric(l('الكمية', 'Quantity'), '${entry.quantity}'),
+                  metric(l('سعر الدخول', 'Entry price'), '${entry.entryPrice}'),
+                  metric(l('سعر الخروج', 'Exit price'), '${entry.exitPrice}'),
+                  metric(l('الإجمالي قبل الرسوم (USD)', 'Gross before fees (USD)'), '${audit.gross}'),
+                  metric(l('الرسوم المسجلة (USD)', 'Recorded fees (USD)'), '${audit.recordedClosedFees}'),
+                  metric(l('الصافي المحقق (USD)', 'Net realized (USD)'), '${audit.net}'),
+                  const SizedBox(height: 8),
+                  Text(l('إغلاق محلي تجريبي للقراءة فقط.',
+                      'Local simulated close, read-only.')),
+                ],
+              ),
+            );
+          } on FormatException {
+            return Text(l('تعذّر التحقق من القيد.', 'Could not verify journal entry.'));
+          } on ArgumentError {
+            return Text(l('وقت الإغلاق غير صالح.', 'The close timestamp is invalid.'));
+          }
+        },
+      ),
+      fitContent: true,
+    );
+  }
+
   String _auditText(List<LedgerEntry> records) {
     if (widget.service.journal.error != null) {
       return l('تعذّرت مراجعة القيود.', 'Unable to reconcile journal entries.');
@@ -249,6 +330,7 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
                         );
                       }
                       final entry = records[i - 1];
+                      final generation = journal.accountGeneration;
                       final open = entry.kind == LedgerKind.openTrade;
                       final side = entry.side == PaperSide.buy
                           ? l('شراء', 'Buy')
@@ -263,12 +345,9 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
                                 'مغلق @ ${entry.exitPrice} · الربح/الخسارة: ${entry.realizedPnl}',
                                 'Closed @ ${entry.exitPrice} · P/L: ${entry.realizedPnl}',
                               ),
-                        onTap:
-                            open &&
-                                !_working &&
-                                !journal.busy &&
-                                journal.error == null
-                            ? () => _close(entry)
+                        onTap: !_working && !journal.busy && journal.error == null
+                            ? (open ? () => _close(entry) :
+                                () => _inspectClose(entry, generation))
                             : null,
                       );
                     },

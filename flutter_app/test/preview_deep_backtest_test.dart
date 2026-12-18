@@ -103,7 +103,9 @@ Future<void> pump(
   tester.view.physicalSize = const Size(420, 1050);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
-  final fontPath = Platform.environment['TRADELAB_DEEP_EVIDENCE_FONT'];
+  final fontPath = Platform.environment[locale.languageCode == 'ar'
+      ? 'TRADELAB_DEEP_EVIDENCE_ARABIC_FONT' : 'TRADELAB_DEEP_EVIDENCE_FONT']
+      ?? Platform.environment['TRADELAB_DEEP_EVIDENCE_FONT'];
   var theme = preview34Theme(Brightness.light);
   if (fontPath != null) {
     await (FontLoader('DeepEvidence')..addFont(Future.value(
@@ -746,6 +748,44 @@ void main() {
         broker: const PreviewDeepBrokerSummary(fills: 1, closedTrades: 0,
          equity: 'not numeric', netProfit: '0', openProfit: '0', maxDrawdown: '0'))), isNull);
   });
+
+  for (final language in ['ar', 'en']) {
+    testWidgets('full count stops promising a receipt after cancellation ($language)',
+        (tester) async {
+      final driver = _Driver(mounted());
+      final receipts = <PreviewDeepReceipt>[];
+      final ar = language == 'ar';
+      await pump(tester, driver: driver, locale: Locale(language),
+          onVerified: receipts.add);
+      await tester.tap(k('deep-run'));
+      await tester.pumpAndSettle();
+      driver.processed(driver.coverage.barsIn(driver.request)!);
+      await tester.pumpAndSettle();
+      final awaiting = find.text(ar ? 'بانتظار النتيجة النهائية'
+          : 'Awaiting the final receipt');
+      expect(awaiting, findsOneWidget);
+      await tester.ensureVisible(k('deep-cancel'));
+      await tester.tap(k('deep-cancel'));
+      await tester.pumpAndSettle();
+      expect(driver.cancellation.requested, isTrue);
+      expect(awaiting, findsNothing);
+      expect(find.text(ar ? 'ثُبّت العداد بعد طلب الإلغاء'
+          : 'Count frozen after cancellation request'), findsOneWidget);
+      driver.processed(driver.coverage.barsIn(driver.request)! + 1);
+      driver.finish();
+      await tester.pumpAndSettle();
+      expect(awaiting, findsNothing);
+      expect(find.text(ar ? 'آخر عداد مؤكد؛ لم يُنشر تقرير'
+          : 'Last verified count; no report published'), findsOneWidget);
+      expect(receipts, isEmpty);
+      if (Platform.environment.containsKey('TRADELAB_DEEP_STOPPED_${language.toUpperCase()}')) {
+        await tester.ensureVisible(k('deep-run-progress'));
+        await tester.pumpAndSettle();
+        await captureEvidence(tester,
+            variable: 'TRADELAB_DEEP_STOPPED_${language.toUpperCase()}');
+      }
+    });
+  }
 
   testWidgets('cancellation waits and drops late terminal reports',
       (tester) async {

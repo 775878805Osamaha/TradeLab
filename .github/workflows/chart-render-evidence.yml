@@ -93,10 +93,32 @@ jobs:
           mkdir "$TRADELAB_PAPER_JOURNAL_EVIDENCE"
           flutter test --reporter expanded --plain-name 'Advanced Chart records verified Binance ask locally and hides paper trading in Replay' test/preview34_chart_journey_test.dart
           test -s "$TRADELAB_PAPER_JOURNAL_EVIDENCE/paper-journal-en.png"
+          test -s "$TRADELAB_PAPER_JOURNAL_EVIDENCE/paper-close-details-en.png"
           python ../scripts/stamp_flutter_evidence.py "$TRADELAB_PAPER_JOURNAL_EVIDENCE" --head "$TRADELAB_EVIDENCE_HEAD"
       - name: Publish local paper journal screenshot
         uses: actions/upload-artifact@v4
         with:
           name: tradelab-paper-journal-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/paper-journal-evidence/
+          if-no-files-found: error
+
+      - name: Render the cancelled Deep Backtest status in both languages
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          dir="$RUNNER_TEMP/deep-stopped-evidence"
+          mkdir "$dir"
+          export TRADELAB_DEEP_EVIDENCE_FONT="$EVIDENCE_ROBOTO"
+          export TRADELAB_DEEP_EVIDENCE_ARABIC_FONT="$EVIDENCE_ARABIC"
+          export TRADELAB_DEEP_STOPPED_AR="$dir/deep-stopped-ar.png"
+          export TRADELAB_DEEP_STOPPED_EN="$dir/deep-stopped-en.png"
+          flutter test --reporter expanded --plain-name 'full count stops promising a receipt after cancellation' test/preview_deep_backtest_test.dart
+          test -s "$TRADELAB_DEEP_STOPPED_AR"
+          test -s "$TRADELAB_DEEP_STOPPED_EN"
+          python ../scripts/stamp_flutter_evidence.py "$dir" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish cancelled Deep Backtest screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-deep-stopped-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/deep-stopped-evidence/
           if-no-files-found: error

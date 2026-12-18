@@ -288,13 +288,14 @@ void main() {
     expect(find.textContaining('Recorded closed fees: 0.0'), findsOneWidget);
     expect(find.textContaining('Net realized: -2.0'), findsOneWidget);
     expect(find.textContaining('1 losses'), findsOneWidget);
-    if (evidence != null) {
+    Future<void> capturePaper(String name) async {
+      if (evidence == null) return;
       final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frame));
       await tester.runAsync(() async {
         final image = await boundary.toImage(pixelRatio: 2);
         try {
           final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-          File('$evidence/paper-journal-en.png').writeAsBytesSync(
+          File('$evidence/$name.png').writeAsBytesSync(
             data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
           );
         } finally {
@@ -302,6 +303,24 @@ void main() {
         }
       });
     }
+    await capturePaper('paper-journal-en');
+    await tester.tap(reconcile);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(position);
+    await tester.tap(position.hitTestable());
+    await tester.pumpAndSettle();
+    final details = find.byKey(const Key('preview34-paper-close-details'));
+    expect(details, findsOneWidget);
+    expect(find.text('Simulated close details'), findsOneWidget);
+    for (final value in ['1001.0', '999.0', '0.0', '-2.0']) {
+      expect(find.descendant(of: details, matching: find.text(value)), findsWidgets);
+    }
+    expect(find.descendant(of: details, matching: find.text('Closed at (UTC)')),
+        findsOneWidget);
+    expect(store.entries.single.kind, LedgerKind.closedTrade);
+    await capturePaper('paper-close-details-en');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(quotes.reads, 2);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

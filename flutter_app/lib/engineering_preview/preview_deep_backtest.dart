@@ -1149,14 +1149,22 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         PreviewRow(
                           key: const ValueKey('deep-run-progress'),
                           title: l('نسبة الشموع المعالَجة', 'Processed share'),
-                          subtitle: _state == _Run.complete
-                              ? '100%'
-                              : _processed == _target
-                              ? l(
-                                  'بانتظار النتيجة النهائية',
-                                  'Awaiting the final receipt',
-                                )
-                              : '${_processed * 100 ~/ _target}%',
+                          subtitle: switch (_state) {
+                            _Run.complete => '100%',
+                            _Run.running when _processed == _target => l(
+                              'بانتظار النتيجة النهائية',
+                              'Awaiting the final receipt',
+                            ),
+                            _Run.running => '${_processed * 100 ~/ _target}%',
+                            _Run.cancelling => l(
+                              'ثُبّت العداد بعد طلب الإلغاء',
+                              'Count frozen after cancellation request',
+                            ),
+                            _ => l(
+                              'آخر عداد مؤكد؛ لم يُنشر تقرير',
+                              'Last verified count; no report published',
+                            ),
+                          },
                         ),
                     ],
                     if (summary != null && coverage != null && receipt != null)
