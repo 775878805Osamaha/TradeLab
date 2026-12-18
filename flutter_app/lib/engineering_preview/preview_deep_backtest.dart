@@ -1396,10 +1396,23 @@ class _EquityCurveState extends State<PreviewDeepEquityCurve> {
   Widget build(BuildContext context) {
     final colors = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
-    String day(int ms) => DateTime.fromMillisecondsSinceEpoch(
-          ms,
-          isUtc: true,
-        ).toIso8601String().substring(0, 10);
+    String axisInstant(int ms) =>
+        DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
+    final firstMs = points.isEmpty ? 0 : points.first.openMs;
+    final lastMs = points.isEmpty ? 0 : points.last.openMs;
+    final sameDay = firstMs ~/ 86400000 == lastMs ~/ 86400000;
+    final shortAcrossMidnight = !sameDay && lastMs - firstMs < 86400000;
+    String axisLabel(int ms) {
+      final iso = axisInstant(ms);
+      final date = iso.substring(0, 10);
+      if (!sameDay && !shortAcrossMidnight) return date;
+      final sameMinute = firstMs ~/ 60000 == lastMs ~/ 60000;
+      final sameSecond = firstMs ~/ 1000 == lastMs ~/ 1000;
+      final precision = !sameMinute ? 16 : !sameSecond ? 19 : 23;
+      final time = iso.substring(11, precision);
+      if (firstMs == lastMs || shortAcrossMidnight) return '$date\n$time';
+      return time;
+    }
     final hasDrawdown = points.every((point) => point.drawdown != null);
     final title = _drawdown
         ? l('منحنى التراجع', 'Drawdown curve')
@@ -1516,7 +1529,8 @@ class _EquityCurveState extends State<PreviewDeepEquityCurve> {
                   children: [
                     Expanded(
                         child: Text(
-                      day(points.first.openMs),
+                      axisLabel(firstMs),
+                      semanticsLabel: axisInstant(firstMs),
                       key: const Key('deep-equity-first'),
                       style: TextStyle(color: colors.muted, fontSize: 11),
                     )),
@@ -1524,7 +1538,8 @@ class _EquityCurveState extends State<PreviewDeepEquityCurve> {
                       const SizedBox(width: 6),
                       Expanded(
                           child: Text(
-                        day(points.last.openMs),
+                        axisLabel(lastMs),
+                        semanticsLabel: axisInstant(lastMs),
                         key: const Key('deep-equity-last'),
                         textAlign: TextAlign.end,
                         style: TextStyle(color: colors.muted, fontSize: 11),
