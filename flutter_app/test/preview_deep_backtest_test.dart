@@ -214,14 +214,10 @@ void main() {
       await mountEntry();
       await tester.tap(k('quant-native-strategy-other'));
       await tester.pump();
-      await tester.tap(k('quant-native-reopen'));
-      await tester.pumpAndSettle();
       expect(find.text('Closed trades: 24'), findsNothing);
       expect(find.text('الصفقات المغلقة: 24'), findsNothing);
       await tester.tap(k('quant-native-strategy-saved'));
       await tester.pump();
-      await tester.tap(k('quant-native-reopen'));
-      await tester.pumpAndSettle();
       expect(find.text(language == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24'),
           findsOneWidget);
       expect(k('quant-native-same-run-curve'), findsOneWidget);

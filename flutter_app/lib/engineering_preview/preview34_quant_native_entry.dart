@@ -113,7 +113,7 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
     setState(() {
       _busy = true;
       _report = null;
-      _status = null;
+      _status = 'loading';
     });
     try {
       final result = await widget.read(script);
@@ -133,6 +133,7 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
+    final palette = PreviewPalette.of(context);
     final strategies = widget.scripts.where(
       (s) => s.kind == PineLaneKind.strategy,
     );
@@ -144,7 +145,26 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text('${widget.symbol} · ${widget.interval}'),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: palette.layer,
+              border: Border.all(color: palette.line),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l('نطاق البحث المحلي', 'Local research scope')),
+                const SizedBox(height: 4),
+                Text('${widget.symbol} · ${widget.interval}',
+                  key: const Key('quant-native-research-scope'),
+                  textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           Text(
             l(
               'محاكاة من الأرشيف المؤهّل فقط. ليست تحققًا مستقلًا ولا تسمح بالتداول.',
@@ -161,11 +181,11 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
               key: ValueKey('quant-native-strategy-${script.id}'),
               onPressed: _busy
                   ? null
-                  : () => setState(() {
-                      _selected = script;
-                      _status = null;
-                      _report = null;
-                    }),
+                  : () {
+                      if (!_active || identical(_selected, script)) return;
+                      setState(() => _selected = script);
+                      unawaited(_reopen(script));
+                    },
               child: Text(
                 identical(selected, script)
                     ? '✓ ${script.title}'
@@ -183,9 +203,15 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
             OutlinedButton(
               key: const Key('quant-native-reopen'),
               onPressed: _busy ? null : () => unawaited(_reopen(selected)),
-              child: Text(l('افتح آخر نتيجة محفوظة', 'Open last saved result')),
+              child: Text(l('أعد قراءة النتيجة المحفوظة', 'Reload saved result')),
             ),
           ],
+          if (_status == 'loading')
+            Semantics(
+              liveRegion: true,
+              child: Text(l('جارٍ قراءة النتيجة المحلية…',
+                  'Reading local saved result…')),
+            ),
           if (_status == 'empty')
             Text(
               l(

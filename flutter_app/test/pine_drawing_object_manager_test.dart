@@ -24,6 +24,14 @@ void main() {
           )));
         await loader.load();
       }
+      final icons = Platform.environment['EVIDENCE_ICONS'];
+      if (icons != null) {
+        final loader = FontLoader('MaterialIcons')
+          ..addFont(Future.value(ByteData.sublistView(
+            File(icons).readAsBytesSync(),
+          )));
+        await loader.load();
+      }
     });
   }
   for (final locale in ['en', 'ar']) {
@@ -156,6 +164,13 @@ void main() {
       await tap(key('drawing-object-visibility-1'));
       expect(lines()[1].hidden, isFalse);
       final restoredVisibleCrossLine = lines()[1];
+      await tap(key('drawing-object-filter-hidden'));
+      expect(key('drawing-object-search-empty'), findsOneWidget);
+      await tap(key('drawing-object-filter-shown'));
+      expect(key('drawing-object-visibility-1'), findsOneWidget);
+      expect(key('drawing-object-visibility-0'), findsNothing);
+      expect(find.text(ar ? '1 من 2 رسومات' : '1 of 2 drawings'), findsOneWidget);
+      await tap(key('drawing-object-filter-all'));
       await filter('xyz no such drawing');
       expect(key('drawing-object-search-empty'), findsOneWidget);
       await tap(key('drawing-object-clear-search'));
@@ -172,6 +187,13 @@ void main() {
               .onPressed,
           isNull);
       expect(find.text(ar ? 'مخفي' : 'Hidden'), findsOneWidget);
+      await tap(key('drawing-object-filter-hidden'));
+      expect(key('drawing-object-visibility-0'), findsOneWidget);
+      expect(key('drawing-object-visibility-1'), findsNothing);
+      await capture('filtered-hidden');
+      await tap(key('drawing-object-filter-locked'));
+      expect(key('drawing-object-search-empty'), findsOneWidget);
+      await tap(key('drawing-object-filter-all'));
       await capture('hidden');
       final scope = (symbol: 'BTCUSDT', timeframe: '5m');
       final raw = PineDrawingShelfCodec.encode(scope, lines(), times);

@@ -203,7 +203,16 @@ void main() {
       await mount();
       await tester.tap(keyed('quant-native-strategy-native-test'));
       await tester.pumpAndSettle();
-      await tester.tap(keyed('quant-native-run'));
+      // Selecting a strategy can automatically reopen its last result.
+      // Wait for the actual storage operation, not just painted frames.
+      expect(requestedReport, isNotNull);
+      final initial = await tester.runAsync(() =>
+        requestedReport!.timeout(const Duration(seconds: 10)));
+      expect(initial, isNull);
+      await tester.pumpAndSettle();
+      final run = keyed('quant-native-run');
+      expect(tester.widget<FilledButton>(run).onPressed, isNotNull);
+      await tester.tap(run);
       await tester.pumpAndSettle();
       await tester.ensureVisible(keyed('deep-period-all'));
       await tester.tap(keyed('deep-period-all'));
@@ -234,8 +243,6 @@ void main() {
       final closed = find.text(code == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24');
       expect(closed, findsNothing);
       await tester.tap(keyed('quant-native-strategy-native-test'));
-      await tester.pumpAndSettle();
-      await tester.tap(keyed('quant-native-reopen'));
       await tester.pumpAndSettle();
       expect(requestedReport, isNotNull);
       final loaded = await tester.runAsync(() =>

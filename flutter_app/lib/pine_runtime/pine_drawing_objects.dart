@@ -98,8 +98,11 @@ final class _PineDrawingObjects extends StatefulWidget {
   State<_PineDrawingObjects> createState() => _PineDrawingObjectsState();
 }
 
+enum _DrawingObjectFilter { all, shown, hidden, locked }
+
 final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
   final _search = TextEditingController();
+  var _filter = _DrawingObjectFilter.all;
   static final _space = RegExp(r'\s+');
   static final _marks = RegExp(r'[ؐ-ؚـً-ٰٟ]');
   static final _alef = RegExp(r'[أإآٱ]');
@@ -128,9 +131,22 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                 '${_drawingObjectLabel(context, drawing.kind)} ${drawing.note}');
             return terms.every((term) => text.contains(term));
           }
+          bool matchesStatus(PineWitnessTrend drawing) => switch (_filter) {
+                _DrawingObjectFilter.all => true,
+                _DrawingObjectFilter.shown => !drawing.hidden,
+                _DrawingObjectFilter.hidden => drawing.hidden,
+                _DrawingObjectFilter.locked => drawing.positionLocked,
+              };
+          String filterLabel(_DrawingObjectFilter filter) => switch (filter) {
+                _DrawingObjectFilter.all => l('الكل', 'All'),
+                _DrawingObjectFilter.shown => l('الظاهرة', 'Visible'),
+                _DrawingObjectFilter.hidden => l('المخفية', 'Hidden only'),
+                _DrawingObjectFilter.locked => l('المقفلة', 'Locked'),
+              };
+          final filtering = terms.isNotEmpty || _filter != _DrawingObjectFilter.all;
           final matches = [
             for (final (index, drawing) in drawings.indexed)
-              if (matchesSearch(drawing)) (index, drawing),
+              if (matchesSearch(drawing) && matchesStatus(drawing)) (index, drawing),
           ];
           return Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 12),
@@ -160,6 +176,34 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                       ),
                     ),
                   ),
+                  if (drawings.isNotEmpty) ...[
+                    Wrap(
+                      spacing: 4,
+                      children: [
+                        for (final filter in _DrawingObjectFilter.values)
+                          PreviewAction(
+                            key: ValueKey('drawing-object-filter-${filter.name}'),
+                            label: filterLabel(filter),
+                            showLabel: true,
+                            selected: _filter == filter,
+                            onPressed: () {
+                              FocusScope.of(context).unfocus();
+                              setState(() => _filter = filter);
+                            },
+                          ),
+                      ],
+                    ),
+                    if (filtering)
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          l('${matches.length} من ${drawings.length} رسومات',
+                              '${matches.length} of ${drawings.length} drawings'),
+                          key: const Key('drawing-object-match-count'),
+                          style: TextStyle(color: p.muted, fontSize: 12),
+                        ),
+                      ),
+                  ],
                   if (widget.groupHidden())
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -178,7 +222,7 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                     PreviewRow(
                       key: const Key('drawing-object-open-batch'),
                       title: l('تحديد عدة رسومات', 'Select multiple drawings'),
-                      subtitle: terms.isEmpty
+                      subtitle: !filtering
                           ? l('تعديل الظهور أو قفل الموضع دفعة واحدة',
                               'Change visibility or position lock together')
                           : l('يفتح قائمة مستقلة لكل الرسومات المعروضة',

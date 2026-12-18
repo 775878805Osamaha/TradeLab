@@ -66,3 +66,22 @@ jobs:
           name: tradelab-footprint-interval-evidence-${{ github.run_id }}
           path: ${{ runner.temp }}/footprint-interval-evidence/
           if-no-files-found: error
+      - name: Render the drawing object filters in Arabic and English
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_OBJECT_FONT_DIR="$RUNNER_TEMP/drawing-object-fonts"
+          export TRADELAB_OBJECT_RENDER="$RUNNER_TEMP/drawing-object-evidence"
+          mkdir "$TRADELAB_OBJECT_FONT_DIR" "$TRADELAB_OBJECT_RENDER"
+          cp "$EVIDENCE_ROBOTO" "$TRADELAB_OBJECT_FONT_DIR/NotoSans-Regular.ttf"
+          cp "$EVIDENCE_ARABIC" "$TRADELAB_OBJECT_FONT_DIR/NotoSansArabic-Regular.ttf"
+          flutter test --reporter expanded test/pine_drawing_object_manager_test.dart
+          test -s "$TRADELAB_OBJECT_RENDER/ar-filtered-hidden.png"
+          test -s "$TRADELAB_OBJECT_RENDER/en-filtered-hidden.png"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_OBJECT_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish drawing object screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-drawing-object-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/drawing-object-evidence/
+          if-no-files-found: error
