@@ -247,6 +247,40 @@ class HistoryStoreTests(TestCase):
             with self.assertRaisesRegex(sqlite3.OperationalError, "readonly"):
                 audit._conn.execute("PRAGMA user_version=2")
 
+    def test_readonly_coverage_receipt_pins_decoded_rows_and_scope(self):
+        import json
+        from history_engine.schema import update_row_digest
+        self.add(2, 4)
+        self.add(5, 6, "second", allow_gaps=True)
+        before = self.path.read_bytes()
+
+        def invoke(interval, add_receipt=True):
+            raw = subprocess.check_output(
+                [sys.executable, "-m", "history_engine", "--db", str(self.path),
+                 "--interval", interval, "coverage", "--first", "1970-01-01T00:00:00Z",
+                 "--end-exclusive", "1970-01-01T00:05:00Z",
+                 *(["--receipt"] if add_receipt else [])],
+                cwd=Path(__file__).resolve().parents[1], timeout=10)
+            return json.loads(raw)
+
+        got = invoke("1m")
+        receipt = got.pop("local_row_receipt")
+        self.assertEqual(got, invoke("1m", add_receipt=False))
+        self.assertEqual(got["gap_preview"], [[0, 2*STEP], [4*STEP, 5*STEP]])
+        digest = sha256()
+        for row in rows(2, 4):
+            update_row_digest(digest, row)
+        self.assertEqual(receipt, {
+            "schema": "tradelab.local-archive-coverage.v1",
+            "series": {"provider": "binance", "venue": "spot",
+                       "symbol": "BTCUSDT", "timeframe_ms": STEP},
+            "row_sha256": digest.hexdigest(), "source_authenticated": False,
+        })
+        empty = invoke("5m")["local_row_receipt"]
+        self.assertEqual(empty["series"]["timeframe_ms"], 5*STEP)
+        self.assertEqual(empty["row_sha256"], sha256().hexdigest())
+        self.assertEqual(self.path.read_bytes(), before)
+
     def test_coverage_breakdown_cli_keeps_legacy_counts_and_bounded_preview(self):
         import json
         import subprocess

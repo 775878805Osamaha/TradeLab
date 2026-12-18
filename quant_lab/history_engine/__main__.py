@@ -80,6 +80,8 @@ def main(argv=None):
     coverage = command.add_parser("coverage", help="show exact local slots and gap ranges")
     coverage.add_argument("--first", required=True, type=_utc)
     coverage.add_argument("--end-exclusive", required=True, type=_utc)
+    coverage.add_argument("--receipt", action="store_true",
+                          help="include series identity and an unsigned local row digest")
     navigate = command.add_parser("seek")
     navigate.add_argument("--through", required=True, type=_utc)
     runner = command.add_parser("backtest")
@@ -128,7 +130,11 @@ def main(argv=None):
                 store,key,month,rejected_month_sha256=args.rejected_month_sha256,daily_pins=pins,
                 downloader=download_binance_keepalive,publish=args.publish_verified))
         elif args.command == "coverage":
-            breakdown = store.coverage_breakdown(key, start_ms=args.first, end_ms=args.end_exclusive)
+            window = {"start_ms": args.first, "end_ms": args.end_exclusive}
+            if args.receipt:
+                breakdown, row_sha = store.coverage_receipt(key, **window)
+            else:
+                breakdown = store.coverage_breakdown(key, **window)
             report = breakdown.coverage
             details = asdict(breakdown)
             del details["coverage"]
@@ -136,6 +142,13 @@ def main(argv=None):
                        "end_ms": args.end_exclusive, **report._asdict(),
                        "gap_preview_truncated": report.gap_ranges > len(report.gap_preview),
                        "local_breakdown": details}
+            if args.receipt:
+                payload["local_row_receipt"] = {
+                    "schema": "tradelab.local-archive-coverage.v1",
+                    "series": asdict(key),
+                    "row_sha256": row_sha,
+                    "source_authenticated": False,
+                }
         elif args.command == "seek":
             newest = store.read_page(key, limit=1)
             covered = newest.rows[-1].end_ms if newest.rows else 0

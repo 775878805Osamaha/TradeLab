@@ -258,7 +258,7 @@ class HistoryStore:
         ordered = tuple(reversed(rows[:limit]))
         return HistoryPage(ordered,ordered[0].open_ms if more else None,more)
 
-    def coverage(self,key,*,start_ms,end_ms,gap_limit=PAGE_ROWS):
+    def coverage(self,key,*,start_ms,end_ms,gap_limit=PAGE_ROWS,_row_digest=None):
         """Report indexed local coverage, never infer an exchange-wide outage.
 
         Exact counts include every absent slot. Return only a bounded preview
@@ -286,11 +286,13 @@ class HistoryStore:
                 gap(next_open,row.open_ms)
                 next_open = row.end_ms
                 observed += 1
+                if _row_digest is not None:
+                    update_row_digest(_row_digest,row)
         gap(next_open,end)
         expected = (end-first)//frame
         return LocalCoverage(expected,observed,expected-observed,gap_ranges,tuple(gaps))
 
-    def coverage_breakdown(self,key,*,start_ms,end_ms,gap_limit=PAGE_ROWS):
+    def coverage_breakdown(self,key,*,start_ms,end_ms,gap_limit=PAGE_ROWS,_row_digest=None):
         """Classify missing requested slots against this local series only.
 
         The first and last stored rows are checked using the same partition
@@ -302,7 +304,8 @@ class HistoryStore:
         if owns_snapshot:
             db.execute("BEGIN")
         try:
-            report = self.coverage(key,start_ms=start_ms,end_ms=end_ms,gap_limit=gap_limit)
+            report = self.coverage(key,start_ms=start_ms,end_ms=end_ms,gap_limit=gap_limit,
+                                   _row_digest=_row_digest)
             earliest = self._neighbor(key,0,MAX_MS+1)
             if earliest is None:
                 return LocalCoverageBreakdown(report,None,None,0,0,0,report.unstored_slots)
@@ -317,6 +320,16 @@ class HistoryStore:
                 # End the read-only snapshot on success and failure without
                 # retiring or making writes in a caller-owned transaction.
                 db.execute("ROLLBACK")
+
+    def coverage_receipt(self,key,*,start_ms,end_ms,gap_limit=PAGE_ROWS):
+        """Bind the coverage breakdown to exact decoded rows in its read snapshot.
+
+        This is an unsigned local data fingerprint, not archive admission.
+        """
+        actual = digest()
+        report = self.coverage_breakdown(key,start_ms=start_ms,end_ms=end_ms,
+                                         gap_limit=gap_limit,_row_digest=actual)
+        return report, actual.hexdigest()
 
     def _neighbor(self,key,start,end,reverse=False):
         with closing(self._rows(key,start,end,reverse=reverse)) as it:
