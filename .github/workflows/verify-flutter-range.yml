@@ -87,6 +87,22 @@ jobs:
           path: ${{ runner.temp }}/quant-render/
           if-no-files-found: error
           retention-days: 14
+      - name: Render native Quant launch and reopen (Linux signed synthetic witness)
+        run: |
+          export QUANT_EN_FONT="$(fc-match -f '%{file}' 'Roboto:style=Regular')"
+          export QUANT_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export QUANT_NATIVE_RENDER="$RUNNER_TEMP/quant-native-render"
+          mkdir "$QUANT_NATIVE_RENDER"
+          flutter test --reporter expanded --concurrency=1 --dart-define=TRADELAB_NATIVE_QUANT_FIXTURE="$RUNNER_TEMP/quant-native-signed-wire.json" test/preview34_quant_native_report_store_test.dart
+          test "$(find "$QUANT_NATIVE_RENDER" -maxdepth 1 -name '*.png' | wc -l)" -eq 4
+          printf '%s\n' '{"source":"signed_synthetic_native_worker","renderer":"Flutter test on Linux","android_verified":false}' > "$QUANT_NATIVE_RENDER/evidence.json"
+      - name: Publish native Quant Linux evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: quant-native-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/quant-native-render/
+          if-no-files-found: error
+          retention-days: 14
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
       - name: Run isolated editor, paper strategy and Replay with real workers

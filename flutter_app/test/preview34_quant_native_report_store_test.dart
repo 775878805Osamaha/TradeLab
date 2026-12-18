@@ -1,5 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_native_entry.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -111,6 +118,102 @@ void main() {
     expect(reopened.marketProvenance!.archiveSha256, report.marketProvenance!.archiveSha256);
     expect(await _read(QuantNativeReportStore(), script: _script()), isNull);
   }, skip: fixturePath.isEmpty ? 'Run with the real signed-worker synthetic fixture' : false);
+
+  final render = Platform.environment['QUANT_NATIVE_RENDER'];
+  for (final code in ['ar', 'en']) {
+    testWidgets('render actual signed Quant run and fresh reopen in $code',
+        (tester) async {
+      final wire = jsonDecode(File(fixturePath).readAsStringSync()) as Map<String, dynamic>;
+      final script = _script(code: wire['source'] as String, inputs: const {});
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 1000);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.runAsync(() async {
+        for (final language in ['ar', 'en']) {
+          final font = File(Platform.environment['QUANT_${language.toUpperCase()}_FONT']!);
+          await (FontLoader('QuantNativeEvidence-$language')
+            ..addFont(Future.value(ByteData.sublistView(font.readAsBytesSync())))).load();
+        }
+      });
+      const surface = ValueKey('quant-native-evidence');
+      Finder keyed(String key) => find.byKey(ValueKey(key));
+      Future<void> capture(String name, Finder anchor) async {
+        await tester.ensureVisible(anchor);
+        await tester.pumpAndSettle();
+        expect(anchor.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(surface));
+        final bytes = await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+          } finally {
+            image.dispose();
+          }
+        });
+        File('$render/$name-$code.png').writeAsBytesSync(bytes!);
+      }
+      Future<void> mount() async {
+        final store = QuantNativeReportStore();
+        await tester.pumpWidget(RepaintBoundary(
+          key: surface,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            locale: Locale(code),
+            supportedLocales: const [Locale('ar'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: ThemeData(
+              fontFamily: 'QuantNativeEvidence-$code',
+              fontFamilyFallback: [code == 'ar' ? 'QuantNativeEvidence-en' : 'QuantNativeEvidence-ar'],
+            ),
+            home: Preview34QuantNativeEntry(
+              scripts: [script], symbol: 'BTCUSDT', interval: '1m',
+              current: () => true,
+              discover: (selected, token) => Preview34DeepBacktestDriver.discover(
+                spotSymbol: 'BTCUSDT', timeframeMs: period, script: selected,
+                cancellation: token, current: () => true,
+                worker: () async => _SignedFixtureWorker(wire),
+              ),
+              save: (s, receipt) => store.save(symbol: 'BTCUSDT',
+                timeframeMs: period, script: s, receipt: receipt),
+              read: (s) => store.read(symbol: 'BTCUSDT', timeframeMs: period, script: s),
+            ),
+          ),
+        ));
+        await tester.pumpAndSettle();
+      }
+      await mount();
+      await tester.tap(keyed('quant-native-strategy-native-test'));
+      await tester.pumpAndSettle();
+      await tester.tap(keyed('quant-native-run'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(keyed('deep-period-all'));
+      await tester.tap(keyed('deep-period-all'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(keyed('deep-run'));
+      await tester.tap(keyed('deep-run'));
+      await tester.pumpAndSettle();
+      final report = await _read(QuantNativeReportStore(), script: script);
+      expect(report?.processed, 400);
+      expect(report?.broker?.closedTrades, 24);
+      expect(report?.broker?.equityCurve, hasLength(256));
+      await capture('native-run', keyed('deep-run-status'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await mount();
+      final closed = find.text(code == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24');
+      expect(closed, findsNothing);
+      await tester.tap(keyed('quant-native-strategy-native-test'));
+      await tester.pumpAndSettle();
+      await tester.tap(keyed('quant-native-reopen'));
+      await tester.pumpAndSettle();
+      await capture('native-reopen', closed);
+    }, skip: render == null || fixturePath.isEmpty);
+  }
 
   test('reopens only the same symbol, frame, source and input revision', () async {
     final store = QuantNativeReportStore();
