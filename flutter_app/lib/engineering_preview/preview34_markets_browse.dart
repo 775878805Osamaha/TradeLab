@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 import '../data/tradelab_data.dart';
@@ -346,6 +348,18 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                                 'Refreshing market data…'),
                             key: const Key('preview34-markets-loading'),
                             style: TextStyle(color: p.muted, fontSize: 12)))),
+              if (rows.isNotEmpty &&
+                  MediaQuery.sizeOf(context).width >= 314 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 16.1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    l('آخر سعر (USDT) · التغيّر وتداول 24 ساعة · وقت المصدر',
+                      'Last (USDT) · 24h change & turnover · source time'),
+                    key: const Key('preview34-market-live-fields'),
+                    style: TextStyle(color: p.muted, fontSize: 11),
+                  ),
+                ),
               const SizedBox(height: 10),
               if (rows.isEmpty)
                 Text(
@@ -364,6 +378,7 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                       ? 2
                       : 1;
                   final width = (available - gap * (columns - 1)) / columns;
+                  final compact = width >= 290 && textScale <= 1.15;
                   return Wrap(
                     key: const Key('preview34-markets-responsive-grid'),
                     spacing: gap,
@@ -375,6 +390,7 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                             key: ValueKey('preview34-markets-row-${row.symbol.code}'),
                             symbol: row.symbol,
                             stat: row.stat,
+                            compact: compact,
                             showTurnover: _order.turnover || widget.spotCatalog.isNotEmpty,
                             onChart: () => _open(row.symbol),
                             onDetails: () => _details(row.symbol),
@@ -422,12 +438,14 @@ class _PublicMarketCard extends StatelessWidget {
       {super.key,
       required this.symbol,
       required this.stat,
-    required this.showTurnover,
+      required this.compact,
+      required this.showTurnover,
       required this.onChart,
       required this.onDetails,
       this.onWatchlists});
   final TradeSymbol symbol;
   final PreviewMarketStat? stat;
+  final bool compact;
   final bool showTurnover;
   final VoidCallback onChart;
   final VoidCallback onDetails;
@@ -467,6 +485,105 @@ class _PublicMarketCard extends StatelessWidget {
                     fontWeight: FontWeight.w700)),
           ]),
         );
+
+    if (compact) {
+      final turnover = quote?.rollingWindow?.quoteVolume;
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      Widget cell(String name, String label, String value,
+          {Color? color, double size = 12, bool start = false}) {
+        final semantic = '$label: $value';
+        return Tooltip(
+          message: semantic,
+          excludeFromSemantics: true,
+          child: Text(value,
+            key: ValueKey('preview34-markets-$name-$code'),
+            semanticsLabel: semantic,
+            textAlign: start == rtl ? TextAlign.right : TextAlign.left,
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: color ?? p.ink, fontSize: size, fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        );
+      }
+
+      return DecoratedBox(
+        key: ValueKey('preview34-compact-market-$code'),
+        decoration: BoxDecoration(
+          color: p.surface,
+          border: Border(bottom: BorderSide(color: p.line)),
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(6, 3, 0, 7),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(flex: 5, child: PreviewAction(
+                key: ValueKey('preview34-markets-chart-$code'),
+                label: l('افتح شارت $code', 'Open $code chart'),
+                visibleLabel: code,
+                showLabel: true,
+                horizontalPadding: 0,
+                contentAlignment: AlignmentDirectional.centerStart,
+                onPressed: onChart,
+              )),
+              const SizedBox(width: 6),
+              Expanded(flex: 5, child: quote == null
+                  ? Text(
+                      l('لا يوجد سعر حديث مؤكد', 'No verified recent price'),
+                      key: ValueKey('preview34-markets-unavailable-$code'),
+                      maxLines: 2,
+                      style: TextStyle(color: p.muted, fontSize: 11),
+                    )
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      cell('price', l('آخر سعر · USDT', 'Last price · USDT'),
+                          quote.last.toString(), size: 14),
+                      cell('change', l('تغير 24 ساعة', '24h change'),
+                          '${change! > 0 ? '+' : ''}${change.toStringAsFixed(2)}%',
+                          color: change > 0 ? up : change < 0 ? down : p.ink),
+                    ])),
+              const SizedBox(width: 4),
+              PreviewAction(
+                key: ValueKey('preview34-markets-details-$code'),
+                label: l('تفاصيل سوق $code', '$code quote details'),
+                icon: Icons.info_outline,
+                horizontalPadding: 1,
+                onPressed: onDetails,
+              ),
+              if (onWatchlists != null)
+                PreviewAction(
+                  key: ValueKey('preview34-markets-watchlists-$code'),
+                  label: l('قوائم مراقبة $code', '$code watchlists'),
+                  icon: Icons.bookmark_border,
+                  horizontalPadding: 1,
+                  onPressed: onWatchlists,
+                ),
+            ]),
+            if (quote != null || showTurnover)
+              Row(children: [
+                if (quote != null) Expanded(flex: 6, child: cell(
+                    'time', l('وقت المصدر', 'Provider timestamp'),
+                    _asOf(quote.closeTime), color: p.muted, size: 11,
+                    start: true,
+                )),
+                if (quote != null && showTurnover) const SizedBox(width: 8),
+                if (showTurnover)
+                  Expanded(flex: 5, child: turnover != null
+                    ? cell('turnover', l('تداول 24 ساعة · USDT', '24h turnover · USDT'),
+                        turnover, color: p.muted, size: 11)
+                    : Text(
+                        l('تداول 24 ساعة غير متاح', '24h turnover unavailable'),
+                        key: ValueKey('preview34-markets-turnover-unavailable-$code'),
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: p.muted, fontSize: 11),
+                      )),
+              ]),
+          ]),
+        ),
+      );
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 9),
