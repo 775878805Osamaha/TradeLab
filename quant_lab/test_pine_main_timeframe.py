@@ -89,7 +89,9 @@ plot(array.size(children))
     def test_durable_resume_keeps_main_period_in_requested_context(self):
         bars = tuple(bar(i) for i in range(32))
         feeds = {("X:B", "2"): [bar(i,2*MIN) for i in range(16)]}
-        scripts = (ReplayScript("resolution", SOURCE, {"feeds": feeds}),)
+        source = SOURCE.replace('timeframe.period + "/" + timeframe.main_period)',
+            'str.tostring(timeframe.multiplier) + "/" + timeframe.main_period)')
+        scripts = (ReplayScript("resolution", source, {"feeds": feeds}),)
         with TemporaryDirectory() as root:
             with ReplayCheckpointStore(root) as store:
                 a = create(bars, scripts, checkpoint_store=store, max_checkpoints=0)
@@ -152,3 +154,34 @@ plot(array.size(peers))
         self.assertEqual(vm.step(bar(1,2*MIN)).plots, (("Plot",2),))
         missing = PineRuntime(source, chart_symbol="X:A", chart_timeframe="2")
         self.assertEqual(missing.step(bar(0,2*MIN)).plots, (("Plot",0),))
+
+    def test_requested_timeframe_units_use_receiver_not_chart(self):
+        for version in (5, 6):
+            src = f"""//@version={version}
+indicator("Requested units")
+int units = request.security("X:B", "2", timeframe.isminutes and timeframe.isintraday and not timeframe.isdwm ? timeframe.multiplier : -1, gaps=barmerge.gaps_on)
+if not na(units)
+    log.info(str.tostring(units) + "|" + str.tostring(timeframe.multiplier))
+"""
+            vm = PineRuntime(src, chart_symbol="X:A", chart_timeframe="1",
+                feeds={("X:B","2"): [bar(i,2*MIN) for i in range(3)]})
+            for i in range(6):
+                self.assertEqual(vm.step(bar(i)).logs, ("2|1",) if i%2 else ())
+
+    def test_missing_lower_unit_flags_and_multipliers_are_typed(self):
+        for version in (5, 6):
+            src = f"""//@version={version}
+indicator("Intrabar units")
+[flags, units] = request.security_lower_tf("X:B", "1", [timeframe.isminutes, timeframe.multiplier], ignore_invalid_symbol=true)
+array<bool> typedFlags = flags
+array<int> typedUnits = units
+if array.size(typedFlags) > 0
+    if array.get(typedFlags, 0)
+        log.info(str.tostring(array.get(typedUnits, 0)))
+plot(array.size(typedUnits))
+"""
+            vm = PineRuntime(src, chart_symbol="X:A", chart_timeframe="2",
+                feeds={("X:B","1"): [bar(i) for i in range(6)]})
+            self.assertEqual(vm.step(bar(0,2*MIN)).logs, ("1",))
+            missing = PineRuntime(src, chart_symbol="X:A", chart_timeframe="2")
+            self.assertEqual(missing.step(bar(0,2*MIN)).plots, (("Plot",0),))

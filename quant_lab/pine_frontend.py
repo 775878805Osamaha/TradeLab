@@ -79,6 +79,12 @@ TOKEN = re.compile(
 PREC = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
         "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
 TYPES = {"int", "float", "bool", "string", "color","line","box","label","table","chart.point"}
+# These metadata values follow timeframe.period in the active evaluator.
+TIMEFRAME_UNIT_FLAGS = frozenset("timeframe." + name for name in (
+    "isdaily", "isweekly", "ismonthly", "isminutes", "isseconds",
+    "isintraday", "isdwm",
+))
+
 REMOTE_FIELDS = REQUEST_BAR_FIELDS
 REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 # The verified subset of official named TA argument spellings. Omitted
@@ -1063,8 +1069,8 @@ def compile_pine(source):
                 raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
             items=selection.args if selection.tag=="tuple" else (selection,)
             # Reuse general expression analysis, without inheriting chart-local values.
-            remote_visible=set(REMOTE_FIELDS)|VOLUME_SERIES|set(WEEKDAY_CONSTANTS)|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid","syminfo.main_tickerid",
-                            "syminfo.ticker","syminfo.prefix","timeframe.period","timeframe.main_period",
+            remote_visible=set(REMOTE_FIELDS)|VOLUME_SERIES|TIMEFRAME_UNIT_FLAGS|set(WEEKDAY_CONSTANTS)|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid","syminfo.main_tickerid",
+                            "syminfo.ticker","syminfo.prefix","timeframe.period","timeframe.main_period","timeframe.multiplier",
                             "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
             remote_visible.difference_update(current_function_parameters)
             for item in items:

@@ -9,7 +9,7 @@ import math
 import operator
 
 from pine_timezone import CALENDAR_PARTS, WEEKDAY_CONSTANTS, calendar_part
-from pine_frontend import (MODE_CONSTANTS, VOLUME_SERIES, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
+from pine_frontend import (MODE_CONSTANTS, VOLUME_SERIES, TIMEFRAME_UNIT_FLAGS, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
                            STRATEGY_CONSTANTS, OUTPUT_CALLS, LOG_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES, ENTRY_RISK_DIRECTIVES,
                            INPUT_FORM_NAMES, INPUT_SOURCE_FIELDS, input_form_arguments, PineError, compile_pine)
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
@@ -2493,6 +2493,10 @@ class PineRuntime:
                     return fields[e.value]
                 if e.value in ("timeframe.period", "timeframe.main_period"):
                     return "string"
+                if e.value == "timeframe.multiplier":
+                    return "int"
+                if e.value in TIMEFRAME_UNIT_FLAGS:
+                    return "bool"
                 if e.value == "ta.tr" or (e.value in VOLUME_SERIES and (requested or "ta" not in current)):
                     return "float"
                 if e.value in palette:
