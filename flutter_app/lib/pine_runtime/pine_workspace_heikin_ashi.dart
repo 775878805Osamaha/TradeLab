@@ -48,16 +48,9 @@ final class PineWorkspaceHeikinAshi {
 
     for (var i = common; i < raw.length; i++) {
       final row = raw[i];
-      final close = (row.open + row.high + row.low + row.close) / 4;
-      final open = i == 0
-          ? (row.open + row.close) / 2
-          : (_synthetic.last.open + _synthetic.last.close) / 2;
       _raw.add(row);
-      _synthetic.add(TradeCandle(
-          open,
-          math.max(row.high, math.max(open, close)),
-          math.min(row.low, math.min(open, close)),
-          close));
+      _synthetic.add(projectHeikinAshiBar(
+          row, i == 0 ? null : _synthetic.last));
     }
     if (_visible?.length != raw.length) {
       _visible = CandlePrefix(_synthetic, raw.length);

@@ -44,7 +44,8 @@ class ChartFrameProfiler {
   bool _attached = false;
 
   static int percentileUs(List<int> measurements, double percentile) {
-    if (measurements.isEmpty || percentile < 0 || percentile > 1) {
+    if (measurements.isEmpty || !percentile.isFinite ||
+        percentile < 0 || percentile > 1) {
       throw ArgumentError('Expected samples and percentile in [0, 1].');
     }
     final ordered = List<int>.of(measurements)..sort();
@@ -72,7 +73,11 @@ class ChartFrameProfiler {
       'count': buildUs.length,
       'buildP50Us': percentileUs(buildUs, .50),
       'buildP95Us': percentileUs(buildUs, .95),
+      'buildP99Us': percentileUs(buildUs, .99),
+      'rasterP50Us': percentileUs(rasterUs, .50),
       'rasterP95Us': percentileUs(rasterUs, .95),
+      'rasterP99Us': percentileUs(rasterUs, .99),
+      'frameP50Us': percentileUs(totalUs, .50),
       'frameP95Us': percentileUs(totalUs, .95),
       'frameP99Us': percentileUs(totalUs, .99),
       'stageOver60HzBudget': overBudget(16667),

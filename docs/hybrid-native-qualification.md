@@ -34,3 +34,10 @@ enabled by this work.
   storage, broker boundaries and existing transport/resource limits unchanged.
   The candidate cannot become default unless the same-device evidence and
   numerical/interaction regression gates pass with rollback intact.
+
+The Android profile harness uses the typed `chart-gesture-v2` offline
+workload. Compare only captures with matching fixture SHA-256, declared
+interval and rows, scenario, logical chart size and pixel ratio. Android
+profile mode is required but is not by itself physical-device evidence.
+Flutter build, raster and total span tails remain distinct; the legacy
+`latency_p95_us` field is Flutter total span, not pointer-to-presentation.

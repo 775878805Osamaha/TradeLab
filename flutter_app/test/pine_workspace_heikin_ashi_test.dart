@@ -52,6 +52,25 @@ Future<void> _capture(WidgetTester t, String path) async {
 }
 
 void main() {
+  test('finite extreme Heikin-Ashi arithmetic cannot poison the next candle', () {
+    const max = double.maxFinite;
+    const extreme = TradeCandle(max, max, max, max);
+    const ordinary = TradeCandle(8, 12, 6, 10);
+    final chart = ChartHeikinAshiCache();
+    final generation = Object();
+    final workspace = PineWorkspaceHeikinAshi();
+    for (final project in <List<TradeCandle> Function(List<TradeCandle>)>[
+      (raw) => chart.valuesFor(raw, generation), workspace.reveal,
+    ]) {
+      final earlier = project([extreme]);
+      expect(_prices(earlier.single), (max, max, max, max));
+      final appended = project([extreme, ordinary]);
+      expect(_prices(appended.last), (max, max, 6.0, 9.0));
+      expect(earlier, hasLength(1));
+      expect(_prices(earlier.single), (max, max, max, max));
+    }
+  });
+
   test(
       'verified appends, rewind, live replacement, and prepend never leak synthetic future',
       () {

@@ -9,6 +9,8 @@ void main() {
         8000);
     expect(() => ChartFrameProfiler.percentileUs([], .95),
         throwsArgumentError);
+    expect(() => ChartFrameProfiler.percentileUs([10], double.nan),
+        throwsArgumentError);
     expect(() => ChartFrameProfiler.percentileUs([10], 1.1),
         throwsArgumentError);
   });
@@ -22,7 +24,12 @@ void main() {
     expect(m['stageOver60HzBudget'], 1);
     expect(m['stageOver120HzBudget'], 2);
     expect(m['framesOver8ms'], 3);
+    expect(m['buildP99Us'], 17000);
+    expect(m['rasterP50Us'], 6000);
+    expect(m['rasterP99Us'], 18000);
+    expect(m['frameP50Us'], 14000);
     expect(m['frameP95Us'], 40000);
+    expect(m['frameP99Us'], 40000);
     expect(() => ChartFrameProfiler.summarize(
       buildUs: [10], rasterUs: [], totalUs: [15]), throwsArgumentError);
   });

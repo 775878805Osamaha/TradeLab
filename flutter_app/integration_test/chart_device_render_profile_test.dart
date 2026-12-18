@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show FrameTiming;
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,17 +22,32 @@ void main() {
   testWidgets('physical device chart pan and pinch engine timings', (tester) async {
     const profile=bool.fromEnvironment('dart.vm.profile');
     expect(profile,isTrue,reason:'Use --profile; debug timing is not acceptance evidence.');
-    final client=MockClient((request) async {
-      if(request.url.path=='/api/v3/klines'){
-        return http.Response(jsonEncode(List.generate(1000,(i){
-          final ms=1700000000000+i*900000;
-          final open=35000+60*math.sin(i*.2)+i;
-          final close=open+(i.isEven?15:-12);
-          return [ms,open.toStringAsFixed(2),(math.max(open,close)+8).toStringAsFixed(2),
-            (math.min(open,close)-8).toStringAsFixed(2),close.toStringAsFixed(2),'1',ms+899999];
-        })),200);
+    expect(Platform.isAndroid, isTrue,
+        reason: 'This workload requires Android profile mode.');
+    const durationMs = 60000;
+    const firstOpenMs = 1700000040000; // Aligned 1m UTC.
+    const fixtureRows = 500; // The chart's qualified default request size.
+    final payload = jsonEncode(List.generate(fixtureRows, (i) {
+      final ms = firstOpenMs + i * durationMs;
+      final open = 35000 + 60 * math.sin(i * .2) + i;
+      final close = open + (i.isEven ? 15 : -12);
+      return [ms, open.toStringAsFixed(2),
+        (math.max(open, close) + 8).toStringAsFixed(2),
+        (math.min(open, close) - 8).toStringAsFixed(2),
+        close.toStringAsFixed(2), '1', ms + durationMs - 1];
+    }));
+    final fixtureHash = sha256.convert(utf8.encode(payload)).toString();
+    var witnessedFixtureRequests = 0;
+    final client = MockClient((request) async {
+      final query = request.url.queryParameters;
+      if (request.url.path == '/api/v3/klines' &&
+          query['symbol'] == 'BTCUSDT' && query['interval'] == '1m' &&
+          query['limit'] == '$fixtureRows') {
+        if (query.containsKey('endTime')) return http.Response('[]', 200);
+        witnessedFixtureRequests++;
+        return http.Response(payload, 200);
       }
-      return http.Response('{"error":"offline fixture"}',503);
+      return http.Response('{"error":"outside measured offline fixture"}',503);
     });
     final market=MarketController(api:MarketApi(client:client));
     addTearDown(market.dispose);
@@ -44,7 +61,24 @@ void main() {
     await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chart-source-empty')),findsNothing);
-    final rect=tester.getRect(find.byKey(const Key('chart-gesture-area')));
+    expect(witnessedFixtureRequests, greaterThan(0));
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    final rect=tester.getRect(chart);
+    final view = View.of(tester.element(chart));
+    final workload = <String, Object>{
+      'workload_version': 'chart-gesture-v2',
+      'fixture': 'synthetic_offline',
+      'fixture_sha256': fixtureHash,
+      'rows': fixtureRows,
+      'symbol': 'BTCUSDT',
+      'interval': '1m',
+      'first_open_ms': firstOpenMs,
+      'last_open_ms': firstOpenMs + (fixtureRows - 1) * durationMs,
+      'logical_chart_width': rect.width,
+      'logical_chart_height': rect.height,
+      'device_pixel_ratio': view.devicePixelRatio,
+      'profile_build': profile,
+    };
     final center=Offset(rect.left+(rect.width-61)*.55,rect.center.dy);
     final reports=<String,Object>{};
     Future<void> measure(String name,Future<void> Function() action) async {
@@ -66,11 +100,22 @@ void main() {
       final total=[for(final f in frames)f.totalSpan.inMicroseconds];
       final metrics=ChartFrameProfiler.summarize(buildUs:build,rasterUs:raster,totalUs:total);
       final report={'sample_count':frames.length,'build_p95_us':metrics['buildP95Us'],
-        'raster_p95_us':metrics['rasterP95Us'],'latency_p95_us':metrics['frameP95Us'],
+        'build_p50_us':metrics['buildP50Us'],'build_p99_us':metrics['buildP99Us'],
+        'raster_p50_us':metrics['rasterP50Us'],'raster_p95_us':metrics['rasterP95Us'],
+        'raster_p99_us':metrics['rasterP99Us'],
+        'flutter_total_p50_us':metrics['frameP50Us'],
+        'flutter_total_p95_us':metrics['frameP95Us'],
+        'flutter_total_p99_us':metrics['frameP99Us'],
+        // Keep the existing field for trace consumers; it is not input latency.
+        'latency_p95_us':metrics['frameP95Us'],
         'stage_over_16667':metrics['stageOver60HzBudget'],
         'stage_over_8333':metrics['stageOver120HzBudget'],
         'source':'actual Flutter FrameTiming; fixture; includes collected transition frames',
-        'physical_device_confirmation_required':true};
+        'measurement_scope':'Flutter engine scheduling, not visible frames',
+        'not_measured':['compositor_presentation','pointer_to_present',
+          'gpu_utilization','thermal','battery','process_rss'],
+        'physical_device_confirmation_required':true,
+        'workload':workload};
       reports[name]=report;
       debugPrint('TRADELAB_DEVICE_RENDER '+jsonEncode({'scenario':name,...report}));
     }
