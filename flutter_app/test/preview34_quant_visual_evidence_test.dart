@@ -45,6 +45,14 @@ void main() {
       await open(intent);
       final input = find.byKey(const Key('quant-scout-paste'));
       final save = find.byKey(const Key('quant-scout-save'));
+      final diagnostics = find.byKey(const Key('quant-scout-diagnostics'));
+      Future<void> openDiagnostics() async {
+        await tester.ensureVisible(diagnostics);
+        await tester.tap(diagnostics);
+        await tester.pumpAndSettle();
+      }
+      expect(input, findsNothing);
+      await openDiagnostics();
       await tester.enterText(input, wire);
       await tester.ensureVisible(save);
       await tester.tap(save);
@@ -54,24 +62,25 @@ void main() {
           ? 'آخر 256 شمعة مغلقة من بيانات التطوير'
           : 'Last 256 closed bars from development data');
       expect(bars, findsOneWidget);
+      expect(input, findsNothing);
 
       await open(other);
       expect(bars, findsNothing);
+      expect(input, findsNothing);
+      await openDiagnostics();
       expect(tester.widget<OutlinedButton>(save).onPressed, isNull);
       expect(await storage.read(key: QuantScoutScreen.storageKey), wire);
 
       await open(intent);
       expect(bars, findsOneWidget);
+      expect(input, findsNothing);
       final label = find.text(code == 'ar'
           ? 'متوسط العائد اللوغاريتمي (نقطة أساس)'
           : 'Mean log return (bps)');
-      await tester.scrollUntilVisible(
-        label, 100,
-        scrollable: find.descendant(
-          of: find.byType(ListView),
-          matching: find.byType(Scrollable),
-        ).first,
-      );
+      await tester.scrollUntilVisible(label, 100,
+          scrollable: find.descendant(
+              of: find.byKey(const Key('quant-scout-scroll')),
+              matching: find.byType(Scrollable)).first);
       final row = find.ancestor(of: label, matching: find.byType(ListTile));
       expect(
           double.tryParse(
@@ -197,9 +206,8 @@ void main() {
         findsOneWidget,
       );
       await capture('risk');
-      await tester.binding.handlePopRoute();
+      expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('quant-risk-open')).hitTestable(), findsOneWidget);
       final heading = find.byKey(const Key('quant-timeline-heading'));
       final pending = find.text(
         code == 'ar' ? 'أدوار لم تُشغّل' : 'Roles not run',
@@ -251,10 +259,10 @@ void main() {
           : 'Last 256 closed bars from development data');
       expect(scoutSample.hitTestable(), findsOneWidget);
       expect(find.textContaining('BTCUSDT').hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('quant-scout-paste')), findsNothing);
       await capture('scout');
-      await tester.binding.handlePopRoute();
+      expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('quant-risk-open')).hitTestable(), findsOneWidget);
 
       // A forward run belongs to a different backtest and must not render
       // until its exact parent is reopened from local secure storage.

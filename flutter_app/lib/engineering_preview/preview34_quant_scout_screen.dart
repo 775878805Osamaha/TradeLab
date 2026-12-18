@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../widgets/trade_design_system.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_quant_scout_receipt.dart';
 import 'preview34_ui.dart';
@@ -29,6 +30,7 @@ class _QuantScoutState extends State<QuantScoutScreen> {
   bool busy = true;
   bool unavailable = false;
   bool error = false;
+  bool diagnosticsOpen = false;
 
   @override
   void initState() {
@@ -78,6 +80,7 @@ class _QuantScoutState extends State<QuantScoutScreen> {
       setState(() {
         receipt = verified;
         unavailable = false;
+        diagnosticsOpen = false;
       });
     } on Object {
       if (mounted) setState(() => error = true);
@@ -98,75 +101,114 @@ class _QuantScoutState extends State<QuantScoutScreen> {
     final current = receipt;
     return Scaffold(
       appBar: AppBar(title: Text(l('تقرير رصد السوق', 'Market Scout report'))),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text(l('بحث فقط؛ لا اعتماد ولا إذن تداول. البصمة لا تثبت هوية المصدر.',
-            'Research only; no approval or trading permission. A checksum does not authenticate the source.')),
-        TextField(
-            controller: input,
-            enabled: !busy && !unavailable,
-            minLines: 2,
-            maxLines: 4,
-            key: const Key('quant-scout-paste'),
-            textDirection: TextDirection.ltr,
-            autocorrect: false,
-            enableSuggestions: false,
-            maxLength: QuantScoutReceipt.maxBytes,
-            decoration: InputDecoration(
-                labelText: l('ألصق تقرير رصد السوق المصدّر',
-                    'Paste exported Market Scout report'))),
-        OutlinedButton(
-            key: const Key('quant-scout-save'),
-            onPressed: busy || unavailable ? null : save,
-            child: Text(l('تحقق من التطابق واحفظ', 'Check match and save'))),
-        if (error)
-          Text(
-              l('إيصال غير مطابق أو تعذّر حفظه.',
-                  'Receipt did not match or could not be saved.'),
-              key: const Key('quant-scout-error')),
-        if (unavailable)
-          Text(l('الإيصال المخزّن غير مطابق؛ لم يُستبدل.',
-              'The saved receipt did not match and was not replaced.')),
-        if (current != null) ...[
-          const Divider(),
-          SelectableText('${current.symbol} · ${current.frame} · Binance Spot',
-              textDirection: TextDirection.ltr),
-          Text(l('آخر 256 شمعة مغلقة من بيانات التطوير',
-              'Last 256 closed bars from development data')),
-          SelectableText('${current.open} → ${current.close}',
-              textDirection: TextDirection.ltr),
-          Text(l(
-              'نهاية الفترة غير مشمولة · التوقيت UTC', 'End exclusive · UTC')),
-          for (final item in [
-            (
-              'mean_log_return_bps',
-              'متوسط العائد اللوغاريتمي (نقطة أساس)',
-              'Mean log return (bps)'
+      body: ListView(
+          key: const Key('quant-scout-scroll'),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(l(
+                'بحث فقط؛ لا اعتماد ولا إذن تداول. البصمة لا تثبت هوية المصدر.',
+                'Research only; no approval or trading permission. A checksum does not authenticate the source.')),
+            if (error)
+              Text(
+                  l('إيصال غير مطابق أو تعذّر حفظه.',
+                      'Receipt did not match or could not be saved.'),
+                  key: const Key('quant-scout-error')),
+            if (unavailable)
+              Text(l('الإيصال المخزّن غير مطابق؛ لم يُستبدل.',
+                  'The saved receipt did not match and was not replaced.')),
+            if (busy && current == null)
+              Semantics(
+                  liveRegion: true,
+                  child:
+                      Text(l('جارٍ قراءة التقرير…', 'Reading local report…'))),
+            if (!busy && !unavailable && current == null)
+              Text(l('لا يوجد تقرير محفوظ لهذه التجربة.',
+                  'No saved report for this experiment.')),
+            if (current != null) ...[
+              const SizedBox(height: WorkbenchSpace.gap),
+              WorkbenchSurface(
+                highlight: true,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PreviewHeading(title: l('نافذة البيانات', 'Data window')),
+                      SelectableText(
+                          '${current.symbol} · ${current.frame} · Binance Spot',
+                          textDirection: TextDirection.ltr),
+                      Text(l('آخر 256 شمعة مغلقة من بيانات التطوير',
+                          'Last 256 closed bars from development data')),
+                      SelectableText('${current.open} → ${current.close}',
+                          textDirection: TextDirection.ltr),
+                      Text(l('نهاية الفترة غير مشمولة · التوقيت UTC',
+                          'End exclusive · UTC')),
+                    ]),
+              ),
+              for (final item in [
+                (
+                  'mean_log_return_bps',
+                  'متوسط العائد اللوغاريتمي (نقطة أساس)',
+                  'Mean log return (bps)'
+                ),
+                (
+                  'population_log_return_volatility_bps',
+                  'تذبذب العائد اللوغاريتمي (نقطة أساس)',
+                  'Population log-return volatility (bps)'
+                ),
+                (
+                  'atr14_simple_price_units',
+                  'متوسط المدى الحقيقي البسيط لـ14 شمعة (وحدة السعر)',
+                  '14-bar simple ATR (price units)'
+                ),
+                (
+                  'relative_volume_previous_20',
+                  'الحجم مقابل متوسط الشموع الـ20 السابقة',
+                  'Volume versus prior 20-bar average'
+                ),
+              ])
+                ListTile(
+                    title: Text(l(item.$2, item.$3)),
+                    subtitle: Text(
+                        current.metrics[item.$1]?.toStringAsPrecision(6) ??
+                            l('غير متاح', 'Unavailable'))),
+              Text(l('لا تتوفر بيانات تدفق الأوامر في هذا التقرير.',
+                  'Order flow is not available in this report.')),
+            ],
+            const SizedBox(height: WorkbenchSpace.gap),
+            PreviewAction(
+              key: const Key('quant-scout-diagnostics'),
+              label:
+                  l('التشخيص المتقدم والتدقيق', 'Advanced Diagnostics & Audit'),
+              icon: Icons.expand_more,
+              showLabel: true,
+              selected: diagnosticsOpen,
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                        if (diagnosticsOpen) FocusScope.of(context).unfocus();
+                        diagnosticsOpen = !diagnosticsOpen;
+                      }),
             ),
-            (
-              'population_log_return_volatility_bps',
-              'تذبذب العائد اللوغاريتمي (نقطة أساس)',
-              'Population log-return volatility (bps)'
-            ),
-            (
-              'atr14_simple_price_units',
-              'متوسط المدى الحقيقي البسيط لـ14 شمعة (وحدة السعر)',
-              '14-bar simple ATR (price units)'
-            ),
-            (
-              'relative_volume_previous_20',
-              'الحجم مقابل متوسط الشموع الـ20 السابقة',
-              'Volume versus prior 20-bar average'
-            ),
-          ])
-            ListTile(
-                title: Text(l(item.$2, item.$3)),
-                subtitle: Text(
-                    current.metrics[item.$1]?.toStringAsPrecision(6) ??
-                        l('غير متاح', 'Unavailable'))),
-          Text(l('لا تتوفر بيانات تدفق الأوامر في هذا التقرير.',
-              'Order flow is not available in this report.')),
-        ],
-      ]),
+            if (diagnosticsOpen) ...[
+              TextField(
+                  controller: input,
+                  enabled: !busy && !unavailable,
+                  minLines: 2,
+                  maxLines: 4,
+                  key: const Key('quant-scout-paste'),
+                  textDirection: TextDirection.ltr,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  maxLength: QuantScoutReceipt.maxBytes,
+                  decoration: InputDecoration(
+                      labelText: l('ألصق تقرير رصد السوق المصدّر',
+                          'Paste exported Market Scout report'))),
+              OutlinedButton(
+                  key: const Key('quant-scout-save'),
+                  onPressed: busy || unavailable ? null : save,
+                  child:
+                      Text(l('تحقق من التطابق واحفظ', 'Check match and save'))),
+            ],
+          ]),
     );
   }
 }
