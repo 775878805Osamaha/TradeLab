@@ -17,6 +17,8 @@ import 'preview34_ui.dart';
 import 'preview34_settings.dart';
 import 'preview34_session.dart' show NativePreview34PineSession;
 import 'preview34_market_table.dart';
+import 'preview34_spot_ticker_feed.dart';
+import 'preview34_spot_ticker_wire.dart';
 import 'preview34_market_quote_details.dart';
 import 'preview34_markets_browse.dart';
 import 'preview34_quant_workspace.dart';
@@ -35,6 +37,8 @@ class Preview34Shell extends StatefulWidget {
     this.statsLoader,
     this.marketRefreshEnabled = false,
     this.spotCatalogLoader,
+    this.marketTickerEnabled = false,
+    this.tickerOpener,
     this.issueQuoteCapability,
   });
   final bool dark;
@@ -45,6 +49,8 @@ class Preview34Shell extends StatefulWidget {
   final Future<PreviewMarketStat> Function(String)? statsLoader;
   final bool marketRefreshEnabled;
   final Future<List<TradeSymbol>> Function()? spotCatalogLoader;
+  final bool marketTickerEnabled;
+  final PreviewTickerOpener? tickerOpener;
   final PreviewQuoteCapabilityIssuer? issueQuoteCapability;
   @override
   State<Preview34Shell> createState() => _Preview34ShellState();
@@ -77,6 +83,94 @@ class _Preview34ShellState extends State<Preview34Shell>
   final _catalogReader = PreviewSpotCatalog();
   var _spotCatalog = const <TradeSymbol>[];
   var _visibleMarketPage = const <TradeSymbol>[];
+  var _watchQuoteScope = const <TradeSymbol>[];
+  bool _marketScopeObserved = false, _watchScopeObserved = false;
+  bool get _tickerEnabled => widget.marketRefreshEnabled &&
+      widget.marketTickerEnabled &&
+      (widget.statsLoader == null || widget.tickerOpener != null);
+
+  final _socketQuoteScope = <String>{};
+  PreviewTickerStatus _tickerState = PreviewTickerStatus.inactive;
+  PreviewSpotFailure? _tickerProblem;
+  Timer? _scopeDelay;
+  late final _ticker = Preview34TickerFeed(
+    open: widget.tickerOpener ?? openPreviewTickerSocket,
+    onBatch: _acceptTickerBatch,
+    onState: _tickerStatusChanged,
+  );
+
+  void _tickerStatusChanged(PreviewTickerStatus status, PreviewSpotFailure? error) {
+    if (!mounted || !_tickerEnabled) return;
+    if (error?.requiresManualRetry == true) {
+      // The REST and WSS paths serve the same provider; honor its refusal
+      // even if the handshake was retired by a page navigation.
+      _manualRetryOnly = true;
+      _quoteRefresh?.cancel();
+      _quoteGeneration++;
+    }
+    setState(() {
+      _tickerState = status;
+      _tickerProblem = error;
+      if (error?.requiresManualRetry == true) {
+        _spotFailure = error;
+        _quoting = false;
+      }
+    });
+  }
+
+  void _acceptTickerBatch(Map<String, PreviewMarketStat> batch) {
+    if (!mounted || !_marketVisible || _manualRetryOnly) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final fresh = <String, PreviewMarketStat>{
+      for (final item in batch.entries)
+        if (_socketQuoteScope.contains(item.key) &&
+            item.value.symbol == item.key &&
+            item.value.freshAt(now) &&
+            (_quotes[item.key]?.closeTime ?? 0) <= item.value.closeTime)
+          item.key: item.value,
+    };
+    if (fresh.isEmpty) return;
+    setState(() => _quotes.addAll(fresh));
+    for (final item in fresh.entries) {
+      _expireQuote(item.key, Duration(milliseconds: item.value.closeTime + 90001 - now));
+    }
+  }
+
+  String? _tickerCaption(BuildContext context) => switch (_tickerState) {
+    PreviewTickerStatus.inactive || PreviewTickerStatus.blocked => null,
+    PreviewTickerStatus.connecting => previewLabel(context,
+        'جارٍ الاتصال ببث الأسعار…', 'Connecting to the live price stream…'),
+    PreviewTickerStatus.live => previewLabel(context,
+        'بث أسعار Binance Spot متصل', 'Binance Spot price stream connected'),
+    PreviewTickerStatus.reconnecting => previewLabel(context,
+        'جارٍ إعادة الاتصال ببث الأسعار…', 'Reconnecting the live price stream…'),
+    PreviewTickerStatus.snapshotsOnly => [
+        previewLabel(context, 'البث غير متاح. تُعرض لقطات الأسعار فقط.',
+          'Live stream unavailable. Showing quote snapshots only.'),
+        if (_tickerProblem case final issue?) issue.label(context),
+      ].join('\n'),
+  };
+
+  void _scheduleScopedQuotes() {
+    _scopeDelay?.cancel();
+    if (!_marketVisible || _manualRetryOnly) return;
+    _scopeDelay = Timer(const Duration(milliseconds: 280), () {
+      _scopeDelay = null;
+      unawaited(_refresh());
+    });
+  }
+
+  void _watchQuotesChanged(List<TradeSymbol> symbols) {
+    if (!_tickerEnabled || _tab != 0) return;
+    final changed = !_watchScopeObserved ||
+        _watchQuoteScope.map((s) => s.code).join(',') !=
+            symbols.map((s) => s.code).join(',');
+    _watchScopeObserved = true;
+    if (!changed) return;
+    _watchQuoteScope = List.unmodifiable(symbols);
+    _stopQuoteCycle();
+    _scheduleScopedQuotes();
+  }
   PreviewSpotCatalogStatus? _catalogStatus;
   bool get _catalogEnabled => widget.marketRefreshEnabled &&
       (widget.statsLoader == null || widget.spotCatalogLoader != null);
@@ -110,8 +204,13 @@ class _Preview34ShellState extends State<Preview34Shell>
       });
       _watch.replaceSpotCatalog(_spotCatalog);
       if (_tab == 0 && _marketVisible && !_manualRetryOnly) {
-        _stopQuoteCycle();
-        unawaited(_refresh());
+        if (_tickerEnabled) {
+          _stopQuoteCycle();
+          _scheduleScopedQuotes();
+        } else {
+          _stopQuoteCycle();
+          unawaited(_refresh());
+        }
       }
     } on Object {
       if (mounted) setState(() => _catalogStatus = PreviewSpotCatalogStatus.unavailable);
@@ -119,7 +218,18 @@ class _Preview34ShellState extends State<Preview34Shell>
   }
 
   void _visibleMarketsChanged(List<TradeSymbol> symbols) {
-    if (!_catalogEnabled || _tab != 3) return;
+    if ((!_catalogEnabled && !_tickerEnabled) || _tab != 3) return;
+    if (_tickerEnabled) {
+      final changed = !_marketScopeObserved ||
+          _visibleMarketPage.map((s) => s.code).join(',') !=
+              symbols.map((s) => s.code).join(',');
+      _marketScopeObserved = true;
+      if (!changed) return;
+      _visibleMarketPage = List.unmodifiable(symbols);
+      _stopQuoteCycle();
+      _scheduleScopedQuotes();
+      return;
+    }
     if (_visibleMarketPage.map((s) => s.code).join(',') ==
         symbols.map((s) => s.code).join(',')) return;
     final initial = _spotCatalog.isEmpty && _visibleMarketPage.isEmpty;
@@ -131,6 +241,8 @@ class _Preview34ShellState extends State<Preview34Shell>
   }
 
   void _manualRefresh() {
+    _scopeDelay?.cancel();
+    _scopeDelay = null;
     unawaited(_loadCatalog(manual: true));
     unawaited(_refresh(manual: true));
   }
@@ -147,6 +259,12 @@ class _Preview34ShellState extends State<Preview34Shell>
   bool get _marketVisible => _foreground && (_tab == 0 || _tab == 3);
 
   void _stopQuoteCycle() {
+    _scopeDelay?.cancel();
+    _scopeDelay = null;
+    if (_tickerEnabled) {
+      _socketQuoteScope.clear();
+      _ticker.stop();
+    }
     _quoteRefresh?.cancel();
     _quoteRefresh = null;
     _quoteGeneration++;
@@ -163,7 +281,11 @@ class _Preview34ShellState extends State<Preview34Shell>
       _stopQuoteCycle();
     } else if (_marketVisible && !_manualRetryOnly) {
       unawaited(_loadCatalog());
-      unawaited(_refresh());
+      if (_tickerEnabled) {
+        _scheduleScopedQuotes();
+      } else {
+        unawaited(_refresh());
+      }
     }
   }
 
@@ -200,6 +322,11 @@ class _Preview34ShellState extends State<Preview34Shell>
     if (_quoting || (widget.marketRefreshEnabled && !_marketVisible)) return;
     if (!manual && _manualRetryOnly) return;
     if (_quoteRequestActive) return;
+    if (_tickerEnabled &&
+        (_tab == 0 && _watchScopeObserved && _watchQuoteScope.isEmpty ||
+         _tab == 3 && _marketScopeObserved && _visibleMarketPage.isEmpty)) {
+      return;
+    }
     _quoteRequestActive = true;
     _quoteRefresh?.cancel();
     if (manual) _manualRetryOnly = false;
@@ -215,11 +342,14 @@ class _Preview34ShellState extends State<Preview34Shell>
     final base = tradeSymbols.where((s) => s.source == TradeSource.binance);
     final wanted = _tab == 3 && _visibleMarketPage.isNotEmpty
         ? _visibleMarketPage
+        : _tab == 0 && _tickerEnabled && _watchScopeObserved
+            ? _watchQuoteScope
         : _tab == 0 && _spotCatalog.isNotEmpty
             ? _watch.visible(favoritesOnly: true)
                 .where((s) => s.admittedPublicSpotFeed).take(20).toList()
             : base.toList();
     final page = wanted.isEmpty ? base.toList() : wanted;
+    var acceptedQuotes = 0;
 
     void accept(TradeSymbol symbol, PreviewMarketStat quote) {
       if (!current()) return;
@@ -227,6 +357,7 @@ class _Preview34ShellState extends State<Preview34Shell>
       if (quote.symbol != symbol.code || !quote.freshAt(now)) {
         throw const PreviewSpotFailure(PreviewSpotFailureKind.invalid);
       }
+      acceptedQuotes++;
       final prior = _quotes[symbol.code];
       if (prior != null && prior.closeTime > quote.closeTime) return;
       setState(() => _quotes[symbol.code] = quote);
@@ -244,6 +375,10 @@ class _Preview34ShellState extends State<Preview34Shell>
       if (issue.requiresManualRetry) {
         _manualRetryOnly = true;
         _spotFailure = issue;
+        if (_tickerEnabled) {
+          _socketQuoteScope.clear();
+          _ticker.stop();
+        }
       }
       if (failure == null || issue.requiresManualRetry) failure = issue;
     }
@@ -270,7 +405,8 @@ class _Preview34ShellState extends State<Preview34Shell>
     }
     _quoteRequestActive = false;
     if (!current()) {
-      if (mounted && widget.marketRefreshEnabled && _marketVisible) {
+      if (mounted && widget.marketRefreshEnabled && _marketVisible &&
+          _scopeDelay == null) {
         unawaited(_refresh());
       }
       return;
@@ -280,6 +416,17 @@ class _Preview34ShellState extends State<Preview34Shell>
       _manualRetryOnly = failure?.requiresManualRetry ?? false;
       _quoting = false;
     });
+    if (_tickerEnabled && _marketVisible && !_manualRetryOnly) {
+      final admitted = page.where((symbol) => symbol.admittedPublicSpotFeed);
+      if (acceptedQuotes > 0 && admitted.isNotEmpty) {
+        final plan = Preview34TickerPlan(admitted);
+        _socketQuoteScope
+          ..clear()
+          ..addAll(plan.symbols.keys);
+        _ticker.start(plan, manual: manual &&
+            _tickerState != PreviewTickerStatus.live);
+      }
+    }
     if (widget.marketRefreshEnabled && _marketVisible && !_manualRetryOnly) {
       _quoteRefresh = Timer(const Duration(seconds: 30), () => unawaited(_refresh()));
     }
@@ -297,6 +444,7 @@ class _Preview34ShellState extends State<Preview34Shell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _ticker.dispose();
     _stopQuoteCycle();
     _cancelQuoteExpiry();
     _market.close();
@@ -323,7 +471,11 @@ class _Preview34ShellState extends State<Preview34Shell>
       return;
     }
     if (wasVisible && !_marketVisible) _stopQuoteCycle();
-    if (!wasVisible && _marketVisible) {
+    if (_tickerEnabled && _marketVisible && previousTab != index) {
+      _stopQuoteCycle();
+      unawaited(_loadCatalog());
+      _scheduleScopedQuotes();
+    } else if (!wasVisible && _marketVisible) {
       unawaited(_loadCatalog());
       unawaited(_refresh());
     } else if (_marketVisible && previousTab != index && _catalogEnabled) {
@@ -360,6 +512,8 @@ class _Preview34ShellState extends State<Preview34Shell>
               onRefresh: _manualRefresh,
               showSpotHealth: widget.marketRefreshEnabled,
               spotFailure: _spotFailure,
+              tickerCaption: _tickerCaption(context),
+              onQuoteScope: _tickerEnabled ? _watchQuotesChanged : null,
               onSelected: _openSymbol,
             ),
             TickerMode(
@@ -401,13 +555,15 @@ class _Preview34ShellState extends State<Preview34Shell>
               active: _tab == 3,
               spotCatalog: _spotCatalog,
               catalogStatus: _catalogStatus,
-              onVisibleMarkets: _catalogEnabled ? _visibleMarketsChanged : null,
+              onVisibleMarkets: (_catalogEnabled || _tickerEnabled)
+                  ? _visibleMarketsChanged : null,
               watch: _watch,
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
               onRefresh: _manualRefresh,
               showSpotHealth: widget.marketRefreshEnabled,
               spotFailure: _spotFailure,
+              tickerCaption: _tickerCaption(context),
               onChart: _openSymbol,
             ),
             if (!_quantMounted)
@@ -476,6 +632,8 @@ class Preview34Markets extends StatefulWidget {
     this.active = true,
     this.showSpotHealth = false,
     this.spotFailure,
+    this.tickerCaption,
+    this.onQuoteScope,
     this.clock = DateTime.now,
   });
   final WatchlistController watch;
@@ -487,6 +645,8 @@ class Preview34Markets extends StatefulWidget {
   final bool active;
   final bool showSpotHealth;
   final PreviewSpotFailure? spotFailure;
+  final String? tickerCaption;
+  final ValueChanged<List<TradeSymbol>>? onQuoteScope;
   @override
   State<Preview34Markets> createState() => _Preview34MarketsState();
 }
@@ -497,6 +657,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   late String? _activeListName;
   late bool _compactQuotes;
   String _query = '';
+  String? _reportedQuoteScope;
   int _searchRevision = 0;
   bool _broadenedSearch = false;
   final _rowsScroll = ScrollController(keepScrollOffset: false);
@@ -1001,6 +1162,24 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     );
   }
 
+  void _reportQuoteScope(List<TradeSymbol> symbols) {
+    if (!widget.active) {
+      _reportedQuoteScope = null;
+      return;
+    }
+    if (widget.onQuoteScope == null) return;
+    final eligible = symbols.where((x) => x.admittedPublicSpotFeed)
+        .take(Preview34TickerPlan.limit).toList(growable: false);
+    final identity = eligible.map((s) => s.code).join(',');
+    if (identity == _reportedQuoteScope) return;
+    _reportedQuoteScope = identity;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.active && identity == _reportedQuoteScope) {
+        widget.onQuoteScope?.call(eligible);
+      }
+    });
+  }
+
   Widget _buildMarkets(
     BuildContext context,
     PreviewPalette p,
@@ -1052,7 +1231,8 @@ class _Preview34MarketsState extends State<Preview34Markets> {
           ),
         if (widget.showSpotHealth)
           PreviewSpotHealth(refreshing: widget.refreshing,
-              quotes: widget.quotes.length, failure: widget.spotFailure),
+              quotes: widget.quotes.length, failure: widget.spotFailure,
+              tickerCaption: widget.tickerCaption),
         Padding(
           key: const Key('preview34-market-search-slot'),
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1186,16 +1366,14 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                 extra: widget.watch.spotCatalog,
                                 category: _effectiveCategory,
                               ).map((symbol) => (symbol.source, symbol.code)).toSet();
+                        final scoped = widget.watch.visible(
+                          favoritesOnly: _effectiveOnly,
+                          category: _effectiveCategory,
+                        ).where((s) => matchingSymbols?.contains(
+                            (s.source, s.code)) ?? true).toList();
+                        _reportQuoteScope(scoped);
                         final visible = previewMarketSnapshot(
-                          widget.watch
-                              .visible(
-                                favoritesOnly: _effectiveOnly,
-                                category: _effectiveCategory,
-                              )
-                              .where(
-                                (s) => matchingSymbols?.contains((s.source, s.code)) ?? true,
-                              ),
-                          widget.quotes,
+                          scoped, widget.quotes,
                           widget.clock().millisecondsSinceEpoch,
                           sort: _sort,
                           descending: _descending,
@@ -1235,7 +1413,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                             final changeText = change == null
                                 ? '—'
                                 : '${change > 0 ? '+' : ''}${change.toStringAsFixed(2)}%';
-                            final value = stat?.last.toStringAsFixed(2) ?? '—';
+                            final value = stat?.compactLast ?? '—';
                             final description = previewInstrumentTitle(
                               context,
                               symbol,

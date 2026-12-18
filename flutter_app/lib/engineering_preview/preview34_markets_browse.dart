@@ -47,6 +47,7 @@ class Preview34MarketsBrowse extends StatefulWidget {
     this.onVisibleMarkets,
     this.catalogStatus,
     this.spotFailure,
+    this.tickerCaption,
     this.clock = DateTime.now,
   });
 
@@ -61,6 +62,7 @@ class Preview34MarketsBrowse extends StatefulWidget {
   final ValueChanged<List<TradeSymbol>>? onVisibleMarkets;
   final PreviewSpotCatalogStatus? catalogStatus;
   final PreviewSpotFailure? spotFailure;
+  final String? tickerCaption;
   final DateTime Function() clock;
 
   @override
@@ -337,7 +339,8 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                 ),
               if (widget.showSpotHealth)
                 PreviewSpotHealth(refreshing: widget.refreshing,
-                    quotes: widget.quotes.length, failure: widget.spotFailure),
+                    quotes: widget.quotes.length, failure: widget.spotFailure,
+                    tickerCaption: widget.tickerCaption),
               if (widget.refreshing && !widget.showSpotHealth)
                 Padding(
                     padding: const EdgeInsets.symmetric(vertical: 5),

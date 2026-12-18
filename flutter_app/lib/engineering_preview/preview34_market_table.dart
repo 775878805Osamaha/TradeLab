@@ -58,6 +58,15 @@ final class PreviewMarketStat {
         PreviewSpot24hWindow._decode(data, end));
   }
 
+  /// Keep the compact watchlist readable without displaying an actual
+  /// positive small-cap price as a false 0.00.
+  String get compactLast {
+    if (last >= 0.01) return last.toStringAsFixed(2);
+    final qualified = rollingWindow?.last;
+    if (qualified == null) return last.toString();
+    return qualified.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+
   bool freshAt(int now) => now - closeTime <= 90000 && closeTime - now <= 5000;
 
   int previewExpiryAt(int acceptedAt) =>
@@ -177,12 +186,13 @@ final class PreviewSpotFailure implements Exception {
 
 final class PreviewSpotHealth extends StatelessWidget {
   const PreviewSpotHealth({
-    super.key, required this.refreshing, required this.quotes, this.failure,
+    super.key, required this.refreshing, required this.quotes, this.failure, this.tickerCaption,
   });
 
   final bool refreshing;
   final int quotes;
   final PreviewSpotFailure? failure;
+  final String? tickerCaption;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +208,8 @@ final class PreviewSpotHealth extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 4),
         child: Text(
-          failure == null ? state : '$state\n${failure!.label(context)}',
+          [state, if (tickerCaption case final label?) label,
+            if (failure case final issue?) issue.label(context)].join('\n'),
           key: const Key('preview34-spot-health'),
           style: TextStyle(color: palette.muted, fontSize: 12),
         ),

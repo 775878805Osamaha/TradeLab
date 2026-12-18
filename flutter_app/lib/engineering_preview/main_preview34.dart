@@ -66,6 +66,7 @@ class _EngineeringPreview34State extends State<EngineeringPreview34> {
         ],
         home: Preview34Shell(
           marketRefreshEnabled: true,
+          marketTickerEnabled: true,
           dark: _preferences.dark,
           onDark: (enabled) => _change(dark: enabled),
           locale: Locale(_preferences.language),
