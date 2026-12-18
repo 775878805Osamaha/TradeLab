@@ -8,6 +8,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_native_entry.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_launcher.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_workspace.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -164,8 +167,47 @@ void main() {
         });
         File('$render/$name-$code.png').writeAsBytesSync(bytes!);
       }
-      Future<void> mount() async {
+      Future<void> mount({bool recordDesk = false}) async {
         final store = QuantNativeReportStore();
+        final desk = PreviewQuantWorkspace();
+        final launcher = PreviewQuantNativeLauncher();
+        addTearDown(desk.dispose);
+        addTearDown(launcher.attach((context, scope, current) async {
+          // Test-only signed synthetic boundary. The actual Desk, typed
+          // launcher, native-entry route and receipt driver below are real.
+          expect(scope.symbol, 'BTCUSDT');
+          expect(scope.timeframeMs, period);
+          expect(scope.interval, '1m');
+          await Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => Preview34QuantNativeEntry(
+              scripts: [script],
+              symbol: scope.symbol,
+              interval: scope.interval,
+              current: current,
+              discover: (selected, token) => Preview34DeepBacktestDriver.discover(
+                spotSymbol: scope.symbol, timeframeMs: scope.timeframeMs!,
+                script: selected, cancellation: token, current: current,
+                worker: () async => _SignedFixtureWorker(wire),
+              ),
+              // Use the real secure store through the test platform bridge.
+              save: (s, receipt) {
+                if (rejectSave) {
+                  return Future<void>.error(const QuantNativeReportCapacity());
+                }
+                return Zone.root.run(() => store.save(symbol: scope.symbol,
+                    timeframeMs: scope.timeframeMs!, script: s, receipt: receipt));
+              },
+              read: (s) {
+                final pending = Zone.root.run(() =>
+                  store.read(symbol: scope.symbol, timeframeMs: scope.timeframeMs!,
+                    script: s));
+                requestedReport = pending;
+                return pending;
+              },
+            ),
+          ));
+          return PreviewQuantLaunch.opened;
+        }));
         await tester.pumpWidget(RepaintBoundary(
           key: surface,
           child: MaterialApp(
@@ -173,40 +215,34 @@ void main() {
             locale: Locale(code),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            theme: ThemeData(
+            theme: preview34Theme(
+              code == 'ar' ? Brightness.dark : Brightness.light,
               fontFamily: 'QuantNativeEvidence-$code',
               fontFamilyFallback: [code == 'ar' ? 'QuantNativeEvidence-en' : 'QuantNativeEvidence-ar'],
             ),
-            home: Preview34QuantNativeEntry(
-              scripts: [script], symbol: 'BTCUSDT', interval: '1m',
-              current: () => true,
-              discover: (selected, token) => Preview34DeepBacktestDriver.discover(
-                spotSymbol: 'BTCUSDT', timeframeMs: period, script: selected,
-                cancellation: token, current: () => true,
-                worker: () async => _SignedFixtureWorker(wire),
-              ),
-              // The store serializes writes globally. Start disk-channel
-              // work outside FakeAsync so its barrier cannot be stranded
-              // when the visual test changes locale or evicts its widget tree.
-              save: (s, receipt) {
-                if (rejectSave) {
-                  return Future<void>.error(const QuantNativeReportCapacity());
-                }
-                return Zone.root.run(() => store.save(symbol: 'BTCUSDT',
-                    timeframeMs: period, script: s, receipt: receipt));
-              },
-              read: (s) {
-                final pending = Zone.root.run(() =>
-                  store.read(symbol: 'BTCUSDT', timeframeMs: period, script: s));
-                requestedReport = pending;
-                return pending;
-              },
+            home: Preview34QuantWorkspaceScreen(
+              workspace: desk, launcher: launcher, embedded: true,
+              researchCurrent: () => () => true,
             ),
           ),
         ));
         await tester.pumpAndSettle();
+        expect(keyed('preview-quant-open-intent-receipt'), findsNothing);
+        await tester.tap(keyed('quant-research-symbol'));
+        await tester.pumpAndSettle();
+        await tester.tap(keyed('quant-research-option-BTCUSDT'));
+        await tester.pumpAndSettle();
+        await tester.tap(keyed('quant-research-frame'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(keyed('quant-research-option-1m'));
+        await tester.tap(keyed('quant-research-option-1m'));
+        await tester.pumpAndSettle();
+        final choose = keyed('quant-research-choose-strategy');
+        if (recordDesk) await capture('native-desk', choose);
+        await tester.tap(choose);
+        await tester.pumpAndSettle();
       }
-      await mount();
+      await mount(recordDesk: true);
       await tester.tap(keyed('quant-native-strategy-native-test'));
       await tester.pumpAndSettle();
       // Selecting a strategy can automatically reopen its last result.
@@ -217,7 +253,7 @@ void main() {
       expect(initial, isNull);
       await tester.pumpAndSettle();
       final run = keyed('quant-native-run');
-      expect(tester.widget<FilledButton>(run).onPressed, isNotNull);
+      expect(tester.widget<PreviewAction>(run).onPressed, isNotNull);
       await tester.tap(run);
       await tester.pumpAndSettle();
       await tester.ensureVisible(keyed('deep-period-all'));

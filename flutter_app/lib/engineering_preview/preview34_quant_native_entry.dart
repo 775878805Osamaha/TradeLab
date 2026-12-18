@@ -31,6 +31,7 @@ class Preview34QuantNativeEntry extends StatefulWidget {
     required this.discover,
     required this.save,
     required this.read,
+    this.retirement,
   });
 
   final List<PineWorkspaceScript> scripts;
@@ -39,6 +40,7 @@ class Preview34QuantNativeEntry extends StatefulWidget {
   final QuantNativeDiscover discover;
   final QuantNativeSave save;
   final QuantNativeRead read;
+  final ValueNotifier<bool>? retirement;
 
   @override
   State<Preview34QuantNativeEntry> createState() => _QuantNativeEntryState();
@@ -50,7 +52,24 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
   bool _busy = false;
   String? _status;
 
-  bool get _active => mounted && widget.current();
+  bool get _active => mounted && widget.retirement?.value != true &&
+      widget.current();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.retirement?.addListener(_retired);
+  }
+
+  @override
+  void dispose() {
+    widget.retirement?.removeListener(_retired);
+    super.dispose();
+  }
+
+  void _retired() {
+    if (mounted) setState(() {});
+  }
 
   Future<void> _execute(PineWorkspaceScript script) async {
     if (!_active || _busy || !identical(script, _selected)) return;
@@ -64,6 +83,7 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
       await showPreviewDeepBacktest(
         context,
         strategyTitle: script.title,
+        retirement: widget.retirement,
         discoverDriver: (token) async {
           if (!_active || !identical(_selected, script)) return null;
           final driver = await widget.discover(script, token);
@@ -183,7 +203,7 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
       (s) => s.kind == PineLaneKind.strategy,
     );
     final selected = _selected;
-    final report = _report;
+    final report = _active ? _report : null;
     final broker = report?.broker;
     Widget metric(String text) => DecoratedBox(
       decoration: BoxDecoration(
@@ -197,8 +217,21 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(title: Text(l('اختبار Quant Lab', 'Quant Lab backtest'))),
-      body: ListView(
+      backgroundColor: palette.surface,
+      body: SafeArea(
+        child: Column(children: [
+          PreviewChromeBar(
+            title: l('اختبار استراتيجية Pine', 'Pine strategy backtest'),
+            actions: [
+              PreviewAction(
+                key: const Key('quant-native-back'),
+                label: l('رجوع', 'Back'),
+                icon: Icons.arrow_back,
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          Expanded(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           WorkbenchSurface(
@@ -223,38 +256,47 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
             ),
           ),
           const SizedBox(height: 16),
+          if (!_active)
+            Text(l('انتهت جلسة البحث. ارجع وافتح اختبارًا جديدًا.',
+                'Research session ended. Go back and open a new backtest.'),
+                key: const Key('quant-native-session-ended')),
           if (strategies.isEmpty)
             Text(
               l('احفظ استراتيجية Pine أولًا.', 'Save a Pine strategy first.'),
             ),
           for (final script in strategies)
-            OutlinedButton(
+            PreviewAction(
               key: ValueKey('quant-native-strategy-${script.id}'),
-              onPressed: _busy
+              onPressed: _busy || !_active
                   ? null
                   : () {
                       if (!_active || identical(_selected, script)) return;
                       setState(() => _selected = script);
                       unawaited(_reopen(script));
                     },
-              child: Text(
-                identical(selected, script)
-                    ? '✓ ${script.title}'
-                    : script.title,
-              ),
+              showLabel: true,
+              selected: identical(selected, script),
+              icon: identical(selected, script) ? Icons.check : Icons.code,
+              label: script.title,
+              size: 48,
             ),
           if (selected != null) ...[
-            FilledButton(
+            PreviewAction(
               key: const Key('quant-native-run'),
-              onPressed: _busy ? null : () => unawaited(_execute(selected)),
-              child: Text(
-                l('اختبر الاستراتيجية المختارة', 'Backtest selected strategy'),
-              ),
+              showLabel: true,
+              selected: true,
+              size: 48,
+              icon: Icons.play_arrow,
+              onPressed: _busy || !_active ? null : () => unawaited(_execute(selected)),
+              label: l('اختبر الاستراتيجية المختارة', 'Backtest selected strategy'),
             ),
-            OutlinedButton(
+            PreviewAction(
               key: const Key('quant-native-reopen'),
-              onPressed: _busy ? null : () => unawaited(_reopen(selected)),
-              child: Text(l('أعد قراءة النتيجة المحفوظة', 'Reload saved result')),
+              showLabel: true,
+              size: 48,
+              icon: Icons.folder_open_outlined,
+              onPressed: _busy || !_active ? null : () => unawaited(_reopen(selected)),
+              label: l('أعد قراءة النتيجة المحفوظة', 'Reload saved result'),
             ),
           ],
           if (_status == 'loading')
@@ -331,6 +373,8 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
             ),
           ],
         ],
+          )),
+        ]),
       ),
     );
   }

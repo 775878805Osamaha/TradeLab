@@ -7,6 +7,7 @@ import '../widgets/trade_design_system.dart';
 import 'preview34_quant_report_store.dart';
 import 'preview34_quant_saved_reports.dart';
 import 'preview34_quant_intent_screen.dart';
+import 'preview34_quant_launcher.dart';
 
 export 'preview34_quant_report_store.dart'
     show PreviewQuantWindow, PreviewQuantWindowId;
@@ -43,7 +44,16 @@ class PreviewQuantWorkspace extends ChangeNotifier {
 }
 
 class Preview34QuantWorkspaceScreen extends StatefulWidget {
-  const Preview34QuantWorkspaceScreen({super.key, required this.workspace});
+  const Preview34QuantWorkspaceScreen({
+    super.key,
+    required this.workspace,
+    this.launcher,
+    this.researchCurrent,
+    this.embedded = false,
+  });
+  final PreviewQuantNativeLauncher? launcher;
+  final bool Function() Function()? researchCurrent;
+  final bool embedded;
   final PreviewQuantWorkspace workspace;
 
   @override
@@ -56,6 +66,121 @@ class _Preview34QuantWorkspaceScreenState
   PreviewQuantWindowId? _selection;
   bool _compare = false;
   bool _diagnosticsOpen = false;
+  String? _symbol, _frame;
+  bool _opening = false;
+  PreviewQuantLaunch? _launchResult;
+
+  Future<void> _launchResearch(PreviewQuantResearchScope scope) async {
+    if (_opening) return;
+    final launcher = widget.launcher;
+    final current = widget.researchCurrent?.call();
+    if (launcher == null || current == null || !current()) return;
+    setState(() {
+      _opening = true;
+      _launchResult = null;
+    });
+    try {
+      final result = await launcher.openResearch(context, scope, current);
+      if (mounted && current()) setState(() => _launchResult = result);
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  Future<void> _chooseResearchInput({required bool symbol}) async {
+    final current = widget.researchCurrent?.call();
+    if (_opening || current?.call() != true) return;
+    final title = symbol
+        ? previewLabel(context, 'رمز الدراسة', 'Research symbol')
+        : previewLabel(context, 'فريم الدراسة', 'Research timeframe');
+    final options = symbol
+        ? PreviewQuantResearchScope.symbols
+        : PreviewQuantResearchScope.intervals;
+    final choice = await showPreviewPanel<String>(
+      context,
+      title,
+      Builder(builder: (panel) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final option in options)
+              PreviewAction(
+                key: ValueKey('quant-research-option-$option'),
+                label: option,
+                selected: option == (symbol ? _symbol : _frame),
+                showLabel: true,
+                onPressed: () => Navigator.of(panel).pop(option),
+              ),
+          ],
+        );
+      }),
+      fitContent: true,
+      waitForDismissal: true,
+    );
+    if (!mounted || current?.call() != true || choice == null) return;
+    setState(() {
+      if (symbol) {
+        _symbol = choice;
+      } else {
+        _frame = choice;
+      }
+      _launchResult = null;
+    });
+  }
+
+  Widget _researchLaunch(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final symbol = _symbol;
+    final frame = _frame;
+    final result = _launchResult;
+    final p = PreviewPalette.of(context);
+    return WorkbenchSurface(
+      key: const Key('quant-research-launcher'),
+      highlight: true,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(l('بحث جديد', 'New research'),
+          style: TextStyle(color: p.ink, fontSize: 21, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text(l('اختبار استراتيجية Pine محفوظة', 'Backtest a saved Pine strategy'),
+          style: TextStyle(color: p.ink, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 8),
+        Text(l('المصدر: أرشيف Binance Spot على هذا الجهاز. تُفحص التغطية قبل التشغيل.',
+            'Source: Binance Spot archive on this device. Coverage is verified before a run.'),
+          style: TextStyle(color: p.muted)),
+        const SizedBox(height: 10),
+        PreviewRow(
+          key: const Key('quant-research-symbol'),
+          title: l('الرمز', 'Symbol'),
+          subtitle: symbol ?? l('اختر الرمز', 'Select symbol'),
+          onTap: _opening ? null : () => unawaited(_chooseResearchInput(symbol: true)),
+        ),
+        PreviewRow(
+          key: const Key('quant-research-frame'),
+          title: l('الفريم', 'Timeframe'),
+          subtitle: frame ?? l('اختر الفريم', 'Select timeframe'),
+          onTap: _opening ? null : () => unawaited(_chooseResearchInput(symbol: false)),
+        ),
+        const SizedBox(height: 8),
+        PreviewAction(
+          key: const Key('quant-research-choose-strategy'),
+          icon: Icons.insights_outlined,
+          showLabel: true,
+          selected: true,
+          size: 48,
+          onPressed: _opening || symbol == null || frame == null ? null :
+              () => unawaited(_launchResearch(PreviewQuantResearchScope(symbol, frame))),
+          label: _opening ? l('جارٍ فتح الاستراتيجيات…', 'Opening strategies…') :
+              l('اختر استراتيجية', 'Choose strategy'),
+        ),
+        if (result != null && result != PreviewQuantLaunch.opened)
+          Semantics(liveRegion: true, child: Text(switch (result) {
+            PreviewQuantLaunch.noStrategy => l('احفظ استراتيجية Pine أولًا.', 'Save a Pine strategy first.'),
+            PreviewQuantLaunch.busy => l('اختبار محلي آخر مفتوح.', 'Another local backtest is open.'),
+            _ => l('محرك البحث المحلي غير متاح لهذه الجلسة.', 'Local research engine unavailable for this session.'),
+          }, key: const Key('quant-research-unavailable'))),
+      ]),
+    );
+  }
 
   PreviewQuantReportResult? _pinResult;
   PreviewQuantWindowId? _pinSubject;
@@ -205,7 +330,8 @@ class _Preview34QuantWorkspaceScreenState
               'preview-quant-saved-count'),
         ]),
         const SizedBox(height: 8),
-        Text(l('لتشغيل اختبار Pine محفوظ دون لصق: افتح أدوات الشارت ثم اختبار Quant Lab. يظهر الخيار فقط عند توفر مصدر مؤهل.',
+        if (widget.launcher == null)
+          Text(l('لتشغيل اختبار Pine محفوظ دون لصق: افتح أدوات الشارت ثم اختبار Quant Lab. يظهر الخيار فقط عند توفر مصدر مؤهل.',
             'To run saved Pine without pasting, open Chart actions, then Quant Lab backtest. The action is shown only with an eligible source.'),
             style: TextStyle(color: p.muted)),
       ]),
@@ -222,9 +348,11 @@ class _Preview34QuantWorkspaceScreenState
       body: SafeArea(
           child: Column(children: [
         PreviewChromeBar(
-            title: l('مختبر الأبحاث الكمية', 'Quant research lab'),
+            title: widget.embedded
+                ? l('مكتب الأبحاث الكمية', 'AI Quant Desk')
+                : l('مختبر الأبحاث الكمية', 'Quant research lab'),
             actions: [
-              PreviewAction(
+              if (!widget.embedded) PreviewAction(
                   key: const Key('preview-quant-back'),
                   label: l('رجوع', 'Back'),
                   icon: Icons.arrow_back,
@@ -243,6 +371,10 @@ class _Preview34QuantWorkspaceScreenState
               key: const Key('preview-quant-scroll'),
               padding: const EdgeInsets.all(12),
               children: [
+                if (widget.launcher != null && widget.researchCurrent != null) ...[
+                  _researchLaunch(context),
+                  const SizedBox(height: 12),
+                ],
                 _researchOverview(context, entries.length),
                 const SizedBox(height: 12),
                 Text(l('سجل أبحاث هذه الجلسة', 'Research in this session'),
@@ -276,14 +408,15 @@ class _Preview34QuantWorkspaceScreenState
                         builder: (_) => const Preview34QuantIntentScreen()),
                   ),
                 ),
-                OutlinedButton.icon(
+                PreviewAction(
                   key: const Key('preview-quant-diagnostics'),
                   onPressed: () => setState(
                       () => _diagnosticsOpen = !_diagnosticsOpen),
-                  icon: Icon(_diagnosticsOpen
-                      ? Icons.expand_less : Icons.expand_more),
-                  label: Text(l('التشخيص المتقدم والتدقيق',
-                      'Advanced Diagnostics & Audit')),
+                  icon: _diagnosticsOpen ? Icons.expand_more : Icons.chevron_right,
+                  selected: _diagnosticsOpen,
+                  showLabel: true,
+                  label: l('التشخيص المتقدم والتدقيق',
+                      'Advanced Diagnostics & Audit'),
                 ),
                 if (_diagnosticsOpen)
                 TextButton(

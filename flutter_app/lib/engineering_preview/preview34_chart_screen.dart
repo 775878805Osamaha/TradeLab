@@ -58,6 +58,7 @@ import 'preview34_symbol_picker.dart';
 import 'preview34_symbol_details.dart';
 import 'preview34_market_compare.dart';
 import 'preview34_quant_workspace.dart';
+import 'preview34_quant_launcher.dart';
 import 'preview34_quant_native_entry.dart';
 import 'preview34_quant_native_report_store.dart';
 import 'preview34_full_replay_ipc.dart';
@@ -112,6 +113,7 @@ class Preview34ChartScreen extends StatefulWidget {
     this.editScript,
     this.importLocal,
     this.researchWorkspace,
+    this.quantLauncher,
     this.paperQuoteProvider,
     this.paperJournalStore,
     this.frameFavoriteStore = const Preview34FrameFavoriteStore(),
@@ -120,6 +122,7 @@ class Preview34ChartScreen extends StatefulWidget {
 
   final bool active;
   final PreviewQuantWorkspace? researchWorkspace;
+  final PreviewQuantNativeLauncher? quantLauncher;
   final ValueNotifier<TradeSymbol?> symbols;
   final VoidCallback onAccount;
   final ValueChanged<bool> onImmersive;
@@ -257,6 +260,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.symbols.addListener(_chooseFromMarkets);
+    _detachQuantLauncher = widget.quantLauncher?.attach(_openDirectQuant);
     if (widget.cTrader case final connection?) {
       _ctraderReadState = (connection, connection.generation, connection.canRead);
       connection.addListener(_ctraderChanged);
@@ -267,6 +271,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   @override
   void didUpdateWidget(covariant Preview34ChartScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.quantLauncher != widget.quantLauncher) {
+      _quantRetirement?.value = true;
+      _detachQuantLauncher?.call();
+      _detachQuantLauncher = widget.quantLauncher?.attach(_openDirectQuant);
+    }
     if (oldWidget.symbols != widget.symbols) {
       _marketSelectionEpoch++;
       oldWidget.symbols.removeListener(_chooseFromMarkets);
@@ -1598,7 +1607,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _retireEditorRunEvidence();
+    if (state != AppLifecycleState.resumed) {
+      _quantRetirement?.value = true;
+      _retireEditorRunEvidence();
+    }
     if (state != AppLifecycleState.resumed &&
         mounted &&
         (_playing || _privatePreview?.evaluating == true)) {
@@ -1611,6 +1623,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   void dispose() {
+    _quantRetirement?.value = true;
+    _detachQuantLauncher?.call();
     _retireEditorRunEvidence();
     WidgetsBinding.instance.removeObserver(this);
     widget.symbols.removeListener(_chooseFromMarkets);
@@ -2593,48 +2607,111 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
+  void Function()? _detachQuantLauncher;
+  ValueNotifier<bool>? _quantRetirement;
+  bool _quantOpening = false;
+
   bool get _quantNativeAvailable =>
+      widget.active &&
       _native is NativePreview34PineSession &&
       _symbol.source == TradeSource.binance &&
-      preview34Timeframes.containsKey(_interval) &&
+      PreviewQuantResearchScope(_symbol.code, _interval).timeframeMs != null &&
       _canKeepRawSpot(_fixture) &&
       !_fullSynthetic && _replay == null && _deepReplay == null &&
       !_loading && _marketIssue == null && _privatePreview == null &&
       (_workspace?.scripts.any((s) => s.kind == PineLaneKind.strategy) ?? false);
 
   Future<void> _openQuantNative() async {
-    final session = _native;
-    final workspace = _workspace;
-    final minutes = preview34Timeframes[_interval];
-    if (!_quantNativeAvailable || session is! NativePreview34PineSession ||
-        workspace == null || minutes == null) return;
+    if (_quantOpening || !_quantNativeAvailable) return;
     final stamp = _context;
     final symbol = _symbol;
     final interval = _interval;
-    final frame = minutes * 60000;
+    final session = _native;
+    if (session is! NativePreview34PineSession || _workspace == null) return;
+    _quantOpening = true;
+    try {
+      await _pushQuantEntry(context, PreviewQuantResearchScope(symbol.code, interval),
+        session, _workspace!, () => _current(stamp) && _quantNativeAvailable &&
+            identical(symbol, _symbol) && interval == _interval);
+    } finally {
+      _quantOpening = false;
+    }
+  }
+
+  Future<PreviewQuantLaunch> _openDirectQuant(
+    BuildContext from,
+    PreviewQuantResearchScope scope,
+    bool Function() current,
+  ) async {
+    if (_quantOpening) return PreviewQuantLaunch.busy;
+    if (!mounted || !from.mounted || !current() ||
+        ModalRoute.of(from)?.isCurrent != true || scope.timeframeMs == null ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return PreviewQuantLaunch.unavailable;
+    }
+    // No chart activation or market load. Reuse the manager and replay lease.
+    _quantOpening = true;
+    final retired = ValueNotifier(false);
+    _quantRetirement = retired;
+    try {
+      final session = await _session();
+      if (!mounted || !from.mounted || retired.value || !current() ||
+          ModalRoute.of(from)?.isCurrent != true ||
+          session is! NativePreview34PineSession) {
+        return PreviewQuantLaunch.unavailable;
+      }
+      final workspace = _workspace;
+      if (workspace == null ||
+          !workspace.scripts.any((s) => s.kind == PineLaneKind.strategy)) {
+        return PreviewQuantLaunch.noStrategy;
+      }
+      await _pushQuantEntry(from, scope, session, workspace, current,
+        retirement: retired);
+      return PreviewQuantLaunch.opened;
+    } on Object {
+      return PreviewQuantLaunch.unavailable;
+    } finally {
+      if (identical(_quantRetirement, retired)) _quantRetirement = null;
+      // A pop resolves before its animation disposes the child. The route
+      // still owns the listener until then; retire immediately, dispose when
+      // the owning entry route completes.
+      retired.value = true;
+      retired.dispose();
+      _quantOpening = false;
+    }
+  }
+
+  Future<void> _pushQuantEntry(
+    BuildContext from,
+    PreviewQuantResearchScope scope,
+    NativePreview34PineSession session,
+    PineWorkspaceSnapshot workspace,
+    bool Function() scopeActive, {
+    ValueNotifier<bool>? retirement,
+  }) async {
+    final frame = scope.timeframeMs;
+    if (frame == null) return;
     final store = QuantNativeReportStore();
-    bool current() => mounted && widget.active && _current(stamp) &&
-        _quantNativeAvailable && identical(_native, session) &&
-        identical(_symbol, symbol) &&
-        identical(_workspace, workspace) && _interval == interval;
-    // Closed Spot candles can roll forward during the modal. This run is
-    // tied to the verified archive mount, not the live preview row objects.
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => Preview34QuantNativeEntry(
-        scripts: workspace.scripts, symbol: symbol.code, interval: interval,
-        current: current,
-        discover: (script, cancellation) => session.discoverDeepBacktest(
-          spotSymbol: symbol.code, timeframeMs: frame, script: script,
-          cancellation: cancellation, current: current,
-        ),
-        save: (script, receipt) => store.save(
-          symbol: symbol.code, timeframeMs: frame, script: script, receipt: receipt,
-        ),
-        read: (script) => store.read(
-          symbol: symbol.code, timeframeMs: frame, script: script,
-        ),
+    bool current() => mounted && from.mounted && scopeActive() &&
+        retirement?.value != true && identical(_native, session) &&
+        identical(_workspace, workspace);
+    final route = MaterialPageRoute<void>(builder: (_) => Preview34QuantNativeEntry(
+      scripts: workspace.scripts, symbol: scope.symbol, interval: scope.interval,
+      current: current, retirement: retirement,
+      discover: (script, cancellation) => session.discoverDeepBacktest(
+        spotSymbol: scope.symbol, timeframeMs: frame, script: script,
+        cancellation: cancellation, current: current,
+      ),
+      save: (script, receipt) => store.save(
+        symbol: scope.symbol, timeframeMs: frame, script: script, receipt: receipt,
+      ),
+      read: (script) => store.read(
+        symbol: scope.symbol, timeframeMs: frame, script: script,
       ),
     ));
+    await Navigator.of(from).push(route);
+    retirement?.value = true;
+    await route.completed;
   }
 
   Future<void> _chartActions() async {

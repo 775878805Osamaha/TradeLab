@@ -20,6 +20,7 @@ import 'preview34_market_table.dart';
 import 'preview34_market_quote_details.dart';
 import 'preview34_markets_browse.dart';
 import 'preview34_quant_workspace.dart';
+import 'preview34_quant_launcher.dart';
 import 'preview34_watchlist_collections.dart';
 import 'preview34_symbol_picker.dart' show previewExplicitTicker, previewFindSymbols;
 
@@ -57,6 +58,19 @@ class _Preview34ShellState extends State<Preview34Shell>
   final _symbol = ValueNotifier<TradeSymbol?>(null);
   final _ctrader = Preview34CTrader.forBuild();
   final _research = PreviewQuantWorkspace();
+  final _quantLauncher = PreviewQuantNativeLauncher();
+  static const _quantTab = 4;
+  int _quantEpoch = 0;
+  bool _quantMounted = false;
+
+  // The native worker must not accept results from an earlier visit, even
+  // when the user returns to the same tab or the OS resumes the app.
+  bool Function() _captureQuantVisit() {
+    final epoch = _quantEpoch;
+    final visibleAtLaunch = mounted && _foreground && _tab == _quantTab;
+    return () => visibleAtLaunch && mounted && _foreground &&
+        _tab == _quantTab && _quantEpoch == epoch;
+  }
   int _tab = 1;
   bool _immersive = false;
   final _market = PreviewSpotStats();
@@ -141,8 +155,10 @@ class _Preview34ShellState extends State<Preview34Shell>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_foreground && !resumed) _quantEpoch++;
+    _foreground = resumed;
     if (!widget.marketRefreshEnabled) return;
-    _foreground = state == AppLifecycleState.resumed;
     if (!_foreground) {
       _stopQuoteCycle();
     } else if (_marketVisible && !_manualRetryOnly) {
@@ -154,6 +170,7 @@ class _Preview34ShellState extends State<Preview34Shell>
   void _openSymbol(TradeSymbol symbol) {
     if (!mounted) return;
     if (widget.marketRefreshEnabled && _marketVisible) _stopQuoteCycle();
+    if (_tab == _quantTab) _quantEpoch++;
     setState(() => _tab = 1);
     _symbol.value = symbol;
     _symbol.value = null;
@@ -271,11 +288,9 @@ class _Preview34ShellState extends State<Preview34Shell>
   @override
   void initState() {
     super.initState();
-    if (widget.marketRefreshEnabled) {
-      WidgetsBinding.instance.addObserver(this);
-      final lifecycle = WidgetsBinding.instance.lifecycleState;
-      _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
-    }
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     unawaited(_watch.load());
   }
 
@@ -296,7 +311,13 @@ class _Preview34ShellState extends State<Preview34Shell>
   void _select(int index) {
     final wasVisible = _marketVisible;
     final previousTab = _tab;
-    setState(() => _tab = index);
+    if (previousTab != index && (index == _quantTab || previousTab == _quantTab)) {
+      _quantEpoch++;
+    }
+    setState(() {
+      _tab = index;
+      if (index == _quantTab) _quantMounted = true;
+    });
     if (!widget.marketRefreshEnabled) {
       if (index == 0) unawaited(_refresh());
       return;
@@ -320,6 +341,8 @@ class _Preview34ShellState extends State<Preview34Shell>
       (0, l('المراقبة', 'Watchlist'), Icons.bookmark_border),
       (3, l('الأسواق', 'Markets'), Icons.search),
       (1, l('الشارت', 'Chart'), Icons.show_chart),
+      (_quantTab, l('مكتب البحث الكمي', 'Quant Desk'),
+        Icons.insights_outlined),
       (2, l('الإعدادات', 'Settings'), Icons.settings_outlined),
     ];
     return Scaffold(
@@ -346,6 +369,7 @@ class _Preview34ShellState extends State<Preview34Shell>
                 symbols: _symbol,
                 loadMarket: widget.marketLoader,
                 researchWorkspace: _research,
+                quantLauncher: _quantLauncher,
                 cTrader: _ctrader,
                 issueQuoteCapability:
                     widget.issueQuoteCapability ??
@@ -386,6 +410,17 @@ class _Preview34ShellState extends State<Preview34Shell>
               spotFailure: _spotFailure,
               onChart: _openSymbol,
             ),
+            if (!_quantMounted)
+              const SizedBox.shrink()
+            else TickerMode(
+              enabled: _tab == _quantTab,
+              child: Preview34QuantWorkspaceScreen(
+                workspace: _research,
+                launcher: _quantLauncher,
+                researchCurrent: _captureQuantVisit,
+                embedded: true,
+              ),
+            ),
           ],
         ),
       ),
@@ -406,7 +441,11 @@ class _Preview34ShellState extends State<Preview34Shell>
                         child: PreviewAction(
                           key: ValueKey('preview34-tab-$index'),
                           label: label,
-                          size: 48,
+                          visibleLabel: index == _quantTab
+                              ? l('الأبحاث', 'Quant')
+                              : null,
+                          size: 52,
+                          horizontalPadding: 3,
                           stacked: true,
                           icon: icon,
                           iconSize: 21,

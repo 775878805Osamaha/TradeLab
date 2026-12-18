@@ -419,6 +419,7 @@ Future<void> showPreviewDeepBacktest(
   PreviewDeepDriverDiscovery? discoverDriver,
   String? strategyTitle,
   ValueChanged<PreviewDeepReceipt>? onVerified,
+  ValueNotifier<bool>? retirement,
 }) => Navigator.of(context).push<void>(
   PageRouteBuilder<void>(
     fullscreenDialog: true,
@@ -429,6 +430,7 @@ Future<void> showPreviewDeepBacktest(
       discoverDriver: discoverDriver,
       strategyTitle: strategyTitle,
       onVerified: onVerified,
+      retirement: retirement,
     ),
   ),
 );
@@ -440,12 +442,14 @@ class PreviewDeepBacktest extends StatefulWidget {
     this.discoverDriver,
     this.strategyTitle,
     this.onVerified,
+    this.retirement,
   });
 
   final PreviewDeepDriver? driver;
   final PreviewDeepDriverDiscovery? discoverDriver;
   final String? strategyTitle;
   final ValueChanged<PreviewDeepReceipt>? onVerified;
+  final ValueNotifier<bool>? retirement;
 
   @override
   State<PreviewDeepBacktest> createState() => _PreviewDeepBacktestState();
@@ -480,16 +484,30 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   PreviewDeepCancellation? _preflighting;
   PreviewDeepVerifiedPreflight? _preflight;
   bool _preflightUnavailable = false;
-  PreviewDeepDriver? get _driver => widget.driver ?? _mountedDriver;
+  PreviewDeepDriver? get _driver => widget.retirement?.value == true
+      ? null : widget.driver ?? _mountedDriver;
   bool get _busy => _cancellation != null;
 
   @override
   void initState() {
     super.initState();
+    widget.retirement?.addListener(_retire);
     _discover();
   }
 
+  void _retire() {
+    if (!mounted || widget.retirement?.value != true) return;
+    _cancellation?.cancel();
+    _mount?.cancel();
+    _resetPreflight();
+    _mount = null;
+    _mountedDriver = null;
+    _stopTimer();
+    setState(() => _state = _Run.cancelled);
+  }
+
   void _discover() {
+    if (widget.retirement?.value == true) return;
     final discovery = widget.discoverDriver;
     if (widget.driver != null || discovery == null) return;
     final token = PreviewDeepCancellation();
@@ -531,6 +549,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
 
   @override
   void dispose() {
+    widget.retirement?.removeListener(_retire);
     _epoch++;
     _cancellation?.cancel();
     _preflighting?.cancel();
