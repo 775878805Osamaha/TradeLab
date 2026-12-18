@@ -11,6 +11,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_scre
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_role_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_scout_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_risk_screen.dart';
 
 void main() {
   final fixtures = Platform.environment['QUANT_FIXTURES'];
@@ -98,6 +99,10 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({
         Preview34QuantIntentScreen.storageKey: intent,
         Preview34QuantIntentScreen.timelineKey: timeline,
+        QuantRiskScreen.storageKey:
+            File('$fixtures/risk.json').readAsStringSync(),
+        QuantScoutScreen.storageKey:
+            File('$fixtures/scout.json').readAsStringSync(),
       });
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
       tester.view.devicePixelRatio = 1;
@@ -156,6 +161,29 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
+      final risk = find.byKey(const Key('quant-risk-open'));
+      await tester.scrollUntilVisible(risk, 100, scrollable: scroll);
+      await tester.tap(risk);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('quant-risk-reasons')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(code == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24')
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.text(code == 'ar'
+            ? 'لم يُجرَ تحقق مستقل.'
+            : 'No independent validation was performed.').hitTestable(),
+        findsOneWidget,
+      );
+      await capture('risk');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quant-risk-open')).hitTestable(), findsOneWidget);
       final heading = find.byKey(const Key('quant-timeline-heading'));
       final pending = find.text(
         code == 'ar' ? 'أدوار لم تُشغّل' : 'Roles not run',
@@ -170,6 +198,22 @@ void main() {
         findsOneWidget,
       );
       await capture('timeline');
+
+      final scout = find.byKey(const Key('quant-scout-open'));
+      await tester.scrollUntilVisible(scout, -100, scrollable: scroll);
+      await tester.tap(scout);
+      await tester.pumpAndSettle();
+      final scoutSample = find.text(code == 'ar'
+          ? 'آخر 256 شمعة مغلقة من بيانات التطوير'
+          : 'Last 256 closed bars from development data');
+      expect(scoutSample.hitTestable(), findsOneWidget);
+      expect(find.textContaining('BTCUSDT').hitTestable(), findsOneWidget);
+      await capture('scout');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quant-risk-open')).hitTestable(), findsOneWidget);
+
+
     }, skip: fixtures == null || render == null);
   }
 }

@@ -198,12 +198,15 @@ def main():
         if args.visual_fixtures:
             args.visual_fixtures.mkdir()
             for name, payload in (("intent.json", generated), ("timeline.json", timeline),
-                                  ("scout.json", scout), ("different-intent.json", bad_report)):
+                                  ("scout.json", scout), ("risk.json", risk),
+                                  ("different-intent.json", bad_report)):
                 (args.visual_fixtures / name).write_bytes(payload)
             metadata = {"source": "synthetic_development_only", "renderer": "Flutter widget on Linux",
                         "independent_validation": False, "paper_eligible": False,
                         "device_or_reference_parity": False, "experiment_sha256": identifier,
                         "intent_sha256": hashlib.sha256(generated).hexdigest(),
+                        "risk_sha256": hashlib.sha256(risk).hexdigest(),
+                        "scout_sha256": hashlib.sha256(scout).hexdigest(),
                         "timeline_sha256": hashlib.sha256(timeline).hexdigest()}
             (args.visual_fixtures / "evidence.json").write_text(json.dumps(metadata, sort_keys=True) + "\n")
         print(json.dumps({"fixture": "synthetic_development_only", "bars": 400,
