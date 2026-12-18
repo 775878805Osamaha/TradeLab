@@ -137,6 +137,27 @@ def main():
         bad_projection = json.loads(run_command([*dart, str(file)], ROOT / "flutter_app"))
         check(bad_projection["status"] == "COMPILE_REJECTED" and
               bad_projection["backtest"] is None, "UI parser displayed an unexecuted backtest")
+        scout = run_command([*cli, "export-market-profile", identifier], ROOT, env=env)
+        check(scout == run_command([*cli, "export-market-profile", identifier], ROOT, env=env),
+              "exported Scout evidence changed bytes")
+        pins = []
+        for name, payload in (("scout.json", scout), ("scout-intent.json", generated),
+                              ("scout-timeline.json", timeline)):
+            path = file.with_name(name)
+            path.write_bytes(payload)
+            pins.append(str(path))
+        scout_probe = [*dart[:-1], "tool/check_quant_scout_receipt.dart", *pins]
+        scout_projection = json.loads(run_command(scout_probe, ROOT / "flutter_app"))
+        scout_wire = json.loads(scout)
+        scout_body = json.loads(scout_wire["body"])
+        check(all(scout_body[key] == value for key, value in scout_projection.items()),
+              "Dart Scout projection differs from actual closed-bar witness")
+        for changes in ({"metrics": {**scout_body["metrics"], "atr14_simple_price_units": 999}},
+                        {"paper_eligible": True}, {"experiment_sha256": "f" * 64}):
+            forged_scout = json.dumps({**scout_body, **changes}, separators=(",", ":"))
+            Path(pins[0]).write_text(json.dumps({**scout_wire, "body": forged_scout,
+                "sha256": hashlib.sha256(forged_scout.encode()).hexdigest()}))
+            run_command(scout_probe, ROOT / "flutter_app", expected=1)
         risk_cli = [sys.executable, str(ROOT / "quant_lab/intent_risk_review.py"),
                     "--root", str(lab.root)]
         risk = run_command([*risk_cli, "review", identifier], ROOT, env=env)
@@ -176,7 +197,8 @@ def main():
 
         if args.visual_fixtures:
             args.visual_fixtures.mkdir()
-            for name, payload in (("intent.json", generated), ("timeline.json", timeline)):
+            for name, payload in (("intent.json", generated), ("timeline.json", timeline),
+                                  ("scout.json", scout), ("different-intent.json", bad_report)):
                 (args.visual_fixtures / name).write_bytes(payload)
             metadata = {"source": "synthetic_development_only", "renderer": "Flutter widget on Linux",
                         "independent_validation": False, "paper_eligible": False,

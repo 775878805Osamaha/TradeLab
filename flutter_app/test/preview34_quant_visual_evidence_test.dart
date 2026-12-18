@@ -8,11 +8,75 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_receipt.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_role_receipt.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_scout_screen.dart';
 
 void main() {
   final fixtures = Platform.environment['QUANT_FIXTURES'];
   final render = Platform.environment['QUANT_RENDER'];
   for (final code in ['ar', 'en']) {
+    testWidgets('Scout imports, reopens and isolates actual evidence in $code',
+        (tester) async {
+      const storage = FlutterSecureStorage();
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      String replay(String name) =>
+          File('$fixtures/$name.json').readAsStringSync();
+      final timeline = QuantRoleReceipt.parse(replay('timeline'));
+      final intent = QuantIntentReceipt.parse(replay('intent'));
+      final other = QuantIntentReceipt.parse(replay('different-intent'));
+      expect(other.experiment, isNot(intent.experiment));
+      final wire = replay('scout');
+      Future<void> open(QuantIntentReceipt receipt) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(MaterialApp(
+          locale: Locale(code),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: QuantScoutScreen(
+              backtest: receipt, timeline: timeline, storage: storage),
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      await open(intent);
+      final input = find.byKey(const Key('quant-scout-paste'));
+      final save = find.byKey(const Key('quant-scout-save'));
+      await tester.enterText(input, wire);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(await storage.read(key: QuantScoutScreen.storageKey), wire);
+      final bars = find.text(code == 'ar'
+          ? 'آخر 256 شمعة مغلقة من بيانات التطوير'
+          : 'Last 256 closed bars from development data');
+      expect(bars, findsOneWidget);
+
+      await open(other);
+      expect(bars, findsNothing);
+      expect(tester.widget<OutlinedButton>(save).onPressed, isNull);
+      expect(await storage.read(key: QuantScoutScreen.storageKey), wire);
+
+      await open(intent);
+      expect(bars, findsOneWidget);
+      final label = find.text(code == 'ar'
+          ? 'متوسط العائد اللوغاريتمي (نقطة أساس)'
+          : 'Mean log return (bps)');
+      await tester.scrollUntilVisible(
+        label, 100,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ).first,
+      );
+      final row = find.ancestor(of: label, matching: find.byType(ListTile));
+      expect(
+          double.tryParse(
+              (tester.widget<ListTile>(row).subtitle as Text).data!),
+          isNotNull);
+      expect(tester.takeException(), isNull);
+    }, skip: fixtures == null);
     testWidgets('actual synthetic research receipt renders in $code', (
       tester,
     ) async {

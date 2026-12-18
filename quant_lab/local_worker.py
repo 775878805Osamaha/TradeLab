@@ -161,6 +161,7 @@ def main():
     commands.add_parser("export-research", help="Export checked research timeline with a checksum").add_argument("experiment_sha256")
     commands.add_parser("read-research", help="Read checked local research progress").add_argument("experiment_sha256")
     commands.add_parser("read-market-profile", help="Read closed-bar Market Scout evidence").add_argument("experiment_sha256")
+    commands.add_parser("export-market-profile", help="Export Market Scout evidence and timeline witness").add_argument("experiment_sha256")
     commands.add_parser("validate-intent", help="Run a forward development diagnostic, not qualification").add_argument("experiment_sha256")
     commands.add_parser("read-validation", help="Read the immutable forward diagnostic").add_argument("experiment_sha256")
     commands.add_parser("list-intents", help="List verified local intent metadata without opening data")
@@ -172,7 +173,7 @@ def main():
         print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
     elif a.command=="work-once":
         print(lab.once() or "")
-    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent", "list-intents", "verify-intent", "inspect-intent", "backtest-intent", "read-backtest", "validate-intent", "read-validation", "run-research", "read-research", "export-research", "read-market-profile"}:
+    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent", "list-intents", "verify-intent", "inspect-intent", "backtest-intent", "read-backtest", "validate-intent", "read-validation", "run-research", "read-research", "export-research", "read-market-profile", "export-market-profile"}:
         try:
             if a.command == "strategy-lineage":
                 chain = lab.strategy_registry().lineage(a.strategy_id)
@@ -217,9 +218,10 @@ def main():
                     from hashlib import sha256
                     body = canonical(result)
                     result = {"body": body, "sha256": sha256(body.encode()).hexdigest()}
-            elif a.command == "read-market-profile":
+            elif a.command in {"read-market-profile", "export-market-profile"}:
                 from role_market_scout import read_profile
-                result = read_profile(lab, a.experiment_sha256)
+                result = read_profile(lab, a.experiment_sha256,
+                                      include_witness=a.command == "export-market-profile")
                 if result is None:
                     raise ValueError("no closed-bar market profile found")
             elif a.command in {"validate-intent", "read-validation"}:

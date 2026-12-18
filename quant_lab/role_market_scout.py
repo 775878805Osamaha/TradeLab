@@ -45,14 +45,15 @@ def profile(lab, identifier, data):
     return lab.put(canonical(payload).encode())
 
 
-def read_profile(lab, identifier):
+def read_profile(lab, identifier, *, include_witness=False):
     from role_runtime import read
 
     result = read(lab, identifier)
     stage = next((item for item in result["stages"] if item["role"] == "market_scout"), None)
     if stage is None:
         return None
-    witness = json.loads(lab.get(stage["evidence_sha256"], max_bytes=32768))
+    witness_body = lab.get(stage["evidence_sha256"], max_bytes=32768).decode()
+    witness = json.loads(witness_body)
     digest = witness.get("market_profile_sha256")
     if digest is None:  # Preserve the prior observed-only report.
         return None
@@ -70,4 +71,5 @@ def read_profile(lab, identifier):
     }.items()) or any(payload.get(key) is not False for key in
                        ("order_flow_available", "qualification", "paper_eligible"))):
         raise ValueError("market profile does not match its scout checkpoint")
-    return {"body": body, "sha256": digest}
+    return {"body": body, "sha256": digest,
+            **({"witness": witness_body} if include_witness else {})}

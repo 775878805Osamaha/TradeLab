@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_ui.dart';
 import 'preview34_quant_risk_screen.dart';
+import 'preview34_quant_scout_screen.dart';
 import 'preview34_quant_forward_screen.dart';
 import 'preview34_quant_role_receipt.dart';
 
@@ -330,6 +331,17 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
               ),
             Text(l('أدوار لم تُشغّل', 'Roles not run')),
             for (final pending in timeline.pending) Text(role(pending)),
+            if (receipt != null && receipt.experiment == timeline.experiment &&
+                timeline.stages.length >= 2)
+              OutlinedButton(
+                key: const Key('quant-scout-open'),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => QuantScoutScreen(
+                    backtest: receipt, timeline: timeline, storage: widget.storage,
+                  )),
+                ),
+                child: Text(l('عرض تقرير رصد السوق', 'View Market Scout report')),
+              ),
           ],
         ],
       ),
