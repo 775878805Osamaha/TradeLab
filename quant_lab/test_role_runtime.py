@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -49,6 +51,36 @@ class RoleRuntimeTest(unittest.TestCase):
                        ("0" * 64, self.identifier))
         with self.assertRaisesRegex(ValueError, "progress chain"):
             runtime.read(self.h.lab, self.identifier)
+
+    def test_parallel_cli_cannot_start_and_worker_exit_releases_lock(self):
+        runner = """
+import sys
+from local_worker import LocalLab
+from role_runtime import _own_research_worker
+with _own_research_worker(LocalLab(sys.argv[1])):
+    print("owned", flush=True)
+    sys.stdin.read()
+"""
+        with subprocess.Popen(
+            [sys.executable, "-c", runner, str(self.h.lab.root)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True,
+        ) as active:
+            try:
+                self.assertEqual(active.stdout.readline().strip(), "owned")
+                contender = self.h.invoke("run-research", self.identifier)
+                self.assertNotEqual(contender.returncode, 0)
+                self.assertIn("local research worker busy", contender.stderr)
+                self.assertEqual(contender.stdout, "")
+                self.assertEqual(runtime.read(self.h.lab, self.identifier)["stages"], [])
+            finally:
+                active.kill()
+                active.communicate(timeout=5)
+        recovered = self.h.invoke("run-research", self.identifier)
+        self.assertEqual((recovered.returncode, recovered.stderr), (0, ""))
+        state = json.loads(recovered.stdout)
+        self.assertEqual(state["state"], "complete")
+        self.assertFalse(state["qualification"] or state["paper_eligible"])
 
     def test_rejected_program_stops_before_diagnostic(self):
         row = self.h.lab.strategy_registry().freeze(

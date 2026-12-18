@@ -211,9 +211,12 @@ def main():
                 if result is None:
                     raise ValueError("no completed local development evidence")
             elif a.command in {"run-research", "read-research", "export-research"}:
-                from role_runtime import read, run
+                from role_runtime import ResearchWorkerBusy, read, run
                 action = run if a.command == "run-research" else read
-                result = action(lab, a.experiment_sha256)
+                try:
+                    result = action(lab, a.experiment_sha256)
+                except ResearchWorkerBusy:
+                    p.error("local research worker busy; retry after the current run")
                 if a.command == "export-research":
                     from hashlib import sha256
                     body = canonical(result)

@@ -1,5 +1,8 @@
 """Explicit owner-local research orchestration; no scheduler or trading grants."""
 import json
+import os
+import stat
+from contextlib import contextmanager
 from hashlib import sha256
 
 import intent_backtest
@@ -90,7 +93,39 @@ def _record(lab, identifier, phase, previous, status, details):
             raise ValueError("research step changed while running")
 
 
+class ResearchWorkerBusy(ValueError):
+    """An explicit research run already owns the local worker."""
+
+
+@contextmanager
+def _own_research_worker(lab):
+    """Only one explicit research run may spend this owner-local budget.
+
+    An OS-held lock needs no persisted running flag or stale lease takeover:
+    process exit closes the descriptor. Durable results remain in SQLite.
+    """
+    import fcntl
+
+    fd = os.open(lab.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        meta = os.fstat(fd)
+        if meta.st_uid != os.getuid() or meta.st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+            raise ValueError("research worker directory is not owner-only")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise ResearchWorkerBusy("local research worker busy") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
 def run(lab, identifier):
+    with _own_research_worker(lab):
+        return _run_owned(lab, identifier)
+
+
+def _run_owned(lab, identifier):
     stages, previous, blocked = _snapshot(lab, identifier)
     if blocked or len(stages) == len(_STEPS):
         return read(lab, identifier)
