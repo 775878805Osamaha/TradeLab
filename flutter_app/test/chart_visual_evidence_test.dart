@@ -532,7 +532,16 @@ void main() {
         await tester.tap(range);
         await tester.pumpAndSettle();
         final copy=find.byKey(const Key('chart-range-copy'));
-        await tester.scrollUntilVisible(copy,150);
+        final rangeScroll = find.descendant(
+          of: find.byKey(const Key('chart-range-evidence-root')),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        );
+        expect(rangeScroll, findsOneWidget);
+        await tester.scrollUntilVisible(copy, 150, scrollable: rangeScroll);
+        expect(copy.hitTestable(), findsOneWidget);
         expect(tester.widget<FilledButton>(copy).onPressed,isNotNull);
         await captureRoute('data-range','chart-range-evidence-root');
         await tester.binding.handlePopRoute();

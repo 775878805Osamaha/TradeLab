@@ -107,8 +107,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
               ('توقيت الشمعة السابقة UTC',d.timestampAt(_index - 1)!),
             if(gap.elapsedMs!=null)('الفاصل الزمني بالثواني',(gap.elapsedMs!/1000).toString()),
             if(gap.nominalIntervals!=null)('عدد الفترات الزمنية الاسمية',gap.nominalIntervals.toString()),
-          ]) ListTile(dense:true,contentPadding:EdgeInsets.zero,
-            title:Text(item.$1),trailing:SelectableText(item.$2,textDirection:TextDirection.ltr)),
+          ]) _ChartDataValueRow(name: item.$1, exactValue: item.$2,
+            labelDirection: TextDirection.rtl),
           const Text('هذه مقارنة بين شمعتين من البيانات المحمّلة، ولا تثبت وحدها فقدان شموع أو إغلاق السوق.'),
         ],
         const SizedBox(height:16),
@@ -122,10 +122,12 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
 // surrounding UI direction. An unusually long value remains swipeable rather
 // than truncated or broken mid-number. Clipboard/CSV still use the model.
 class _ChartDataValueRow extends StatelessWidget {
-  const _ChartDataValueRow({required this.name, required this.exactValue});
+  const _ChartDataValueRow({required this.name, required this.exactValue,
+    this.labelDirection});
 
   final String name;
   final String exactValue;
+  final TextDirection? labelDirection;
 
   @override
   Widget build(BuildContext context) {
@@ -135,26 +137,17 @@ class _ChartDataValueRow extends StatelessWidget {
       _ => name,
     };
     final label = Text(translated,
-      textDirection: translated == name ? TextDirection.ltr : TextDirection.rtl);
-    final value = Directionality(
-      textDirection: TextDirection.ltr,
-      child: SingleChildScrollView(
-        key: ValueKey('chart-data-value-scroll-$name'),
-        scrollDirection: Axis.horizontal,
-        primary: false,
-        child: SelectableText(exactValue,
-          key: ValueKey('chart-data-$name'),
-          maxLines: 1,
-          style: const TextStyle(fontWeight: FontWeight.w500,
-            fontFeatures: [FontFeature.tabularFigures()])),
-      ),
+      textDirection: labelDirection ??
+          (translated == name ? TextDirection.ltr : TextDirection.rtl));
+    final value = _ExactChartNumber(
+      exactValue,
+      valueKey: ValueKey('chart-data-$name'),
+      scrollKey: ValueKey('chart-data-value-scroll-$name'),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: LayoutBuilder(builder: (context, constraints) {
-        final effectiveWidth = constraints.maxWidth /
-            (MediaQuery.textScalerOf(context).scale(14) / 14);
-        return effectiveWidth < 340
+        return _compactChartValues(context, constraints)
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [label, const SizedBox(height: 3), value],
@@ -167,6 +160,33 @@ class _ChartDataValueRow extends StatelessWidget {
       }),
     );
   }
+}
+
+bool _compactChartValues(BuildContext context, BoxConstraints constraints) =>
+    constraints.maxWidth < 340 *
+        (MediaQuery.textScalerOf(context).scale(14) / 14);
+
+class _ExactChartNumber extends StatelessWidget {
+  const _ExactChartNumber(this.value, {this.valueKey, this.scrollKey});
+
+  final String value;
+  final Key? valueKey;
+  final Key? scrollKey;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: SingleChildScrollView(
+      key: scrollKey,
+      scrollDirection: Axis.horizontal,
+      primary: false,
+      child: SelectableText(value,
+        key: valueKey,
+        maxLines: 1,
+        style: const TextStyle(fontWeight: FontWeight.w500,
+          fontFeatures: [FontFeature.tabularFigures()])),
+    ),
+  );
 }
 
 class ChartDataRangePage extends StatefulWidget{
@@ -229,8 +249,9 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
         for(final e in <String,double?>{
           'الافتتاح':stats.open,'الأعلى':stats.high,'الأدنى':stats.low,
           'الإغلاق':stats.close,'التغير من افتتاح النطاق (%)':stats.changePercent,
-        }.entries)ListTile(dense:true,contentPadding:EdgeInsets.zero,
-          title:Text(e.key),trailing:Text(ChartDataWindow.format(e.value),textDirection:TextDirection.ltr)),
+        }.entries)_ChartDataValueRow(name: e.key,
+          exactValue: ChartDataWindow.format(e.value),
+          labelDirection: TextDirection.rtl),
         Text('${stats.count} شمعة',key:const Key('chart-range-total')),
         const SizedBox(height:12),
         if(provisional)...[
@@ -337,12 +358,24 @@ class _ChartDataComparePageState extends State<ChartDataComparePage>{
               crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                 Text(e.key,textDirection:TextDirection.ltr,style:const TextStyle(fontWeight:FontWeight.w600)),
                 const SizedBox(height:6),
-                Row(textDirection:TextDirection.ltr,children:[
-                  for(final item in [('A',e.value.first),('B',e.value.second),('Δ',e.value.delta)])
-                    Expanded(child:Column(children:[Text(item.$1),
-                      SelectableText(ChartDataWindow.format(item.$2),
-                        textAlign:TextAlign.center,textDirection:TextDirection.ltr)])),
-                ]),
+                LayoutBuilder(builder: (context, constraints) {
+                  final cells = <Widget>[
+                    for (final item in
+                        [('A',e.value.first),('B',e.value.second),('Δ',e.value.delta)])
+                      Padding(padding: const EdgeInsets.all(4), child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(item.$1, textDirection: TextDirection.ltr),
+                          _ExactChartNumber(ChartDataWindow.format(item.$2),
+                            valueKey: ValueKey('chart-compare-${e.key}-${item.$1}')),
+                        ],
+                      )),
+                  ];
+                  return _compactChartValues(context, constraints)
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cells)
+                      : Row(textDirection: TextDirection.ltr, crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [for (final cell in cells) Expanded(child: cell)]);
+                }),
               ]))),
         ])),
       ])));

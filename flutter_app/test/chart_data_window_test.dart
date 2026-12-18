@@ -4,6 +4,14 @@ import 'package:tradelab_flutter/chart/chart_data_window.dart';
 import 'package:tradelab_flutter/chart/chart_data_window_page.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
+// Range rows can now contain horizontal scrolling values. Drive only the
+// page's vertical scrollable so copying and navigation still test the UI.
+Finder _rangeScroll() => find.descendant(
+  of: find.byKey(const Key('chart-range-evidence-root')),
+  matching: find.byWidgetPredicate((w) =>
+    w is Scrollable && w.axisDirection == AxisDirection.down),
+);
+
 void main(){
   ChartDataWindow sample()=>ChartDataWindow(
     candles:[TradeCandle(10,13,9,12),TradeCandle(12,15,11,14)],
@@ -43,6 +51,28 @@ void main(){
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('narrow RTL comparison stacks A, B and exact delta', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(260, 1000);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(MaterialApp(home: MediaQuery(
+      data: const MediaQueryData(size: Size(260, 1000), textScaler: TextScaler.linear(1.4)),
+      child: Directionality(textDirection: TextDirection.rtl,
+        child: ChartDataComparePage(data: sample(), initial: 1)),
+    )));
+    final a = find.byKey(const ValueKey('chart-compare-Open-A'));
+    final b = find.byKey(const ValueKey('chart-compare-Open-B'));
+    final delta = find.byKey(const ValueKey('chart-compare-Open-Δ'));
+    expect(tester.widget<SelectableText>(a).data, '10.0');
+    expect(tester.widget<SelectableText>(b).data, '12.0');
+    expect(tester.widget<SelectableText>(delta).data, '2.0');
+    expect(tester.widget<SelectableText>(delta).maxLines, 1);
+    expect(tester.getTopLeft(delta).dy, greaterThan(tester.getTopLeft(b).dy));
+    expect(tester.getTopLeft(b).dy, greaterThan(tester.getTopLeft(a).dy));
+    expect(tester.takeException(), isNull);
+  });
+
   test('broker tick count is separate from exchange volume and hidden during formation', () {
     ChartDataWindow window(String source, {String kind = 'OHLC'}) => ChartDataWindow(
       candles: const [TradeCandle(10,13,9,12,sourceVolume:0),
@@ -144,14 +174,14 @@ void main(){
     await tester.pumpAndSettle();
     final copy = find.byKey(const Key('chart-range-copy'));
     final chooseClosed = find.byKey(const Key('chart-range-closed-only'));
-    await tester.scrollUntilVisible(chooseClosed, 140);
+    await tester.scrollUntilVisible(chooseClosed, 140, scrollable: _rangeScroll());
     expect(find.byKey(const Key('chart-range-provisional')), findsOneWidget);
-    await tester.scrollUntilVisible(copy, 140);
+    await tester.scrollUntilVisible(copy, 140, scrollable: _rangeScroll());
     expect(tester.widget<FilledButton>(copy).onPressed, isNull);
     await tester.ensureVisible(chooseClosed);
     await tester.tap(chooseClosed);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(copy, 140);
+    await tester.scrollUntilVisible(copy, 140, scrollable: _rangeScroll());
     expect(find.byKey(const Key('chart-range-provisional')), findsNothing);
     expect(tester.widget<FilledButton>(copy).onPressed, isNotNull);
     expect(tester.takeException(), isNull);
@@ -246,7 +276,7 @@ void main(){
     expect(find.byKey(const Key('chart-range-slider')),findsOneWidget);
     expect(find.text('2 شمعة'),findsOneWidget);
     final copy=find.byKey(const Key('chart-range-copy'));
-    await tester.scrollUntilVisible(copy,150);
+    await tester.scrollUntilVisible(copy,150, scrollable: _rangeScroll());
     expect(tester.widget<FilledButton>(copy).onPressed,isNotNull);
     expect(tester.takeException(),isNull);
   });
@@ -259,7 +289,7 @@ void main(){
       })))));
     await tester.tap(find.text('open'));await tester.pumpAndSettle();
     final focus=find.byKey(const Key('chart-range-focus'));
-    await tester.scrollUntilVisible(focus,120);
+    await tester.scrollUntilVisible(focus,120, scrollable: _rangeScroll());
     await tester.tap(focus);await tester.pumpAndSettle();
     expect(result,(first:0,last:1));
     expect(tester.takeException(),isNull);
