@@ -89,20 +89,20 @@ void main() {
           of: list,
           matching: find.byType(Scrollable),
         );
-        List<Key> rankedRows() => (t.widget<ListView>(list).childrenDelegate
-                as SliverChildListDelegate)
+        List<Key> rankedRows() => t
+            .widget<Wrap>(_key('responsive-grid'))
             .children
-            .map((child) => child.key)
-            .whereType<ValueKey<String>>()
-            .where((key) => key.value.startsWith('preview34-markets-row-'))
+            .map((slot) => (slot as SizedBox).child!.key!)
             .toList();
         ValueKey<String> rowKey(String symbol) =>
             ValueKey('preview34-markets-row-$symbol');
 
         void expectFirst(String first, String second) {
-          // At 240dp, the lower card need not be mounted until a real scroll.
+          // Check the actual responsive card order and the 240dp layout.
           expect(rankedRows(), [rowKey(first), rowKey(second)]);
-          expect(_key('row-$first'), findsOneWidget);
+          final upper = _key('row-$first');
+          final lower = _key('row-$second');
+          expect(t.getTopLeft(upper).dy, lessThan(t.getTopLeft(lower).dy));
           expect(_key('details-$first').hitTestable(), findsOneWidget);
         }
 
