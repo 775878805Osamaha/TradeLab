@@ -130,6 +130,7 @@ class DeskBridge:
         self.data_classification = data_classification
         self.worker = None
         self.active = None
+        self.cash_active = None
         self.stop = Event()
         with lab.queue._transaction() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS app_desk_jobs_v1 (
@@ -139,6 +140,9 @@ class DeskBridge:
             # Process lock acquired before initialization. A worker lost during
             # a phase may restart that phase, never both before and after it.
             db.execute("UPDATE app_desk_jobs_v1 SET state='paused' WHERE state IN ('queued','running')")
+            db.execute("""CREATE TABLE IF NOT EXISTS app_desk_cash_job_v2 (
+              job TEXT PRIMARY KEY NOT NULL, state TEXT NOT NULL, error TEXT)""")
+            db.execute("UPDATE app_desk_cash_job_v2 SET state='paused' WHERE state='running'")
 
     def _verify_intent(self, job, args, experiment):
         record = read_record(self.lab, experiment)
@@ -198,6 +202,7 @@ class DeskBridge:
     def _launch(self, job):
         self.stop = Event()
         self.active = job
+        self.cash_active = None
         self.worker = Thread(target=self._run, args=(job, self.stop.is_set), daemon=True)
         self.worker.start()
 
@@ -225,8 +230,10 @@ class DeskBridge:
                 with TemporaryDirectory(prefix=".admit-", dir=self.lab.root) as d:
                     dest = Path(d)
                     data_file, manifest = dest / "data.csv", dest / "manifest.json"
-                    data_file.write_bytes(raw)
-                    manifest.write_bytes(meta)
+                    for path, blob in ((data_file, raw), (manifest, meta)):
+                        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600)
+                        with os.fdopen(fd, "wb") as staged:
+                            staged.write(blob)
                     # Represent only the already selected development tape.
                     # No additional bars are read or designated as Holdout.
                     seed = self.lab.enqueue_development("app-desk-" + job, data_file, manifest, (count * 5 + 3) // 4)
@@ -278,7 +285,70 @@ class DeskBridge:
         except Exception:
             mark(stage, "failed", "worker_failed")
 
+    def _cash_intent(self, job):
+        # A raw experiment hash is not a mobile job identifier. Check the
+        # completed original scoped receipt and immutable input before reuse.
+        existing = self._read(job)
+        if existing["state"] != "complete":
+            raise BridgeError("cash_requires_completed_job")
+        with self.lab.queue._transaction() as db:
+            return db.execute("SELECT experiment FROM app_desk_jobs_v1 WHERE job=?", (job,)).fetchone()[0]
+
+    def _cash_state(self, job, state, error=None):
+        with self.lab.queue._transaction() as db:
+            db.execute("""INSERT INTO app_desk_cash_job_v2 (job,state,error) VALUES (?,?,?)
+                          ON CONFLICT(job) DO UPDATE SET state=excluded.state,error=excluded.error""",
+                       (job, state, error))
+
+    def _cash_worker(self, job, experiment, stopped):
+        from desk_cash_comparison import run
+        try:
+            run(self.lab, experiment, cancelled=stopped)
+            self._cash_state(job, "complete")
+        except BacktestCancelled:
+            self._cash_state(job, "paused", None if stopped() else "cash_deadline")
+        except Exception:
+            self._cash_state(job, "failed", "cash_evidence_unavailable")
+
+    def _cash(self, op, args):
+        from desk_cash_comparison import ledger_page, read
+        page = op == "cash_ledger"
+        expected = {"intent", "arm", "kind", "offset", "limit"} if page else {"intent"}
+        if args.keys() != expected:
+            raise BridgeError("invalid_request")
+        job = _identity(args["intent"])
+        experiment = self._cash_intent(job)
+        if page:
+            return {**ledger_page(self.lab, experiment, args["arm"], args["kind"],
+                                  args["offset"], args["limit"]), "intent": job,
+                    "experiment_sha256": experiment}
+        report = read(self.lab, experiment)
+        with self.lab.queue._transaction() as db:
+            row = db.execute("SELECT state,error FROM app_desk_cash_job_v2 WHERE job=?", (job,)).fetchone()
+        state, error = (row["state"], row["error"]) if row else ("not_started", None)
+        if report is not None:
+            state, error = "complete", None
+        elif state == "complete" or state not in {"not_started", "running", "paused", "failed"}:
+            raise BridgeError("corrupt_state")
+        if op == "cash_pause" and state == "running" and self.cash_active == job and self._running():
+            self.stop.set()
+        if op == "cash_start" and state in {"not_started", "paused", "failed"}:
+            if self._running():
+                raise BridgeError("worker_busy")
+            self.stop = Event()
+            self.active, self.cash_active = None, job
+            state, error = "running", None
+            self._cash_state(job, state)
+            self.worker = Thread(target=self._cash_worker, args=(job, experiment, self.stop.is_set), daemon=True)
+            self.worker.start()
+        return {"intent": job, "state": state, "error": error, "cash_comparison": report, **_AUTHORITY}
+
     def submit(self, op, args):
+        if op in {"cash_start", "cash_read", "cash_pause", "cash_ledger"}:
+            return self._cash(op, args)
+        if op == "provider_status" and not args:
+            from desk_provider_controls import provider_status
+            return provider_status()
         if op == "catalog" and not args:
             provider = self.provider
             if provider is None:
@@ -359,19 +429,28 @@ class DeskBridge:
 
 
 @contextmanager
-def prepared(root, provider, data_classification="host_attributed_archive"):
+def prepared(root, provider, data_classification="host_attributed_archive", *, lab_factory=LocalLab):
     if data_classification not in _CLASSES:
         raise ValueError("invalid archive classification")
-    lab = LocalLab(root)
-    lease = os.open(lab.root / ".desk-app.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    root = Path(root)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
-        mode = os.fstat(lease)
-        if not stat.S_ISREG(mode.st_mode) or mode.st_mode & 0o077 or mode.st_uid != os.getuid():
-            raise ValueError("invalid worker lock")
-        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        yield DeskBridge(lab, provider, data_classification)
+        meta = os.fstat(directory)
+        if meta.st_uid != os.getuid() or meta.st_mode & 0o077:
+            raise ValueError("invalid worker directory")
+        lease = os.open(".desk-app.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC,
+                        0o600, dir_fd=directory)
+        try:
+            mode = os.fstat(lease)
+            if not stat.S_ISREG(mode.st_mode) or mode.st_mode & 0o077 or mode.st_uid != os.getuid():
+                raise ValueError("invalid worker lock")
+            fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield DeskBridge(lab_factory(root), provider, data_classification)
+        finally:
+            os.close(lease)
     finally:
-        os.close(lease)
+        os.close(directory)
 
 
 def _load_config(path):

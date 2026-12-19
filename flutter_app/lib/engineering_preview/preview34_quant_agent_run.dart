@@ -8,6 +8,7 @@ import '../pine_runtime/pine_workspace.dart';
 import '../widgets/trade_design_system.dart';
 import 'preview34_closed_candles.dart';
 import 'preview34_quant_research_transport.dart';
+import 'preview34_quant_cash_comparison.dart';
 import 'preview34_ui.dart';
 import 'preview_deep_backtest.dart';
 
@@ -22,6 +23,7 @@ final class Preview34QuantAgentRun extends StatefulWidget {
     required this.symbol,
     required this.interval,
     required this.current,
+    this.savedIntent,
   });
 
   final PineWorkspaceScript script;
@@ -29,12 +31,14 @@ final class Preview34QuantAgentRun extends StatefulWidget {
   final String archiveHash;
   final String symbol, interval;
   final bool Function() current;
+  final String? savedIntent;
 
   @override
   State<Preview34QuantAgentRun> createState() => _AgentRunState();
 }
 
-class _AgentRunState extends State<Preview34QuantAgentRun> {
+class _AgentRunState extends State<Preview34QuantAgentRun>
+    with WidgetsBindingObserver {
   static const _roles = [
     'chief',
     'scout',
@@ -65,7 +69,7 @@ class _AgentRunState extends State<Preview34QuantAgentRun> {
   bool _closing = false;
   bool get _active => mounted && !_closing && widget.current();
   bool get _running => const ['queued', 'running'].contains(_job?['state']);
-  String? get _id => _job?['intent'] as String?;
+  String? get _id => (_job?['intent'] as String?) ?? widget.savedIntent;
   Map<String, Object> get _scope => {
         'provider': 'binance',
         'venue': 'spot',
@@ -85,13 +89,28 @@ class _AgentRunState extends State<Preview34QuantAgentRun> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (PreviewQuantResearchTransport.enabled && _eligible) {
-      unawaited(_request('list'));
+      unawaited(_request(widget.savedIntent == null ? 'list' : 'read'));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _closing = true;
+      _poll?.cancel();
+      final client = _client;
+      _client = null;
+      client?.close().ignore();
+      if (mounted) setState(() {});
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _closing = true;
     _poll?.cancel();
     _client?.close().ignore();
@@ -258,7 +277,8 @@ class _AgentRunState extends State<Preview34QuantAgentRun> {
             ? _map(backtest?['backtest'])
             : null;
     final terms = _map(analytics?['conditions']);
-    final canUse = PreviewQuantResearchTransport.enabled && _eligible;
+    final canUse =
+        PreviewQuantResearchTransport.enabled && _eligible && _active;
     Widget action(String key, String label, IconData icon, VoidCallback? run) =>
         PreviewAction(
             key: Key(key),
@@ -437,6 +457,25 @@ class _AgentRunState extends State<Preview34QuantAgentRun> {
                   ),
                 ],
               )),
+            ],
+            if (_map(session?['context'])?['experiment_sha256']
+                case final String experiment
+                when _job?['state'] == 'complete' &&
+                    _id != null &&
+                    _digest.hasMatch(experiment)) ...[
+              const SizedBox(height: 12),
+              Preview34QuantCashComparison(
+                experiment: experiment,
+                job: _id!,
+                call: (op, args) {
+                  final client = _client;
+                  if (!_active || client == null) {
+                    return Future.error(
+                        const PreviewQuantResearchError('unavailable'));
+                  }
+                  return client.request(op, {...args, 'intent': _id});
+                },
+              ),
             ],
             if (forward != null && forward.isNotEmpty) ...[
               const SizedBox(height: 12),

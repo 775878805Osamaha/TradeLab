@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 import zipfile
 
@@ -19,7 +20,9 @@ ALLOWED_NATIVE = ("libpython3.14.so", "libcrypto_python.so", "libssl_python.so")
 OFFICIAL = "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4"
 
 
-def host(app, *, full_replay=False, device_policy_test=False):
+def host(app, *, full_replay=False, device_policy_test=False, research=False):
+    if research and (not full_replay or device_policy_test):
+        raise ValueError("research requires the full Replay app host without directory instrumentation")
     if device_policy_test and (not full_replay or FULL_REPLAY_ID != _DEVICE_TEST_ID):
         raise ValueError("directory instrumentation requires its own authorized Android fixture identity")
     android = app / "android/app"
@@ -42,6 +45,10 @@ def host(app, *, full_replay=False, device_policy_test=False):
         ET.SubElement(application, "service", {tag + "name":
             "com.example.tradelab_flutter.PreviewFullReplayService",
             tag + "exported": "false", tag + "process": ":full_replay"})
+    if research:
+        ET.SubElement(application, "service", {tag + "name":
+            "com.example.tradelab_flutter.PreviewQuantResearchService",
+            tag + "exported": "false", tag + "process": ":quant_research"})
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
     target = android / "build.gradle.kts"
     data = target.read_text()
@@ -82,23 +89,36 @@ def host(app, *, full_replay=False, device_policy_test=False):
         (assets / trust_key.name).write_bytes(key_bytes)
 
 
-def binary(prefix, products, android, repo, *, full_replay=False):
+def binary(prefix, products, android, repo, *, full_replay=False, research=False):
+    if research and not full_replay:
+        raise ValueError("research requires the full Replay app host")
     sys.path.insert(0, str(repo / "quant_lab"))
     from runtime_probe.android_stage12_bundle import local_sources, elf_abi
     from runtime_probe.android_stage15_package import inspect
+    from runtime_probe.android_quant_payload import (SQLITE_EXTENSION, SQLITE_EXTENSION_SHA,
+        SQLITE_LIBRARY, SQLITE_LIBRARY_SHA, clean_upstream_runpath, research_sources, verify_sqlite_bytes)
     lib = android / "src/main/jniLibs/arm64-v8a"
     lib.mkdir(parents=True, exist_ok=True)
     assets = android / "src/main/assets"
     assets.mkdir(exist_ok=True)
     paths = {name: prefix / "lib" / name for name in ALLOWED_NATIVE}
     paths["libtradelab_pine.so"] = products / "libtradelab_pine.so"
+    if research:
+        sqlite = prefix / "lib" / SQLITE_LIBRARY
+        extension = prefix / "lib/python3.14" / SQLITE_EXTENSION
+        verify_sqlite_bytes(extension, SQLITE_EXTENSION_SHA, extension=True)
+        with TemporaryDirectory(prefix="tl-sqlite-lib-") as temp:
+            staged = Path(temp) / SQLITE_LIBRARY
+            staged.write_bytes(clean_upstream_runpath(sqlite))
+            verify_sqlite_bytes(staged, SQLITE_LIBRARY_SHA, extension=False)
+            shutil.copyfile(staged, lib / SQLITE_LIBRARY)
     if full_replay:
         paths["libtl_full_replay_jni.so"] = products / "libtl_full_replay_jni.so"
     # Extra engine-specific C is allowed only from the NDK build, never from owner data.
     for name in ("libtl_replay_tape.so", "libtl_checkpoint_bind.so"):
         if (products / name).is_file():
             paths[name] = products / name
-    allowed = set(paths) | {"libc.so", "libm.so", "libdl.so", "liblog.so", "libz.so", "libandroid.so", "libmediandk.so"}
+    allowed = set(paths) | ({SQLITE_LIBRARY} if research else set()) | {"libc.so", "libm.so", "libdl.so", "liblog.so", "libz.so", "libandroid.so", "libmediandk.so"}
     for name, source in paths.items():
         if elf_abi(source) != "arm64-v8a":
             raise ValueError("unexpected native library ABI")
@@ -115,7 +135,8 @@ def binary(prefix, products, android, repo, *, full_replay=False):
             raise ValueError("symlink in approved standard library")
         if (not path.is_file() or rel.parts[0] in ("test", "site-packages") or
                 "__pycache__" in rel.parts or path.suffix == ".pyc" or
-                (path.suffix == ".so" and path.name.startswith(("_test", "xx", "_xx", "_sqlite3")))):
+                (path.suffix == ".so" and (path.name.startswith(("_test", "xx", "_xx", "_sqlite3")) and
+                 not (research and rel.as_posix() == SQLITE_EXTENSION)))):
             continue
         if path.suffix == ".so":
             report = inspect(subprocess.check_output(["readelf", "-h", "-lW", "-n", "-d", "--wide", path],
@@ -146,6 +167,9 @@ def binary(prefix, products, android, repo, *, full_replay=False):
         trust_key = assets / "tl_history_owner_spki.der"
         if trust_key.is_file():
             mapping["modules/runtime_probe/tl_history_owner_sha256"] = hashlib.sha256(trust_key.read_bytes()).digest()
+    if research:
+        for key, source in research_sources(q).items():
+            mapping[key] = source.read_bytes()
     for path in sorted(q.glob("pine_*.py")):
         if not any(label in path.name for label in ("acceptance", "native_sources")) and path.is_file():
             mapping["modules/" + path.name] = path.read_bytes()
@@ -169,7 +193,7 @@ def binary(prefix, products, android, repo, *, full_replay=False):
     if archive.stat().st_size > 32 << 20:
         raise ValueError("preview compressed runtime budget exceeded")
     (assets / "tl_runtime.sha256").write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "\n")
-    print(f"Audited {len(paths)} ARM64 libraries and {len(mapping)} runtime files.")
+    print(f"Audited {len(paths) + int(research)} ARM64 libraries and {len(mapping)} runtime files.")
 
 
 def main():
@@ -180,11 +204,12 @@ def main():
     p.add_argument("--full-replay", action="store_true", help="synthetic Preview route only")
     p.add_argument("--device-policy-test", action="store_true",
                    help="generate separate Replay QA instrumented test sources; does not build")
+    p.add_argument("--research", action="store_true", help="opt-in fixed Android Quant worker and pinned SQLite payload")
     args = p.parse_args()
     app = args.repo.resolve() / "flutter_app"
-    host(app, full_replay=args.full_replay, device_policy_test=args.device_policy_test)
+    host(app, full_replay=args.full_replay, device_policy_test=args.device_policy_test, research=args.research)
     binary(args.prefix.resolve(), args.products.resolve(), app / "android/app", args.repo.resolve(),
-        full_replay=args.full_replay)
+        full_replay=args.full_replay, research=args.research)
 
 
 if __name__ == "__main__":

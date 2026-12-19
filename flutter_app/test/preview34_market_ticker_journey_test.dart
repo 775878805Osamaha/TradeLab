@@ -414,7 +414,8 @@ void main() {
     final sockets = <_TestSocket>[];
     var restCalls = 0;
     final requested = <Set<String>>[];
-    final origin = DateTime.now().millisecondsSinceEpoch - 3000;
+    var now = DateTime.utc(2025, 1, 1, 12).millisecondsSinceEpoch;
+    final origin = now - 3000;
     await tester.pumpWidget(MaterialApp(
       home: Preview34Shell(
         dark: false,
@@ -423,6 +424,7 @@ void main() {
         onLocale: (_) {},
         marketRefreshEnabled: true,
         marketTickerEnabled: true,
+        marketClock: () => DateTime.fromMillisecondsSinceEpoch(now, isUtc: true),
         statsLoader: (code) async {
           restCalls++;
           return PreviewMarketStat(code, 89, 1, origin);
@@ -460,7 +462,7 @@ void main() {
         of: by('preview34-price-BTCUSDT'), matching: find.byType(Text));
     expect(tester.widget<Text>(row).data, '89.00');
     sockets.first.input.add(tick(
-        'BTCUSDT', DateTime.now().millisecondsSinceEpoch + 20,
+        'BTCUSDT', now + 20,
         close: '93.75'));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
@@ -474,6 +476,7 @@ void main() {
     ]) {
       tester.binding.handleAppLifecycleStateChanged(state);
     }
+    now += 31000;
     await tester.pump(const Duration(seconds: 31));
     expect(sockets.first.retired, isTrue);
     expect(sockets, hasLength(1));
@@ -494,7 +497,13 @@ void main() {
         reason:
             'REST calls: $restCalls; health: ${tester.widget<Text>(health).data}');
     expect(requested.last, {'BTCUSDT', 'ETHUSDT'});
-    expect(tester.widget<Text>(row).data, '93.75');
+    expect(tester.widget<Text>(row).data, '89.00',
+        reason: 'Use an admitted REST snapshot, not the retired live quote');
+    expect(tester.widget<Text>(health).data, isNot(contains('price stream connected')));
+    sockets.last.input.add(tick('BTCUSDT', now, close: '95.00'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(row).data, '95.00');
     await tester.pumpWidget(const SizedBox.shrink());
     expect(tester.takeException(), isNull);
   });

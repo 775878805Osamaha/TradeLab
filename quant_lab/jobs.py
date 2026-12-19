@@ -94,9 +94,12 @@ class JobQueue:
             db.execute("CREATE INDEX IF NOT EXISTS research_jobs_claim "
                        "ON research_jobs(state, kind, created_at, job_id)")
 
+    def _connect(self):
+        return sqlite3.connect(self.path, timeout=10, isolation_level=None)
+
     @contextmanager
     def _transaction(self):
-        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        db = self._connect()
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys = ON")

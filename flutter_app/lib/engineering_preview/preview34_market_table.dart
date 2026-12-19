@@ -18,11 +18,11 @@ final class PreviewMarketStat {
     this.last,
     this.changePercent,
     this.closeTime,
-  ) : rollingWindow = null, book = null;
+  ) : rollingWindow = null, book = null, streamEventTime = null;
 
   const PreviewMarketStat._provider(
     this.symbol, this.last, this.changePercent, this.closeTime,
-    this.rollingWindow, this.book,
+    this.rollingWindow, this.book, this.streamEventTime,
   );
 
   final PreviewSpot24hWindow? rollingWindow;
@@ -30,9 +30,11 @@ final class PreviewMarketStat {
   final String symbol;
   final double last, changePercent;
   final int closeTime;
+  final int? streamEventTime;
+  static const streamMaxAgeMs = 5000, streamFutureSkewMs = 1000;
 
   static PreviewMarketStat decode(String expected, Object? data, int now,
-      {TradeSymbol? admission}) {
+      {TradeSymbol? admission, int? streamEventTime}) {
     final eligible = const {'BTCUSDT', 'ETHUSDT'}.contains(expected) ||
         (admission?.code == expected && admission!.admittedPublicSpotFeed);
     if (!eligible ||
@@ -45,6 +47,9 @@ final class PreviewMarketStat {
     final end = data['closeTime'];
     if (end is! int ||
         end <= 0 ||
+        (streamEventTime != null &&
+            (streamEventTime < end || streamEventTime > now + streamFutureSkewMs ||
+                now - end >= streamMaxAgeMs)) ||
         now - end > 90000 ||
         end - now > 5000 ||
         last == null ||
@@ -56,7 +61,8 @@ final class PreviewMarketStat {
       throw const FormatException('Ticker stale or malformed');
     }
     return PreviewMarketStat._provider(expected, last, pct, end,
-        PreviewSpot24hWindow._decode(data, end), PreviewSpotBook._decode(data));
+        PreviewSpot24hWindow._decode(data, end), PreviewSpotBook._decode(data),
+        streamEventTime);
   }
 
   /// Keep the compact watchlist readable without displaying an actual
@@ -68,10 +74,18 @@ final class PreviewMarketStat {
     return qualified.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
   }
 
-  bool freshAt(int now) => now - closeTime <= 90000 && closeTime - now <= 5000;
+  bool freshAt(int now) => now < freshnessDeadline &&
+      (streamEventTime != null
+          ? streamEventTime! - now <= streamFutureSkewMs
+          : closeTime - now <= 5000);
+
+  /// The socket's connection status is page-wide, but expiry belongs to
+  /// each symbol. Another symbol's events cannot extend this quote.
+  int get freshnessDeadline =>
+      closeTime + (streamEventTime == null ? 90001 : streamMaxAgeMs);
 
   int previewExpiryAt(int acceptedAt) =>
-      math.min(closeTime + 90001, acceptedAt + 10000);
+      math.min(freshnessDeadline, acceptedAt + 10000);
 }
 
 /// Best prices reported by the same Binance Spot ticker event or snapshot.

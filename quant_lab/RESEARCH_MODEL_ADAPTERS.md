@@ -60,3 +60,17 @@ require an isolated supervisory worker and are not verified by these changes.
   in-flight cancellation; metered dollar billing; provider-backed decisions
   within simulation; OpenAI Agents SDK integration (the SDK is not installed in
   the test environment).
+
+## Batch 04D: app capability inspection
+
+Quant Desk's Model Providers screen can explicitly ask its local research
+worker for the installed adapter policy using the read-only
+`provider_status` operation. This enumerates the same seven fixed transport
+contracts without reading credentials or contacting a vendor. The app can
+only accept an inspection-only policy: no credential inputs, no inference
+and a zero-token request allowance. That allowance is an application policy,
+not a provider charge limit. An unavailable worker or unexpected capability
+must not be shown as verified. The local Ollama index check remains a separate,
+bounded IPv4 loopback request; a listed model is not evidence of inference.
+Model options, credentials, metered budgets and authorizing network inference
+inside the Android app are not enabled by this inspection path.

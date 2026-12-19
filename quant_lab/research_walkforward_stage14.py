@@ -15,7 +15,6 @@ from lab import POLICY, acceptable, score, screen_rejections
 from market_data import load_dataset
 from pipeline import canonical
 from research_families import FAMILIES, catalog, positions, simulate_family
-from research_process_recovery_stage13 import prepare
 
 FOLDS = 4
 EMBARGO = 5  # Max registered persistence; no bars/inventory cross a scoring boundary.
@@ -443,6 +442,9 @@ def run(archives, acquired_utc, *, training_mode="anchored", compare_frozen=Fals
         include_training_trials=False):
     if datetime.fromisoformat(acquired_utc).utcoffset() != timezone.utc.utcoffset(None):
         raise ValueError("acquired timestamp must be explicit UTC")
+    # Archive acquisition belongs to the CLI, not the mobile evaluator.
+    from research_process_recovery_stage13 import prepare
+
     with TemporaryDirectory(prefix="omx-walkforward-stage14-") as tmp:
         csv, meta, planned, provenance = prepare(Path(tmp), archives, acquired_utc)
         development = load_dataset(csv, meta)

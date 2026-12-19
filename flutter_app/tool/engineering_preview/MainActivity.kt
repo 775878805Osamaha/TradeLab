@@ -87,6 +87,9 @@ class MainActivity : FlutterActivity() {
     private var receivingHistory = false
 
     private val fullReplay by lazy { PreviewFullReplayTransport(applicationContext) { install(); Unit } }
+    private val quantResearch by lazy {
+        PreviewFullReplayTransport(applicationContext, research = true) { install(); Unit }
+    }
 
     private val channelName = "tradelab.engineering33"
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -117,6 +120,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tradelab.preview.fullReplay")
             .setMethodCallHandler { call, reply -> fullReplay.handle(call, reply) }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "tradelab.preview.quantResearch")
+            .setMethodCallHandler { call, reply -> quantResearch.handle(call, reply) }
         MethodChannel(engine.dartExecutor.binaryMessenger, "tradelab.preview.ctraderLink")
             .setMethodCallHandler { call, reply ->
                 if (call.method == "verified") {
@@ -351,6 +356,7 @@ class MainActivity : FlutterActivity() {
         historyImport?.cancel()
         historyImport = null
         fullReplay.close()
+        quantResearch.close()
         super.onDestroy()
     }
 

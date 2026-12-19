@@ -299,8 +299,11 @@ final class Preview34TickerFeed {
         lease.batch ??= Timer(batchInterval, () {
           lease.batch = null;
           if (!_owns(lease) || !identical(lease.socket, socket)) return;
-          final latest =
-              Map<String, PreviewMarketStat>.unmodifiable(lease.pending);
+          final now = _clock();
+          final latest = Map<String, PreviewMarketStat>.unmodifiable({
+            for (final item in lease.pending.entries)
+              if (item.value.freshAt(now)) item.key: item.value,
+          });
           lease.pending.clear();
           if (latest.isNotEmpty) onBatch(latest);
         });

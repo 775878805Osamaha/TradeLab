@@ -22,7 +22,13 @@ import java.util.concurrent.Executors
 
 /** UI-side transport. One read and one write can be pending concurrently. */
 internal class PreviewFullReplayTransport(private val context: Context,
+        private val research: Boolean = false,
         private val installRuntime: () -> Unit) : Closeable {
+    private val workerType = if (research) PreviewQuantResearchService::class.java
+        else PreviewFullReplayService::class.java
+    private val processSuffix = if (research) ":quant_research" else ":full_replay"
+    private val maxIncomingBytes = if (research) 32767 else 32768
+    private val maxOutgoingBytes = if (research) 32768 else 1024
     private val main = Handler(Looper.getMainLooper())
     private val writer = Executors.newSingleThreadExecutor()
     private val reader = Executors.newSingleThreadExecutor()
@@ -166,7 +172,8 @@ internal class PreviewFullReplayTransport(private val context: Context,
     }
 
     private fun denied(reply: MethodChannel.Result, stage: String? = null) {
-        reply.error("PREVIEW_FULL_REPLAY_UNAVAILABLE", null, stage)
+        reply.error(if (research) "PREVIEW_QUANT_RESEARCH_UNAVAILABLE"
+            else "PREVIEW_FULL_REPLAY_UNAVAILABLE", null, stage)
     }
     private fun workerDied(lease: Lease) {
         if (quarantined === lease) {
@@ -258,18 +265,22 @@ internal class PreviewFullReplayTransport(private val context: Context,
 
     private fun startupGate(): String? {
         if (closed) return "channel_closed"
-        if (context.packageName != "com.tradelab.engineeringpreview34") return "app_identity"
+        if (context.packageName != "com.tradelab.engineeringpreview34" &&
+            (!research || context.packageName != "com.tradelab.integratedpreview.ctrader"))
+            return "app_identity"
         if (android.os.Build.VERSION.SDK_INT < 28) return "android_api"
         if (android.os.Build.SUPPORTED_64_BIT_ABIS.firstOrNull() != "arm64-v8a" ||
             !android.os.Process.is64Bit()) return "android_abi"
         if (!java.io.File(context.applicationInfo.nativeLibraryDir,
                 "libtl_full_replay_jni.so").isFile) return "packaged_jni"
+        if (research && !java.io.File(context.applicationInfo.nativeLibraryDir,
+                "libsqlite3_python.so").isFile) return "research_sqlite_runtime"
         val valid = runCatching {
             @Suppress("DEPRECATION")
             val info = context.packageManager.getServiceInfo(
-                ComponentName(context, PreviewFullReplayService::class.java), 0)
+                ComponentName(context, workerType), 0)
             !info.exported && info.enabled && info.packageName == context.packageName &&
-                info.processName == context.packageName + ":full_replay"
+                info.processName == context.packageName + processSuffix
         }.getOrDefault(false)
         return if (valid) null else "service_manifest"
     }
@@ -301,7 +312,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
                 if (!installed) { retire(lease); return@post }
                 lease.startup = "service_bind"
                 lease.attached = try {
-                    context.bindService(Intent(context, PreviewFullReplayService::class.java),
+                    context.bindService(Intent(context, workerType),
                         lease.connection, Context.BIND_AUTO_CREATE)
                 } catch (_: Exception) { false }
                 if (!lease.attached) retire(lease)
@@ -346,7 +357,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
                 while (true) {
                     val c = lease.input.read()
                     if (c == 10) break
-                    require(c >= 0 && out.size() < 32768)
+                    require(c >= 0 && out.size() < maxIncomingBytes)
                     out.write(c)
                 }
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
@@ -367,9 +378,9 @@ internal class PreviewFullReplayTransport(private val context: Context,
         val line = args["line"] as? String ?: return denied(reply)
         if (lease == null || args.keys != setOf("generation", "line") ||
             args["generation"] != lease.generation || !lease.ready || lease.retiring || lease.pendingWrite != null ||
-            line.length > 1023 || line.contains('\r') || line.contains('\n')) return denied(reply)
+            line.length >= maxOutgoingBytes || line.contains('\r') || line.contains('\n')) return denied(reply)
         val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
-        if (bytes.size > 1024) return denied(reply)
+        if (bytes.size > maxOutgoingBytes) return denied(reply)
         lease.pendingWrite = reply
         writer.execute {
             val success = try {

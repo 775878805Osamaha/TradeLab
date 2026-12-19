@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 
 import '../pine_runtime/pine_workspace.dart';
@@ -9,19 +11,21 @@ import 'preview34_closed_candles.dart';
 import 'preview34_quant_agent_run.dart';
 import 'preview34_quant_research_transport.dart';
 import 'preview34_ui.dart';
+import 'preview34_session.dart';
 import 'preview_deep_backtest.dart';
 
-/// Desktop qualification on the same Quant Desk, not a standalone app.
-/// The fixed workspace and archive configuration are supplied by the
-/// owner/runner; neither can be entered or overwritten from this screen.
+/// Quant Desk reuses the local editor and the host-admitted history catalog.
+/// Desktop qualification remains separately opt-in.
 class Preview34QuantLocalResearch extends StatefulWidget {
   const Preview34QuantLocalResearch({super.key, required this.current});
 
   final bool Function() current;
-  static const _workspace =
-      String.fromEnvironment('TRADELAB_RESEARCH_PINE_WORKSPACE');
+  static const _workspace = String.fromEnvironment(
+    'TRADELAB_RESEARCH_PINE_WORKSPACE',
+  );
   static bool get available =>
-      PreviewQuantResearchTransport.enabled && _workspace.startsWith('/');
+      PreviewQuantResearchTransport.enabled &&
+      (Platform.isAndroid || _workspace.startsWith('/'));
 
   @override
   State<Preview34QuantLocalResearch> createState() => _LocalResearchState();
@@ -32,7 +36,9 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
   List<PineWorkspaceScript> _strategies = const [];
   PineWorkspaceScript? _strategy;
   _Archive? _archive;
-  bool _loading = false, _problem = false;
+  List<_SavedResearch> _saved = const [];
+  bool _loading = false;
+  String? _problem;
   bool get _active => mounted && widget.current();
 
   @override
@@ -52,36 +58,64 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
     if (!_active || _loading || !Preview34QuantLocalResearch.available) return;
     setState(() {
       _loading = true;
-      _problem = false;
+      _problem = null;
     });
     try {
-      final store =
-          PineWorkspaceStore(File(Preview34QuantLocalResearch._workspace));
-      final workspace = await store.load();
+      final workspace = Platform.isAndroid
+          ? await NativePreview34PineSession.loadResearchScripts()
+          : await PineWorkspaceStore(
+              File(Preview34QuantLocalResearch._workspace),
+            ).load();
       if (!_active) return;
       final worker = await PreviewQuantResearchTransport.launch();
       try {
-        final catalog = await worker.request('catalog');
-        final archive = _Archive.decode(catalog);
+        final scripts = workspace.scripts
+            .where((script) =>
+                script.kind == PineLaneKind.strategy && script.inputs.isEmpty)
+            .toList();
+        final bySource = {
+          for (final script in scripts)
+            sha256.convert(utf8.encode(script.source)).toString(): script,
+        };
+        final catalogued = (await worker.request('list'))['jobs'];
+        if (catalogued is! List || catalogued.length > 32) {
+          throw const FormatException('Unbounded research history');
+        }
+        final saved = [
+          for (final row in catalogued)
+            if (_SavedResearch.decode(row, bySource) case final run?) run,
+        ];
+        _Archive? archive;
+        String? issue;
+        try {
+          archive = _Archive.decode(await worker.request('catalog'));
+        } on PreviewQuantResearchError catch (error) {
+          issue = error.code;
+        }
         if (!_active) return;
         setState(() {
           _strategy = null;
-          _strategies = workspace.scripts
-              .where((script) =>
-                  script.kind == PineLaneKind.strategy && script.inputs.isEmpty)
-              .toList();
+          _strategies = scripts;
           _archive = archive;
-          final back = archive.end
-              .subtract(Duration(milliseconds: 2400 * archive.frame));
-          _start.text =
-              _utc(back.isAfter(archive.start) ? back : archive.start);
-          _end.text = _utc(archive.end);
+          _problem = issue;
+          _saved = saved;
+          if (archive != null) {
+            final back = archive.end
+                .subtract(Duration(milliseconds: 2400 * archive.frame));
+            _start.text =
+                _utc(back.isAfter(archive.start) ? back : archive.start);
+            _end.text = _utc(archive.end);
+          }
         });
       } finally {
         await worker.close();
       }
-    } on Object {
-      if (_active) setState(() => _problem = true);
+    } on Object catch (error) {
+      if (_active)
+        setState(
+          () => _problem =
+              error is PreviewQuantResearchError ? error.code : 'unavailable',
+        );
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -113,113 +147,201 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
     final range = archive == null ? null : _range(archive);
     Widget time(String key, String label, TextEditingController controller) =>
         TextField(
-            key: Key(key),
-            controller: controller,
-            keyboardType: TextInputType.datetime,
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: label),
-            onChanged: (_) => setState(() {}));
+          key: Key(key),
+          controller: controller,
+          keyboardType: TextInputType.datetime,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(labelText: label),
+          onChanged: (_) => setState(() {}),
+        );
     return Scaffold(
-        backgroundColor: palette.surface,
-        body: SafeArea(
-            child: Column(
+      backgroundColor: palette.surface,
+      body: SafeArea(
+        child: Column(
           children: [
             PreviewChromeBar(
-                title: l('مختبر البحث المحلي', 'Local research lab'),
-                actions: [
-                  PreviewAction(
-                      label: l('رجوع', 'Back'),
-                      icon: Icons.arrow_back,
-                      onPressed: () => Navigator.pop(context))
-                ]),
+              title: l('مختبر البحث المحلي', 'Local research lab'),
+              actions: [
+                PreviewAction(
+                  label: l('رجوع', 'Back'),
+                  icon: Icons.arrow_back,
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
             Expanded(
-                child: ListView(
-              key: const Key('quant-app-research-setup'),
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (_loading) const LinearProgressIndicator(),
-                if (_problem) ...[
-                  Text(l('تعذّر فتح الأرشيف المؤهّل أو مكتبة Pine المحلية.',
-                      'Could not open the admitted archive or the local Pine library.')),
-                  PreviewAction(
+              child: ListView(
+                key: const Key('quant-app-research-setup'),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_loading) const LinearProgressIndicator(),
+                  if (_problem != null) ...[
+                    Text(switch (_problem) {
+                      'runtime_unqualified' => l(
+                          'محرك البحث الأصلي غير مؤهّل في هذه النسخة.',
+                          'Native research is not qualified in this build.',
+                        ),
+                      'archive_not_admitted' => l(
+                          'لا يوجد أرشيف تاريخي معتمد للبحث على هذا الجهاز.',
+                          'No admitted research archive is available on this device.',
+                        ),
+                      'worker_busy' => l(
+                          'عامل البحث مشغول. أغلق الجلسة الأخرى ثم أعد المحاولة.',
+                          'The worker is busy. Close the other session and retry.',
+                        ),
+                      _ => l(
+                          'تعذّر فتح الأرشيف المؤهّل أو مكتبة Pine المحلية.',
+                          'Could not open the admitted archive or the local Pine library.',
+                        ),
+                    }),
+                    PreviewAction(
                       label: l('أعد المحاولة', 'Retry'),
                       showLabel: true,
-                      onPressed: _loading ? null : () => unawaited(_load())),
-                ],
-                if (archive != null && !_problem) ...[
-                  WorkbenchSurface(
+                      onPressed: _loading ? null : () => unawaited(_load()),
+                    ),
+                  ],
+                  if (_saved.isNotEmpty) ...[
+                    PreviewHeading(title: l('جلسات محفوظة', 'Saved sessions')),
+                    for (final run in _saved)
+                      PreviewRow(
+                        key: ValueKey('quant-saved-research-${run.intent}'),
+                        title: run.script.title,
+                        subtitle:
+                            '${run.archive.symbol} · ${run.archive.interval} · ${_utc(run.archive.start)}',
+                        trailing: const Icon(Icons.folder_open_outlined),
+                        onTap: !_active || _loading
+                            ? null
+                            : () => unawaited(Navigator.push<void>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => Preview34QuantAgentRun(
+                                    script: run.script,
+                                    savedIntent: run.intent,
+                                    window: (
+                                      start: run.archive.start,
+                                      end: run.archive.end
+                                    ),
+                                    archiveHash: run.archive.hash,
+                                    symbol: run.archive.symbol,
+                                    interval: run.archive.interval,
+                                    current: () => _active,
+                                  ),
+                                ))),
+                      ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (archive != null && _problem == null) ...[
+                    WorkbenchSurface(
                       highlight: true,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           PreviewHeading(
-                              title: l('السوق والأرشيف', 'Market and archive'),
-                              subtitle:
-                                  '${archive.symbol} · ${archive.interval} · Binance Spot'),
-                          Text(archive.synthetic
-                              ? l('بيانات اختبار اصطناعية',
-                                  'Synthetic test data')
-                              : l('أرشيف مغلق ثبّته المضيف؛ لا أسعار مباشرة.',
-                                  'Host-pinned closed archive; not live quotes.')),
-                          time('quant-local-from', l('من UTC', 'From UTC'),
-                              _start),
+                            title: l('السوق والأرشيف', 'Market and archive'),
+                            subtitle:
+                                '${archive.symbol} · ${archive.interval} · Binance Spot',
+                          ),
+                          Text(
+                            archive.synthetic
+                                ? l(
+                                    'بيانات اختبار اصطناعية',
+                                    'Synthetic test data',
+                                  )
+                                : l(
+                                    'أرشيف مغلق ثبّته المضيف؛ لا أسعار مباشرة.',
+                                    'Host-pinned closed archive; not live quotes.',
+                                  ),
+                          ),
                           time(
-                              'quant-local-to',
-                              l('إلى UTC (غير شامل)', 'To UTC (exclusive)'),
-                              _end),
+                            'quant-local-from',
+                            l('من UTC', 'From UTC'),
+                            _start,
+                          ),
+                          time(
+                            'quant-local-to',
+                            l('إلى UTC (غير شامل)', 'To UTC (exclusive)'),
+                            _end,
+                          ),
                           if (range == null)
-                            Text(l('اختر 400 إلى 2400 شمعة كاملة ضمن الأرشيف.',
-                                'Choose 400–2,400 complete candles within this archive.')),
+                            Text(
+                              l(
+                                'اختر 400 إلى 2400 شمعة كاملة ضمن الأرشيف.',
+                                'Choose 400–2,400 complete candles within this archive.',
+                              ),
+                            ),
                         ],
-                      )),
-                  const SizedBox(height: 12),
-                  PreviewHeading(
-                      title: l('اختر استراتيجية Pine محفوظة',
-                          'Choose a saved Pine strategy')),
-                  if (_strategies.isEmpty)
-                    Text(l('لا توجد استراتيجية بمعاملات افتراضية.',
-                        'No saved strategy with default inputs.')),
-                  for (final script in _strategies)
-                    PreviewAction(
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    PreviewHeading(
+                      title: l(
+                        'اختر استراتيجية Pine محفوظة',
+                        'Choose a saved Pine strategy',
+                      ),
+                    ),
+                    if (_strategies.isEmpty)
+                      Text(
+                        l(
+                          'لا توجد استراتيجية بمعاملات افتراضية.',
+                          'No saved strategy with default inputs.',
+                        ),
+                      ),
+                    for (final script in _strategies)
+                      PreviewAction(
                         key: ValueKey('quant-local-strategy-${script.id}'),
                         label: script.title,
                         size: 48,
                         showLabel: true,
                         selected: identical(script, strategy),
-                        onPressed: () => setState(() => _strategy = script)),
-                  const SizedBox(height: 12),
-                  PreviewAction(
-                    key: const Key('quant-local-open-run'),
-                    label: l('افتح جلسة البحث', 'Open research session'),
-                    icon: Icons.insights_outlined,
-                    size: 48,
-                    showLabel: true,
-                    selected: true,
-                    onPressed: strategy == null || range == null || !_active
-                        ? null
-                        : () => unawaited(Navigator.push<void>(
-                            context,
-                            MaterialPageRoute(
-                                builder: (_) => Preview34QuantAgentRun(
+                        onPressed: () => setState(() => _strategy = script),
+                      ),
+                    const SizedBox(height: 12),
+                    PreviewAction(
+                      key: const Key('quant-local-open-run'),
+                      label: l('افتح جلسة البحث', 'Open research session'),
+                      icon: Icons.insights_outlined,
+                      size: 48,
+                      showLabel: true,
+                      selected: true,
+                      onPressed: strategy == null || range == null || !_active
+                          ? null
+                          : () => unawaited(
+                                Navigator.push<void>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => Preview34QuantAgentRun(
                                       script: strategy,
                                       window: range,
                                       archiveHash: archive.hash,
                                       symbol: archive.symbol,
                                       interval: archive.interval,
                                       current: () => _active,
-                                    )))),
-                  ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                    ),
+                  ],
                 ],
-              ],
-            )),
+              ),
+            ),
           ],
-        )));
+        ),
+      ),
+    );
   }
 }
 
 final class _Archive {
-  const _Archive(this.symbol, this.interval, this.hash, this.frame, this.start,
-      this.end, this.synthetic);
+  const _Archive(
+    this.symbol,
+    this.interval,
+    this.hash,
+    this.frame,
+    this.start,
+    this.end,
+    this.synthetic,
+  );
   final String symbol, interval, hash;
   final int frame;
   final DateTime start, end;
@@ -250,7 +372,65 @@ final class _Archive {
     }
     final start = DateTime.fromMillisecondsSinceEpoch(from, isUtc: true);
     final end = DateTime.fromMillisecondsSinceEpoch(until, isUtc: true);
-    return _Archive(symbol as String, interval, hash, frame, start, end,
-        archive['data_classification'] == 'synthetic_test');
+    return _Archive(
+      symbol as String,
+      interval,
+      hash,
+      frame,
+      start,
+      end,
+      archive['data_classification'] == 'synthetic_test',
+    );
+  }
+}
+
+// A saved phase may be reopened after the archive is removed. Restarting an
+// incomplete phase still requires the worker to re-admit the original archive.
+final class _SavedResearch {
+  const _SavedResearch(this.intent, this.script, this.archive);
+  final String intent;
+  final PineWorkspaceScript script;
+  final _Archive archive;
+
+  static _SavedResearch? decode(
+      Object? raw, Map<String, PineWorkspaceScript> scripts) {
+    if (raw is! Map<String, dynamic> ||
+        !const ['queued', 'running', 'paused', 'complete', 'blocked', 'failed']
+            .contains(raw['state']) ||
+        const [
+          'qualification',
+          'holdout_read',
+          'risk_approval',
+          'paper_eligible',
+          'execution_allowed',
+          'live_order_authority'
+        ].any((key) => raw[key] != false)) {
+      return null;
+    }
+    final intent = raw['intent'], scope = raw['scope'];
+    final script = scripts[raw['source_sha256']];
+    if (script == null ||
+        intent is! String ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(intent) ||
+        scope is! Map<String, dynamic> ||
+        scope['provider'] != 'binance' ||
+        scope['venue'] != 'spot') return null;
+    try {
+      return _SavedResearch(
+          intent,
+          script,
+          _Archive.decode({
+            'archive': {
+              'symbol': scope['symbol'],
+              'timeframe_ms': scope['timeframe_ms'],
+              'first_open_ms': scope['start_ms'],
+              'end_ms': scope['end_ms'],
+              'archive_sha256': raw['archive_sha256'],
+              'data_classification': raw['data_classification'],
+            }
+          }));
+    } on Object {
+      return null;
+    }
   }
 }

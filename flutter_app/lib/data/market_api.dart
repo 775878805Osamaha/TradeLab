@@ -1,5 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show HttpDate;
+import 'dart:io' show HttpDate, SocketException;
 
 import 'package:http/http.dart' as http;
 
@@ -525,48 +526,87 @@ class MarketApi {
       throw const MarketDataException('Unsupported Desk symbol');
     }
     final now = clock ?? () => DateTime.now().millisecondsSinceEpoch;
-    final request = http.Request('GET', Uri.https('data-api.binance.vision',
-      '/api/v3/ticker/bookTicker', {'symbol': symbol}))
+    // Recovery is limited to two GETs on the same market-data-only origin.
+    // A previous observation is never a fallback for this requested quote.
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await _readBinanceDeskQuote(symbol, now);
+      } on Object catch (error) {
+        if (attempt != 0 ||
+            !(error is TimeoutException ||
+                error is SocketException ||
+                error is _TransientDeskBookResponse)) {
+          if (error is TimeoutException ||
+              error is SocketException ||
+              error is _TransientDeskBookResponse) {
+            throw const MarketDataException('Public order book did not respond');
+          }
+          rethrow;
+        }
+        // The production client honors the attempt's abort trigger before
+        // this delay; never let a slow body overlap the recovery request.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+    }
+  }
+
+  Future<MarketQuote> _readBinanceDeskQuote(
+      String symbol, int Function() now) async {
+    final abort = Completer<void>();
+    final request = http.AbortableRequest('GET', Uri.https('data-api.binance.vision',
+      '/api/v3/ticker/bookTicker', {'symbol': symbol}), abortTrigger: abort.future)
       ..followRedirects = false
       ..headers['Accept'] = 'application/json'
       ..headers['Cache-Control'] = 'no-cache';
-    final response = await _client.send(request).timeout(const Duration(seconds: 8));
-    if (response.statusCode != 200) {
-      throw const MarketDataException('Public order book unavailable');
-    }
-    final rawDate = response.headers['date'];
-    final age = int.tryParse(response.headers['age'] ?? '0');
-    if (rawDate == null || age == null || age < 0 || age > 30) {
-      throw const MarketDataException('Missing or stale public book observation');
-    }
-    final stamp = HttpDate.parse(rawDate).millisecondsSinceEpoch;
-    final body = await (() async {
+    Future<MarketQuote> read() async {
+      final response = await _client.send(request);
+      if (abort.isCompleted) throw const MarketDataException('Expired public L1 request');
+      if (const {502, 503, 504}.contains(response.statusCode)) {
+        throw const _TransientDeskBookResponse();
+      }
+      if (response.statusCode != 200) {
+        throw const MarketDataException('Public order book unavailable');
+      }
+      final rawDate = response.headers['date'];
+      final age = int.tryParse(response.headers['age'] ?? '0');
+      if (rawDate == null || age == null || age < 0 || age > 30) {
+        throw const MarketDataException('Missing or stale public book observation');
+      }
+      final stamp = HttpDate.parse(rawDate).millisecondsSinceEpoch;
       final bytes = <int>[];
       await for (final chunk in response.stream) {
+        if (abort.isCompleted) throw const MarketDataException('Expired public L1 stream');
         if (bytes.length + chunk.length > 8192) {
           throw const FormatException('Oversized public book observation');
         }
         bytes.addAll(chunk);
       }
-      return jsonDecode(utf8.decode(bytes));
-    })().timeout(const Duration(seconds: 8));
-    final observedAge = now() - stamp;
-    if (observedAge < 0 || observedAge > 30000 ||
-        body is! Map || body['symbol'] != symbol) {
-      throw const MarketDataException('Unqualified public book observation');
-    }
-    double price(String name) {
-      final value = body[name] is String ? double.tryParse(body[name] as String) : null;
-      if (value == null || !value.isFinite || value <= 0) {
-        throw const FormatException('Invalid public L1 field');
+      final body = jsonDecode(utf8.decode(bytes));
+      final observedAge = now() - stamp;
+      if (observedAge < 0 || observedAge > 30000 ||
+          body is! Map || body['symbol'] != symbol) {
+        throw const MarketDataException('Unqualified public book observation');
       }
-      return value;
+      double price(String name) {
+        final value = body[name] is String ? double.tryParse(body[name] as String) : null;
+        if (value == null || !value.isFinite || value <= 0) {
+          throw const FormatException('Invalid public L1 field');
+        }
+        return value;
+      }
+      final bid = price('bidPrice'), ask = price('askPrice');
+      if (ask < bid) throw const FormatException('Crossed public book');
+      return MarketQuote(symbol: symbol, source: TradeSource.binance,
+        bid: bid, ask: ask, timestampMs: stamp,
+        bidUnits: price('bidQty'), askUnits: price('askQty'));
     }
-    final bid = price('bidPrice'), ask = price('askPrice');
-    if (ask < bid) throw const FormatException('Crossed public book');
-    return MarketQuote(symbol: symbol, source: TradeSource.binance,
-      bid: bid, ask: ask, timestampMs: stamp,
-      bidUnits: price('bidQty'), askUnits: price('askQty'));
+    // A single deadline spans headers AND body, unlike separate phase
+    // deadlines; timeout/invalid input retires the attempt even mid-stream.
+    try {
+      return await read().timeout(const Duration(seconds: 4));
+    } finally {
+      abort.complete();
+    }
   }
 
   Future<List<MarketBar>> binanceCandles({required String symbol,
@@ -736,4 +776,8 @@ void validateBars(List<MarketBar> bars) {
     }
     lastTime = bar.timestamp;
   }
+}
+
+final class _TransientDeskBookResponse implements Exception {
+  const _TransientDeskBookResponse();
 }

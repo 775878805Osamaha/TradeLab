@@ -13,13 +13,13 @@ from pipeline import arabic_report, canonical, development, scope
 
 
 class LocalLab:
-    def __init__(self, root):
+    def __init__(self, root, *, queue_factory=JobQueue):
         self.root=Path(root)
         self.root.mkdir(mode=0o700,parents=True,exist_ok=True)
         mode=self.root.lstat().st_mode
         if not stat.S_ISDIR(mode) or mode & 0o077 or self.root.stat().st_uid != os.getuid():
             raise ValueError("worker directory must be owner-only (mode 0700)")
-        self.queue=JobQueue(self.root/"jobs.sqlite")
+        self.queue=queue_factory(self.root/"jobs.sqlite")
 
     def strategy_registry(self):
         """Open the owner-local draft registry without starting a worker."""
@@ -70,7 +70,7 @@ class LocalLab:
         target=self.root/key
         # Publish a fully written content-addressed file without replacing an
         # existing artifact even if two workers produce identical output.
-        with NamedTemporaryFile(dir=self.root,delete=False) as temp:
+        with NamedTemporaryFile(dir=self.root, prefix=".desk-artifact-", delete=False) as temp:
             try:
                 temp.write(blob)
                 temp.flush()
@@ -91,8 +91,11 @@ class LocalLab:
     def get(self, key, *,max_bytes=MAX_BYTES):
         if len(key)!=64 or any(c not in "0123456789abcdef" for c in key):
             raise ValueError("invalid artifact identifier")
-        fd=os.open(self.root/key,os.O_RDONLY | os.O_NOFOLLOW)
+        fd=os.open(self.root/key,os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         with os.fdopen(fd,"rb") as f:
+            data = os.fstat(f.fileno())
+            if not stat.S_ISREG(data.st_mode) or data.st_size > max_bytes:
+                raise ValueError("artifact integrity check failed")
             blob=f.read(max_bytes+1)
         if len(blob)>max_bytes or sha256(blob).hexdigest()!=key:
             raise ValueError("artifact integrity check failed")

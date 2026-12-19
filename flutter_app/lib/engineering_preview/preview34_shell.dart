@@ -139,6 +139,7 @@ class _Preview34ShellState extends State<Preview34Shell>
   Timer? _scopeDelay;
   late final _ticker = Preview34TickerFeed(
     open: widget.tickerOpener ?? openPreviewTickerSocket,
+    clock: () => widget.marketClock().millisecondsSinceEpoch,
     onBatch: _acceptTickerBatch,
     onState: _tickerStatusChanged,
   );
@@ -177,7 +178,7 @@ class _Preview34ShellState extends State<Preview34Shell>
     if (fresh.isEmpty) return;
     setState(() => _quotes.addAll(fresh));
     for (final item in fresh.entries) {
-      _expireQuote(item.key, Duration(milliseconds: item.value.closeTime + 90001 - now));
+      _expireQuote(item.key, Duration(milliseconds: item.value.freshnessDeadline - now));
     }
   }
 
@@ -534,7 +535,7 @@ class _Preview34ShellState extends State<Preview34Shell>
       if (prior != null && prior.closeTime > quote.closeTime) return;
       setState(() => _quotes[symbol.code] = quote);
       final expiry = widget.marketRefreshEnabled
-          ? quote.closeTime + 90001
+          ? quote.freshnessDeadline
           : quote.previewExpiryAt(now);
       _expireQuote(symbol.code, Duration(milliseconds: expiry - now));
     }

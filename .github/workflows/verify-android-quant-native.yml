@@ -1,0 +1,56 @@
+name: Verify TradeLab Android Quant native payload (no APK)
+
+on:
+  pull_request:
+    paths:
+      - 'flutter_app/tool/engineering_preview/**'
+      - 'quant_lab/**'
+      - '.github/workflows/verify-android-quant-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Obtain the exact official Android NDK and CPython
+        run: |
+          set -euo pipefail
+          gate="$RUNNER_TEMP/tl-quant-native"
+          mkdir -m 700 "$gate"
+          cd "$gate"
+          curl --proto '=https' -fsSL --retry 2 --max-time 240 \
+            https://dl.google.com/android/repository/android-ndk-r27d-linux.zip -o ndk.zip
+          echo '601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9  ndk.zip' | sha256sum -c
+          unzip -q ndk.zip 'android-ndk-r27d/source.properties' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/bin/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/lib/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/*'
+          rm ndk.zip
+          curl --proto '=https' -fsSL --retry 2 --max-time 120 \
+            https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz \
+            -o cpython.tar.gz
+          echo '7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  cpython.tar.gz' | sha256sum -c
+          tar -xzf cpython.tar.gz
+      - name: Compile and audit the opt-in Android research payload without APK
+        run: |
+          set -euo pipefail
+          gate="$RUNNER_TEMP/tl-quant-native"
+          bash flutter_app/tool/engineering_preview/verify_android_quant_native.sh \
+            "$gate/android-ndk-r27d" "$gate/prefix" "$gate/evidence" | tee "$gate/compile-and-audit.log"
+      - name: Upload static ABI and host-side audit evidence only
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-quant-native-evidence-no-apk
+          path: |
+            ${{ runner.temp }}/tl-quant-native/compile-and-audit.log
+            ${{ runner.temp }}/tl-quant-native/evidence/*-abi-evidence.json
+          if-no-files-found: error

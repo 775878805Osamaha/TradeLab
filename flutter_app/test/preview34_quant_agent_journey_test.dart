@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_local_research.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
 
 void main() {
   final locale = Platform.environment['TRADELAB_04C_RENDER_LANGUAGE'] ?? 'en';
@@ -156,6 +157,23 @@ void main() {
         final list = by('quant-agent-scroll');
         final scrollable =
             find.descendant(of: list, matching: find.byType(Scrollable));
+        await tester.scrollUntilVisible(by('quant-run-cash'), 250,
+            scrollable: scrollable);
+        await until(() => buttonReady('quant-run-cash'));
+        await tap('quant-run-cash');
+        await until(() => by('quant-cash-forward-zero').evaluate().isNotEmpty);
+        await capture(30, '07-cash-comparison');
+        final ledger = by('quant-cash-forward-zero');
+        await tester.ensureVisible(ledger);
+        await tester.tap(ledger);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 380));
+        await until(
+            () => find.byType(PreviewDeepEquityCurve).evaluate().isNotEmpty);
+        await capture(26, '08-cash-ledger');
+        navigator.pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 380));
         await tester.scrollUntilVisible(by('quant-agent-analytics'), 280,
             scrollable: scrollable);
         await tester.pumpAndSettle();

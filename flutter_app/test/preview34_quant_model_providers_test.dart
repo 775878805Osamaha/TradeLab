@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_model_providers.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_research_transport.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 
 class _LoopbackFixture extends HttpOverrides {
@@ -26,7 +27,76 @@ class _LoopbackFixture extends HttpOverrides {
         };
 }
 
+Map<String, dynamic> _workerReply() => {
+      'schema': 'tradelab.quant.provider-policy.v1',
+      'providers': <String, dynamic>{
+        for (final p in QuantModelProvider.values)
+          p.name: p == QuantModelProvider.ollama
+              ? 'local_unverified'
+              : 'remote_disabled',
+      },
+      'inference_allowed': false,
+      'credential_inputs_allowed': false,
+      'request_token_limit': 0,
+    };
+
 void main() {
+  test('actual Flutter to CPython worker returns the seven inspection policies',
+      () async {
+    final policy = await QuantProviderWorkerPolicy.check();
+    expect(policy.admitted, QuantModelProvider.values.toSet());
+  }, skip: !PreviewQuantResearchTransport.enabled);
+
+  test('strictly decodes only inspection-only policies for all seven adapters',
+      () {
+    final reply = _workerReply();
+    expect(QuantProviderWorkerPolicy.decode(reply).admitted,
+        QuantModelProvider.values.toSet());
+    for (final change in [
+      {'inference_allowed': true},
+      {'credential_inputs_allowed': true},
+      {'request_token_limit': 1},
+      {'request_token_limit': 0.0},
+      {
+        'providers': {'ollama': 'local_unverified'}
+      },
+      {'key': 'must-not-be-present'},
+    ]) {
+      expect(() => QuantProviderWorkerPolicy.decode({...reply, ...change}),
+          throwsFormatException);
+    }
+  });
+
+  testWidgets('worker policy check is explicit and failure clears prior proof',
+      (tester) async {
+    var checks = 0, catalog = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Preview34QuantModelProviderScreen(
+        checkLocal: () async {
+          catalog++;
+          throw StateError('no Ollama probe was requested');
+        },
+        checkWorker: () async {
+          if (++checks > 1) throw Exception('not ready');
+          return QuantProviderWorkerPolicy.decode(_workerReply());
+        },
+      ),
+    ));
+    final check = find.byKey(const ValueKey('quant-provider-worker-check'));
+    expect(checks, 0);
+    await tester.ensureVisible(check);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(checks, 1);
+    expect(find.textContaining('Request limit: 0 tokens'), findsOneWidget);
+    await tester.ensureVisible(check);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(checks, 2);
+    expect(catalog, 0);
+    expect(find.textContaining('Request limit: 0 tokens'), findsNothing);
+    expect(find.textContaining('no authorization changed'), findsOneWidget);
+  });
   final visual = Platform.environment['TRADELAB_PROVIDER_RENDER'];
   if (visual != null) {
     for (final language in ['ar', 'en']) {
@@ -58,6 +128,9 @@ void main() {
           home: RepaintBoundary(
             key: key,
             child: Preview34QuantModelProviderScreen(
+                checkWorker: PreviewQuantResearchTransport.enabled
+                    ? QuantProviderWorkerPolicy.check
+                    : null,
                 checkLocal: () async => QuantOllamaProbeResult(
                     QuantOllamaProbeStatus.unavailable,
                     const Duration(milliseconds: 25),
@@ -65,7 +138,29 @@ void main() {
           ),
         ));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('quant-ollama-check')));
+        if (PreviewQuantResearchTransport.enabled) {
+          final check =
+              find.byKey(const ValueKey('quant-provider-worker-check'));
+          await tester.ensureVisible(check);
+          await tester.runAsync(() async {
+            await tester.tap(check);
+            final end = Stopwatch()..start();
+            while (end.elapsed < const Duration(seconds: 10) &&
+                !find
+                    .textContaining(
+                        language == 'ar' ? 'حد الطلب: 0' : 'Request limit: 0')
+                    .tryEvaluate()) {
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+              await tester.pump();
+            }
+          });
+          expect(
+              find.textContaining(
+                  language == 'ar' ? 'حد الطلب: 0' : 'Request limit: 0'),
+              findsOneWidget);
+        } else {
+          await tester.tap(find.byKey(const ValueKey('quant-ollama-check')));
+        }
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await tester.runAsync(() async {

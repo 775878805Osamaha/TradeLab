@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../widgets/trade_design_system.dart';
+import 'preview34_quant_research_transport.dart';
 import 'preview34_ui.dart';
 
 /// This surface checks local availability without invoking inference. Remote
@@ -21,6 +22,46 @@ enum QuantModelProvider {
 
   const QuantModelProvider(this.label);
   final String label;
+}
+
+/// A capability check against the same worker as Quant Desk. Success proves
+/// nothing about model execution, credentials, server identity or billing.
+final class QuantProviderWorkerPolicy {
+  const QuantProviderWorkerPolicy._(this.admitted);
+  final Set<QuantModelProvider> admitted;
+
+  static QuantProviderWorkerPolicy decode(Map<String, dynamic> reply) {
+    final rows = reply['providers'];
+    if (reply.length != 5 ||
+        reply['schema'] != 'tradelab.quant.provider-policy.v1' ||
+        reply['inference_allowed'] != false ||
+        reply['credential_inputs_allowed'] != false ||
+        reply['request_token_limit'] is! int ||
+        reply['request_token_limit'] != 0 ||
+        rows is! Map<String, dynamic> ||
+        rows.length != QuantModelProvider.values.length) {
+      throw const FormatException('Invalid provider policy');
+    }
+    for (final provider in QuantModelProvider.values) {
+      final expected = provider == QuantModelProvider.ollama
+          ? 'local_unverified'
+          : 'remote_disabled';
+      if (rows[provider.name] != expected) {
+        throw const FormatException('Invalid provider capability');
+      }
+    }
+    return QuantProviderWorkerPolicy._(
+        Set.unmodifiable(QuantModelProvider.values));
+  }
+
+  static Future<QuantProviderWorkerPolicy> check() async {
+    final worker = await PreviewQuantResearchTransport.launch();
+    try {
+      return decode(await worker.request('provider_status'));
+    } finally {
+      await worker.close();
+    }
+  }
 }
 
 enum QuantOllamaProbeStatus {
@@ -123,8 +164,13 @@ class QuantOllamaProbe {
 }
 
 class Preview34QuantModelProviderScreen extends StatefulWidget {
-  const Preview34QuantModelProviderScreen({super.key, this.checkLocal});
+  const Preview34QuantModelProviderScreen({
+    super.key,
+    this.checkLocal,
+    this.checkWorker,
+  });
   final Future<QuantOllamaProbeResult> Function()? checkLocal;
+  final Future<QuantProviderWorkerPolicy> Function()? checkWorker;
 
   @override
   State<Preview34QuantModelProviderScreen> createState() =>
@@ -137,6 +183,27 @@ class _Preview34QuantModelProviderScreenState
   final _history = <QuantOllamaProbeResult>[];
   String? _modelForInspection;
   bool _checking = false;
+  bool _checkingWorker = false;
+  bool _workerFailed = false;
+  QuantProviderWorkerPolicy? _workerPolicy;
+
+  Future<void> _checkWorker() async {
+    if (_checkingWorker) return;
+    setState(() {
+      _checkingWorker = true;
+      _workerFailed = false;
+      _workerPolicy = null;
+    });
+    try {
+      final outcome =
+          await (widget.checkWorker ?? QuantProviderWorkerPolicy.check)();
+      if (mounted) setState(() => _workerPolicy = outcome);
+    } on Object {
+      if (mounted) setState(() => _workerFailed = true);
+    } finally {
+      if (mounted) setState(() => _checkingWorker = false);
+    }
+  }
 
   Future<void> _check() async {
     if (_checking) return;
@@ -261,6 +328,41 @@ class _Preview34QuantModelProviderScreenState
                         'Adapters exist in the Python worker. Remote connection, credentials and budget are not enabled in the app.'),
                   ),
                 ),
+                if (widget.checkWorker != null ||
+                    PreviewQuantResearchTransport.enabled) ...[
+                  const SizedBox(height: 12),
+                  WorkbenchSurface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PreviewHeading(
+                          title: label(
+                              'إعداد عامل البحث', 'Research worker policy'),
+                          subtitle: _workerFailed
+                              ? label(
+                                  'تعذّر التحقق من إعداد العامل؛ لم يتغير أي تصريح.',
+                                  'Worker policy unavailable; no authorization changed.')
+                              : _workerPolicy == null
+                                  ? label('الفحص لا يرسل طلبًا إلى المزودين.',
+                                      'Checks do not contact any model provider.')
+                                  : label(
+                                      'الاستدلال وإدخال الاعتماد معطلان. حد الطلب: 0 رمز.',
+                                      'Inference and credential inputs disabled. Request limit: 0 tokens.'),
+                        ),
+                        const SizedBox(height: 8),
+                        PreviewAction(
+                          key: const ValueKey('quant-provider-worker-check'),
+                          label: _checkingWorker
+                              ? label('جارٍ التحقق', 'Checking policy')
+                              : label('تحقق من إعداد العامل',
+                                  'Check worker policy'),
+                          showLabel: true,
+                          onPressed: _checkingWorker ? null : _checkWorker,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 for (final provider in QuantModelProvider.values)
                   if (provider != QuantModelProvider.ollama)
                     Padding(
@@ -269,8 +371,14 @@ class _Preview34QuantModelProviderScreenState
                         child: PreviewHeading(
                           title: provider.label,
                           size: PreviewHeadingSize.compact,
-                          subtitle: label(
-                              'غير متاح داخل التطبيق', 'Unavailable in app'),
+                          subtitle: _workerPolicy?.admitted
+                                      .contains(provider) ==
+                                  true
+                              ? label(
+                                  'الموصل مسجّل لدى العامل؛ الاتصال الخارجي معطّل.',
+                                  'Adapter registered with worker; external connection disabled.')
+                              : label('غير متاح داخل التطبيق',
+                                  'Unavailable in app'),
                         ),
                       ),
                     ),

@@ -18,6 +18,7 @@ internal object PreviewReplayDirectory {
     private const val MODE_MASK = 4095 // 07777, including special mode bits
     private const val WRITE_BY_OTHERS = 2 // 0002
     private const val NAME = "synthetic-full-replay-v1"
+    private const val RESEARCH_NAME = "quant-desk-research-v1"
 
     private fun directory(stat: StructStat): StructStat {
         require(OsConstants.S_ISDIR(stat.st_mode)) // lstat does not follow the leaf
@@ -29,7 +30,11 @@ internal object PreviewReplayDirectory {
             first.st_dev == second.st_dev && first.st_ino == second.st_ino
 
     fun prepare(dataDirectory: File, noBackupDirectory: File, uid: Int,
-        phase: (Int) -> Unit): File {
+        phase: (Int) -> Unit): File =
+        prepare(dataDirectory, noBackupDirectory, uid, research = false, phase = phase)
+
+    fun prepare(dataDirectory: File, noBackupDirectory: File, uid: Int,
+        research: Boolean, phase: (Int) -> Unit): File {
         phase(PATH)
         val app = dataDirectory.canonicalFile
         val root = File(app, "no_backup")
@@ -43,7 +48,7 @@ internal object PreviewReplayDirectory {
         require(appStat.st_mode and WRITE_BY_OTHERS == 0 &&
             rootStat.st_mode and WRITE_BY_OTHERS == 0)
 
-        val state = File(root, NAME)
+        val state = File(root, if (research) RESEARCH_NAME else NAME)
         phase(CREATE)
         try {
             Os.mkdir(state.path, OWNER_ONLY)

@@ -3,6 +3,7 @@
 #include <jni.h>
 #include <stdio.h>
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <unistd.h>
 
 /* The dedicated worker process admits one claim and invokes both entrypoints
@@ -45,11 +46,17 @@ static int initialize_quietly(PyConfig *config) {
 
 /* Fixed codes only: 1 config, 2 CPython init, 3 bridge import,
  * 4 private workspace/authentication setup. No Python errors cross JNI. */
-JNIEXPORT jint JNICALL
-Java_com_example_tradelab_1flutter_PreviewFullReplayService_bootstrapFixedSynthetic(
-        JNIEnv *env, jobject receiver, jstring home, jstring modules, jstring state,
-        jint inbound, jint outbound) {
-    (void)receiver;
+static int bootstrap(JNIEnv *env, jstring home, jstring modules, jstring state,
+                     jint inbound, jint outbound, int research) {
+    // Android gives the service an independent process. Bound cumulative CPU
+    // there, not the UI or Replay processes. Respect stricter inherited limits.
+    if (research) {
+        struct rlimit limit;
+        if (getrlimit(RLIMIT_CPU, &limit)) return 1;
+        if (limit.rlim_max > 120) limit.rlim_max = 120;
+        if (limit.rlim_cur > limit.rlim_max) limit.rlim_cur = limit.rlim_max;
+        if (setrlimit(RLIMIT_CPU, &limit)) return 1;
+    }
     const char *h = (*env)->GetStringUTFChars(env, home, NULL);
     const char *m = (*env)->ExceptionCheck(env) ? NULL : (*env)->GetStringUTFChars(env, modules, NULL);
     const char *s = (*env)->ExceptionCheck(env) ? NULL : (*env)->GetStringUTFChars(env, state, NULL);
@@ -70,12 +77,13 @@ Java_com_example_tradelab_1flutter_PreviewFullReplayService_bootstrapFixedSynthe
             && b > 0 && b < (int)sizeof(native) && c > 0 && c < (int)sizeof(synthetic)
             && !PyStatus_Exception(PyConfig_SetBytesString(&cfg, &cfg.home, h))
             && one_path(&cfg, stdlib) && one_path(&cfg, native)
-            && one_path(&cfg, synthetic) && one_path(&cfg, m);
+            && (research || one_path(&cfg, synthetic)) && one_path(&cfg, m);
         if (configured) {
             rc = 2; /* interpreter init */
             if (initialize_quietly(&cfg)) {
                 rc = 3; /* Python entrypoint import and callable */
-                PyObject *module = PyImport_ImportModule("replay_lab.full_context_android");
+                PyObject *module = PyImport_ImportModule(research
+                    ? "desk_agent_android" : "replay_lab.full_context_android");
                 PyObject *function = module ? PyObject_GetAttrString(module, "prepare_fixed") : NULL;
                 if (function && PyCallable_Check(function)) {
                     rc = 4; /* locked private workspace and authenticated scope */
@@ -94,6 +102,22 @@ Java_com_example_tradelab_1flutter_PreviewFullReplayService_bootstrapFixedSynthe
     if (m) (*env)->ReleaseStringUTFChars(env, modules, m);
     if (h) (*env)->ReleaseStringUTFChars(env, home, h);
     return rc;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_example_tradelab_1flutter_PreviewFullReplayService_bootstrapFixedSynthetic(
+        JNIEnv *env, jobject receiver, jstring home, jstring modules, jstring state,
+        jint inbound, jint outbound) {
+    (void)receiver;
+    return bootstrap(env, home, modules, state, inbound, outbound, 0);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_example_tradelab_1flutter_PreviewFullReplayService_bootstrapResearch(
+        JNIEnv *env, jobject receiver, jstring home, jstring modules, jstring state,
+        jint inbound, jint outbound) {
+    (void)receiver;
+    return bootstrap(env, home, modules, state, inbound, outbound, 1);
 }
 
 JNIEXPORT jint JNICALL

@@ -18,6 +18,7 @@ fun main() {
         val alias = Files.createSymbolicLink(tmp.resolve("android-system-alias"), app)
         val uid = Os.lstat(app.toString()).st_uid
         val state = root.resolve(NAME)
+        val research = root.resolve("quant-desk-research-v1")
         val outside = Files.createDirectory(tmp.resolve("outside"))
         val marker = Files.writeString(outside.resolve("keep"), "untouched")
         var phase = 0
@@ -41,6 +42,16 @@ fun main() {
         println("PASS aliased trusted framework root; existing 0755 repaired to 0700")
         check(open() == state.toFile() && Os.chmodCalls == 1 && Os.openCount == 0)
         println("PASS unchanged existing private directory")
+        fun openResearch() = PreviewReplayDirectory.prepare(
+            alias.toFile(), alias.resolve("no_backup").toFile(), uid, research = true,
+        ) { phase = it }
+        check(openResearch().toPath() == research &&
+            Os.lstat(research.toString()).st_mode and 4095 == 448 && !Files.isSameFile(state, research))
+        println("PASS research directory is private and separate from Replay")
+        Files.delete(research)
+        Files.createSymbolicLink(research, outside)
+        denied("research leaf symlink", PreviewReplayDirectory.PATH) { openResearch() }
+        Files.delete(research)
         denied("backup outside context", PreviewReplayDirectory.PATH) { open(app, outside) }
         Files.delete(state)
         Files.move(root, app.resolve("saved"))

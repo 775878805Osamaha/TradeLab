@@ -96,6 +96,35 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('live freshness expires by symbol and is rechecked at batch publication',
+      (tester) async {
+    var now = _now;
+    final socket = _Socket();
+    final batches = <Map<String, PreviewMarketStat>>[];
+    final feed = Preview34TickerFeed(
+      clock: () => now,
+      onBatch: batches.add,
+      onState: (_, __) {},
+      open: (_, __) async => socket,
+    );
+    feed.start(Preview34TickerPlan([btc, sol]));
+    await tester.pump();
+    socket.incoming.add(tick('BTCUSDT', now));
+    await tester.pump(const Duration(milliseconds: 500));
+    final bitcoin = batches.single['BTCUSDT']!;
+    expect(bitcoin.streamEventTime, _now);
+    expect(bitcoin.freshAt(bitcoin.closeTime + 4999), isTrue);
+    expect(bitcoin.freshAt(bitcoin.closeTime + 5000), isFalse);
+    now = _now + 4500;
+    socket.incoming.add(tick('BTCUSDT', now));
+    now = _now + 9500; // Clock advances before the buffered batch is emitted.
+    socket.incoming.add(tick('SOLUSDT', now));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(batches.last.keys, ['SOLUSDT']);
+    feed.dispose();
+    await tester.pump();
+  });
+
   testWidgets(
       'a retired handshake denial blocks scope changes until explicit retry',
       (tester) async {

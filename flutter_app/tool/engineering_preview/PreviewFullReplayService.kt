@@ -14,7 +14,12 @@ import android.util.Log
 import java.io.File
 
 /** Only generated for the separately installed Preview host. Not an isolated UID. */
-class PreviewFullReplayService : Service() {
+open class PreviewFullReplayService : Service() {
+    protected open val research = false
+    private val ownsProcess: Boolean
+        get() = android.os.Build.VERSION.SDK_INT >= 28 &&
+            Application.getProcessName() == packageName +
+                (if (research) ":quant_research" else ":full_replay")
     private val main = Handler(Looper.getMainLooper())
     private var claim: Claim? = null
     private val endpoint = Messenger(Handler(Looper.getMainLooper()) { msg ->
@@ -38,6 +43,8 @@ class PreviewFullReplayService : Service() {
         @Volatile var workerReady = false
         var samplingPss = false
         var pssLastStartedMs: Long? = null
+        var researchWallLimit: Runnable? = null
+        var researchMemoryCheck: Runnable? = null
     }
 
     private fun messageGeneration(msg: Message): String? =
@@ -69,7 +76,9 @@ class PreviewFullReplayService : Service() {
         try {
             next.client.binder.linkToDeath(next.death, 0)
             claim = next
-            Thread({ runWorker(next, inbound, outbound) }, "preview-full-replay").start()
+            if (research) armResearchLimits(next)
+            Thread({ runWorker(next, inbound, outbound) },
+                if (research) "preview-quant-research" else "preview-full-replay").start()
         } catch (_: Exception) {
             runCatching { inbound.close() }
             runCatching { outbound.close() }
@@ -77,6 +86,37 @@ class PreviewFullReplayService : Service() {
             claim = next
             retire(next)
         }
+    }
+
+    // The research worker has one claim per process. Poll VM+native PSS off
+    // the main Looper. This is an observed ceiling, not RLIMIT_AS: ART may
+    // reserve more virtual address space than the complete physical budget.
+    private fun armResearchLimits(owner: Claim) {
+        val wall = Runnable { retire(owner) }
+        owner.researchWallLimit = wall
+        main.postDelayed(wall, RESEARCH_WALL_MS)
+        val check = object : Runnable {
+            override fun run() {
+                if (claim !== owner || owner.retiring) return
+                try {
+                    Thread({
+                        val direct = runCatching { android.os.Debug.getPss() }.getOrDefault(0L)
+                        val kib = if (direct > 0L) direct else runCatching {
+                            val info = android.os.Debug.MemoryInfo()
+                            android.os.Debug.getMemoryInfo(info)
+                            info.totalPss.toLong()
+                        }.getOrDefault(0L)
+                        main.post {
+                            if (claim !== owner || owner.retiring) return@post
+                            if (kib <= 0L || kib > RESEARCH_MAX_PSS_KIB) retire(owner)
+                            else main.postDelayed(this, RESEARCH_PSS_SAMPLE_MS)
+                        }
+                    }, "preview-research-memory").start()
+                } catch (_: RuntimeException) { retire(owner) }
+            }
+        }
+        owner.researchMemoryCheck = check
+        main.postDelayed(check, RESEARCH_PSS_SAMPLE_MS)
     }
 
     private fun samplePss(msg: Message) {
@@ -132,6 +172,8 @@ class PreviewFullReplayService : Service() {
     private fun retire(current: Claim) {
         if (claim !== current || current.retiring) return
         current.retiring = true
+        current.researchWallLimit?.let { main.removeCallbacks(it) }
+        current.researchMemoryCheck?.let { main.removeCallbacks(it) }
         runCatching { current.client.binder.unlinkToDeath(current.death, 0) }
         // The client first drops its pipe endpoints. Allow an orderly EOF to
         // release the worker's authenticated store, but bound a hung runtime.
@@ -139,8 +181,7 @@ class PreviewFullReplayService : Service() {
     }
 
     private fun terminateWorkerProcess() {
-        if (android.os.Build.VERSION.SDK_INT >= 28 &&
-            Application.getProcessName() == packageName + ":full_replay") {
+        if (ownsProcess) {
             Process.killProcess(Process.myPid())
         }
     }
@@ -151,9 +192,7 @@ class PreviewFullReplayService : Service() {
     }
 
     override fun onBind(intent: Intent): IBinder? =
-        if (android.os.Build.VERSION.SDK_INT >= 28 &&
-            Application.getProcessName() == packageName + ":full_replay") endpoint.binder
-        else null
+        if (ownsProcess) endpoint.binder else null
 
     private fun runWorker(current: Claim, inbound: ParcelFileDescriptor, outbound: ParcelFileDescriptor) {
         var stage = WORKER_PAYLOAD
@@ -166,15 +205,20 @@ class PreviewFullReplayService : Service() {
             val payload = File(noBackupFilesDir, "engineering33/runtime-" + expected)
             require(File(payload, ".verified").readText() == expected)
             stage = WORKER_DIRECTORY
-            val state = PreviewReplayDirectory.prepare(dataDir, noBackupFilesDir, Process.myUid()) {
-                stage = it
-            }
+            val state = PreviewReplayDirectory.prepare(
+                dataDir, noBackupFilesDir, Process.myUid(), research = research,
+            ) { stage = it }
             stage = WORKER_LOAD
             System.loadLibrary("python3.14")
+            if (research) System.loadLibrary("sqlite3_python")
             System.loadLibrary("tl_full_replay_jni")
             stage = WORKER_PY_CONFIG
-            val native = bootstrapFixedSynthetic(File(payload, "python").absolutePath,
-                File(payload, "modules").absolutePath, state.path, inbound.fd, outbound.fd)
+            val home = File(payload, "python").absolutePath
+            val modules = File(payload, "modules").absolutePath
+            val native = if (research) {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                bootstrapResearch(home, modules, state.path, inbound.fd, outbound.fd)
+            } else bootstrapFixedSynthetic(home, modules, state.path, inbound.fd, outbound.fd)
             if (native != 0) {
                 stage = when (native) {
                     2 -> WORKER_PY_INIT
@@ -201,7 +245,8 @@ class PreviewFullReplayService : Service() {
             if (failure) {
                 // A closed numeric vocabulary; never exception text, paths, fd
                 // numbers, capabilities, tokens, or data entered by the owner.
-                Log.w("TradeLabReplay", "preview_full_replay_stage=$stage")
+                Log.w(if (research) "TradeLabResearch" else "TradeLabReplay",
+                    if (research) "preview_research_stage=$stage" else "preview_full_replay_stage=$stage")
                 if (!acknowledged) startupFailureReported =
                     acknowledge(current.client, current.generation, false, stage)
             }
@@ -219,9 +264,14 @@ class PreviewFullReplayService : Service() {
 
     private external fun bootstrapFixedSynthetic(home: String, modules: String, state: String,
         inbound: Int, outbound: Int): Int
+    private external fun bootstrapResearch(home: String, modules: String, state: String,
+        inbound: Int, outbound: Int): Int
     private external fun runFixedSynthetic(admitted: Boolean): Int
 
     companion object {
+        private const val RESEARCH_WALL_MS = 180_000L
+        private const val RESEARCH_PSS_SAMPLE_MS = 2_000L
+        private const val RESEARCH_MAX_PSS_KIB = 256L * 1024L
         internal const val START = 1
         internal const val START_ACK = 2
         internal const val STOP = 3
@@ -245,4 +295,10 @@ class PreviewFullReplayService : Service() {
         internal const val GENERATION = "generation"
         private val TOKEN = Regex("[a-f0-9-]{36}")
     }
+}
+
+
+// Separate process and Binder identity; there is no alternate APK or engine.
+class PreviewQuantResearchService : PreviewFullReplayService() {
+    override val research = true
 }

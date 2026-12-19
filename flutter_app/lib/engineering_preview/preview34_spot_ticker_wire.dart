@@ -58,8 +58,8 @@ final class Preview34TickerWire {
   final Preview34TickerPlan plan;
   final _accepted = <String, ({int event, int window})>{};
 
-  static const maxAgeMs = 5000;
-  static const futureSkewMs = 1000;
+  static const maxAgeMs = PreviewMarketStat.streamMaxAgeMs;
+  static const futureSkewMs = PreviewMarketStat.streamFutureSkewMs;
 
   PreviewMarketStat? decode(Object? payload, int utcNowMs) {
     if (payload is! String ||
@@ -117,6 +117,7 @@ final class Preview34TickerWire {
       },
       utcNowMs,
       admission: symbol,
+      streamEventTime: event,
     );
     if (quote.rollingWindow == null) {
       throw const FormatException(

@@ -217,6 +217,18 @@ class NativePreview34PineSession implements Preview34PineSession {
     );
   }
 
+  /// Read the same atomically published editor snapshot as the chart, without
+  /// creating an interpreter or taking the Replay lease.
+  static Future<PineWorkspaceSnapshot> loadResearchScripts() async {
+    if (!Platform.isAndroid) throw UnsupportedError('Android preview required');
+    final paths = await _platform.invokeMapMethod<String, String>('install');
+    final work = paths?['work'];
+    if (work == null || !work.startsWith('/')) {
+      throw StateError('Local workspace unavailable');
+    }
+    return PineWorkspaceStore(File("$work/editor.json")).load();
+  }
+
   /// Allows Settings to open the local download tool without starting a
   /// strategy/workspace manager. The caller must await worker disposal.
   static Future<Preview34PublicHistoryWorker> startPublicHistory() async {
