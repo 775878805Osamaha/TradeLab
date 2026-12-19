@@ -161,6 +161,11 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
     );
   }
 
+  // Keep the sign, decimal separator and percent mark with the value
+  // inside Arabic sentences. This affects screen text only, not the journal
+  // or its machine-readable export.
+  String _ltrValue(Object? value) => '\u2066$value\u2069';
+
   String _auditText(List<LedgerEntry> records) {
     if (widget.service.journal.error != null) {
       return l('تعذّرت مراجعة القيود.', 'Unable to reconcile journal entries.');
@@ -175,13 +180,13 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
           ? '—'
           : '${(100 * audit.profitable / audit.closed).toStringAsFixed(1)}%';
       return l(
-        'مفتوحة: ${audit.open} · مغلقة: ${audit.closed}\n'
-            'إجمالي الربح والخسارة: ${audit.gross}\n'
-            'رسوم الإغلاقات المسجلة: ${audit.recordedClosedFees}\n'
-            'صافي المحقق: ${audit.net}\n'
-            'الإغلاقات بعد الرسوم: ${audit.profitable} رابحة · ${audit.losing} خاسرة · ${audit.breakEven} تعادل · نسبة الربح: $rate\n'
-            'شراء: ${audit.long.closed} مغلقة · رسوم ${audit.long.fees} · صافي ${audit.long.net}\n'
-            'بيع: ${audit.short.closed} مغلقة · رسوم ${audit.short.fees} · صافي ${audit.short.net}\n'
+        'مفتوحة: ${_ltrValue(audit.open)} · مغلقة: ${_ltrValue(audit.closed)}\n'
+            'إجمالي الربح والخسارة: ${_ltrValue(audit.gross)}\n'
+            'رسوم الإغلاقات المسجلة: ${_ltrValue(audit.recordedClosedFees)}\n'
+            'صافي المحقق: ${_ltrValue(audit.net)}\n'
+            'الإغلاقات بعد الرسوم: ${_ltrValue(audit.profitable)} رابحة · ${_ltrValue(audit.losing)} خاسرة · ${_ltrValue(audit.breakEven)} تعادل · نسبة الربح: ${_ltrValue(rate)}\n'
+            'شراء: ${_ltrValue(audit.long.closed)} مغلقة · رسوم ${_ltrValue(audit.long.fees)} · صافي ${_ltrValue(audit.long.net)}\n'
+            'بيع: ${_ltrValue(audit.short.closed)} مغلقة · رسوم ${_ltrValue(audit.short.fees)} · صافي ${_ltrValue(audit.short.net)}\n'
             'القيود المحلية فقط؛ لا يتضمن أسعار المراكز المفتوحة أو أوامر وقف أو موافقة مخاطر.',
         'Open: ${audit.open} · Closed: ${audit.closed}\n'
             'Gross P/L: ${audit.gross}\n'
@@ -355,11 +360,14 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
                       return PreviewRow(
                         key: ValueKey('preview34-paper-position-${entry.id}'),
                         title:
-                            '$side · ${entry.quantity} @ ${entry.entryPrice}',
+                            l(
+                              '$side · ${_ltrValue('${entry.quantity} @ ${entry.entryPrice}')}',
+                              '$side · ${entry.quantity} @ ${entry.entryPrice}',
+                            ),
                         subtitle: open
                             ? l('مفتوح · إغلاق تجريبي', 'Open · Simulate close')
                             : l(
-                                'مغلق @ ${entry.exitPrice} · الربح/الخسارة: ${entry.realizedPnl}',
+                                'مغلق @ ${_ltrValue(entry.exitPrice)} · الربح/الخسارة: ${_ltrValue(entry.realizedPnl)}',
                                 'Closed @ ${entry.exitPrice} · P/L: ${entry.realizedPnl}',
                               ),
                         onTap: !_working && !journal.busy && journal.error == null

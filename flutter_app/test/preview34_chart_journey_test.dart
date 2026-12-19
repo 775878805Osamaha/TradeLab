@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/binance_trade_range.dart';
@@ -18,6 +19,8 @@ import 'package:tradelab_flutter/engineering_preview/preview34_ctrader.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_paper_journal.dart';
+import 'package:tradelab_flutter/paper/paper_journal_controller.dart';
 import 'package:tradelab_flutter/paper/paper_journal_store.dart';
 import 'package:tradelab_flutter/paper/paper_ledger.dart';
 import 'package:tradelab_flutter/paper/paper_trade_service.dart';
@@ -187,6 +190,37 @@ final class _FailingReplaySession implements Preview34PineSession {
 }
 
 void main() {
+
+  testWidgets('Arabic paper audit keeps negative signs and percent with values',
+      (tester) async {
+    const symbol = TradeSymbol(
+      'BTCUSDT', 'Bitcoin', InstrumentKind.crypto, TradeSource.binance,
+    );
+    final store = _ChartPaperStore();
+    await store.add(const LedgerEntry(
+      id: 0, accountKey: 'local:guest', kind: LedgerKind.closedTrade,
+      timestampMs: 1700000000000, symbol: 'BTCUSDT', side: PaperSide.buy,
+      quantity: 1, entryPrice: 100, exitPrice: 101, fee: 2.5,
+    ));
+    final quotes = _ChartPaperQuotes();
+    final journal = PaperJournalController(store: store);
+    addTearDown(journal.dispose);
+    await journal.useAccount(null);
+    final service = PaperTradeService(quotes: quotes, journal: journal);
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: Scaffold(body: Preview34PaperJournal(symbol: symbol, service: service)),
+    ));
+    await tester.tap(find.text('مراجعة الدفتر'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('صافي المحقق: \u2066-1.5\u2069'), findsOneWidget);
+    expect(find.textContaining('نسبة الربح: \u20660.0%\u2069'), findsOneWidget);
+    expect(find.textContaining('الربح/الخسارة: \u2066-1.5\u2069'), findsOneWidget);
+    expect(quotes.reads, 0);
+  });
+
   final env = Platform.environment;
   final hasNative = [
     'TRADELAB_PINE_BRIDGE',
