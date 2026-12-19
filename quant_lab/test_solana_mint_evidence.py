@@ -461,5 +461,108 @@ class AccountAuthorityEvidenceTest(unittest.TestCase):
             self.assertEqual(json.loads(good.stdout), inspect_authorities())
 
 
+def run_review(mint=None, *, with_largest=False, accounts=None, **override):
+    raw = lambda document: json.dumps(document, separators=(",", ":")).encode()
+    mint_raw = raw(fixture() if mint is None else mint)
+    largest_raw = raw(largest_fixture()) if with_largest else None
+    accounts_raw = None if accounts is None else raw(accounts)
+    pins = dict(expected_mint_sha256=sha256(mint_raw).hexdigest(), expected_mint=MINT,
+                expected_cluster="devnet", expected_source="research_capture",
+                evaluation_ms=2000, max_age_ms=1000, largest_capture=largest_raw,
+                expected_largest_sha256=None if largest_raw is None
+                else sha256(largest_raw).hexdigest(), accounts_capture=accounts_raw,
+                expected_accounts_sha256=None if accounts_raw is None
+                else sha256(accounts_raw).hexdigest())
+    return seam.review_experimental_authorities(mint_raw, **(pins | override))
+
+
+class ExperimentalAuthorityReviewTest(unittest.TestCase):
+    def assert_blocked(self, result):
+        self.assertEqual(result["decision"], "blocked_no_authority")
+        for key in ("qualification", "risk_approval", "paper_eligible", "execution_allowed",
+                    "finality_attested", "live_order_authority"):
+            self.assertIs(result[key], False)
+
+    def test_present_authorities_separately_and_combined(self):
+        for mint_address, freeze_address, expected in (
+            (AUTHORITY, None, ["mint_authority_present"]),
+            (None, AUTHORITY, ["freeze_authority_present"]),
+            (AUTHORITY, AUTHORITY, ["mint_authority_present", "freeze_authority_present"]),
+            (None, None, []),
+        ):
+            doc = fixture()
+            info = doc["response"]["result"]["value"]["data"]["parsed"]["info"]
+            info.update(mintAuthority=mint_address, freezeAuthority=freeze_address)
+            result = run_review(doc)
+            self.assertEqual(result["disqualification_reasons"], expected)
+            self.assertEqual(result["finding"],
+                             "disqualifying_observations" if expected else "insufficient_evidence")
+            self.assertEqual(result["unknown_reasons"], ["developer_concentration_unverified"])
+            self.assert_blocked(result)
+
+    def test_unknown_is_not_observed_safety_under_missing_stale_or_token2022(self):
+        missing = fixture()
+        missing["response"]["result"]["value"] = None
+        unsupported = fixture()
+        unsupported["response"]["result"]["value"]["owner"] = TOKEN_2022
+        for doc, settings in [(missing, {}), (unsupported, {}), (fixture(), {"evaluation_ms": 2001})]:
+            result = run_review(doc, **settings)
+            self.assertEqual(result["finding"], "insufficient_evidence")
+            self.assertEqual(result["disqualification_reasons"], [])
+            self.assertEqual(result["unknown_reasons"], [
+                "mint_authority_unknown", "freeze_authority_unknown", "developer_concentration_unverified",
+            ])
+            self.assert_blocked(result)
+
+    def test_nearly_all_supply_under_an_authority_is_not_developer_evidence(self):
+        doc = fixture()
+        info = doc["response"]["result"]["value"]["data"]["parsed"]["info"]
+        info["mintAuthority"] = info["freezeAuthority"] = None
+        for accounts in (None, authorities_fixture()):
+            result = run_review(doc, with_largest=True, accounts=accounts)
+            self.assertEqual(result["finding"], "insufficient_evidence")
+            self.assertEqual(result["disqualification_reasons"], [])
+            self.assertEqual(result["checks"][-1], {
+                "rule": "developer_concentration", "outcome": "unavailable",
+                "experimental_threshold_bps": 400, "observed_developer_share": None,
+            })
+            context = result["observational_context"]
+            self.assertEqual(context["use"], "record_only_not_developer_evidence")
+            self.assertEqual(context["accounts_capture_sha256"] is None, accounts is None)
+            self.assert_blocked(result)
+
+    def test_no_future_unpinned_or_ambiguous_optional_context(self):
+        for kwargs in ({"expected_mint_sha256": "0"*64}, {"evaluation_ms": 999},
+                       {"accounts": authorities_fixture()},
+                       {"with_largest": True, "expected_largest_sha256": "0"*64},
+                       {"with_largest": True, "expected_largest_sha256": None}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                run_review(**kwargs)
+        other_slot = authorities_fixture()
+        other_slot["response"]["result"]["context"]["slot"] = 23
+        with self.assertRaises(ValueError):
+            run_review(with_largest=True, accounts=other_slot)
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"),
+                         "safe POSIX capture open required")
+    def test_explicit_cli_review_is_deterministic_and_duplicate_rejected(self):
+        raw = json.dumps(fixture(), separators=(",", ":")).encode()
+        with TemporaryDirectory() as tmp:
+            file = Path(tmp) / "capture"
+            file.write_bytes(raw)
+            command = [sys.executable, seam.__file__, "--capture", str(file),
+                       "--sha256", sha256(raw).hexdigest(), "--mint", MINT,
+                       "--cluster", "devnet", "--source", "research_capture",
+                       "--evaluation-ms", "2000", "--max-age-ms", "1000",
+                       "--review-experimental-rules"]
+            a, b = (subprocess.run(command, capture_output=True, text=True,
+                                   timeout=3, check=True) for _ in range(2))
+            self.assertEqual(a.stdout, b.stdout)
+            self.assertEqual(json.loads(a.stdout), run_review())
+            bad = subprocess.run(command + ["--review-experimental-rules"], capture_output=True,
+                                 text=True, timeout=3)
+            self.assertEqual((bad.returncode, bad.stdout), (2, ""))
+
+
 if __name__ == "__main__":
     unittest.main()

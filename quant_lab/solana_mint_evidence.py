@@ -394,6 +394,76 @@ def inspect_account_authorities(mint_capture, largest_capture, accounts_capture,
     }
 
 
+def review_experimental_authorities(
+    mint_capture, *, expected_mint_sha256, expected_mint, expected_cluster,
+    expected_source, evaluation_ms, max_age_ms, largest_capture=None,
+    expected_largest_sha256=None, accounts_capture=None, expected_accounts_sha256=None,
+):
+    """Report observational research rule findings, not a Risk Officer decision."""
+    if ((largest_capture is None) != (expected_largest_sha256 is None)
+            or (accounts_capture is None) != (expected_accounts_sha256 is None)
+            or (accounts_capture is not None and largest_capture is None)):
+        raise ValueError("optional context captures and pins require complete linkage")
+    shared = dict(expected_mint=expected_mint, expected_cluster=expected_cluster,
+                  expected_source=expected_source, evaluation_ms=evaluation_ms,
+                  max_age_ms=max_age_ms)
+    mint = inspect_mint(mint_capture, expected_sha256=expected_mint_sha256, **shared)
+    context = None
+    if largest_capture is not None:
+        pins = dict(expected_mint_sha256=expected_mint_sha256,
+                    expected_largest_sha256=expected_largest_sha256)
+        if accounts_capture is not None:
+            context = inspect_account_authorities(
+                mint_capture, largest_capture, accounts_capture,
+                expected_accounts_sha256=expected_accounts_sha256, **pins, **shared,
+            )
+        else:
+            context = inspect_largest_accounts(mint_capture, largest_capture, **pins, **shared)
+
+    checks, disqualifiers, missing = [], [], []
+    for field in ("mint_authority", "freeze_authority"):
+        evidence = mint[field]
+        status = evidence["state"]
+        if status == "present":
+            outcome = "disqualifying_observation"
+            disqualifiers.append(field + "_present")
+        elif status == "absent":
+            outcome = "no_authority_observed"
+        else:
+            outcome = "unavailable"
+            missing.append(field + "_unknown")
+        checks.append({"rule": field, "observation": status, "outcome": outcome,
+                       "authority_address": evidence["address"]})
+    # Ownership attribution has not been qualified. Neither top account
+    # balances nor SPL token-account authority groups count as developer proof.
+    checks.append({
+        "rule": "developer_concentration", "outcome": "unavailable",
+        "experimental_threshold_bps": 400, "observed_developer_share": None,
+    })
+    missing.append("developer_concentration_unverified")
+    return {
+        "schema": "tradelab.solana.experimental_authorities_review.v1",
+        "profile": "strict_legacy_spl_authorities_research_only",
+        "network": "solana", "cluster": mint["cluster"], "source": mint["source"],
+        "mint": mint["mint"], "context_slot": mint["context_slot"],
+        "mint_status": mint["status"], "mint_capture_sha256": mint["capture_sha256"],
+        "mint_received_at_ms": mint["received_at_ms"], "evaluation_ms": evaluation_ms,
+        "max_age_ms": max_age_ms, "requested_commitment": "finalized",
+        "finality_attested": False, "checks": checks, "unknown_reasons": missing,
+        "disqualification_reasons": disqualifiers,
+        "finding": "disqualifying_observations" if disqualifiers else "insufficient_evidence",
+        "observational_context": None if context is None else {
+            "status": context["status"],
+            "largest_capture_sha256": context["largest_capture_sha256"],
+            "accounts_capture_sha256": context.get("accounts_capture_sha256"),
+            "use": "record_only_not_developer_evidence",
+        },
+        "decision": "blocked_no_authority", "risk_approval": False,
+        "qualification": False, "paper_eligible": False,
+        "execution_allowed": False, "live_order_authority": False,
+    }
+
+
 def _read_local_capture(path):
     """Open one caller-chosen regular file without following a final symlink."""
     nofollow = getattr(os, "O_NOFOLLOW", None)
@@ -445,7 +515,10 @@ def main(argv=None):
     parser.add_argument("--largest-sha256", action=_Once, metavar="HASH")
     parser.add_argument("--accounts-capture", action=_Once, metavar="FILE")
     parser.add_argument("--accounts-sha256", action=_Once, metavar="HASH")
+    parser.add_argument("--review-experimental-rules", action="count", default=0)
     args = parser.parse_args(argv)
+    if args.review_experimental_rules > 1:
+        parser.error("duplicate experimental review option")
     if ((args.accounts_capture is None) != (args.accounts_sha256 is None)
             or args.accounts_capture is not None and args.largest_capture is None):
         parser.error("paired account capture/pin and pinned largest capture required")
@@ -456,7 +529,17 @@ def main(argv=None):
         shared = dict(expected_mint=args.mint, expected_cluster=args.cluster,
                       expected_source=args.source, evaluation_ms=args.evaluation_ms,
                       max_age_ms=args.max_age_ms)
-        if args.largest_capture is None:
+        if args.review_experimental_rules:
+            report = review_experimental_authorities(
+                raw, expected_mint_sha256=args.sha256,
+                largest_capture=None if args.largest_capture is None
+                else _read_local_capture(args.largest_capture),
+                accounts_capture=None if args.accounts_capture is None
+                else _read_local_capture(args.accounts_capture),
+                expected_largest_sha256=args.largest_sha256,
+                expected_accounts_sha256=args.accounts_sha256, **shared,
+            )
+        elif args.largest_capture is None:
             report = inspect_mint(raw, expected_sha256=args.sha256, **shared)
         else:
             largest = _read_local_capture(args.largest_capture)

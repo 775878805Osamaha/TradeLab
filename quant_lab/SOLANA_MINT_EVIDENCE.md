@@ -123,3 +123,27 @@ other authority, and does not establish a beneficial owner, holder
 distribution, developer link or shared control. Delegates, close
 authorities and native reserves are not substituted for the account
 owner field. No state grants risk clearance or execution.
+
+## Experimental authority rules (research only)
+
+Add `--review-experimental-rules` to the same local CLI, or call
+`review_experimental_authorities` with the independently pinned raw
+captures, explicit evaluation clock and freshness window. This opt-in
+profile does not alter capture inspection, the central Risk Officer's
+policy, or any trading defaults. In particular, this is not the
+development-backtest Risk Officer adapter or a replacement for it.
+
+A current observed mint or freeze authority is a disqualifying
+**experimental research observation**. Explicit absence means only that
+the field was observed as absent; it is not a claim the token is safe.
+Unavailable, stale, unsupported or missing-account evidence remains
+unknown. Wrong pins, future-clock and malformed inputs reject validation.
+
+The experimental developer concentration threshold is recorded as
+400 bps (4%) but is **not evaluated**: no developer identity/beneficial
+ownership adapter is qualified. Optional unique-account or authority-group
+results are validated and linked by capture digest as context only.
+Even a grouped SPL authority with nearly all observed supply cannot
+establish a developer share. The result always reports a blocked
+no-authority decision and never qualifies or authorizes paper or live
+execution. No amounts, positions or orders are proposed.
