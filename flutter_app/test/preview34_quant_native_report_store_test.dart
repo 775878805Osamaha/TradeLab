@@ -12,6 +12,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_quant_launcher.da
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_workspace.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_saved_runs.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_glyph.dart';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -265,6 +266,18 @@ void main() {
       await mount(recordDesk: true);
       await tester.tap(keyed('quant-native-strategy-native-test'));
       await tester.pumpAndSettle();
+      expect(tester.widget<Semantics>(
+          keyed('quant-native-strategy-state-native-test')).properties.selected,
+        isTrue);
+      expect(find.descendant(
+        of: keyed('quant-native-strategy-native-test'),
+        matching: find.byWidgetPredicate((widget) =>
+          widget is PreviewGlyph && widget.glyph == Icons.check &&
+          PreviewGlyph.supported.contains(widget.glyph))), findsOneWidget);
+      expect(find.descendant(
+        of: keyed('quant-native-strategy-native-test'),
+        matching: find.text('Private title')), findsOneWidget);
+      expect(find.text('✓ Private title'), findsNothing);
       // Selecting a strategy can automatically reopen its last result.
       // Wait for the actual storage operation, not just painted frames.
       expect(requestedReport, isNotNull);
@@ -338,6 +351,13 @@ void main() {
       stderr.writeln('native Quant $code: capture reopened route');
       await capture('native-reopen', closed);
       expect(keyed('quant-native-result-summary'), findsOneWidget);
+      final start = report.window.start.toUtc().toIso8601String();
+      final end = report.window.end.toUtc().toIso8601String();
+      expect(find.descendant(of: keyed('quant-native-window-start'),
+        matching: find.bySemanticsLabel(start)), findsOneWidget);
+      expect(find.descendant(of: keyed('quant-native-window-end'),
+        matching: find.bySemanticsLabel(end)), findsOneWidget);
+      expect(find.text('$start → $end'), findsNothing);
       expect(find.text(report.sha256), findsNothing);
       expect(keyed('quant-native-advanced-audit'), findsNothing);
       final drawdownToggle = keyed('deep-curve-select-drawdown');

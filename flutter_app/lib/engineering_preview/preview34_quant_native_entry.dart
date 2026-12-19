@@ -275,25 +275,29 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
               l('احفظ استراتيجية Pine أولًا.', 'Save a Pine strategy first.'),
             ),
           for (final script in strategies)
-            PreviewAction(
-              key: ValueKey('quant-native-strategy-${script.id}'),
-              onPressed: _busy || !_active
-                  ? null
-                  : () {
-                      if (!_active || identical(_selected, script)) return;
-                      setState(() {
-                        _selected = script;
-                        _report = null;
-                        _status = null;
-                        _reloadNotice = null;
-                      });
-                      unawaited(_reopen(script));
-                    },
-              showLabel: true,
+            Semantics(
+              key: ValueKey('quant-native-strategy-state-${script.id}'),
               selected: identical(selected, script),
-              icon: identical(selected, script) ? Icons.check : Icons.code,
-              label: script.title,
-              size: 48,
+              child: PreviewAction(
+                key: ValueKey('quant-native-strategy-${script.id}'),
+                onPressed: _busy || !_active
+                    ? null
+                    : () {
+                        if (!_active || identical(_selected, script)) return;
+                        setState(() {
+                          _selected = script;
+                          _report = null;
+                          _status = null;
+                          _reloadNotice = null;
+                        });
+                        unawaited(_reopen(script));
+                      },
+                showLabel: true,
+                selected: identical(selected, script),
+                icon: identical(selected, script) ? Icons.check : Icons.code,
+                label: script.title,
+                size: 48,
+              ),
             ),
           if (selected != null) ...[
             PreviewAction(
@@ -364,11 +368,17 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
                     ? l('النتيجة الموثّقة المحفوظة', 'Saved verified result')
                     : l('نتيجة التشغيل الحالية · غير محفوظة', 'Current run · not saved')),
                   const SizedBox(height: 7),
-                  Text(
-                    '${report.window.start.toIso8601String()} → ${report.window.end.toIso8601String()}',
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(fontSize: 11, color: palette.muted),
-                  ),
+                  Text(l('البداية (UTC)', 'Start (UTC)'),
+                    style: TextStyle(fontSize: 11, color: palette.muted)),
+                  WorkbenchUtcStamp(report.window.start.toUtc().toIso8601String(),
+                    key: const Key('quant-native-window-start'),
+                    style: TextStyle(fontSize: 11, color: palette.muted)),
+                  const SizedBox(height: 5),
+                  Text(l('النهاية (UTC)', 'End (UTC)'),
+                    style: TextStyle(fontSize: 11, color: palette.muted)),
+                  WorkbenchUtcStamp(report.window.end.toUtc().toIso8601String(),
+                    key: const Key('quant-native-window-end'),
+                    style: TextStyle(fontSize: 11, color: palette.muted)),
                   const SizedBox(height: 10),
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     metric(l('الشموع: ${report.processed}', 'Candles: ${report.processed}')),

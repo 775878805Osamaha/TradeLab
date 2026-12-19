@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 /// Presentation components only. Routes and engine state belong to callers.
@@ -32,6 +34,74 @@ class WorkbenchSurface extends StatelessWidget {
   }
 }
 
+// Only presentation changes: navigation/Clipboard/CSV still use the exact
+// canonical UTC timestamp. If an ISO timestamp does not fit, break only at
+// the date/time boundary. Even then the full timestamp remains accessible.
+class WorkbenchUtcStamp extends StatelessWidget {
+  const WorkbenchUtcStamp(this.utc, {this.missing = '—', this.style, super.key});
+
+  final String? utc;
+  final String missing;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final stamp = utc;
+    if (stamp == null) return Text(missing);
+    return LayoutBuilder(builder: (context, constraints) {
+      final textStyle = DefaultTextStyle.of(context).style.merge(style).merge(
+        const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      );
+      double measure(String value) {
+        final painter = TextPainter(
+          text: TextSpan(text: value, style: textStyle),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width;
+      }
+
+      final split = stamp.indexOf('T');
+      final fits = measure(stamp) <= constraints.maxWidth;
+      final parts = !fits && split > 0
+          ? [stamp.substring(0, split), stamp.substring(split + 1)]
+          : [stamp];
+      Widget line(String part) => Text(
+        part,
+        textDirection: TextDirection.ltr,
+        style: textStyle,
+        maxLines: 1,
+        softWrap: false,
+      );
+      final content = parts.length == 1
+          ? line(parts.single)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              textDirection: TextDirection.ltr,
+              children: [for (final part in parts) line(part)],
+            );
+      return Semantics(
+        label: stamp,
+        container: true,
+        textDirection: TextDirection.ltr,
+        excludeSemantics: true,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: parts.any((part) => measure(part) > constraints.maxWidth)
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: content,
+                )
+              : content,
+        ),
+      );
+    });
+  }
+}
+
 enum TradeGlyph {
   watch,
   chart,
@@ -44,6 +114,7 @@ enum TradeGlyph {
   research,
   shield,
   back,
+  check,
 }
 
 /// Font-independent line icons for essential controls and screenshot fixtures.
@@ -172,6 +243,8 @@ class _TradeGlyphPainter extends CustomPainter {
           Offset(18, 11),
           Offset(20, 11)
         ]);
+      case TradeGlyph.check:
+        path(const [Offset(5, 12), Offset(10, 17), Offset(19, 7)]);
       case TradeGlyph.back:
         line(5, 12, 20, 12);
         path(const [Offset(11, 6), Offset(5, 12), Offset(11, 18)]);
