@@ -12,12 +12,13 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from desk_portfolio import PortfolioInput, _empirical_tail_loss, _variance_attribution, run_diagnostic
 from portfolio_research import AllocationBlocked
 
 
-def make_sample(root, symbol, seed, n=400, offset=0):
+def make_sample(root, symbol, seed, n=400, offset=0, tail_seed=None):
     """Deterministic test fixture only; not performance evidence."""
     rng = random.Random(seed)
     path = root / (symbol + ".csv")
@@ -26,6 +27,8 @@ def make_sample(root, symbol, seed, n=400, offset=0):
         w = csv.writer(f)
         for i in range(n):
             opened = 1735689600000 + (i + offset) * 60_000
+            if i == 300 and tail_seed is not None:
+                rng = random.Random(tail_seed)
             close = price * (1 + rng.uniform(-.008, .008))
             w.writerow([opened, price, max(price, close)*1.001, min(price, close)*.999,
                         close, 10, opened+59999, 1000, 2, 10, 1000, 0])
@@ -39,6 +42,65 @@ def make_sample(root, symbol, seed, n=400, offset=0):
 
 
 class DeskPortfolioTests(unittest.TestCase):
+    def test_study_budget_and_malformed_pins_reject_before_opening_inputs(self):
+        missing = Path("not-opened.csv")
+        source = PortfolioInput(missing, missing, "a" * 64, "b" * 64)
+        other = replace(source, csv_sha256="c" * 64)
+        with patch("desk_portfolio.load_dataset", side_effect=AssertionError("read before preflight")):
+            for length in (-1, True, 100, 500.0, float("inf"), 125_002):
+                with self.subTest(length=length), self.assertRaisesRegex(
+                        AllocationBlocked, "study length|row budget"):
+                    run_diagnostic(source, [other], study_bars=length, benchmark_only=True)
+            for bad_pin in ("x" * 64, "A" * 64, "", None):
+                with self.subTest(pin=bad_pin), self.assertRaisesRegex(
+                        AllocationBlocked, "exact development pins"):
+                    run_diagnostic(source, [replace(other, manifest_sha256=bad_pin)],
+                                   study_bars=500, benchmark_only=True)
+
+    def test_existing_short_standalone_partition_is_still_admitted(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            a = make_sample(root, "BTCUSDT", 1, n=120)
+            b = make_sample(root, "ETHUSDT", 2, n=120)
+            report = run_diagnostic(a, [b], study_bars=150, benchmark_only=True)
+            self.assertEqual((report["train"]["bars"],
+                              report["evaluation"]["benchmark"]["bars"]), (90, 30))
+
+    def test_future_development_candles_cannot_change_training_risk(self):
+        # Both variants use the actual admitted CSV loader and simulator.
+        # They have identical closed bars through the cutoff, and a different
+        # final 100-bar development validation slice. Neither has holdout data.
+        with TemporaryDirectory() as temp:
+            first, altered = Path(temp) / "baseline", Path(temp) / "perturbed"
+            first.mkdir()
+            altered.mkdir()
+            args = {"study_bars": 500, "benchmark_only": True,
+                    "risk_attribution": True, "historical_tail": True}
+            a = [make_sample(first, "BTCUSDT", 1), make_sample(first, "ETHUSDT", 2)]
+            b = [make_sample(altered, "BTCUSDT", 1, tail_seed=71),
+                 make_sample(altered, "ETHUSDT", 2, tail_seed=83)]
+            for original, variant in zip(a, b, strict=True):
+                original_rows = original.csv.read_bytes().splitlines()
+                variant_rows = variant.csv.read_bytes().splitlines()
+                self.assertEqual(original_rows[:300], variant_rows[:300])
+                self.assertNotEqual(original_rows[300:], variant_rows[300:])
+                self.assertNotEqual(original.csv_sha256, variant.csv_sha256)
+            r = run_diagnostic(a[0], a[1:], **args)
+            changed = run_diagnostic(b[0], b[1:], **args)
+            self.assertEqual(r["train"], changed["train"])
+            self.assertEqual(r["train_correlation"], changed["train_correlation"])
+            self.assertEqual(r["variance_attribution"]["training"],
+                             changed["variance_attribution"]["training"])
+            self.assertEqual([s["weight"] for s in r["allocations"]],
+                             [s["weight"] for s in changed["allocations"]])
+            self.assertNotEqual(r["evaluation"]["benchmark"]["returns_sha256"],
+                                changed["evaluation"]["benchmark"]["returns_sha256"])
+            for report in (r, changed):
+                self.assertEqual((report["train"]["bars"],
+                                  report["evaluation"]["benchmark"]["bars"]), (300, 100))
+                self.assertFalse(report["final_holdout_used"] or report["execution_allowed"]
+                                 or report["risk_approval"] or report["evaluation"]["weights_refit"])
+
     def test_tail_fractional_empirical_mass_matches_independent_exact_oracle(self):
         for n in range(100, 201):
             with self.subTest(n=n):

@@ -12,7 +12,8 @@ from statistics import StatisticsError, correlation, covariance, stdev
 
 from lab import Idea
 from market_data import load_dataset
-from portfolio_research import MAX_ROWS, AllocationBlocked, allocate, returns_for_strategy, _digest, _validate
+from portfolio_research import (MAX_ROWS, OOS_MIN, SHA256, TRAIN_MIN, AllocationBlocked,
+                                allocate, returns_for_strategy, _digest, _validate)
 
 
 @dataclass(frozen=True)
@@ -150,8 +151,22 @@ def run_diagnostic(primary, additional, *, study_bars, benchmark_only=False,
     sources = (primary, *tuple(additional))
     if not 2 <= len(sources) <= 8:
         raise AllocationBlocked("diagnostic requires 2–8 owner-pinned development sources")
+    # Preflight the existing synchronized-history gates before opening any
+    # source or running any sleeve; preserve the prior accepted partitions.
+    if type(study_bars) is not int or study_bars <= 0:
+        raise AllocationBlocked("portfolio study length must be a positive integer")
     expected_rows = study_bars * 4 // 5
+    if expected_rows > MAX_ROWS:
+        raise AllocationBlocked("portfolio development partition exceeds row budget")
     train_rows = study_bars * 3 // 5
+    if (train_rows < max(TRAIN_MIN, 3 * len(sources)) or
+            expected_rows - train_rows < OOS_MIN):
+        raise AllocationBlocked("portfolio study length cannot form disjoint train and evaluation windows")
+    if any(not isinstance(source, PortfolioInput) or
+           not all(isinstance(pin, str) and SHA256.fullmatch(pin)
+                   for pin in (source.csv_sha256, source.manifest_sha256))
+           for source in sources):
+        raise AllocationBlocked("portfolio input requires exact development pins")
     sleeves = []
     for index, source in enumerate(sources):
         data = load_dataset(source.csv, source.manifest)
