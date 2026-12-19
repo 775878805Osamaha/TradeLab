@@ -97,7 +97,7 @@ class MobileDeskStoreTest(TestCase):
 
     def test_recover_wal_commit_and_rollback_after_kill(self):
         self.home.mkdir(mode=0o700)
-        p = subprocess.Popen([sys.executable, "-c", '''
+        p = subprocess.Popen([sys.executable, "-E", "-s", "-B", "-c", '''
 import sqlite3, sys, time
 from pathlib import Path
 from desk_agent_android import _MobileLab
@@ -109,7 +109,7 @@ db.execute("BEGIN IMMEDIATE")
 db.execute("INSERT INTO authored VALUES (9)")
 print("before-kill", flush=True)
 time.sleep(60)
-''', str(self.home)], stdout=subprocess.PIPE)
+''', str(self.home)], cwd=Path(__file__).resolve().parent, stdout=subprocess.PIPE)
         try:
             self.assertTrue(select.select([p.stdout], [], [], 8)[0])
             self.assertEqual(p.stdout.readline().strip(), b"before-kill")
