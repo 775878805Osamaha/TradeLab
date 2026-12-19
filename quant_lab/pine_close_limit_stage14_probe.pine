@@ -1,0 +1,19 @@
+//@version=6
+strategy("TradeLab Stage 14 | same-close limit probe", overlay = true, process_orders_on_close = true, pyramiding = 1, margin_long = 0, margin_short = 0, commission_type = strategy.commission.percent, commission_value = 0.1, slippage = 3, backtest_fill_limits_assumption = 0)
+int first = last_bar_index - 12
+int lane = bar_index - first
+if barstate.isconfirmed and first >= 0 and lane >= 0
+    if lane == 0
+        strategy.entry("close-buy", strategy.long, qty = 1, limit = math.round_to_mintick(close + 20 * syminfo.mintick))
+    if lane == 2
+        strategy.close("close-buy")
+    if lane == 4 and close > 20 * syminfo.mintick
+        strategy.entry("close-sell", strategy.short, qty = 1, limit = math.round_to_mintick(close - 20 * syminfo.mintick))
+    if lane == 6
+        strategy.close("close-sell")
+    if lane == 8
+        strategy.entry("must-cancel", strategy.long, qty = 1, limit = math.round_to_mintick(close + 20 * syminfo.mintick))
+        strategy.cancel("must-cancel")
+    int entryBar = strategy.opentrades > 0 ? strategy.opentrades.entry_bar_index(0) : na
+    float entryPrice = strategy.opentrades > 0 ? strategy.opentrades.entry_price(0) : na
+    log.info("OMXCLOSE14|{0}|{1}|{2}|{3}|{4}|{5}|{6}", bar_index, time, close, strategy.position_size, entryBar, entryPrice, strategy.closedtrades)

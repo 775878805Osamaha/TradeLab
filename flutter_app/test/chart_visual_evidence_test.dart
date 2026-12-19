@@ -114,8 +114,8 @@ void main() {
     await loadEvidenceFont('Noto Sans Arabic','EVIDENCE_ARABIC');
     await loadEvidenceFont('MaterialIcons','EVIDENCE_ICONS');
   });
-  for (final dark in [false, true]) {
-    testWidgets('capture complete redesigned application shell dark=$dark', (tester) async {
+  for (final (dark, arabic) in [(false, true), (true, true), (false, false), (true, false)]) {
+    testWidgets('capture complete redesigned application shell dark=$dark arabic=$arabic', (tester) async {
       FlutterSecureStorage.setMockInitialValues({});
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
       await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -147,11 +147,12 @@ void main() {
       const key = Key('full-shell-evidence');
       final theme = dark ? TradeTheme.dark() : TradeTheme.light();
       await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(debugShowCheckedModeBanner: false,
-        locale: const Locale('ar'), supportedLocales: const [Locale('ar'), Locale('en')],
+        locale: Locale(arabic ? 'ar' : 'en'), supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
         theme: _evidenceShellTheme(theme),
-        builder: (context, child) => Directionality(textDirection: TextDirection.rtl,
+        builder: (context, child) => Directionality(
+          textDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
           child: child ?? const SizedBox.shrink()),
         home: TradeLabShell(controller: market, journal: journal,
           darkMode: dark, onDarkModeChanged: (_) {}),
@@ -168,9 +169,31 @@ void main() {
             return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
           } finally { image.dispose(); }
         });
-        File('${dir.path}/shell-${dark ? "dark" : "light"}-$screen.png').writeAsBytesSync(bytes!);
+        File('${dir.path}/shell-${dark ? "dark" : "light"}${arabic ? "" : "-en"}-$screen.png').writeAsBytesSync(bytes!);
       }
-      await tester.tap(find.byKey(const Key('symbol-picker')));
+      final nav = find.byKey(const Key('trade-shell-navigation'));
+      final watchTab = find.byKey(const ValueKey('trade-shell-tab-0'));
+      final accountTab = find.byKey(const ValueKey('trade-shell-tab-3'));
+      final tabCenters = tester.getCenter(watchTab).dx - tester.getCenter(accountTab).dx;
+      expect(arabic ? tabCenters : -tabCenters, greaterThan(0));
+      expect(tester.getSize(watchTab).height, greaterThanOrEqualTo(48));
+      expect(find.descendant(of: nav, matching: find.text(arabic ? 'رسوم بيانية' : 'Chart')),
+          findsOneWidget);
+      expect(find.byKey(const Key('chart-source-empty')).hitTestable(), findsOneWidget);
+      expect(find.byKey(const Key('chart-empty-choose-symbol')).hitTestable(), findsOneWidget);
+      await capture('no-feed-chart');
+      if (!arabic) {
+        await capture('chart');
+        await tester.tap(watchTab);
+        await tester.pumpAndSettle();
+        await capture('watchlist');
+        await tester.tap(accountTab);
+        await tester.pumpAndSettle();
+        expect(find.text('Read-only mode'), findsOneWidget);
+        await capture('account');
+        return;
+      }
+      await tester.tap(find.byKey(const Key('chart-empty-choose-symbol')));
       await tester.pumpAndSettle();
       await capture('symbol-picker');
       await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
@@ -180,7 +203,7 @@ void main() {
       await tester.pumpAndSettle();
       await capture('chart');
       for (final (label, screen) in [('قائمة المراقبة', 'watchlist'), ('النتائج', 'results'), ('الحساب', 'account')]) {
-        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.tap(find.descendant(of: find.byKey(const Key('trade-shell-navigation')), matching: find.text(label)));
         await tester.pumpAndSettle();
         if (screen == 'results') {
           expect(journal.error, isNull);
@@ -189,7 +212,7 @@ void main() {
           final positions = find.text('المراكز التجريبية المفتوحة');
           expect(tester.widget<Text>(profit).data, '+30.00 USD');
           final curveTop = tester.getTopLeft(curve).dy;
-          expect(curveTop, lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy));
+          expect(curveTop, lessThan(tester.getTopLeft(find.byKey(const Key('trade-shell-navigation'))).dy));
           if (positions.evaluate().isNotEmpty) {
             expect(curveTop, lessThan(tester.getTopLeft(positions).dy));
           }
@@ -400,6 +423,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(viewport().barWidth,greaterThan(beforeZoom));
         await capture('pinch');
+        if (width == 390) {
+          await tester.longPress(find.byKey(const Key('chart-price-axis-gesture')));
+          await tester.pumpAndSettle();
+          final state = find.byKey(const Key('price-axis-range-state'));
+          expect(state.hitTestable(), findsOneWidget);
+          expect(tester.widget<Text>(state).data,
+              anyOf('مدى تلقائي', 'Automatic range'));
+          await capture('price-scale-menu');
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(state, findsNothing);
+        }
         final timeAxis = find.byKey(const Key('chart-time-axis-gesture'));
         final timeRect = tester.getRect(timeAxis);
         final preAxis = viewport().barWidth;
@@ -497,7 +532,16 @@ void main() {
         await tester.tap(range);
         await tester.pumpAndSettle();
         final copy=find.byKey(const Key('chart-range-copy'));
-        await tester.scrollUntilVisible(copy,150);
+        final rangeScroll = find.descendant(
+          of: find.byKey(const Key('chart-range-evidence-root')),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        );
+        expect(rangeScroll, findsOneWidget);
+        await tester.scrollUntilVisible(copy, 150, scrollable: rangeScroll);
+        expect(copy.hitTestable(), findsOneWidget);
         expect(tester.widget<FilledButton>(copy).onPressed,isNotNull);
         await captureRoute('data-range','chart-range-evidence-root');
         await tester.binding.handlePopRoute();

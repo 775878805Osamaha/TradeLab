@@ -1,3 +1,4 @@
+import '../widgets/trade_design_system.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -16,6 +17,7 @@ import '../chart/chart_channel_settings_dialog.dart';
 import '../chart/chart_timezone_settings_dialog.dart';
 import '../chart/chart_resistance_settings_dialog.dart';
 import '../chart/chart_drawing_workspace.dart';
+import '../chart/chart_drawing_slots.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
 import '../chart/chart_short_position.dart';
@@ -40,6 +42,7 @@ import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_volume_layout.dart';
 import '../chart/chart_revealed_cache.dart';
+import '../chart/chart_revealed_anchor.dart';
 import '../chart/chart_replay_study.dart';
 import '../chart/chart_heikin_ashi_cache.dart';
 import '../chart/chart_price_label_layout.dart';
@@ -59,6 +62,7 @@ import '../chart/chart_source_time_grid.dart';
 import '../chart/chart_time_ruler.dart';
 import '../chart/chart_time_axis_gesture.dart';
 import '../chart/chart_price_axis_gesture.dart';
+import '../chart/chart_axis_options_sheet.dart';
 import '../chart/chart_frame_profiler.dart';
 import '../chart/chart_panel_settings.dart';
 import '../chart/chart_panel_settings_page.dart';
@@ -514,9 +518,9 @@ class _ChartScreenState extends State<ChartScreen>
         _mode == ChartMode.range || _actualTimestamps.isEmpty) return false;
     final last = _actualTimestamps.last;
     final interval = switch (_timeframe) {
-      '1m' => 1, '2m' => 2, '3m' => 3, '5m' => 5,
+      '1m' => 1, '2m' => 2, '3m' => 3, '4m' => 4, '5m' => 5, '10m' => 10,
       '15m' => 15, '30m' => 30, '1h' => 60,
-      '4h' => 240, '1D' => 1440, '1W' => 10080,
+      '4h' => 240, '12h' => 720, '1D' => 1440, '1W' => 10080,
       '1M' => 43200, _ => 1,
     };
     final lag = DateTime.now().toUtc().millisecondsSinceEpoch - last;
@@ -2083,11 +2087,37 @@ class _ChartScreenState extends State<ChartScreen>
       _crosshair = null;
       _studyCrosshairX = null;
       _visibleThrough = next;
+      if (next < oldDisplayCount) {
+        _retireUnrevealedDrawingInteractions(next);
+      }
     });
     if ((wasPlaying && !_playing) || openBefore != _training.openTradeCount) {
       _recordTraining();
     } else {
       _scheduleTrainingSave();
+    }
+  }
+
+  // Rewinding never deletes committed drawings or changes their undo history.
+  // Retire only actionable state that points outside the newly admitted prefix.
+  void _retireUnrevealedDrawingInteractions(int count) {
+    _finishDrawingDrag();
+    _selectedPattern = retainedRevealedDrawing(
+      _selectedPattern, _patterns, (p) => p.renderedAt(count));
+    _selectedShort = retainedRevealedDrawing(
+      _selectedShort, _shortPositions, (p) => p.visibleAt(count));
+    _selectedRectangle = retainedRevealedDrawing(
+      _selectedRectangle, _rectangles, (p) => p.visibleAt(count));
+    bool outside(ChartAnchor? anchor) =>
+      anchor != null && !isRevealedDrawingAnchor(anchor.index, count);
+    if (outside(_pendingAnchor) || outside(_secondChannelAnchor)) {
+      _pendingAnchor = null;
+      _secondChannelAnchor = null;
+    }
+    if (outside(_rectangleFirstCorner)) _rectangleFirstCorner = null;
+    if (outside(_shortEntryAnchor)) {
+      _shortEntryAnchor = null;
+      _shortStopPrice = null;
     }
   }
 
@@ -2545,7 +2575,8 @@ class _ChartScreenState extends State<ChartScreen>
       _pendingAutoRangeFrame = null;
       _autoRangeRequest++;
       _symbol = symbol ?? _symbol;
-      _timeframe = timeframe ?? _timeframe;
+      _timeframe = ChartNavigation.frameForSource(timeframe ?? _timeframe,
+          cTrader: _selectedSymbol.source == TradeSource.ctrader);
       _studyVerticalZoom.clear();
       _actualBars = [];
       _replaceActualCandles([]);
@@ -2588,6 +2619,64 @@ class _ChartScreenState extends State<ChartScreen>
     if (verifiedRange == null && _liveRequested) unawaited(_loadRealHistory());
   }
 
+  Widget _marketEmptyCard(ColorScheme colors) {
+    final ar = Localizations.localeOf(context).languageCode == 'ar';
+    String l(String arText, String enText) => ar ? arText : enText;
+    final accountAction = !_loading && !_liveRequested &&
+        _selectedSymbol.source == TradeSource.ctrader ? widget.onOpenAccount : null;
+    final source = _selectedSymbol.source == TradeSource.ctrader
+        ? 'cTrader' : 'Binance';
+    final description = _loading
+        ? l('جارِ تحميل شموع السوق الفعلية…', 'Loading market candles…')
+        : !_liveRequested
+            ? l('اربط حساب cTrader من شاشة الحساب لعرض شموع الذهب والفوركس الحقيقية.',
+                'Connect cTrader in Account to view market candles for gold and forex.')
+            : l(_loadError ?? 'لا توجد شموع متاحة من المصدر.',
+                'No candles are available from the selected source.');
+    return WorkbenchSurface(
+      highlight: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('$source / $_symbol', textDirection: TextDirection.ltr,
+            style: TextStyle(color: colors.primary, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(_loading ? l('تحميل البيانات', 'Loading data')
+              : l('لا توجد شموع للعرض', 'No candles to display'),
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Semantics(liveRegion: _loading, child: Text(description,
+            key: const Key('chart-source-empty'),
+            style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant))),
+          if (_loading) ...[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(minHeight: 2),
+          ] else ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              TextButton(
+                key: const Key('chart-empty-choose-symbol'),
+                onPressed: _showSymbolPicker,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48)),
+                child: Text(l('اختر رمزًا', 'Choose symbol')),
+              ),
+              if (accountAction != null)
+                TextButton(
+                  key: const Key('chart-empty-open-account'),
+                  onPressed: accountAction,
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48)),
+                  child: Text(l('افتح الحساب', 'Open Account')),
+                ),
+            ]),
+          ],
+        ],
+      ),
+    );
+  }
+
   Future<void> _showSymbolPicker() async {
     _momentum.stop();
     final selected = await showModalBottomSheet<TradeSymbol>(
@@ -2609,13 +2698,16 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
+  List<String> get _sourceTimeframes => ChartNavigation.availableFrames(
+      cTrader: _selectedSymbol.source == TradeSource.ctrader);
+
   void _toggleFavoriteTimeframe(String frame) {
-    if (!ChartNavigation.frames.contains(frame)) return;
+    if (!_sourceTimeframes.contains(frame)) return;
     _timeframeFavoritesRevision++;
     setState(() {
       final updated = _favoriteTimeframes.toSet();
       if (!updated.add(frame)) updated.remove(frame);
-      _favoriteTimeframes = ChartNavigation.frames.where(updated.contains).toList();
+      _favoriteTimeframes = ChartNavigation.cTraderFrames.where(updated.contains).toList();
     });
     final snapshot = ChartNavigation.encodeFavorites(_favoriteTimeframes);
     _timeframeWrites = _timeframeWrites.then((_) async {
@@ -2628,7 +2720,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _selectTimeframe(String frame) {
-    if (!ChartNavigation.frames.contains(frame)) return;
+    if (!_sourceTimeframes.contains(frame)) return;
     if (_mode == ChartMode.range) {
       // Range candles use ticks, not time intervals.
       setState(() => _timeframe = frame);
@@ -2753,6 +2845,7 @@ class _ChartScreenState extends State<ChartScreen>
       context: context, showDragHandle: true, isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(builder: (_, updateSheet) =>
         ChartTimeframeSheet(selected: _timeframe, favorites: _favoriteTimeframes,
+          availableFrames: _sourceTimeframes,
           onFavorite: (frame) {
             _toggleFavoriteTimeframe(frame);
             updateSheet(() {});
@@ -2942,7 +3035,7 @@ class _ChartScreenState extends State<ChartScreen>
     final capacity = width.isFinite ? (width / ChartViewport.minBarWidth).floor() - 1 : 0;
     final symbol = _selectedSymbol;
     final allowed = <String,int>{
-      for (final frame in ChartNavigation.frames)
+      for (final frame in _sourceTimeframes)
         if (ChartTimeGap.nominalMs(frame) case final step?) frame: step,
       if (symbol.source == TradeSource.binance) '1D': const Duration(days:1).inMilliseconds,
     };
@@ -3768,16 +3861,33 @@ class _ChartScreenState extends State<ChartScreen>
       ],
     )) ?? false;
 
-  Future<void> _saveDrawingWorkspace() async {
-    final key = _drawingWorkspaceKey;
-    if (key == null) return;
+  Future<void> _saveDrawingWorkspace({
+    ChartDrawingSlot slot = ChartDrawingSlot.primary,
+    bool checkedPreview = false,
+    String? previewRaw,
+  }) async {
+    final base = _drawingWorkspaceKey;
+    if (base == null) return;
+    final key = slot.key(base);
     final revision = _loadRevision;
     try {
       final existing = await _drawingFavoritesStorage.read(key: key);
-      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (checkedPreview && existing != previewRaw) {
+        _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+        return;
+      }
       if (existing != null && !await _confirmWorkspaceAction('استبدال الرسومات المحفوظة',
           'سيتم استبدال النسخة المحلية المحفوظة لهذا الرمز والإطار فقط.')) return;
-      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      // A confirmation applies only to the record read above, including when
+      // the action came from the primary shortcut instead of the slots sheet.
+      final latest = await _drawingFavoritesStorage.read(key: key);
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (latest != existing) {
+        _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+        return;
+      }
       final encoded = ChartDrawingWorkspace.encode(_snapshotDrawings(), _actualTimestamps, scope: key);
       await _drawingFavoritesStorage.write(key: key, value: encoded);
       if (mounted) _drawingNotice('حُفظت نسخة محلية من الرسومات');
@@ -3786,22 +3896,40 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
-  Future<void> _restoreDrawingWorkspace() async {
-    final key = _drawingWorkspaceKey;
-    if (key == null || _drawingsLocked) return;
+  Future<void> _restoreDrawingWorkspace({
+    ChartDrawingSlot slot = ChartDrawingSlot.primary,
+    bool checkedPreview = false,
+    String? previewRaw,
+  }) async {
+    final base = _drawingWorkspaceKey;
+    if (base == null || _drawingsLocked) return;
+    final key = slot.key(base);
     final revision = _loadRevision;
     try {
       final raw = await _drawingFavoritesStorage.read(key: key);
-      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (checkedPreview && raw != previewRaw) {
+        _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+        return;
+      }
       if (raw == null) {
         _drawingNotice('لا توجد نسخة محفوظة لهذا الرمز والإطار');
         return;
       }
       if (_drawingObjectCount > 0 && !await _confirmWorkspaceAction('استعادة الرسومات',
           'ستُستبدل الرسومات الحالية بالنسخة المحفوظة. يمكنك التراجع.')) return;
-      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey || _drawingsLocked) return;
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey || _drawingsLocked) return;
       // Resolve against the current verified source after any paging and
       // after confirmation. No closest-timestamp substitution.
+      // A confirmation applies only to the record read above, including when
+      // the action came from the primary shortcut instead of the slots sheet.
+      final latest = await _drawingFavoritesStorage.read(key: key);
+      if (!mounted || revision != _loadRevision || base != _drawingWorkspaceKey) return;
+      if (latest != raw) {
+        _drawingNotice('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.');
+        return;
+      }
+      if (_drawingsLocked) return;
       final restored = ChartDrawingWorkspace.decode(raw, _actualTimestamps, scope: key);
       setState(() {
         _saveDrawingUndo();
@@ -3813,6 +3941,86 @@ class _ChartScreenState extends State<ChartScreen>
       if (mounted) _drawingNotice('بعض الشموع الأصلية غير محمّلة. حمّل تاريخًا أقدم ثم أعد الاستعادة.');
     } catch (_) {
       if (mounted) _drawingNotice('تعذر استعادة النسخة دون تغيير الرسومات الحالية.');
+    }
+  }
+
+  Future<void> _showDrawingRecovery() async {
+    final base = _drawingWorkspaceKey;
+    if (base == null) return;
+    final revision = _loadRevision;
+    bool stillCurrent() =>
+        mounted && revision == _loadRevision && base == _drawingWorkspaceKey;
+    final records = <ChartDrawingSlot, String?>{};
+    try {
+      for (final slot in ChartDrawingSlot.values) {
+        records[slot] = await _drawingFavoritesStorage.read(key: slot.key(base));
+        if (!stillCurrent()) return;
+      }
+    } catch (_) {
+      if (stillCurrent()) _drawingNotice('تعذرت قراءة نسخ الرسومات المحلية.');
+      return;
+    }
+
+    final descriptions = <ChartDrawingSlot, String>{};
+    final ready = <ChartDrawingSlot>{};
+    for (final slot in ChartDrawingSlot.values) {
+      final raw = records[slot];
+      if (raw == null) {
+        descriptions[slot] = 'لا توجد نسخة محفوظة';
+        continue;
+      }
+      try {
+        final snapshot = ChartDrawingWorkspace.decode(
+            raw, _actualTimestamps, scope: slot.key(base));
+        descriptions[slot] = '${snapshot.$1.length} خطوط · '
+            '${snapshot.$2.length} أدوات رسم · ${snapshot.$3.length} مراكز · '
+            '${snapshot.$4.length} مستطيلات';
+        ready.add(slot);
+      } on MissingDrawingTimestamp {
+        descriptions[slot] = 'تحتاج النسخة إلى تحميل الشموع الأصلية أولًا';
+      } catch (_) {
+        descriptions[slot] = 'النسخة لا تجتاز التحقق؛ لن تُستعاد';
+      }
+    }
+    final choice = await showDialog<({ChartDrawingSlot slot, bool restore})>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('نسخ الرسومات المحلية'),
+        content: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final slot in ChartDrawingSlot.values) ...[
+              Text(slot == ChartDrawingSlot.primary ? 'النسخة الأساسية' : 'نسخة الاسترداد'),
+              Text(descriptions[slot]!, key: Key('drawing-slot-state-${slot.name}')),
+              Wrap(spacing: 8, children: [
+                TextButton(
+                  key: Key('drawing-slot-save-${slot.name}'),
+                  onPressed: () => Navigator.pop(dialogContext, (slot: slot, restore: false)),
+                  child: const Text('حفظ النسخة الحالية'),
+                ),
+                TextButton(
+                  key: Key('drawing-slot-restore-${slot.name}'),
+                  onPressed: _drawingsLocked || !ready.contains(slot) ? null :
+                    () => Navigator.pop(dialogContext, (slot: slot, restore: true)),
+                  child: const Text('استعادة هذه النسخة'),
+                ),
+              ]),
+            ],
+          ],
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+        ],
+      ),
+    );
+    if (choice == null || !stillCurrent()) return;
+    if (choice.restore) {
+      await _restoreDrawingWorkspace(
+          slot: choice.slot, checkedPreview: true, previewRaw: records[choice.slot]);
+    } else {
+      await _saveDrawingWorkspace(
+          slot: choice.slot, checkedPreview: true, previewRaw: records[choice.slot]);
     }
   }
 
@@ -3966,6 +4174,14 @@ class _ChartScreenState extends State<ChartScreen>
                 () => Navigator.pop(sheetContext, (action: 'restore', kind: 0, index: 0, bar: null)),
               icon: const Icon(Icons.restore), label: const Text('استعادة'))),
           ])),
+          if (_drawingWorkspaceKey != null)
+            TextButton.icon(
+              key: const Key('drawing-workspace-recovery'),
+              onPressed: () => Navigator.pop(sheetContext,
+                (action: 'recovery', kind: 0, index: 0, bar: null)),
+              icon: const Icon(Icons.backup_outlined),
+              label: const Text('نسخ الرسومات المحلية'),
+            ),
           if (_drawingWorkspaceKey == null)
             const Padding(padding: EdgeInsets.all(8), child: Text(
               'حفظ الرسومات متاح بعد تحميل الشموع الزمنية، خارج Replay والرينج.')),
@@ -4003,6 +4219,7 @@ class _ChartScreenState extends State<ChartScreen>
     if (result == null || !mounted || revision != _loadRevision || replay != _replay ||
         (_mode == ChartMode.range && !identical(rangeSource, _actualRange))) return;
     if (result.action == 'save') { await _saveDrawingWorkspace(); return; }
+    if (result.action == 'recovery') { await _showDrawingRecovery(); return; }
     if (result.action == 'restore') { await _restoreDrawingWorkspace(); return; }
     final size = switch (result.kind) {
       0 => _levels.length, 1 => _patterns.length, 2 => _shortPositions.length,
@@ -4417,9 +4634,21 @@ class _ChartScreenState extends State<ChartScreen>
         icon: Container(width: 34, height: 34, alignment: Alignment.center,
           decoration: BoxDecoration(color: active ? TradeColors.blue.withValues(alpha: .10) : Colors.transparent,
             borderRadius: BorderRadius.circular(7)),
-          child: Icon(icon, size: 21,
-            color: active ? TradeColors.blue : Theme.of(context).colorScheme.onSurface)),
+          child: _toolGlyph(icon,
+            active ? TradeColors.blue : Theme.of(context).colorScheme.onSurface)),
       );
+
+  Widget _toolGlyph(IconData icon, Color color) {
+    final glyph = switch (icon) {
+      Icons.candlestick_chart_outlined => TradeGlyph.candles,
+      Icons.replay_circle_filled_outlined => TradeGlyph.replay,
+      Icons.edit_outlined => TradeGlyph.draw,
+      Icons.tune_outlined => TradeGlyph.sliders,
+      _ => null,
+    };
+    return glyph == null ? Icon(icon, size: 21, color: color)
+        : TradeVectorIcon(glyph, color: color);
+  }
 
   void _zoomBy(double factor) {
     _momentum.stop();
@@ -4506,51 +4735,61 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _showPriceAxisMenu() async {
     _momentum.stop();
-    await showModalBottomSheet<void>(context: context, showDragHandle: true,
-      builder: (sheetContext) => SafeArea(child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const TradeSectionTitle('مقياس السعر'),
-          for (final mode in ChartScaleSettings.scaleModes)
-            ListTile(
-              key: Key('price-mode-$mode'),
-              title: Text(mode),
-              trailing: mode == _scaleSettings.scaleMode
-                ? const Icon(Icons.check) : null,
-              onTap: () {
-                final updated = _scaleSettings.copyWith(scaleMode: mode);
-                setState(() { _scaleSettings = updated; _manualPriceScale = null; });
-                unawaited(_saveScaleSettings(updated));
-                Navigator.pop(sheetContext);
-              }),
-          ListTile(
-            key: const Key('price-mode-invert'),
-            title: const Text('عكس المقياس'),
-            trailing: _scaleSettings.inverted ? const Icon(Icons.check) : null,
-            onTap: () {
-              final updated = _scaleSettings.copyWith(inverted: !_scaleSettings.inverted);
-              setState(() { _scaleSettings = updated; _manualPriceScale = null; });
-              unawaited(_saveScaleSettings(updated));
-              Navigator.pop(sheetContext);
-            }),
-          ListTile(
-            key: const Key('price-scale-price-only'),
-            title: const Text('تحجيم السعر فقط'),
-            trailing: _scaleSettings.scalePriceOnly ? const Icon(Icons.check) : null,
-            onTap: () {
-              final updated =
-                  _scaleSettings.copyWith(scalePriceOnly: !_scaleSettings.scalePriceOnly);
-              setState(() { _scaleSettings = updated; _manualPriceScale = null; });
-              unawaited(_saveScaleSettings(updated));
-              Navigator.pop(sheetContext);
-            }),
-          ListTile(title: const Text('إعادة التحجيم التلقائي'),
-            onTap: () {
-              setState(() => _manualPriceScale = null);
-              Navigator.pop(sheetContext);
-            }),
-        ]),
-      )),
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    String l(String ar, String en) => arabic ? ar : en;
+    final manual = _manualPriceScale != null;
+    String modeLabel(String mode) => switch (mode) {
+      'تلقائي' => l('خطي', 'Linear'),
+      'لوغاريتمي' => l(mode, 'Logarithmic'),
+      'النسبة المئوية' => l(mode, 'Percentage'),
+      'مؤشر 100' => l(mode, 'Indexed to 100'),
+      _ => mode,
+    };
+    final action = await showChartAxisOptions<({String? mode, String? action})>(
+      context,
+      sheetKey: const Key('chart-price-axis-options'),
+      title: l('مقياس السعر', 'Price scale'),
+      statusKey: const Key('price-axis-range-state'),
+      status: manual
+          ? l('مدى يدوي', 'Manual range')
+          : l('مدى تلقائي', 'Automatic range'),
+      choices: [
+        for (final mode in ChartScaleSettings.scaleModes)
+          ChartAxisChoice((mode: mode, action: null), Key('price-mode-$mode'),
+            modeLabel(mode), selected: mode == _scaleSettings.scaleMode),
+        ChartAxisChoice((mode: null, action: 'invert'),
+          const Key('price-mode-invert'), l('عكس المقياس', 'Invert scale'),
+          toggle: true, selected: _scaleSettings.inverted),
+        ChartAxisChoice((mode: null, action: 'priceOnly'),
+          const Key('price-scale-price-only'),
+          l('تحجيم السعر فقط', 'Scale price only'),
+          toggle: true, selected: _scaleSettings.scalePriceOnly),
+      ],
+      footer: ChartAxisChoice((mode: null, action: 'reset'),
+        const Key('price-axis-reset-auto'),
+        l('إعادة التحجيم التلقائي', 'Reset to automatic range')),
+      footerEnabled: manual,
     );
+    if (!mounted || action == null) return;
+    if (action.action == 'reset') {
+      setState(() => _manualPriceScale = null);
+      return;
+    }
+    final updated = switch (action) {
+      (mode: final String mode, action: null) when mode != _scaleSettings.scaleMode
+        => _scaleSettings.copyWith(scaleMode: mode),
+      (mode: null, action: 'invert')
+        => _scaleSettings.copyWith(inverted: !_scaleSettings.inverted),
+      (mode: null, action: 'priceOnly')
+        => _scaleSettings.copyWith(scalePriceOnly: !_scaleSettings.scalePriceOnly),
+      _ => null,
+    };
+    if (updated == null) return;
+    setState(() {
+      _scaleSettings = updated;
+      _manualPriceScale = null;
+    });
+    unawaited(_saveScaleSettings(updated));
   }
 
   bool get _sharedRuler => _visibleStudies.isNotEmpty && _displayCandles.isNotEmpty;
@@ -5273,7 +5512,8 @@ class _ChartScreenState extends State<ChartScreen>
                     final before=_patterns[selected],revision=_loadRevision,count=_displayCandles.length;
                     final changed=await showDialog<ChartPattern>(context:sheetContext,
                       builder:(_)=>ChartDrawingCoordinates(pattern:before,revealedCount:count));
-                    if(!mounted||!sheetContext.mounted||changed==null||revision!=_loadRevision||
+                    if(!mounted||!sheetContext.mounted||changed==null||
+                      identical(changed,before)||revision!=_loadRevision||
                       count!=_displayCandles.length||selected>=_patterns.length||
                       !identical(before,_patterns[selected]))return;
                     setState((){_saveDrawingUndo();_patterns[selected]=changed;});
@@ -5467,17 +5707,30 @@ class _ChartScreenState extends State<ChartScreen>
               style: const TextStyle(fontSize: 11))),
         ])),
         Expanded(child: Row(textDirection: TextDirection.ltr, children: [
-          OutlinedButton.icon(
-            key: const Key('chart-header-indicator-action'),
-            onPressed: _showIndicatorCatalog,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: active > 0 ? TradeColors.blue : scheme.onSurface,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(42, 26), padding: const EdgeInsets.symmetric(horizontal: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
-            icon: const Icon(Icons.functions, size: 15),
-            label: Text('المؤشرات ($active)', style: const TextStyle(fontSize: 11))),
-          const Spacer(),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Tooltip(
+                message: 'المؤشرات ($active)',
+                child: OutlinedButton.icon(
+                  key: const Key('chart-header-indicator-action'),
+                  onPressed: _showIndicatorCatalog,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: active > 0 ? TradeColors.blue : scheme.onSurface,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(42, 26),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                  ),
+                  icon: const Icon(Icons.functions, size: 15),
+                  label: Text('المؤشرات ($active)', maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11)),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
           IconButton(key:const Key('chart-toggle-drawing-rail'),
             tooltip:_drawingRailExpanded?'طي شريط الرسم':'إظهار شريط الرسم',
             visualDensity:VisualDensity.compact,
@@ -5547,15 +5800,62 @@ class _ChartScreenState extends State<ChartScreen>
     return null;
   }
 
-  Widget _referenceChartToolbar(Color surface) => Container(
+  Widget _referenceChartToolbar(Color surface) {
+    final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final gold = _selectedSymbol.kind == InstrumentKind.gold;
+    final name = gold ? 'GOLD' : _symbol;
+    final symbolLabel = gold ? '$name · $_symbol' : name;
+    final chooseSymbol = arabic ? 'اختيار الرمز: $symbolLabel' : 'Choose symbol: $symbolLabel';
+    final chooseFrame = arabic ? 'اختيار الفريم: $_timeframe' : 'Choose timeframe: $_timeframe';
+    final timeframeLabel = _timeframe == '1m' ? '1 دق' : _timeframe;
+    final pending = _pendingReplayFrame != null;
+    final nameStyle = TextStyle(fontSize: 16,
+      color: theme.colorScheme.onSurface, fontWeight: FontWeight.w800);
+    const tickerStyle = TextStyle(fontSize: 10, color: Color(0xFF9B9B9B));
+    final frameStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w700,
+      color: theme.colorScheme.onSurface);
+    final scaler = MediaQuery.textScalerOf(context);
+    final largeText = scaler.scale(16) > 16 || scaler.scale(15) > 15;
+    Size measure(String label, TextStyle style, TextDirection direction) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: theme.textTheme.labelLarge?.merge(style) ?? style),
+        textScaler: scaler, textDirection: direction, maxLines: 1,
+        locale: Localizations.maybeLocaleOf(context),
+      )..layout();
+      final size = painter.size;
+      painter.dispose();
+      return size;
+    }
+
+    // Keep the compact, whole-slot layout at ordinary text sizes. Large
+    // accessibility text reserves enough height for both Gold labels, and
+    // wider text slots where possible without removing the scrollable tools.
+    final nameSize = largeText ? measure(name, nameStyle, TextDirection.ltr) : Size.zero;
+    final tickerSize = largeText && gold
+        ? measure(_symbol, tickerStyle, TextDirection.ltr) : Size.zero;
+    final frameSize = largeText
+        ? measure(timeframeLabel, frameStyle, Directionality.of(context)) : Size.zero;
+    final pendingSpace = largeText && pending ? 13.0 : 0.0;
+    final frameHeight = math.max(44.0, frameSize.height + pendingSpace + 4);
+    final height = largeText
+        ? math.max(54.0, math.max(nameSize.height + tickerSize.height, frameHeight) + 8)
+        : 54.0;
+
+    return Container(
     key: const Key('chart-reference-toolbar'),
     decoration: BoxDecoration(color: surface,
       border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
-    height: 54,
+    height: height,
     child: LayoutBuilder(builder: (context, constraints) {
-      const minSymbolWidth = 80.0;
-      const timeframeWidth = 48.0;
       final width = constraints.maxWidth;
+      final timeframeWidth = largeText
+          ? (frameSize.width + 12).clamp(48.0, math.max(48.0, width - 124)).toDouble()
+          : 48.0;
+      final minSymbolWidth = largeText
+          ? (math.max(nameSize.width, tickerSize.width) + 12)
+              .clamp(80.0, math.max(80.0, width - timeframeWidth - 44)).toDouble()
+          : 80.0;
       final available = math.max(44.0, width - minSymbolWidth - timeframeWidth);
       final visibleSlots = (available / 44).floor();
       final slotWidth = (available / visibleSlots).clamp(44.0, 48.0).toDouble();
@@ -5569,26 +5869,22 @@ class _ChartScreenState extends State<ChartScreen>
         key: const Key('chart-toolbar-scroll'),
         scrollDirection: Axis.horizontal,
         child: Row(children: [
-          SizedBox(width: symbolWidth, child: TextButton(
+          SizedBox(width: symbolWidth, child: Tooltip(
+            message: chooseSymbol, excludeFromSemantics: true,
+            child: TextButton(
             key: const Key('symbol-picker'),
             onPressed: _showSymbolPicker,
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               minimumSize: const Size(0, 48)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(_selectedSymbol.kind == InstrumentKind.gold
-                  ? 'GOLD' : _symbol,
-                  textDirection: TextDirection.ltr, maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16,
-                      color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
-              if (_selectedSymbol.kind == InstrumentKind.gold)
-                Text(_symbol, textDirection: TextDirection.ltr, maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10,
-                        color: Color(0xFF9B9B9B))),
+              Text(name, semanticsLabel: chooseSymbol, textDirection: TextDirection.ltr,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: nameStyle),
+              if (gold)
+                ExcludeSemantics(child: Text(_symbol, textDirection: TextDirection.ltr,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: tickerStyle)),
             ]),
-          )),
+          ))),
           SizedBox(width: timeframeWidth, child: TextButton(
             key: const Key('timeframe-picker'),
             onPressed: _showTimeframePicker,
@@ -5599,15 +5895,13 @@ class _ChartScreenState extends State<ChartScreen>
               liveRegion: _pendingReplayFrame != null,
               label: _pendingReplayFrame == null ? null
                   : 'جارٍ جلب إطار $_pendingReplayFrame للري بلاي',
-              child: SizedBox(width: 40, height: 44, child: Stack(
+              child: SizedBox(width: timeframeWidth - 8, height: frameHeight, child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Text(_timeframe == '1m' ? '1 دق' : _timeframe,
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.onSurface)),
-                  if (_pendingReplayFrame != null)
+                  Padding(padding: EdgeInsets.only(bottom: pendingSpace), child:
+                    Text(timeframeLabel, semanticsLabel: chooseFrame,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: frameStyle)),
+                  if (pending)
                     Positioned(bottom: 1, child: Icon(Icons.hourglass_top,
                       key: const Key('replay-timeframe-pending'),
                       size: 11, color: Theme.of(context).colorScheme.primary)),
@@ -5617,7 +5911,7 @@ class _ChartScreenState extends State<ChartScreen>
           )),
           // Whole action slots fit at rest in both directions; extra tools
           // remain available through the same horizontal scroll surface.
-          action(icon: Icons.more_horiz,
+          action(icon: Icons.candlestick_chart_outlined,
               label: 'نوع الشموع', onPressed: _showChartTypePicker),
           action(icon: Icons.replay_circle_filled_outlined,
               label: _replay ? 'إغلاق Replay' : 'تشغيل Replay داخل الشارت',
@@ -5686,6 +5980,7 @@ class _ChartScreenState extends State<ChartScreen>
       );
     }),
   );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -6357,23 +6652,17 @@ class _ChartScreenState extends State<ChartScreen>
               ),
             ))),
           if (candles.isEmpty)
-            Positioned.fill(child: IgnorePointer(child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 30),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  if (_loading)
-                    const CircularProgressIndicator(strokeWidth: 2),
-                  if (_loading) const SizedBox(height: 14),
-                  Text(_loading ? 'جارِ تحميل شموع السوق الفعلية…'
-                    : !_liveRequested
-                        ? 'اربط حساب cTrader من شاشة الحساب لعرض شموع الذهب والفوركس الحقيقية.'
-                        : _loadError ?? 'لا توجد شموع متاحة من المصدر.',
-                    key: const Key('chart-source-empty'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant)),
-                ]),
+            Positioned.fill(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 328),
+                    child: _marketEmptyCard(colors),
+                  ),
+                ),
               ),
-            ))),
+            ),
           if (_choosingReplayAnchor)
             Positioned(left: 0, right: 61, top: 0, bottom: timeRulerHeight,
               child: IgnorePointer(child: ValueListenableBuilder<Offset?>(
@@ -6565,39 +6854,54 @@ class _ChartScreenState extends State<ChartScreen>
 
   Widget _chartTimeZoneMenu(BuildContext context) {
     final zone = _symbolSettings.timeZone;
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return PopupMenuButton<ChartTimeZone>(
-      key: const Key('chart-time-zone-menu'),
-      tooltip: 'توقيت الشارت: ${zone.nameArabic}',
-      initialValue: zone,
-      position: PopupMenuPosition.under,
-      padding: EdgeInsets.zero,
-      onOpened: _momentum.stop,
-      onSelected: (selected) {
-        if (!mounted || selected == _symbolSettings.timeZone) return;
-        final updated = _symbolSettings.copyWith(timeZone: selected);
-        // Time labels only: preserve source, view, drawings and Replay cursor.
-        setState(() => _symbolSettings = updated);
-        unawaited(_saveSymbolSettings(updated));
-      },
-      itemBuilder: (_) => [
-        for (final option in ChartTimeZone.values)
-          PopupMenuItem<ChartTimeZone>(
-            key: Key('chart-time-zone-${option.name}'),
-            value: option,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(width: 18, child: option == zone
-                  ? const Icon(Icons.check, size: 16) : null),
-              const SizedBox(width: 8),
-              Text(option.labelAt(DateTime.now().toUtc()),
-                textDirection: TextDirection.rtl),
-            ]),
+    String l(String ar, String en) => arabic ? ar : en;
+    String zoneLabel(ChartTimeZone option) => switch (option) {
+      ChartTimeZone.newYork => l('نيويورك', 'New York'),
+      ChartTimeZone.utc => 'UTC',
+      ChartTimeZone.device => l('توقيت الجهاز', 'Device time'),
+      ChartTimeZone.sanaa => l('صنعاء', 'Sana’a'),
+    };
+    return Tooltip(
+      message: l('توقيت الشارت: ${zone.nameArabic}',
+        'Chart time zone: ${zoneLabel(zone)}'),
+      child: InkWell(
+        key: const Key('chart-time-zone-menu'),
+        onTap: () async {
+          _momentum.stop();
+          final now = DateTime.now().toUtc();
+          final selected = await showChartAxisOptions<ChartTimeZone>(
+            context,
+            sheetKey: const Key('chart-time-axis-options'),
+            title: l('توقيت الشارت', 'Chart time zone'),
+            choices: [
+              for (final option in ChartTimeZone.values)
+                ChartAxisChoice(option, Key('chart-time-zone-${option.name}'),
+                  zoneLabel(option),
+                  detail: option == ChartTimeZone.utc
+                    ? null : option.offsetLabelAt(now),
+                  selected: option == zone),
+            ],
+          );
+          if (!mounted || selected == null || selected == _symbolSettings.timeZone) return;
+          final updated = _symbolSettings.copyWith(timeZone: selected);
+          // Time labels only: preserve source, view, drawings and Replay cursor.
+          setState(() => _symbolSettings = updated);
+          unawaited(_saveSymbolSettings(updated));
+        },
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 5),
+            child: CustomPaint(
+              size: const Size(7, 4),
+              painter: _TimeZoneDisclosure(
+                Color(_panelSettings.resolvedAxisInk(dark))),
+            ),
           ),
-      ],
-      child: Align(alignment: Alignment.centerRight,
-        child: Padding(padding: const EdgeInsets.only(right: 2),
-          child: Icon(Icons.arrow_drop_down, size: 11,
-            color: Color(_panelSettings.resolvedAxisInk(dark))))),
+        ),
+      ),
     );
   }
 
@@ -7178,6 +7482,15 @@ class _CandleChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (ChartFrameProfiler.enabled) {
+      ChartFrameProfiler.tracePrimaryPaint(() => _recordPaint(canvas, size),
+        sourceBars: candles.length, replay: replayActive, chartKind: kind.name);
+    } else {
+      _recordPaint(canvas, size);
+    }
+  }
+
+  void _recordPaint(Canvas canvas, Size size) {
     final background = Color(panel.resolvedBackground(dark));
     canvas.drawRect(Offset.zero & size, Paint()..color = background);
     final axisInk = Color(panel.resolvedAxisInk(dark));
@@ -8131,4 +8444,22 @@ class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
         child: const Text('اختيار الشمعة')),
     ],
   ));
+}
+
+/// Small physical-right time-ruler affordance, independent of icon fonts.
+class _TimeZoneDisclosure extends CustomPainter {
+  const _TimeZoneDisclosure(this.ink);
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = ink);
+  }
+
+  @override
+  bool shouldRepaint(_TimeZoneDisclosure oldDelegate) => oldDelegate.ink != ink;
 }

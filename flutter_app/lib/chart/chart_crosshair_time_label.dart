@@ -28,13 +28,15 @@ class ChartCrosshairTimeLabel {
   }
 
   /// The label background must cover its MEASURED text width, not the old
-  /// hardcoded 75px. Keep its entire rect within the visible candle plot.
+  /// hardcoded 75px. Suppress a badge whose full text and padding cannot fit.
   static double badgeWidth({
     required double measuredTextWidth,
     required double plotWidth,
   }) {
     if (!measuredTextWidth.isFinite || measuredTextWidth < 0 ||
         !plotWidth.isFinite || plotWidth <= 0) return 0;
-    return math.min(plotWidth, math.max(75.0, measuredTextWidth + 10));
+    final paddedWidth = measuredTextWidth + 10;
+    if (paddedWidth > plotWidth) return 0;
+    return math.min(plotWidth, math.max(75.0, paddedWidth));
   }
 }

@@ -1,0 +1,4 @@
+//@version=5
+indicator("TradeLab static rejection 5",dynamic_requests=false)
+string s = bar_index % 2 == 0 ? "BINANCE:BTCUSDT" : "BINANCE:ETHUSDT"
+plot(request.security(s,"60",close))

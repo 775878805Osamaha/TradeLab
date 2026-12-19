@@ -1,0 +1,11 @@
+//@version=5
+indicator("TradeLab Nested v5",overlay=true,dynamic_requests=true)
+float direct = request.security("BINANCE:ETHUSDT", "60", close)
+float emptyNested = request.security("BINANCE:ETHUSDT", "60", request.security("", "", close))
+float metadataNested = request.security("BINANCE:ETHUSDT", "60", request.security(syminfo.tickerid, timeframe.period, close))
+string directId = request.security("BINANCE:ETHUSDT", "60", syminfo.tickerid + "@" + timeframe.period)
+string emptyId = request.security("BINANCE:ETHUSDT", "60", request.security("", "", syminfo.tickerid + "@" + timeframe.period))
+string metadataId = request.security("BINANCE:ETHUSDT", "60", request.security(syminfo.tickerid, timeframe.period, syminfo.tickerid + "@" + timeframe.period))
+if time >= 1796689800000 and time <= 1796691300000 and barstate.isconfirmed
+    log.info("OMXNEST5|"+str.tostring(time,"#")+"|"+str.tostring(close,"#.########")+"|"+str.tostring(direct,"#.########")+"|"+str.tostring(emptyNested,"#.########")+"|"+str.tostring(metadataNested,"#.########")+"|"+directId+"|"+emptyId+"|"+metadataId)
+plot(direct,display=display.none)

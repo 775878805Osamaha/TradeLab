@@ -6,6 +6,7 @@ on:
       - 'flutter_app/lib/chart/**'
       - 'flutter_app/lib/screens/chart_screen.dart'
       - 'flutter_app/test/chart_visual_evidence_test.dart'
+      - 'flutter_app/test/chart_accessible_layout_test.dart'
       - '.github/workflows/chart-render-evidence.yml'
   workflow_dispatch:
 permissions:
@@ -21,6 +22,8 @@ jobs:
         working-directory: flutter_app
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -35,9 +38,149 @@ jobs:
           sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
           echo "EVIDENCE_ICONS=$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf" >> "$GITHUB_ENV"
       - run: flutter test --reporter expanded test/chart_visual_evidence_test.dart
+      - name: Verify narrow large-text chart with bilingual accessible toolbar
+        env:
+          TRADELAB_CHART_A11Y_RENDER: build/chart_visual_evidence
+        run: |
+          flutter test --reporter expanded test/chart_accessible_layout_test.dart
+          for variant in dark-ar light-en; do
+            for symbol in gold btc; do
+              test -s "build/chart_visual_evidence/260-a11y-$variant-$symbol.png"
+            done
+          done
+      - name: Verify bilingual account and source-state captures
+        run: |
+          for theme in light dark; do
+            for locale in "" "-en"; do
+              test -s "build/chart_visual_evidence/shell-$theme$locale-account.png"
+              test -s "build/chart_visual_evidence/shell-$theme$locale-no-feed-chart.png"
+            done
+          done
+      - name: Verify evidence manifest policy
+        run: python -m unittest discover -s ../scripts -p test_stamp_flutter_evidence.py
+      - name: Bind chart PNGs to the tested checkout
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python ../scripts/stamp_flutter_evidence.py build/chart_visual_evidence --head "$TRADELAB_EVIDENCE_HEAD"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tradelab-chart-render-evidence-${{ github.run_id }}
           path: flutter_app/build/chart_visual_evidence/
           if-no-files-found: error
+      - name: Render witnessed Footprint intervals in the actual chart route
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE="$RUNNER_TEMP/footprint-interval-evidence"
+          mkdir "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE"
+          flutter test --reporter expanded --plain-name 'qualified real route shows side ladders and witnesses; empty interval settings never guess' test/preview34_binance_footprint_test.dart
+          test -s "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE/footprint-latest-en.png"
+          test -s "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE/footprint-previous-en.png"
+          test -s "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE/evidence.json"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_FOOTPRINT_INTERVAL_EVIDENCE" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish Footprint interval screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-footprint-interval-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/footprint-interval-evidence/
+          if-no-files-found: error
+      - name: Render the drawing object filters in Arabic and English
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_OBJECT_FONT_DIR="$RUNNER_TEMP/drawing-object-fonts"
+          export TRADELAB_OBJECT_RENDER="$RUNNER_TEMP/drawing-object-evidence"
+          mkdir "$TRADELAB_OBJECT_FONT_DIR" "$TRADELAB_OBJECT_RENDER"
+          cp "$EVIDENCE_ROBOTO" "$TRADELAB_OBJECT_FONT_DIR/NotoSans-Regular.ttf"
+          cp "$EVIDENCE_ARABIC" "$TRADELAB_OBJECT_FONT_DIR/NotoSansArabic-Regular.ttf"
+          flutter test --reporter expanded test/pine_drawing_object_manager_test.dart
+          test -s "$TRADELAB_OBJECT_RENDER/ar-filtered-hidden.png"
+          test -s "$TRADELAB_OBJECT_RENDER/en-filtered-hidden.png"
+          test -s "$TRADELAB_OBJECT_RENDER/ar-filtered-locked.png"
+          test -s "$TRADELAB_OBJECT_RENDER/en-filtered-locked.png"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_OBJECT_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish drawing object screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-drawing-object-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/drawing-object-evidence/
+          if-no-files-found: error
+      - name: Render the local paper journal using a synthetic closed position
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_PAPER_JOURNAL_EVIDENCE="$RUNNER_TEMP/paper-journal-evidence"
+          mkdir "$TRADELAB_PAPER_JOURNAL_EVIDENCE"
+          flutter test --reporter expanded --plain-name 'Advanced Chart records verified Binance ask locally and hides paper trading in Replay' test/preview34_chart_journey_test.dart
+          test -s "$TRADELAB_PAPER_JOURNAL_EVIDENCE/paper-journal-en.png"
+          test -s "$TRADELAB_PAPER_JOURNAL_EVIDENCE/paper-close-details-en.png"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_PAPER_JOURNAL_EVIDENCE" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish local paper journal screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-paper-journal-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/paper-journal-evidence/
+          if-no-files-found: error
+
+      - name: Render the cancelled Deep Backtest status in both languages
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          dir="$RUNNER_TEMP/deep-stopped-evidence"
+          mkdir "$dir"
+          export TRADELAB_DEEP_EVIDENCE_FONT="$EVIDENCE_ROBOTO"
+          export TRADELAB_DEEP_EVIDENCE_ARABIC_FONT="$EVIDENCE_ARABIC"
+          export TRADELAB_DEEP_STOPPED_AR="$dir/deep-stopped-ar.png"
+          export TRADELAB_DEEP_STOPPED_EN="$dir/deep-stopped-en.png"
+          flutter test --reporter expanded --plain-name 'full count stops promising a receipt after cancellation' test/preview_deep_backtest_test.dart
+          test -s "$TRADELAB_DEEP_STOPPED_AR"
+          test -s "$TRADELAB_DEEP_STOPPED_EN"
+          python ../scripts/stamp_flutter_evidence.py "$dir" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish cancelled Deep Backtest screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-deep-stopped-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/deep-stopped-evidence/
+          if-no-files-found: error
+
+      - name: Render witnessed TPO navigation in the actual pilot panel
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_TPO_WITNESS_DIR="$RUNNER_TEMP/tpo-witness-evidence"
+          mkdir "$TRADELAB_TPO_WITNESS_DIR"
+          flutter test --reporter expanded --plain-name 'moves only between witnessed times on the selected price row' test/preview34_tpo_pilot_test.dart
+          test -s "$TRADELAB_TPO_WITNESS_DIR/tpo-latest-witness.png"
+          test -s "$TRADELAB_TPO_WITNESS_DIR/tpo-earlier-witness.png"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_TPO_WITNESS_DIR" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish TPO witness navigation screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-tpo-witness-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/tpo-witness-evidence/
+          if-no-files-found: error
+
+      - name: Render read-only cTrader account states from mock transport
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export TRADELAB_ACCOUNT_EVIDENCE="$RUNNER_TEMP/ctrader-mock-account"
+          export TRADELAB_ACCOUNT_FONT_EN="$EVIDENCE_ROBOTO"
+          export TRADELAB_ACCOUNT_FONT_AR="$EVIDENCE_ARABIC"
+          mkdir "$TRADELAB_ACCOUNT_EVIDENCE"
+          flutter test --reporter expanded --plain-name 'account center' test/preview34_ctrader_account_management_test.dart
+          for lang in ar en; do
+            for state in eligible-demo synced-demo expired-quote; do
+              test -s "$TRADELAB_ACCOUNT_EVIDENCE/$lang-$state.png"
+            done
+          done
+          printf '%s\n' '{"source":"synthetic mock transport","owner_connected":false,"android_verified":false}' > "$TRADELAB_ACCOUNT_EVIDENCE/evidence.json"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_ACCOUNT_EVIDENCE" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish mock cTrader account screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: tradelab-ctrader-mock-account-${{ github.run_id }}
+          path: ${{ runner.temp }}/ctrader-mock-account/
+          if-no-files-found: error
+          retention-days: 14

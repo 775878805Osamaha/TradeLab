@@ -1,0 +1,22 @@
+//@version=6
+// Run also under version 5, standard BINANCE:BTCUSDT 5m candles, UTC.
+// Historical simulation only; no alerts or external order routing.
+strategy("Stage 31 - percent exits", overlay=true, initial_capital=1000000,
+  pyramiding=1, process_orders_on_close=true, margin_long=0, margin_short=0,
+  calc_on_order_fills=false, calc_on_every_tick=false,
+  commission_type=strategy.commission.percent, commission_value=0, slippage=0)
+int start = timestamp("07 Dec 2026 00:00 +0000")
+if time >= start and time < start+7200000 and barstate.isconfirmed
+    if time == start
+        strategy.entry("E31", strategy.long, qty=10)
+    if strategy.position_size == 10 and strategy.closedtrades == 0
+        strategy.exit("S31-first", "E31", qty_percent=20, stop=math.round_to_mintick(close-0.01), limit=math.round_to_mintick(close+0.01))
+    if strategy.position_size == 8 and strategy.closedtrades == 1
+        strategy.exit("S31-next", "E31", qty_percent=20, stop=math.round_to_mintick(close-0.01), limit=math.round_to_mintick(close+0.01))
+    if strategy.position_size == 6 and strategy.closedtrades == 2
+        strategy.exit("S31-override", "E31", qty=1.5, qty_percent=10, stop=math.round_to_mintick(close-0.01), limit=math.round_to_mintick(close+0.01))
+    log.info("S31PERCENT|BAR|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}", syminfo.tickerid, timeframe.period, time, open, high, low, close, volume, strategy.position_size, strategy.closedtrades)
+    if strategy.closedtrades > nz(strategy.closedtrades[1])
+        for i = nz(strategy.closedtrades[1]) to strategy.closedtrades-1
+            log.info("S31PERCENT|CLOSE|{0}|{1}|{2}|{3}|{4}|{5}|{6}", strategy.closedtrades.entry_id(i), strategy.closedtrades.exit_id(i), strategy.closedtrades.entry_time(i), strategy.closedtrades.exit_time(i), strategy.closedtrades.entry_price(i), strategy.closedtrades.exit_price(i), strategy.closedtrades.size(i))
+plot(strategy.position_size, display=display.none)

@@ -1,0 +1,28 @@
+//@version=6
+indicator("TradeLab Fixed MTF and Callsite Probe", overlay=false)
+[aTime,aClose] = request.security("BINANCE:ETHUSDT", "60", [time, close], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[bTime,bClose] = request.security("BINANCE:ETHUSDT", "60", [time, close], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+[cTime,cClose] = request.security("BINANCE:ETHUSDT", "60", [time[1], close[1]], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+int startAt = timestamp("09 Dec 2026 15:45 +0000")
+int endAt = timestamp("09 Dec 2026 16:25 +0000")
+callsiteProbe(float v) =>
+    var int visits=0
+    visits += 1
+    [visits, ta.sma(v,3)]
+float full=na
+float sparse=na
+if barstate.ishistory and barstate.isconfirmed and time >= startAt and time < endAt
+    int idx = int((time - startAt)/300000)
+    [nAll,sAll] = callsiteProbe(float(idx))
+    full := sAll
+    int nSkip = na
+    if idx % 2 == 0
+        [nSome,sSome] = callsiteProbe(float(idx))
+        nSkip := nSome
+        sparse := sSome
+    log.info("OMXMTF4|"+str.tostring(idx)+"|"+str.tostring(time)+"|"+str.tostring(time_close)+"|"+str.tostring(aTime)+"|"+str.tostring(aClose)+"|"+str.tostring(bTime)+"|"+str.tostring(bClose)+"|"+str.tostring(cTime)+"|"+str.tostring(cClose)+"|"+str.tostring(nAll)+"|"+str.tostring(full)+"|"+str.tostring(nSkip)+"|"+str.tostring(sparse))
+plot(aClose, "Off")
+plot(bClose, "On unshifted")
+plot(cClose, "On lagged")
+plot(full,"SMA all")
+plot(sparse,"SMA sparse")

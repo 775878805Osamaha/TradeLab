@@ -1,0 +1,20 @@
+{
+  "Forever_Model_Capture.pine": {
+    "source_commit": "5a4121170f4cc09512728acc3eb1e120b101eff9",
+    "source_sha256": "e43533360e708e29d9122b142857a9c79c128eb2f7b4d8f47f48ed6b7630e78c",
+    "capture_sha256": "0b6994007d46d7c76bda86bd88efd715aad5afeef9a0ba2c77581958d4373e33",
+    "static_source_integrity": true,
+    "observer_plot_titles": 47,
+    "conservative_total_plot_count": 63,
+    "tradingview_compiled": false
+  },
+  "Fractal_Model_Capture.pine": {
+    "source_commit": "1bb53262deba9456f2b1a85d15c6ac5a5e880cf7",
+    "source_sha256": "c8fd910dd77b1aa754743d5126587fd3d0802e7bcbd14927c31600b20e114fc1",
+    "capture_sha256": "a59cace75758b94b20d5c769262302fb2c3bdc67d975565b07e583e4177f8bea",
+    "static_source_integrity": true,
+    "observer_plot_titles": 52,
+    "conservative_total_plot_count": 52,
+    "tradingview_compiled": false
+  }
+}

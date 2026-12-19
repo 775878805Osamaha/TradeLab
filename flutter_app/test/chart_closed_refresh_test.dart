@@ -73,6 +73,45 @@ void main() {
       verifiedEmptyWindowMs:2000,maxPages:2,olderPage:(_)async=>[]),
       throwsA(isA<ChartRefreshIntegrityException>()));
   });
+  test('recovery retains the exact rows accepted at each request boundary',
+      () async {
+    final old = [bar(1000, 10), bar(2000, 20)];
+    final latest = [bar(8000, 80), bar(9000, 90)];
+    final reusablePage = [bar(5000, 50), bar(7000, 70)];
+    final recent = await ChartClosedRefresh.recoverRecent(old, latest,
+        olderPage: (before) async {
+      if (before == 7999) {
+        latest[0] = bar(8000, 81);
+        return reusablePage;
+      }
+      expect(before, 4999);
+      reusablePage
+        ..clear()
+        ..addAll([bar(2000, 20), bar(3000, 30)]);
+      return reusablePage;
+    });
+    expect(recent.map((b) => b.timestamp), [2000, 3000, 5000, 7000, 8000, 9000]);
+    expect(recent[4].candle.close, 80);
+    expect(ChartClosedRefresh.append(old, recent, requireOverlap: true)
+        .map((b) => b.timestamp), [1000, 2000, 3000, 5000, 7000, 8000, 9000]);
+  });
+  test('multi-page recovery stops at the retained candle budget', () async {
+    final old = [bar(1, 10)];
+    final latest = List.generate(100001, (i) => bar(100002 + i, 20));
+    var requests = 0;
+    await expectLater(
+      ChartClosedRefresh.recoverRecent(old, latest, olderPage: (cursor) async {
+        requests++;
+        if (cursor == 1) return old;
+        expect(cursor, 100001);
+        return List.generate(100000, (i) => bar(2 + i, 20));
+      }),
+      throwsA(isA<ChartRefreshIntegrityException>().having(
+          (e) => e.message, 'message', contains('الذاكرة'))),
+    );
+    expect(requests, 1);
+    expect(old.single.timestamp, 1);
+  });
   test('retry backoff, recovery and integrity stop are deterministic', () {
     final now = DateTime.utc(2026,1,1);
     final state = ChartRefreshState();

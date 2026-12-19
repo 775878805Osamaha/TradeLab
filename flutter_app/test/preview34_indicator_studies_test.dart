@@ -1,0 +1,414 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_library.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_controls.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_study_frame.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+
+void main() {
+  test('axis reports its real domain and does not pad flat studies', () {
+    expect(preview34StudyAxisTicks(0, 100, 55), [80, 50, 20]);
+    expect(preview34StudyAxisTicks(-10, 10, 30), [0]);
+    expect(preview34StudyAxisTicks(500, 500, 55), [500]);
+    expect(preview34StudyAxisTicks(0, double.infinity, 55), isEmpty);
+    expect(preview34StudyAxisTicks(0, 100, 0), isEmpty);
+  });
+
+  testWidgets('indicator legend identifies each confirmed plot independently', (
+    tester,
+  ) async {
+    final macd = preview34Indicators.firstWhere((item) => item.id == 'macd');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 320,
+            height: 124,
+            child: Preview34StudyPane(
+              studies: [
+                Preview34Study(macd, [
+                  (bar: 0, values: <num?>[1, 2, null]),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final legend = find.byKey(const ValueKey('preview34-study-legend'));
+    expect(legend, findsOneWidget);
+    expect(
+      find.descendant(of: legend, matching: find.text('MACD 1.00000')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: legend, matching: find.text('Signal 2.00000')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: legend, matching: find.text('Histogram —')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final rtl in [false, true]) {
+    testWidgets('compact study eye stays reachable and scope bound: rtl=$rtl', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        final width = preview34Indicators.firstWhere((item) => item.id == 'kcw');
+        const seriesKey = ValueKey('preview34-study-axis-and-series');
+        final label = width.name;
+        final hide = rtl ? 'إخفاء: $label' : 'Hide: $label';
+        final show = rtl ? 'إظهار: $label' : 'Show: $label';
+
+        Widget host(int? scope, {bool cursorOnly = false}) => MaterialApp(
+          theme: ThemeData(brightness: rtl ? Brightness.dark : Brightness.light),
+          locale: Locale(rtl ? 'ar' : 'en'),
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.25),
+            ),
+            child: child!,
+          ),
+          home: Center(
+            child: SizedBox(
+              width: 240,
+              height: 106,
+              child: Preview34StudyPane(
+                visibilityScope: scope,
+                studies: [
+                  Preview34Study(
+                    width,
+                    [(bar: 0, values: <num?>[.02])],
+                    currentOnly: cursorOnly,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(host(101));
+        final eye = find.bySemanticsLabel(hide);
+        expect(eye, findsOneWidget);
+        expect(tester.getSize(eye).shortestSide, greaterThanOrEqualTo(44));
+        final eyeRect = tester.getRect(eye);
+        await tester.tap(eye);
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel(show), findsOneWidget);
+        expect(tester.getRect(find.bySemanticsLabel(show)), eyeRect);
+        expect(find.byKey(seriesKey), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(host(102));
+        expect(eye, findsOneWidget);
+        expect(find.byKey(seriesKey), findsOneWidget);
+        await tester.pumpWidget(host(null, cursorOnly: true));
+        expect(eye, findsNothing);
+        expect(find.bySemanticsLabel(show), findsNothing);
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+  }
+
+  testWidgets('drag adjusts only price/study viewport, bounded both ways', (
+    tester,
+  ) async {
+    const divider = Key('preview34-study-resize-handle');
+    const price = Key('price-test');
+    const study = Key('study-test');
+    Widget host(
+      double height, {
+      bool replay = false,
+      Preview34StudyHeight preset = Preview34StudyHeight.balanced,
+    }) => MaterialApp(
+      home: Center(
+        child: SizedBox(
+          width: 320,
+          height: height,
+          child: Preview34StudyFrame(
+            price: const SizedBox(key: price),
+            study: const SizedBox(key: study),
+            preset: preset,
+            replay: replay,
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(host(400));
+    expect(tester.getSize(find.byKey(divider)).height, 44);
+    expect(tester.getSize(find.byKey(study)).height, 140);
+    final priceElement = tester.element(find.byKey(price));
+    final studyElement = tester.element(find.byKey(study));
+    await tester.drag(find.byKey(divider), const Offset(0, -125));
+    await tester.pump();
+    expect(tester.getSize(find.byKey(price)).height, 128);
+    expect(tester.getSize(find.byKey(study)).height, 228);
+    expect(tester.element(find.byKey(price)), same(priceElement));
+    expect(tester.element(find.byKey(study)), same(studyElement));
+
+    await tester.drag(find.byKey(divider), const Offset(0, 240));
+    await tester.pump();
+    expect(tester.getSize(find.byKey(study)).height, 106);
+    await tester.pumpWidget(host(400, replay: true));
+    expect(find.byKey(divider), findsNothing);
+    expect(tester.getSize(find.byKey(study)).height, 57);
+    await tester.pumpWidget(host(240));
+    expect(find.byKey(divider), findsNothing);
+    expect(tester.getSize(find.byKey(price)).height, 128);
+    await tester.pumpWidget(host(400, preset: Preview34StudyHeight.expanded));
+    expect(tester.getSize(find.byKey(study)).height, 174);
+    expect(tester.takeException(), isNull);
+  });
+
+  final rsi = preview34Indicators.singleWhere((study) => study.id == 'rsi');
+  const candles = [
+    PineChartCandle(TradeCandle(10, 11, 9, 10), 0, 60),
+    PineChartCandle(TradeCandle(11, 12, 10, 11), 60, 120),
+    PineChartCandle(TradeCandle(12, 13, 11, 12), 120, 180),
+  ];
+
+  PineReplayPlaybackFrame reply(
+    int cursor,
+    int rawIndex, {
+    int? close,
+    Object? value = 55.0,
+    bool confirmed = true,
+  }) => PineReplayPlaybackFrame.fromReply(cursor, candles.length, {
+    'ok': true,
+    'cursor': cursor,
+    'length': candles.length,
+    'drawings': <String, Object?>{rsi.workspaceId: []},
+    'frame': {
+      'cursor': cursor,
+      'time_close': close ?? candles[cursor - 1].closeUtcMs,
+      'scripts': [
+        [
+          rsi.workspaceId,
+          {
+            'bar_index': rawIndex,
+            'confirmed': confirmed,
+            'plots': [
+              ['RSI', value],
+            ],
+          },
+          null,
+        ],
+      ],
+    },
+  });
+
+  test('study pane only gets the confirmed Replay value at its cursor', () {
+    final atTwo = Preview34Study.replay(rsi, reply(2, 1), candles);
+    final backward = Preview34Study.replay(
+      rsi,
+      reply(1, 0, value: null),
+      candles,
+    );
+    expect(atTwo.currentOnly, isTrue);
+    expect(atTwo.rows.single.bar, 1);
+    expect(atTwo.rows.single.values, [55.0]);
+    expect(backward.rows.single.bar, 0);
+    expect(backward.rows.single.values, [null]);
+    for (final invalid in [
+      reply(2, 2),
+      reply(2, 1, close: 180),
+      reply(2, 1, confirmed: false),
+      reply(2, 1, value: double.infinity),
+    ]) {
+      expect(Preview34Study.replay(rsi, invalid, candles).rows, isEmpty);
+    }
+  });
+
+  test('a reused plot id cannot silently swap MACD curves and histogram', () {
+    final macd = preview34Indicators.singleWhere((item) => item.id == 'macd');
+    PineReplayPlaybackFrame receipt(List<List<Object?>> plots) =>
+        PineReplayPlaybackFrame.fromReply(1, candles.length, {
+          'ok': true,
+          'cursor': 1,
+          'length': candles.length,
+          'drawings': <String, Object?>{macd.workspaceId: []},
+          'frame': {
+            'cursor': 1,
+            'time_close': candles.first.closeUtcMs,
+            'scripts': [
+              [
+                macd.workspaceId,
+                {'bar_index': 0, 'confirmed': true, 'plots': plots},
+                null,
+              ],
+            ],
+          },
+        });
+    const same = [
+      ['MACD', 0.125],
+      ['Signal', null],
+      ['Histogram', -0.25],
+    ];
+    expect(
+      Preview34Study.replay(macd, receipt(same), candles).rows.single.values,
+      [0.125, null, -0.25],
+    );
+    for (final corrupt in [
+      [same[0], same[2], same[1]],
+      [same[0], same[0], same[2]],
+      [same[0], same[1]],
+      [
+        ['Unrelated', 9],
+        same[1],
+        same[2],
+      ],
+    ]) {
+      expect(
+        Preview34Study.replay(macd, receipt(corrupt), candles).rows,
+        isEmpty,
+      );
+    }
+  });
+
+  final env = Platform.environment;
+  final hasNative = [
+    'TRADELAB_PINE_BRIDGE',
+    'TRADELAB_PY_HOME',
+    'TRADELAB_PINE_MODULES',
+  ].every(env.containsKey);
+  test('every managed pane accepts its native Pine plot schema only', () async {
+    final service = await PineRuntimeService.start(
+      directJsonWire: true,
+      bridgePath: env['TRADELAB_PINE_BRIDGE']!,
+      pythonHome: env['TRADELAB_PY_HOME']!,
+      modulesPath: env['TRADELAB_PINE_MODULES']!,
+    );
+    final manager = PineWorkspaceManager(service);
+    addTearDown(service.close);
+    addTearDown(manager.close);
+    final bars = [
+      for (var i = 0; i < 80; i++)
+        PineChartCandle(
+          TradeCandle(
+            100.0 + i,
+            102.0 + i,
+            99.0 + i,
+            101.0 + i,
+            sourceVolume: 10.0 + i,
+          ),
+          1700000000000 + i * 60000,
+          1700000000000 + (i + 1) * 60000,
+        ),
+    ];
+    final channels = preview34Indicators.firstWhere((item) => item.id == 'kc');
+    final width = preview34Indicators.firstWhere((item) => item.id == 'kcw');
+    final options = <String, num>{'Length': 3, 'Multiplier': 2.0};
+    final keltner = await manager.evaluate(
+      workspace: PineWorkspaceSnapshot(
+          [channels.bind(options), width.bind(options)]),
+      symbol: 'TEST:PAIR',
+      timeframe: '1',
+      candles: bars,
+    );
+    final price = keltner.firstWhere((lane) => lane.script.id == channels.workspaceId);
+    final study = keltner.firstWhere((lane) => lane.script.id == width.workspaceId);
+    expect(price.error, isNull);
+    expect(study.error, isNull);
+    expect(preview34ManagedStudy(price.script), isNull);
+    final last = price.run!.result.events.last['tick'] as Map<String, Object?>;
+    final values = (last['plots'] as List<Object?>).cast<List<Object?>>();
+    expect(values.map((point) => point.first), ['Basis', 'Upper', 'Lower']);
+    final basis = values[0][1] as num;
+    expect(basis, closeTo(179, 1e-10));
+    final delta = (values[1][1] as num) - (values[2][1] as num);
+    expect(delta, closeTo(12, 1e-10));
+    expect(Preview34Study.historical(width, study, bars).rows.last.values.single,
+        closeTo(delta / basis, 1e-12));
+
+    final expected = preview34Indicators.where((item) => item.panelOnly);
+    expect(expected, hasLength(11));
+    for (final item in expected) {
+      final script = item.bind({
+        for (final field in item.inputs) field.name: field.initial,
+      });
+      final evaluated = await manager.evaluate(
+        workspace: PineWorkspaceSnapshot([script]),
+        symbol: 'TEST:PAIR',
+        timeframe: '1',
+        candles: bars,
+      );
+      final lane = evaluated.single;
+      expect(lane.error, isNull, reason: item.id);
+      final result = Preview34Study.historical(item, lane, bars);
+      expect(result.rows, hasLength(80), reason: item.id);
+      expect(result.rows.last.values.first, isNotNull, reason: item.id);
+      final last = result.rows.last.values.first;
+      // Same admitted linear OHLC sequence used for unrelated studies.
+      switch (item.id) {
+        case 'cci':
+          expect(last, closeTo(126.6666666667, 1e-7));
+        case 'wpr':
+          expect(last, closeTo(-6.25, 1e-10));
+        case 'tsi':
+          expect(last, closeTo(1, 1e-10));
+      }
+      if (item.legacySource case final source?) {
+        final legacy = PineWorkspaceScript(
+          id: item.workspaceId,
+          title: item.name,
+          kind: PineLaneKind.indicator,
+          source: source,
+        );
+        Future<List<Preview34StudyRow>> rows(PineWorkspaceScript entry) async {
+          final lanes = await manager.evaluate(
+            workspace: PineWorkspaceSnapshot([entry]),
+            symbol: 'TEST:PAIR',
+            timeframe: '1',
+            candles: bars,
+          );
+          expect(lanes.single.error, isNull, reason: item.id);
+          return Preview34Study.historical(item, lanes.single, bars).rows;
+        }
+
+        final original = await rows(legacy);
+        expect(original, hasLength(80));
+        expect(
+          original.map((row) => row.values),
+          result.rows.map((row) => row.values),
+        );
+        final settings = {
+          for (final field in item.inputs) field.name: field.initial,
+        };
+        settings[item.id == 'macd' ? 'Fast' : '%K smoothing'] = 6;
+        final changed = await rows(item.bind(settings));
+        expect(changed, hasLength(80));
+        expect(
+          changed.map((row) => row.values),
+          isNot(equals(original.map((row) => row.values))),
+        );
+      }
+      final errored = PineWorkspaceLane(script, run: lane.run, error: 'failed');
+      expect(Preview34Study.historical(item, errored, bars).rows, isEmpty);
+      final otherScript = PineWorkspaceScript(
+        id: 'not_the_catalog_script',
+        title: script.title,
+        kind: script.kind,
+        source: script.source,
+      );
+      final stale = PineWorkspaceLane(otherScript, run: lane.run);
+      expect(Preview34Study.historical(item, stale, bars).rows, isEmpty);
+    }
+  }, skip: !hasNative);
+}

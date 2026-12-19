@@ -1,0 +1,10 @@
+//@version=6
+indicator("TradeLab dialect probe 6")
+int n = 1 + 4
+int d = 2
+int alias = n
+int userDenominator = input.int(2)
+plot(alias / d, "alias division")
+plot(5 / userDenominator, "input division")
+if barstate.islastconfirmedhistory
+    log.info("OMXPINE17|6|" + str.tostring(alias / d) + "|" + str.tostring(5 / userDenominator) + "|" + str.tostring(color.r(color.red)) + "|" + str.tostring(color.g(color.teal)) + "|" + str.tostring(color.g(color.yellow)))

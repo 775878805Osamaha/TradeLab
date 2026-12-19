@@ -4,6 +4,15 @@ import 'dart:math' as math;
 /// Only provider-supported time intervals can be selected or saved.
 abstract final class ChartNavigation {
   static const frames = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'];
+  static const cTraderFrames = [
+    '1m', '2m', '3m', '4m', '5m', '10m', '15m', '30m',
+    '1h', '4h', '12h', '1D', '1W', '1M',
+  ];
+  static List<String> availableFrames({required bool cTrader}) =>
+      cTrader ? cTraderFrames : frames;
+
+  static String frameForSource(String frame, {required bool cTrader}) =>
+      availableFrames(cTrader: cTrader).contains(frame) ? frame : '1m';
   static const defaults = ['1m', '5m', '15m', '1h', '1D'];
 
   static List<String> decodeFavorites(String? raw) {
@@ -11,14 +20,14 @@ abstract final class ChartNavigation {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! List) return List.of(defaults);
-      return frames.where(decoded.contains).toList();
+      return cTraderFrames.where(decoded.contains).toList();
     } catch (_) {
       return List.of(defaults);
     }
   }
 
   static String encodeFavorites(Iterable<String> favorites) =>
-      jsonEncode(frames.where(favorites.contains).toList());
+      jsonEncode(cTraderFrames.where(favorites.contains).toList());
 
   static DateTime utcDay(int ms) {
     final date = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);

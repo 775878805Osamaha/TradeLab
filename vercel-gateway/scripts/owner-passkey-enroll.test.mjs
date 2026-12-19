@@ -1,0 +1,300 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
+import {createServer} from 'node:net';
+import {execFile,spawn} from 'node:child_process';
+import {mkdtempSync,rmSync,readdirSync,readFileSync,writeFileSync,chmodSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+import {packagePrivateOwnerOperator,verifyPrivateOwnerOperator} from './package-private-owner-operator.mjs';
+import {tmpdir} from 'node:os';
+import {dirname,join} from 'node:path';
+import {setTimeout as sleep} from 'node:timers/promises';
+import {promisify} from 'node:util';
+import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from './owner-passkey-enroll.mjs';
+import {createPrivatePasskeyEnrollmentStore} from './owner-passkey-enroll-store.mjs';
+import {createPrivatePasskeyCustody} from './owner-passkey-custody.mjs';
+import {createOwnerPasskeyProof} from '../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
+import {createRedisOwnerPasskeyStore} from '../preview-ctrader-host/read-data/owner-passkey-redis.mjs';
+const origin='https://tradelab-ctrader-preview-ro.vercel.app',rpID=new URL(origin).hostname;
+const nonce=()=>randomBytes(32).toString('base64url');
+const sha=value=>createHash('sha256').update(value).digest();
+const key=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const jwk=key.publicKey.export({format:'jwk'});
+const rawId=Buffer.alloc(32,9),id=rawId.toString('base64url');
+const cose=Buffer.concat([Buffer.from('a5010203262001215820','hex'),Buffer.from(jwk.x,'base64url'),
+  Buffer.from('225820','hex'),Buffer.from(jwk.y,'base64url')]);
+function clientData(type,challenge,origin, crossOrigin){
+  return Buffer.from(JSON.stringify({type,challenge,origin,crossOrigin}));
+}
+function authenticator(flags,count){
+  const bytes=Buffer.alloc(37);sha(rpID).copy(bytes);bytes[32]=flags;bytes.writeUInt32BE(count,33);return bytes;
+}
+function registration(options,{site=origin,flags=0x45}={}){
+  const ad=Buffer.concat([authenticator(flags,0),Buffer.alloc(16),Buffer.from([0,rawId.length]),rawId,cose]);
+  const att=Buffer.concat([Buffer.from('a363666d74646e6f6e656761747453746d74a068617574684461746158','hex'),
+    Buffer.from([ad.length]),ad]);
+  return {type:'public-key',id,rawId:id,clientExtensionResults:{},
+    response:{clientDataJSON:clientData('webauthn.create',options.challenge,site,false).toString('base64url'),
+      attestationObject:att.toString('base64url')}};
+}
+function assertion(options,userHandle,{flags=5,count=3,site=origin,crossOrigin=false,privateKey=key.privateKey}={}){
+  const client=clientData('webauthn.get',options.challenge,site,crossOrigin),auth=authenticator(flags,count);
+  return {type:'public-key',id,rawId:id,clientExtensionResults:{},
+    response:{clientDataJSON:client.toString('base64url'),authenticatorData:auth.toString('base64url'),
+      signature:sign('sha256',Buffer.concat([auth,sha(client)]),privateKey).toString('base64url'),userHandle}};
+}
+const fixturePins=()=>({owner:'fixture-owner',account:42,demo:true,permission:'SCOPE_VIEW',
+  installation:nonce(),authorizationEpoch:nonce(),release:'a'.repeat(40)});
+function harness(){
+  const h={now:10000,active:true,record:null,writes:0,attempts:0};
+  const op={},pins=fixturePins(),stages=new Map();
+  const store={async save(i,id,value,max){
+    assert.equal(i,pins.installation);assert.match(id,/^[a-f0-9]{64}$/);assert.equal(max,120000);
+    if(stages.has(i+id))return false;stages.set(i+id,structuredClone(value));return true;
+  },async take(i,id){const row=stages.get(i+id);stages.delete(i+id);return row;},
+  async installInitial({authority,record,expires}){
+    h.attempts++;await h.beforeInstall?.();
+    if(!h.active||JSON.stringify(authority)!==JSON.stringify(privatePasskeyAuthority(pins))||
+       expires<=h.now||h.record)return false;
+    h.record=structuredClone(record);h.writes++;return true;
+  }};
+  const f=createPrivatePasskeyRegistrar({store,authorizeOperator:async x=>x===op&&h.active?{...pins}:null,now:()=>h.now});
+  return Object.assign(h,{f,op,pins});
+}
+async function pending({f,op}){
+  const a=await f.begin(op);assert(a);
+  const b=await f.register(op,{handle:a.handle,response:registration(a.options)});assert(b);
+  return {a,b};
+}
+test('registration plus a separately signed UV assertion installs only once',async()=>{
+  const h=harness();assert.equal(await h.f.begin({}),null);
+  const {a,b}=await pending(h);
+  assert.equal(a.options.rp.id,rpID);
+  assert.equal(a.options.authenticatorSelection.residentKey,'required');
+  assert.equal(a.options.authenticatorSelection.userVerification,'required');
+  assert.notEqual(a.options.challenge,b.options.challenge);
+  assert.notEqual(a.handle,b.handle);
+  assert.equal(h.record,null);
+  const reply={handle:b.handle,response:assertion(b.options,a.options.user.id)};
+  const results=await Promise.all([h.f.prove(h.op,reply),h.f.prove(h.op,reply)]);
+  assert.equal(results.filter(x=>x===true).length,1);
+  assert.equal(h.attempts,1);assert.equal(h.writes,1);
+  assert.equal(h.record.credential.counter,3);
+  assert.equal(h.record.credential.userHandle,a.options.user.id);
+  assert.equal(h.record.credential.publicKey,cose.toString('base64url'));
+  const second=await pending(h);
+  assert.equal(await h.f.prove(h.op,{handle:second.b.handle,
+    response:assertion(second.b.options,second.a.options.user.id)}),false);
+  assert.equal(h.writes,1);
+});
+test('wrong origin, missing user verification, cross-origin and expired stages fail closed',async()=>{
+  const h=harness(),reg=await h.f.begin(h.op);
+  assert.equal(await h.f.register(h.op,{handle:reg.handle,
+    response:registration(reg.options,{site:'https://else.invalid'})}),null);
+  assert.equal(await h.f.register(h.op,{handle:reg.handle,response:registration(reg.options)}),null);
+  for(const options of [{flags:1},{crossOrigin:true},{site:'https://else.invalid'},
+    {privateKey:generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey}]){
+    const {a,b}=await pending(h);
+    assert.notEqual(await h.f.prove(h.op,{handle:b.handle,response:assertion(b.options,a.options.user.id,options)}),true);
+  }
+  const {a,b}=await pending(h);h.now+=120001;
+  assert.notEqual(await h.f.prove(h.op,{handle:b.handle,response:assertion(b.options,a.options.user.id)}),true);
+  assert.equal(h.record,null);assert.equal(h.attempts,0);
+});
+
+const redisServer=process.env.TRADELAB_REDIS_FIXTURE_BINARY;
+async function withRedis(witness){
+  const listener=createServer();
+  await new Promise((ok,fail)=>listener.once('error',fail).listen(0,'127.0.0.1',ok));
+  const port=String(listener.address().port);await new Promise(ok=>listener.close(ok));
+  const password=nonce(),dir=mkdtempSync(join(tmpdir(),'owner-register-redis-'));
+  const proc=spawn(redisServer,['--port',port,'--bind','127.0.0.1','--protected-mode','yes','--requirepass',
+    password,'--save','','--appendonly','no','--dir',dir],{stdio:'ignore'});
+  const exited=new Promise(ok=>{proc.once('close',ok);proc.once('error',ok);});
+  async function command(args){
+    const {stdout}=await promisify(execFile)(join(dirname(redisServer),'redis-cli'),
+      ['-h','127.0.0.1','-p',port,'--json',...args.map(String)],
+      {timeout:2000,env:{REDISCLI_AUTH:password}});
+    return JSON.parse(stdout);
+  }
+  try{
+    for(let attempt=0;;attempt++){
+      try{assert.equal(await command(['PING']),'PONG');break;}
+      catch(e){if(attempt===20)throw e;await sleep(50);}
+    }
+    await witness(command);
+  }finally{proc.kill();await exited;rmSync(dir,{recursive:true,force:true});}
+}
+
+test('isolated Redis fences a revoked authority and existing enrollment atomically',
+  {skip:!redisServer,timeout:15000},()=>withRedis(async command=>{
+    const folder=mkdtempSync(join(tmpdir(),'tl-operator-closure-'));
+    try {
+    const out=join(folder,'operator');
+    packagePrivateOwnerOperator(out);
+    verifyPrivateOwnerOperator(out);
+    chmodSync(out,0o755);
+    assert.throws(()=>verifyPrivateOwnerOperator(out),/private_operator_output_permissions/);
+    chmodSync(out,0o700);
+    const extra=join(out,'config.json');
+    writeFileSync(extra,'{}');
+    assert.throws(()=>verifyPrivateOwnerOperator(out),/private_passkey_output_mismatch/);
+    rmSync(extra);
+    const custodyFile=join(out,'scripts','owner-passkey-custody.mjs');
+    const original=readFileSync(custodyFile);
+    writeFileSync(custodyFile,Buffer.concat([original,Buffer.from(' ')]));
+    assert.throws(()=>verifyPrivateOwnerOperator(out),/private_passkey_output_mismatch/);
+    writeFileSync(custodyFile,original);
+    verifyPrivateOwnerOperator(out);
+    assert.deepEqual(readdirSync(out).sort(),['node_modules','preview-ctrader-host','scripts']);
+    assert.deepEqual(readdirSync(join(out,'scripts')).sort(),[
+      'owner-passkey-custody.mjs','owner-passkey-enroll-store.mjs','owner-passkey-enroll.mjs',
+    ]);
+    assert.throws(()=>packagePrivateOwnerOperator(out),{code:'EEXIST'});
+    async function load(name){
+      return import(pathToFileURL(join(out,'scripts',name+'.mjs')));
+    }
+    const {createPrivatePasskeyCustody}=await load('owner-passkey-custody');
+    const {createPrivatePasskeyEnrollmentStore}=await load('owner-passkey-enroll-store');
+    const {createPrivatePasskeyRegistrar}=await load('owner-passkey-enroll');
+    const pins=fixturePins(),op={},base='tl-preview:{owner-data-v1}:passkey:'+pins.installation;
+    const authority=base+':registration-authority';
+    const store=createPrivatePasskeyEnrollmentStore({...pins,command});
+    const custody=createPrivatePasskeyCustody({pins:{...pins,origin},command,authorizeCustodian:async x=>x===op,
+      verifyRelease:async()=>true});
+    await custody.arm(op,{expectedRevision:0,operationId:nonce()});
+    let admitted=await custody.registrationAuthority(op);
+    const f=createPrivatePasskeyRegistrar({store,authorizeOperator:async x=>x===op?admitted:null});
+    const first=await pending({f,op});
+    // Simulate operator revocation even if the in-process adapter briefly
+    // presents the earlier authorized identity.
+    await command(['DEL',authority]);
+    assert.equal(await f.prove(op,{handle:first.b.handle,
+      response:assertion(first.b.options,first.a.options.user.id)}),false);
+    assert.equal(await command(['GET',base+':enrollment']),null);
+    // The second qualified ceremony uses a new authenticated authority epoch.
+    await custody.arm(op,{expectedRevision:1,operationId:nonce()});
+    admitted=await custody.registrationAuthority(op);
+    const aa=await pending({f,op}),bb=await pending({f,op});
+    const answers=await Promise.all([aa,bb].map(({a,b})=>f.prove(op,{handle:b.handle,
+      response:assertion(b.options,a.options.user.id)})));
+    assert.equal(answers.filter(x=>x===true).length,1);
+    const runtime=createRedisOwnerPasskeyStore({...pins,origin:'https://fixture.upstash.io',
+      token:'synthetic-redis-test-token',fetcher:async(_,{body})=>Response.json({result:await command(JSON.parse(body))})});
+    const enrolled=await runtime.readOwner();
+    assert.equal(enrolled.owner,pins.owner);
+    assert.deepEqual(Buffer.from(enrolled.credential.publicKey),cose);
+    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([authority,base+':enrollment',base+':custody']));
+    // Continue the same privately enrolled credential into the runtime. No
+    // manually seeded credential, synthetic account discovery, or hosted calls.
+    const proof=createOwnerPasskeyProof({store:runtime});
+    const challenge=nonce();
+    const verification=await proof.begin(challenge);
+    assert.ok(verification);
+    const verified=await proof.finish(verification.browser,
+      assertion(verification.options,enrolled.credential.userHandle,{count:4}));
+    assert.equal(verified?.appChallenge,challenge);
+    assert.equal(verified?.account,pins.account);
+    const waiting=await proof.begin(nonce());
+    assert.ok(waiting);
+    assert.deepEqual(await custody.retire(op,{expectedRevision:2,operationId:nonce()}),
+      {phase:'retired',revision:3,repeated:false});
+    assert.equal(await proof.consumeProof(verified),null,'retirement blocks a completed proof not yet consumed');
+    assert.equal(await proof.finish(waiting.browser,
+      assertion(waiting.options,enrolled.credential.userHandle,{count:5})),null);
+    assert.equal(await proof.begin(nonce()),null);
+    assert.equal(await runtime.readOwner(),null);
+    assert.equal(JSON.parse(await command(['GET',base+':enrollment'])).retired,true);
+    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([base+':enrollment',base+':custody']));
+    }finally{rmSync(folder,{recursive:true,force:true});}
+}));
+
+test('private custody pins origin/operator, bounds initial enrollment, and retires permanently',
+  {skip:!redisServer,timeout:15000},()=>withRedis(async command=>{
+  const request=(expectedRevision,operationId=nonce())=>({expectedRevision,operationId});
+  const op={}, configure=(pins,verified=true)=>createPrivatePasskeyCustody({
+    pins:{...pins,origin},command,authorizeCustodian:async candidate=>candidate===op,
+    verifyRelease:async()=>verified,
+  });
+  const keys=pins=>{
+    const base='tl-preview:{owner-data-v1}:passkey:'+pins.installation;
+    return {auth:base+':registration-authority',enrollment:base+':enrollment',custody:base+':custody'};
+  };
+  const storeFor=pins=>createPrivatePasskeyEnrollmentStore({...pins,command});
+  const runtimeFor=pins=>createRedisOwnerPasskeyStore({...pins,origin:'https://fixture.upstash.io',
+    token:'synthetic-redis-test-token',fetcher:async(_,{body})=>Response.json({result:await command(JSON.parse(body))})});
+  const registrarFor=(pins,custody)=>createPrivatePasskeyRegistrar({store:storeFor(pins),
+    authorizeOperator:(candidate,signal)=>custody.registrationAuthority(candidate,signal)});
+  function proof(f,{a,b}){
+    return f.prove(op,{handle:b.handle,response:assertion(b.options,a.options.user.id)});
+  }
+
+  const noCustody=fixturePins(), k0=keys(noCustody);
+  const loneAuthority=privatePasskeyAuthority(noCustody);
+  await command(['SET',k0.auth,JSON.stringify(loneAuthority),'PX',120000]);
+  const mockRecord={owner:noCustody.owner,account:noCustody.account,demo:true,permission:'SCOPE_VIEW',
+    enabled:true,revision:1,epoch:nonce(),credential:{id,counter:3,userHandle:nonce(),publicKey:cose.toString('base64url')}};
+  assert.equal(await storeFor(noCustody).installInitial({authority:loneAuthority,record:mockRecord,
+    expires:Date.now()+10000}),false);
+  assert.equal(await command(['GET',k0.enrollment]),null);
+
+  const pins=fixturePins(),k=keys(pins),custody=configure(pins),first=request(0);
+  assert.throws(()=>createPrivatePasskeyCustody({pins:{...pins,origin:'https://another.invalid'},
+    command,authorizeCustodian:async()=>true,verifyRelease:async()=>true}),/custody_config/);
+  assert.equal(await custody.arm({},first),null);
+  assert.equal(await configure(pins,false).arm(op,first),null);
+  assert.equal(await command(['GET',k.custody]),null);
+  const arm=await custody.arm(op,first);
+  assert.deepEqual(arm,{phase:'armed',revision:1,repeated:false});
+  const auth1=await custody.registrationAuthority(op);
+  const expiry=await command(['PEXPIRETIME',k.auth]);
+  assert.ok(expiry>Date.now());
+  assert.deepEqual(await custody.arm(op,first),{...arm,repeated:true});
+  assert.equal(await command(['PEXPIRETIME',k.auth]),expiry);
+  assert.equal(await custody.retire(op,request(1,first.operationId)),null);
+  assert.equal(await custody.arm(op,request(0)),null);
+  await command(['PEXPIREAT',k.auth,Date.now()-2000]);
+  assert.equal(await custody.registrationAuthority(op),null);
+  assert.deepEqual(await custody.arm(op,first),{...arm,repeated:true});
+  assert.equal(await command(['GET',k.auth]),null);
+  assert.equal((await custody.arm(op,request(1))).revision,2);
+  assert.notEqual((await custody.registrationAuthority(op)).authorizationEpoch,auth1.authorizationEpoch);
+
+  const before=registrarFor(pins,custody);
+  const pendingBefore=await pending({f:before,op});
+  const retired=await custody.retire(op,request(2));
+  assert.deepEqual(retired,{phase:'retired',revision:3,repeated:false});
+  assert.equal(await custody.registrationAuthority(op),null);
+  assert.equal(await command(['GET',k.auth]),null);
+  assert.equal(JSON.parse(await command(['GET',k.enrollment])).retired,true);
+  assert.equal(await command(['PTTL',k.enrollment]),-1);
+  assert.notEqual(await proof(before,pendingBefore),true);
+  assert.equal(await custody.arm(op,request(3)),null);
+
+  const other=fixturePins(),c2=configure(other),k2=keys(other),r2=request(0);
+  await c2.arm(op,r2);
+  const f2=registrarFor(other,c2),p2=await pending({f:f2,op});
+  assert.equal(await proof(f2,p2),true);
+  const runtime=runtimeFor(other),previous=await runtime.readOwner();
+  assert.equal(previous.credential.counter,3);
+  assert.equal(await c2.arm(op,request(1)),null);
+  const old=await c2.registrationAuthority(op);
+  assert.equal((await c2.retire(op,request(1))).phase,'retired');
+  assert.equal(await runtime.readOwner(),null);
+  assert.equal(await runtime.commitVerified({epoch:previous.epoch,revision:previous.revision,
+    owner:previous.owner,account:previous.account,credentialId:previous.credential.id,
+    counter:previous.credential.counter,nextCounter:4,expires:Date.now()+10000}),false);
+  const stale={...previous,credential:{...previous.credential,publicKey:cose.toString('base64url')}};
+  assert.equal(await storeFor(other).installInitial({authority:old,record:stale,expires:Date.now()+10000}),false);
+
+  // Both operations may race; even if install wins first, the only terminal
+  // state after successful retirement is the durable disabled tombstone.
+  const third=fixturePins(),c3=configure(third),k3=keys(third);
+  await c3.arm(op,request(0));
+  const f3=registrarFor(third,c3),p3=await pending({f:f3,op});
+  const [ , retiredThird]=await Promise.all([proof(f3,p3),c3.retire(op,request(1))]);
+  assert.equal(retiredThird.phase,'retired');
+  assert.equal(await command(['GET',k3.auth]),null);
+  assert.equal(await runtimeFor(third).readOwner(),null);
+  assert.equal(JSON.parse(await command(['GET',k3.enrollment])).enabled,false);
+}));

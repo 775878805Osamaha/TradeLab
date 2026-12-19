@@ -1,6 +1,9 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'chart_data_window.dart';
+import '../widgets/trade_design_system.dart';
 
 class ChartDataWindowPage extends StatefulWidget{
   const ChartDataWindowPage({required this.data,super.key});
@@ -64,8 +67,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         if(d.hasSourcePrices)
           const Text('Source OHLC: أسعار الشموع الأصلية من المصدر، معروضة منفصلة عن القيم المحسوبة.'),
         const SizedBox(height:12),
-        Text(d.timestampAt(_index)??'لا يوجد توقيت موثق',textDirection:TextDirection.ltr,
-          key:const Key('chart-data-time')),
+        WorkbenchUtcStamp(d.timestampAt(_index),
+          key:const Key('chart-data-time'), missing:'لا يوجد توقيت موثق'),
         Row(textDirection:TextDirection.ltr,children:[
           IconButton(key:const Key('chart-data-prev'),tooltip:'الشمعة السابقة',
             onPressed:_index>0?()=>_move(-1):null,icon:const Icon(Icons.chevron_left)),
@@ -89,17 +92,10 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         const Divider(),
         for(final e in d.valuesAt(_index).entries)
           if(e.key!=d.volumeColumn||e.value!=null)
-          Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Row(children:[
-            Expanded(child:Text(switch (e.key) {
-              'Base asset volume' => 'حجم التداول بالعملة الأساسية',
-              'Broker tick count' => 'عدد تحديثات السعر لدى الوسيط',
-              _ => e.key,
-            }, textDirection: e.key == 'Base asset volume' || e.key == 'Broker tick count'
-              ? TextDirection.rtl : TextDirection.ltr)),
-            Flexible(child:SelectableText(ChartDataWindow.format(e.value),
-              key:ValueKey('chart-data-${e.key}'),textDirection:TextDirection.ltr,
-              style:const TextStyle(fontWeight:FontWeight.w500))),
-          ])),
+            _ChartDataValueRow(
+              name: e.key,
+              exactValue: ChartDataWindow.format(e.value),
+            ),
         if(gap!=null&&(gap.priceGap!=0||(gap.nominalIntervals??0)>1))...[
           const Divider(),
           Text('فحص اتصال الشموع',key:const Key('chart-data-gap-evidence'),
@@ -112,8 +108,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
               ('توقيت الشمعة السابقة UTC',d.timestampAt(_index - 1)!),
             if(gap.elapsedMs!=null)('الفاصل الزمني بالثواني',(gap.elapsedMs!/1000).toString()),
             if(gap.nominalIntervals!=null)('عدد الفترات الزمنية الاسمية',gap.nominalIntervals.toString()),
-          ]) ListTile(dense:true,contentPadding:EdgeInsets.zero,
-            title:Text(item.$1),trailing:SelectableText(item.$2,textDirection:TextDirection.ltr)),
+          ]) _ChartDataValueRow(name: item.$1, exactValue: item.$2,
+            labelDirection: TextDirection.rtl),
           const Text('هذه مقارنة بين شمعتين من البيانات المحمّلة، ولا تثبت وحدها فقدان شموع أو إغلاق السوق.'),
         ],
         const SizedBox(height:16),
@@ -121,6 +117,77 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         const SizedBox(height:12),
       ]))));
   }
+}
+
+// Keep the numeric lexeme exact (including sign/exponent), independent of
+// surrounding UI direction. An unusually long value remains swipeable rather
+// than truncated or broken mid-number. Clipboard/CSV still use the model.
+class _ChartDataValueRow extends StatelessWidget {
+  const _ChartDataValueRow({required this.name, required this.exactValue,
+    this.labelDirection});
+
+  final String name;
+  final String exactValue;
+  final TextDirection? labelDirection;
+
+  @override
+  Widget build(BuildContext context) {
+    final translated = switch (name) {
+      'Base asset volume' => 'حجم التداول بالعملة الأساسية',
+      'Broker tick count' => 'عدد تحديثات السعر لدى الوسيط',
+      _ => name,
+    };
+    final label = Text(translated,
+      textDirection: labelDirection ??
+          (translated == name ? TextDirection.ltr : TextDirection.rtl));
+    final value = _ExactChartNumber(
+      exactValue,
+      valueKey: ValueKey('chart-data-$name'),
+      scrollKey: ValueKey('chart-data-value-scroll-$name'),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: LayoutBuilder(builder: (context, constraints) {
+        return _compactChartValues(context, constraints)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [label, const SizedBox(height: 3), value],
+              )
+            : Row(children: [
+                Expanded(child: label),
+                const SizedBox(width: 12),
+                Expanded(child: value),
+              ]);
+      }),
+    );
+  }
+}
+
+bool _compactChartValues(BuildContext context, BoxConstraints constraints) =>
+    constraints.maxWidth < 340 *
+        (MediaQuery.textScalerOf(context).scale(14) / 14);
+
+class _ExactChartNumber extends StatelessWidget {
+  const _ExactChartNumber(this.value, {this.valueKey, this.scrollKey});
+
+  final String value;
+  final Key? valueKey;
+  final Key? scrollKey;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: SingleChildScrollView(
+      key: scrollKey,
+      scrollDirection: Axis.horizontal,
+      primary: false,
+      child: SelectableText(value,
+        key: valueKey,
+        maxLines: 1,
+        style: const TextStyle(fontWeight: FontWeight.w500,
+          fontFeatures: [FontFeature.tabularFigures()])),
+    ),
+  );
 }
 
 class ChartDataRangePage extends StatefulWidget{
@@ -163,8 +230,10 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
           style:Theme.of(context).textTheme.titleLarge),
         const SizedBox(height:16),
         Text('من الشمعة ${_start+1} إلى ${_end+1}',key:const Key('chart-range-count')),
-        Text(d.timestampAt(_start)??'—',textDirection:TextDirection.ltr),
-        Text(d.timestampAt(_end)??'—',textDirection:TextDirection.ltr),
+        WorkbenchUtcStamp(d.timestampAt(_start),
+          key:const Key('chart-range-start-time')),
+        WorkbenchUtcStamp(d.timestampAt(_end),
+          key:const Key('chart-range-end-time')),
         if(d.count>1)RangeSlider(key:const Key('chart-range-slider'),
           min:0,max:(d.count-1).toDouble(),
           values:RangeValues(_start.toDouble(),_end.toDouble()),
@@ -183,8 +252,9 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
         for(final e in <String,double?>{
           'الافتتاح':stats.open,'الأعلى':stats.high,'الأدنى':stats.low,
           'الإغلاق':stats.close,'التغير من افتتاح النطاق (%)':stats.changePercent,
-        }.entries)ListTile(dense:true,contentPadding:EdgeInsets.zero,
-          title:Text(e.key),trailing:Text(ChartDataWindow.format(e.value),textDirection:TextDirection.ltr)),
+        }.entries)_ChartDataValueRow(name: e.key,
+          exactValue: ChartDataWindow.format(e.value),
+          labelDirection: TextDirection.rtl),
         Text('${stats.count} شمعة',key:const Key('chart-range-total')),
         const SizedBox(height:12),
         if(provisional)...[
@@ -277,9 +347,11 @@ class _ChartDataComparePageState extends State<ChartDataComparePage>{
       body:SafeArea(child:Column(children:[
         Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Column(children:[
           _selector('A',_first,(i)=>setState(()=>_first=i)),
-          Text(d.timestampAt(_first)??'—',textDirection:TextDirection.ltr),
+          WorkbenchUtcStamp(d.timestampAt(_first),
+            key:const Key('chart-compare-a-time')),
           _selector('B',_second,(i)=>setState(()=>_second=i)),
-          Text(d.timestampAt(_second)??'—',textDirection:TextDirection.ltr),
+          WorkbenchUtcStamp(d.timestampAt(_second),
+            key:const Key('chart-compare-b-time')),
           Text('الفرق B − A · ${d.priceKind}'),
           if(d.isProvisional(_first)||d.isProvisional(_second))
             const Text('المقارنة تشمل شمعة قيد التكوين.'),
@@ -291,12 +363,24 @@ class _ChartDataComparePageState extends State<ChartDataComparePage>{
               crossAxisAlignment:CrossAxisAlignment.stretch,children:[
                 Text(e.key,textDirection:TextDirection.ltr,style:const TextStyle(fontWeight:FontWeight.w600)),
                 const SizedBox(height:6),
-                Row(textDirection:TextDirection.ltr,children:[
-                  for(final item in [('A',e.value.first),('B',e.value.second),('Δ',e.value.delta)])
-                    Expanded(child:Column(children:[Text(item.$1),
-                      SelectableText(ChartDataWindow.format(item.$2),
-                        textAlign:TextAlign.center,textDirection:TextDirection.ltr)])),
-                ]),
+                LayoutBuilder(builder: (context, constraints) {
+                  final cells = <Widget>[
+                    for (final item in
+                        [('A',e.value.first),('B',e.value.second),('Δ',e.value.delta)])
+                      Padding(padding: const EdgeInsets.all(4), child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(item.$1, textDirection: TextDirection.ltr),
+                          _ExactChartNumber(ChartDataWindow.format(item.$2),
+                            valueKey: ValueKey('chart-compare-${e.key}-${item.$1}')),
+                        ],
+                      )),
+                  ];
+                  return _compactChartValues(context, constraints)
+                      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cells)
+                      : Row(textDirection: TextDirection.ltr, crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [for (final cell in cells) Expanded(child: cell)]);
+                }),
               ]))),
         ])),
       ])));

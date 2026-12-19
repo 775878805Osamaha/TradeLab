@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "framework": null,
+  "rewrites": [
+    {"source":"/auth/ctrader/preview34/readiness","destination":"/api/readonly?__tl=ready"},
+    {"source":"/auth/ctrader/preview34/start","destination":"/api/readonly?__tl=start"},
+    {"source":"/auth/ctrader/preview34/callback","destination":"/api/readonly?__tl=callback"},
+    {"source":"/auth/ctrader/preview34/redeem","destination":"/api/readonly?__tl=redeem"},
+    {"source":"/tradelab-preview34/ctrader-return","destination":"/api/readonly?__tl=return"},
+    {"source":"/.well-known/assetlinks.json","destination":"/api/readonly?__tl=links"},
+    {"source":"/v1/accounts","destination":"/api/readonly?__tl=accounts"},
+    {"source":"/v1/symbols","destination":"/api/readonly?__tl=symbols"},
+    {"source":"/v1/candles","destination":"/api/readonly?__tl=candles"}
+  ]
+}

@@ -14,6 +14,9 @@ abstract class PaperJournalStore {
 
 /// App-private SQLite: not the Kotlin app's Room file and not a broker sync.
 class SqlitePaperJournalStore implements PaperJournalStore {
+  SqlitePaperJournalStore({DatabaseFactory? factory}) : _factory = factory;
+
+  final DatabaseFactory? _factory;
   Future<Database>? _opening;
 
   Future<Database> get _database async {
@@ -28,10 +31,11 @@ class SqlitePaperJournalStore implements PaperJournalStore {
   }
 
   Future<Database> _open() async {
-    final directory = await getDatabasesPath();
-    return openDatabase(path.join(directory, 'tradelab_flutter_paper_v1.db'),
-      version: 1,
-      onCreate: (db, version) async {
+    final factory = _factory ?? databaseFactory;
+    final directory = await factory.getDatabasesPath();
+    return factory.openDatabase(
+      path.join(directory, 'tradelab_flutter_paper_v1.db'),
+      options: OpenDatabaseOptions(version: 1, onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE ledger_entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -50,7 +54,8 @@ class SqlitePaperJournalStore implements PaperJournalStore {
         ''');
         await db.execute('CREATE INDEX ledger_account_time '
             'ON ledger_entries(account_key, timestamp_ms, id)');
-      });
+      }),
+    );
   }
 
   @override

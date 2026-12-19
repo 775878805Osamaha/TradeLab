@@ -1,9 +1,10 @@
 // Dedicated, read-only cTrader Open API JSON transport; never sends trade/order payload types.
 import WebSocket from 'ws';
 import { randomUUID } from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import { hash as tokenHash } from './session.mjs';
 
-const REQUEST_RESPONSE = new Map([[2100,2101],[2149,2150],[2102,2103],[2114,2115],[2116,2117],[2137,2138],[2145,2146],[2127,2128],[2129,2130]]);
+const REQUEST_RESPONSE = new Map([[2100,2101],[2149,2150],[2102,2103],[2114,2115],[2116,2117],[2137,2138],[2145,2146],[2127,2128],[2129,2130],[2153,2154],[2160,2161]]);
 const HOSTS = { demo: 'wss://demo.ctraderapi.com:5036', live: 'wss://live.ctraderapi.com:5036' };
 export const PERIODS = Object.freeze({M1:1,M2:2,M3:3,M4:4,M5:5,M10:6,M15:7,M30:8,H1:9,H4:10,H12:11,D1:12,W1:13,MN1:14});
 export function isReadOnlyScope(scope) {
@@ -107,6 +108,7 @@ class Channel {
     this.pending=new Map();
     this.listeners=new Map();
     this.subscribing=new Map();
+    this.spotDisconnectHandlers=new Set();
     this.authorized=new Set();
     this.authorizing=new Map();
     this.connecting=null;
@@ -122,11 +124,20 @@ class Channel {
     this.connecting=(async()=>{
       const socket = await new Promise((resolve,reject)=>{
         const ws = this.socketFactory(HOSTS[this.mode],{handshakeTimeout:10000,maxPayload:4*1024*1024});
+        const failed=()=>reject(new Error('ctrader_socket_connection_failed'));
+        // A closed handshake must settle the shared connect promise even if
+        // the transport delivers no error. A later caller may open a new socket.
         ws.once('open',()=>resolve(ws));
-        ws.once('error',()=>reject(new Error('ctrader_socket_connection_failed')));
+        ws.once('close',failed);
+        ws.once('error',failed);
       });
+      if(socket.readyState!==WebSocket.OPEN)
+        throw new Error('ctrader_socket_connection_failed');
       this.socket=socket;
       socket.on('message', data=>{
+        // Dispatch only from the currently owned transport. A delayed quote
+        // from a retired connection must never reach a replacement listener.
+        if(this.socket!==socket || socket.readyState!==WebSocket.OPEN)return;
         let packet;
         try { packet=JSON.parse(data.toString('utf8')); } catch { return; }
         if (packet.payloadType===2131) {
@@ -164,6 +175,11 @@ class Channel {
           this.pending.delete(key);
         }
         this.listeners.clear();
+        const retired=[...this.spotDisconnectHandlers];
+        this.spotDisconnectHandlers.clear();
+        for(const callback of retired) {
+          try{callback();}catch{/* One observer must not block the rest. */}
+        }
       };
       socket.on('close',fail);
       socket.on('error',fail);
@@ -236,11 +252,27 @@ class Channel {
     if(result.symbol!=null&&!Array.isArray(result.symbol))throw Error('invalid_symbol_list');
     return result.symbol??[];
   }
-  /** Full broker metadata is account-specific; the light symbol list has no digits. */
-  async symbolDetails(accountId,accessToken,symbolId) {
-    if (!Number.isSafeInteger(symbolId)||symbolId<=0) throw Error('invalid_symbol_id');
+  async symbolCategories(accountId,accessToken) {
+    return this.#catalogMetadata(accountId,accessToken,2160,'symbolCategory');
+  }
+  async assetClasses(accountId,accessToken) {
+    return this.#catalogMetadata(accountId,accessToken,2153,'assetClass');
+  }
+  async #catalogMetadata(accountId,accessToken,type,field) {
     await this.account(accountId,accessToken);
+    const result=await this.send(type,{ctidTraderAccountId:accountId});
+    if(String(result.ctidTraderAccountId)!==String(accountId))throw Error('symbol_account_mismatch');
+    if(result[field]!=null&&!Array.isArray(result[field]))throw Error('invalid_symbol_metadata');
+    return result[field]??[];
+  }
+  /** Full broker metadata is account-specific; the light symbol list has no digits. */
+  async symbolDetails(accountId,accessToken,symbolId,signal) {
+    if (!Number.isSafeInteger(symbolId)||symbolId<=0) throw Error('invalid_symbol_id');
+    signal?.throwIfAborted();
+    await this.account(accountId,accessToken);
+    signal?.throwIfAborted();
     const result=await this.send(2116,{ctidTraderAccountId:accountId,symbolId:[symbolId]});
+    signal?.throwIfAborted();
     if(String(result.ctidTraderAccountId)!==String(accountId))throw Error('symbol_account_mismatch');
     const symbol=(result.symbol||[]).find(item=>String(item.symbolId)===String(symbolId));
     if(!symbol || !Number.isInteger(symbol.digits) || symbol.digits<0 || symbol.digits>10 ||
@@ -248,13 +280,23 @@ class Channel {
       throw Error('invalid_symbol_metadata');
     return {symbolId:String(symbolId),digits:symbol.digits,pipPosition:symbol.pipPosition};
   }
-  async history(accountId,accessToken,symbolId,period,from,to,count) {
+  async history(accountId,accessToken,symbolId,period,from,to,count,{older=false,signal}={}) {
     if(!Number.isSafeInteger(from) || !Number.isSafeInteger(to) ||
-        from<0 || to<from || !Number.isInteger(count) || count<1 || count>1000)
-      throw Error('invalid_trendbar_window');
+        from<0 || to<from || !Number.isInteger(count) || count<1 ||
+        count>(older?128:1000))throw Error('invalid_trendbar_window');
+    signal?.throwIfAborted();
     await this.account(accountId,accessToken);
+    signal?.throwIfAborted();
+    if(older) {
+      // Search backward in broker bars, not wall-clock slots. A weekend or
+      // another unclassified absence of ticks cannot masquerade as the end
+      // of history. Keep the exact upper cursor and the agreed count cap.
+      const page=await this.trendbarSlice(accountId,symbolId,period,from,to,
+        count,{countBack:true,signal});
+      return {...page,queryMode:'count_back'};
+    }
     try {
-      const page=await this.trendbarSlice(accountId,symbolId,period,from,to,count);
+      const page=await this.trendbarSlice(accountId,symbolId,period,from,to,count,{signal});
       if(page.candles.length>0 || !page.hasMore)return page;
       // A truncated empty page has no usable paging cursor. Count back once
       // from the same upper bound to recover genuine older closed history.
@@ -268,15 +310,16 @@ class Channel {
          error?.operation!==2137)throw error;
     }
     const page=await this.trendbarSlice(accountId,symbolId,period,from,to,
-      count,{countBack:true});
+      count,{countBack:true,signal});
     // Preserve hasMore even if recovery is empty. The client must never
     // interpret an incomplete response as a verified end of history.
     return {...page,queryMode:'count_back'};
   }
 
-  async trendbarSlice(accountId,symbolId,period,from,to,count,{countBack=false}={}) {
+  async trendbarSlice(accountId,symbolId,period,from,to,count,{countBack=false,signal}={}) {
     const result=await this.queueHistory(2137,{ctidTraderAccountId:accountId,symbolId,period,
-      ...(countBack?{}:{fromTimestamp:from}),toTimestamp:to,count});
+      ...(countBack?{}:{fromTimestamp:from}),toTimestamp:to,count},signal);
+    signal?.throwIfAborted();
     // Broker account ID is required by ProtoOAGetTrendbarsRes. A response
     // belonging to another account must never be labeled as this user's
     // XAUUSD chart, even when prices and symbol names look plausible.
@@ -316,13 +359,25 @@ class Channel {
       }
       candles.push(bar);
     }
-    return {candles,hasMore:result.hasMore===true};
+    // Keep the newest requested rows if a broker over-delivers. Preserve
+    // the continuation condition so a bounded client can seek the older edge.
+    const overDelivered=candles.length>count;
+    return {candles:overDelivered ? candles.slice(-count) : candles,
+      hasMore:result.hasMore===true || overDelivered};
   }
   // Both trend bars and tick history share the broker's 5 historical calls/s limit.
-  async queueHistory(type,payload) {
+  async queueHistory(type,payload,signal) {
+    signal?.throwIfAborted();
+    const socket=this.socket;
     const job=this.historyQueue.then(async()=>{
+      signal?.throwIfAborted();
       const wait=Math.max(0,this.nextHistoryAt-Date.now());
-      if(wait) await new Promise(resolve=>setTimeout(resolve,wait));
+      if(wait) await delay(wait,undefined,{signal});
+      signal?.throwIfAborted();
+      // Account authorization belongs to the socket that admitted this job.
+      // Never transmit a queued request on the replacement connection.
+      if(!socket || this.socket!==socket || socket.readyState!==WebSocket.OPEN)
+        throw new Error('cTrader connection closed');
       this.nextHistoryAt=Date.now()+250;
       return this.send(type,payload);
     });
@@ -344,6 +399,27 @@ class Channel {
     if(result.hasMore===true)return {ticks:[],hasMore:true};
     const ticks=normalizeHistoricalBidTicks(result.tickData||[],from,to);
     return {ticks,hasMore:false};
+  }
+  async subscribeWithLifecycle(accountId,accessToken,symbolId,cb,onDisconnected) {
+    // Pin lifecycle to the authorized socket, not just an account/symbol key.
+    await this.account(accountId,accessToken);
+    const socket=this.socket;
+    if(typeof onDisconnected!=='function'||!socket||socket.readyState!==WebSocket.OPEN)
+      throw Error('ctrader_subscription_not_connected');
+    this.spotDisconnectHandlers.add(onDisconnected);
+    try{
+      const stop=await this.subscribe(accountId,accessToken,symbolId,quote=>{
+        if(this.socket===socket&&socket.readyState===WebSocket.OPEN)cb(quote);
+      });
+      if(this.socket!==socket||socket.readyState!==WebSocket.OPEN){
+        stop();
+        throw Error('ctrader_subscription_retired');
+      }
+      return ()=>{
+        this.spotDisconnectHandlers.delete(onDisconnected);
+        stop();
+      };
+    }catch(e){this.spotDisconnectHandlers.delete(onDisconnected);throw e;}
   }
   async subscribe(accountId,accessToken,symbolId,cb) {
     await this.account(accountId,accessToken);

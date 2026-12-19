@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {CTraderGateway} from '../ctrader.mjs';
 
-function socketForTrendbars({accountId='12345',malformed=false,extraOlder=false,conflictingDuplicate=false,adaptiveMode=null,barMinutes=30000000}={}) {
+function socketForTrendbars({accountId='12345',malformed=false,extraOlder=false,conflictingDuplicate=false,adaptiveMode=null,extraValid=false,barMinutes=30000000}={}) {
   const requests=[];
   let historicalRequests=0;
   class BrokerSocket extends EventEmitter {
@@ -43,6 +43,11 @@ function socketForTrendbars({accountId='12345',malformed=false,extraOlder=false,
                  deltaClose:50000,
                  volume:80
                },
+               ...(extraValid ? [{
+                 utcTimestampInMinutes:barMinutes-1,
+                 low:411000000,deltaOpen:0,deltaHigh:120000,
+                 deltaClose:50000,volume:80,
+               }] : []),
                ...(conflictingDuplicate ? [{
                  utcTimestampInMinutes:barMinutes,
                  low:411000000,deltaOpen:0,deltaHigh:120000,
@@ -78,6 +83,44 @@ test('gold M1 trendbars have verified cTrader account, symbol and period',async(
     assert.equal(request.payload.ctidTraderAccountId,12345);
     assert.equal(request.payload.symbolId,42);
     assert.equal(request.payload.period,1);
+  } finally {socket.close();}
+});
+
+test('broker over-delivery retains the requested newest count and continuation',async()=>{
+  const {socket,requests}=socketForTrendbars({extraValid:true});
+  const gateway=new CTraderGateway('id','secret',{socketFactory:()=>socket});
+  const center=30000000*60000;
+  try {
+    const page=await gateway.channel(false).history(
+      12345,'readonly',42,1,center-120000,center+59999,1);
+    assert.deepEqual(page.candles.map(c=>c.timestamp),[center]);
+    assert.equal(page.hasMore,true);
+    const request=requests.find(p=>p.payloadType===2137);
+    assert.equal(request.payload.count,1);
+    assert.equal(request.payload.toTimestamp,center+59999);
+  } finally {socket.close();}
+});
+
+test('explicit older page searches across closure in one bounded count-back',async()=>{
+  const center=30000000*60000;
+  const earlier=30000000-2*24*60;
+  const {socket,requests}=socketForTrendbars({barMinutes:earlier});
+  const gateway=new CTraderGateway('id','secret',{socketFactory:()=>socket});
+  try {
+    const page=await gateway.channel(false).history(
+      12345,'readonly',42,1,center-15*60000,center-1,128,{older:true});
+    assert.deepEqual(page.candles.map(c=>c.timestamp),[earlier*60000]);
+    assert.equal(page.queryMode,'count_back');
+    const reads=requests.filter(p=>p.payloadType===2137).map(p=>p.payload);
+    assert.equal(reads.length,1);
+    assert.equal(reads[0].toTimestamp,center-1);
+    assert.equal(reads[0].count,128);
+    assert.equal(reads[0].ctidTraderAccountId,12345);
+    assert.equal(Object.hasOwn(reads[0],'fromTimestamp'),false);
+    await assert.rejects(gateway.channel(false).history(
+      12345,'readonly',42,1,center-15*60000,center-1,129,{older:true}),
+      /invalid_trendbar_window/);
+    assert.equal(requests.filter(p=>p.payloadType===2137).length,1);
   } finally {socket.close();}
 });
 

@@ -1,0 +1,12 @@
+//@version=6
+indicator("TradeLab Stage 20 Nested Alias v6",overlay=true)
+string chartId = request.security("", "", syminfo.tickerid + "@" + timeframe.period)
+string idAlias = chartId
+string peerId = request.security("BINANCE:ETHUSDT", "60", idAlias)
+float chartClose = request.security("", "", close)
+float closeAlias = chartClose
+float peerClose = request.security(symbol="BINANCE:ETHUSDT", timeframe="60", expression=closeAlias)
+float direct = request.security("BINANCE:ETHUSDT", "60", close)
+if time >= 1796689800000 and time <= 1796691300000 and barstate.isconfirmed
+    log.info("OMXALIAS20|"+str.tostring(time,"#")+"|"+chartId+"|"+peerId+"|"+str.tostring(chartClose,"#.########")+"|"+str.tostring(peerClose,"#.########")+"|"+str.tostring(direct,"#.########"))
+plot(peerClose,display=display.none)

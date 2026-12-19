@@ -1,0 +1,364 @@
+import 'dart:math' as math;
+
+import 'binance_trade_range.dart';
+import 'binance_witnessed_trade_intervals.dart';
+import 'causal_market_event_tape.dart';
+
+typedef FootprintLevel = ({
+  int priceFloor,
+  int priceCeiling,
+  BigInt buy,
+  BigInt sell,
+  int buyTrades,
+  int sellTrades,
+});
+
+/// Unfinished-auction evidence uses the actual traded extreme prices,
+/// not the edge or subtotal of a multi-tick display band. The official
+/// reference describes an unfinished high with aggressor sells and an
+/// unfinished low with aggressor buys; this local readout does not project
+/// a level into the future:
+/// https://www.tradingview.com/support/solutions/43000726164-volume-footprint-charts-a-complete-guide/
+typedef FootprintAuctionEdges = ({
+  int high,
+  int low,
+  BigInt sellAtHigh,
+  BigInt buyAtLow,
+});
+
+final class FootprintInterval {
+  FootprintInterval._({
+    required this.startUtcMs,
+    required this.endUtcMs,
+    required this.boundaryWitnessOrdinal,
+    required this.boundaryWitnessUtcMs,
+    required this.firstTradeOrdinal,
+    required this.lastTradeOrdinal,
+    required this.buy,
+    required this.sell,
+    required this.auctionEdges,
+    required List<FootprintLevel> levels,
+  }) : levels = List.unmodifiable(levels);
+
+  final int startUtcMs, endUtcMs, boundaryWitnessOrdinal, boundaryWitnessUtcMs;
+  final int firstTradeOrdinal, lastTradeOrdinal;
+  final BigInt buy, sell;
+  final List<FootprintLevel> levels;
+
+  /// Null for a single-price interval; no distinct extremes to classify.
+  final FootprintAuctionEdges? auctionEdges;
+  BigInt get delta => buy - sell;
+
+  /// Highest actual base-asset volume in this closed interval; on an exact
+  /// tie prefer the lower band. Neither volume nor price is interpolated.
+  late final FootprintLevel? pointOfControl = _findPointOfControl();
+
+  FootprintLevel? _findPointOfControl() {
+    FootprintLevel? best;
+    var peak = BigInt.zero;
+    for (final band in levels) {
+      final total = band.buy + band.sell;
+      if (best == null ||
+          total > peak ||
+          (total == peak && band.priceFloor < best.priceFloor)) {
+        best = band;
+        peak = total;
+      }
+    }
+    return best;
+  }
+
+  int get trades => lastTradeOrdinal - firstTradeOrdinal + 1;
+}
+
+/// A cumulative, closed-print observation scoped to one uninterrupted run.
+typedef FootprintCumulativeDelta = ({
+  bool resetAfterGap,
+  int intervals,
+  int firstTradeOrdinal,
+  int lastTradeOrdinal,
+  int boundaryWitnessOrdinal,
+  BigInt buy,
+  BigInt sell,
+  BigInt delta,
+});
+
+enum FootprintPrintSide { all, buy, sell }
+
+/// Subset of a verified price-band receipt. Binance Spot buyer-maker means
+/// the aggressor sold. Keep original order, parse exact base quantities, and
+/// make no synthetic prints for a side with no observations.
+({List<BinanceRangeTrade> trades, BigInt base, BigInt quote}) footprintPrintsBySide(
+  Iterable<BinanceRangeTrade> trades,
+  FootprintPrintSide side,
+) {
+  final visible = <BinanceRangeTrade>[];
+  var base = BigInt.zero, quote = BigInt.zero;
+  for (final trade in trades) {
+    if ((side == FootprintPrintSide.buy && trade.buyerMaker) ||
+        (side == FootprintPrintSide.sell && !trade.buyerMaker)) {
+      continue;
+    }
+    visible.add(trade);
+    final amount = BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+    base += amount;
+    quote += BigInt.from(trade.priceUnits) * amount;
+  }
+  return (trades: List.unmodifiable(visible), base: base, quote: quote);
+}
+
+typedef FootprintImbalance = ({bool buy, bool sell});
+
+/// Compare only immediately adjacent, observed price bands and positive
+/// volumes. Absent bands or zero sides do not create infinite ratios.
+Map<int, FootprintImbalance> footprintDiagonalImbalances(
+    FootprintInterval interval,
+    {required int tickUnits,
+    required int thresholdPercent}) {
+  if (tickUnits <= 0 || thresholdPercent < 100 || thresholdPercent > 1000) {
+    throw RangeError('Unsupported Footprint imbalance settings');
+  }
+  final threshold = BigInt.from(thresholdPercent);
+  final hundred = BigInt.from(100);
+  final result = <int, FootprintImbalance>{};
+
+  for (var i = 1; i < interval.levels.length; i++) {
+    final upper = interval.levels[i - 1];
+    final lower = interval.levels[i];
+    if (upper.priceFloor - lower.priceCeiling != tickUnits ||
+        upper.buy <= BigInt.zero ||
+        lower.sell <= BigInt.zero) {
+      continue;
+    }
+    if (upper.buy * hundred > lower.sell * threshold) {
+      final old = result[upper.priceFloor];
+      result[upper.priceFloor] = (buy: true, sell: old?.sell ?? false);
+    } else if (lower.sell * hundred > upper.buy * threshold) {
+      final old = result[lower.priceFloor];
+      result[lower.priceFloor] = (buy: old?.buy ?? false, sell: true);
+    }
+  }
+  return Map.unmodifiable(result);
+}
+
+class _Cell {
+  var buy = BigInt.zero, sell = BigInt.zero;
+  int buyTrades = 0, sellTrades = 0;
+}
+
+/// A quantity-conserving maker-side footprint for one admitted Binance Spot
+/// trade snapshot. Prices are grouped into whole exchange ticks; quantities
+/// are base-asset decimals, never floating point or distributed candle volume.
+/// A buyer who is the resting maker means a sell-aggressor trade.
+/// https://developers.binance.com/en/docs/products/spot/faqs/spot_glossary
+///
+/// A populated interval is displayed only if the contiguous input has a
+/// witness strictly before its start and a later trade at/after its end. This
+/// excludes both edge (potentially partial) buckets, without trusting a clock
+/// or backfilling hypothetical trades. The event tape uses the right witness
+/// as its visibility boundary, not the interval's final internal trade.
+final class BinanceTradeFootprint {
+  BinanceTradeFootprint._(this.intervalMs, this.ticksPerLevel, this.tape);
+
+  static const supportedIntervals = BinanceWitnessedTradeIntervals.supported;
+  static const maxTicksPerLevel = 100000;
+
+  final int intervalMs, ticksPerLevel;
+  final CausalMarketEventTape<BinanceRangeTrade, FootprintInterval> tape;
+
+  /// Resolve a contributing print in a fully witnessed bucket, not a
+  /// right-boundary-only trade or a nearby bucket.
+  int? eventContainingTrade(int ordinal) {
+    if (ordinal < 0 || ordinal >= tape.source.length) return null;
+    final events = tape.events;
+    var lo = 0, hi = events.length;
+    while (lo < hi) {
+      final mid = lo + ((hi - lo) >> 1);
+      if (events[mid].lastTradeOrdinal < ordinal) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo < events.length && events[lo].firstTradeOrdinal <= ordinal
+        ? lo
+        : null;
+  }
+
+  /// Sum this and preceding contiguous witnessed intervals in this tape.
+  /// An omitted time interval resets the run; do not imply a session total.
+  /// No source following the exact selected right witness can contribute.
+  FootprintCumulativeDelta? cumulativeDelta(
+      MarketEventAddress address, {required int revealedSourceCount}) {
+    final resolved =
+        tape.resolve(address, revealedSourceCount: revealedSourceCount);
+    if (resolved == null) return null;
+    final last = resolved.display;
+    var first = last;
+    var count = 1;
+    var resetAfterGap = false;
+    var buy = last.buy, sell = last.sell;
+    for (var i = resolved.eventIndex - 1; i >= 0; i--) {
+      final previous = tape.events[i];
+      if (previous.endUtcMs != first.startUtcMs ||
+          previous.lastTradeOrdinal + 1 != first.firstTradeOrdinal) {
+        resetAfterGap = true;
+        break;
+      }
+      first = previous;
+      buy += first.buy;
+      sell += first.sell;
+      count++;
+    }
+    return (
+      resetAfterGap: resetAfterGap,
+      intervals: count,
+      firstTradeOrdinal: first.firstTradeOrdinal,
+      lastTradeOrdinal: last.lastTradeOrdinal,
+      boundaryWitnessOrdinal: last.boundaryWitnessOrdinal,
+      buy: buy,
+      sell: sell,
+      delta: buy - sell,
+    );
+  }
+
+  /// Returns only actual prints contributing to this already witnessed
+  /// price/time cell. A retired/hidden interval cannot be drilled into.
+  List<BinanceRangeTrade> bandTrades(
+      MarketEventAddress address, FootprintLevel band,
+      {required int revealedSourceCount}) {
+    final resolved =
+        tape.resolve(address, revealedSourceCount: revealedSourceCount);
+    if (resolved == null || !resolved.display.levels.contains(band)) {
+      throw const FormatException('Unverified Footprint source band');
+    }
+    final interval = resolved.display;
+    final selected = <BinanceRangeTrade>[];
+    var buy = BigInt.zero, sell = BigInt.zero;
+    var buyCount = 0, sellCount = 0;
+    for (var ordinal = interval.firstTradeOrdinal;
+        ordinal <= interval.lastTradeOrdinal;
+        ordinal++) {
+      final trade = tape.source[ordinal];
+      if (trade.priceUnits < band.priceFloor ||
+          trade.priceUnits > band.priceCeiling) continue;
+      selected.add(trade);
+      final quantity =
+          BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+      if (trade.buyerMaker) {
+        sell += quantity;
+        sellCount++;
+      } else {
+        buy += quantity;
+        buyCount++;
+      }
+    }
+    if (buy != band.buy ||
+        sell != band.sell ||
+        buyCount != band.buyTrades ||
+        sellCount != band.sellTrades) {
+      throw const FormatException('Footprint trade conservation failed');
+    }
+    return List.unmodifiable(selected);
+  }
+
+  static String quantityLabel(BigInt quantity) =>
+      BinanceSpotBaseQuantity.label(quantity);
+
+  factory BinanceTradeFootprint.fromSnapshot(
+    BinanceTradeRange snapshot, {
+    required int intervalMs,
+    required int ticksPerLevel,
+    int? revealedSourceCount,
+  }) {
+    RangeError.checkValueInInterval(ticksPerLevel, 1, maxTicksPerLevel);
+    final revealed = revealedSourceCount ?? snapshot.trades.length;
+    final source = snapshot.trades;
+    final events = <FootprintInterval>[];
+    const maxExact = 9007199254740991;
+    if (ticksPerLevel > maxExact ~/ snapshot.tickUnits) {
+      throw RangeError.value(ticksPerLevel, 'ticksPerLevel');
+    }
+    final width = ticksPerLevel * snapshot.tickUnits;
+    final maxGrid = maxExact ~/ snapshot.tickUnits * snapshot.tickUnits;
+
+    for (final interval in BinanceWitnessedTradeIntervals.inPrefix(snapshot,
+        intervalMs: intervalMs, revealedSourceCount: revealed)) {
+      final cells = <int, _Cell>{};
+      var buy = BigInt.zero, sell = BigInt.zero;
+      var high = source[interval.firstTradeOrdinal].priceUnits, low = high;
+      var sellAtHigh = BigInt.zero, buyAtLow = BigInt.zero;
+      for (var j = interval.firstTradeOrdinal;
+          j <= interval.lastTradeOrdinal;
+          j++) {
+        final trade = source[j];
+        final price = trade.priceUnits;
+        if (price > high) {
+          high = price;
+          sellAtHigh = BigInt.zero;
+        }
+        if (price < low) {
+          low = price;
+          buyAtLow = BigInt.zero;
+        }
+        final priceFloor = price ~/ width * width;
+        final cell = cells.putIfAbsent(priceFloor, _Cell.new);
+        final quantity =
+            BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+        if (trade.buyerMaker) {
+          cell.sell += quantity;
+          cell.sellTrades++;
+          sell += quantity;
+          if (price == high) sellAtHigh += quantity;
+        } else {
+          cell.buy += quantity;
+          cell.buyTrades++;
+          buy += quantity;
+          if (price == low) buyAtLow += quantity;
+        }
+      }
+      final keys = cells.keys.toList()..sort((a, b) => b.compareTo(a));
+      events.add(FootprintInterval._(
+        startUtcMs: interval.startUtcMs,
+        endUtcMs: interval.endUtcMs,
+        boundaryWitnessOrdinal: interval.boundaryWitnessOrdinal,
+        boundaryWitnessUtcMs: interval.boundaryWitnessUtcMs,
+        firstTradeOrdinal: interval.firstTradeOrdinal,
+        lastTradeOrdinal: interval.lastTradeOrdinal,
+        buy: buy,
+        sell: sell,
+        auctionEdges: high == low
+            ? null
+            : (
+                high: high,
+                low: low,
+                sellAtHigh: sellAtHigh,
+                buyAtLow: buyAtLow
+              ),
+        levels: [
+          for (final key in keys)
+            (
+              priceFloor: key,
+              priceCeiling: math.min(maxGrid, key + width - snapshot.tickUnits),
+              buy: cells[key]!.buy,
+              sell: cells[key]!.sell,
+              buyTrades: cells[key]!.buyTrades,
+              sellTrades: cells[key]!.sellTrades,
+            ),
+        ],
+      ));
+    }
+
+    return BinanceTradeFootprint._(
+      intervalMs,
+      ticksPerLevel,
+      CausalMarketEventTape<BinanceRangeTrade, FootprintInterval>(
+        source: source.take(revealed),
+        events: events,
+        timestampOfSource: (trade) => trade.utcMs,
+        sourceOrdinalOf: (interval) => interval.boundaryWitnessOrdinal,
+        sourceUtcOf: (interval) => interval.boundaryWitnessUtcMs,
+      ),
+    );
+  }
+}

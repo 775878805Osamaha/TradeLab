@@ -1,0 +1,53 @@
+{
+  "schema": "tradelab.pine-v6-conformance.v1",
+  "native_status": "blocked_by_sign_in_modal_no_native_results",
+  "files_sha256": {
+    "pine_conformance_core.pine": "e4492e4da23c22c422a25aeb9f14b24b9d3940ae69182f66eb571e93f442779d",
+    "pine_conformance_native_observer.inc": "8051d337ddec20daaa2085c70e206aec0f32b839a874a45b10c885c173a085c3",
+    "pine_conformance_native.pine": "4e0d1b50090f7a6bb20b8381e8a0bde2086d44abe995b0841f7ebc913ea82ee9",
+    "pine_conformance_realtime.pine": "af8cd2359c19a4fe4335d9d607f31ff3b16f464cd4d3f2ec78849b63fd837d51"
+  },
+  "historical_baseline": {
+    "series_source": "deterministic integer state; timestamps only from chart",
+    "suggested_chart": "BINANCE:BTCUSDT, standard candles, 5m, UTC",
+    "native_script": "pine_conformance_native.pine",
+    "shared_values_source": "pine_conformance_core.pine",
+    "closed_rows": 8,
+    "row_prefix": "OMXCONF1",
+    "columns": [
+      "bar_index",
+      "open_ms",
+      "close_ms",
+      "ordinary",
+      "ordinary_prior",
+      "ticks",
+      "array_length",
+      "array_head",
+      "array_tail"
+    ],
+    "analytical_expectations_not_observations": {
+      "ordinary": "bar_index+1",
+      "ordinary_prior": "na at index 0; otherwise bar_index",
+      "ticks": "1",
+      "array_length": "bar_index+1",
+      "array_head": "3",
+      "array_tail": "3*(bar_index+1)"
+    }
+  },
+  "realtime_observer": {
+    "native_script": "pine_conformance_realtime.pine",
+    "row_prefix": "OMXCONF_RT1",
+    "columns": [
+      "open_ms",
+      "close_ms",
+      "is_new",
+      "is_confirmed",
+      "ordinary",
+      "ordinary_prior",
+      "ticks",
+      "array_length"
+    ],
+    "minimum_sample": "Two complete consecutive bars with >=2 updates in first; attach before first observed open, skip any partially captured first bar.",
+    "checks": "Within bar ordinary and ordinary_prior are unchanged; ticks increments for every execution. array length advances once per committed realtime bar, not per tick. Next opening resets ticks to one. Commit only last confirmed state."
+  }
+}
