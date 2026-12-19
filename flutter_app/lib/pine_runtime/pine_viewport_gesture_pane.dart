@@ -4399,7 +4399,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   setState(() => _finishDrawingEdit(commit: false));
                 }
               },
-              child: Stack(
+              child: _chartKeyboardTraversal(Stack(
                 fit: StackFit.expand,
                 children: [
                   if (witness?.calendarGrid == true)
@@ -4497,15 +4497,6 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     ),
                   ),
                   if (_retainLeadingHistory && !_drawing)
-                    Positioned(
-                      left: 0, top: 0, width: plotSize.width,
-                      height: plotSize.height,
-                      child: _ChartCrosshairActions(
-                        step: (direction) =>
-                            _stepCrosshair(direction, plotSize, scale),
-                      ),
-                    ),
-                  if (_retainLeadingHistory && !_drawing)
                     for (final (target, rect) in [
                       (
                         _GestureKind.price,
@@ -4526,6 +4517,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                               target, plotSize, count, scale, change),
                         ),
                       ),
+                  if (_retainLeadingHistory && !_drawing)
+                    Positioned(
+                      left: 0, top: 0, width: plotSize.width,
+                      height: plotSize.height,
+                      child: _ChartCrosshairActions(
+                        step: (direction) =>
+                            _stepCrosshair(direction, plotSize, scale),
+                      ),
+                    ),
                   if (_retainLeadingHistory &&
                       !_drawing &&
                       plotSize.width >= 120 &&
@@ -4605,12 +4605,19 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       ),
                     ),
                 ],
-              ),
+              )),
             ),
           );
         },
       );
 }
+
+// Keep Price → Time → Crosshair stable when the plot and rulers overlap in
+// reading order or move on screen. Scope the policy to the chart only.
+Widget _chartKeyboardTraversal(Widget chart) => FocusTraversalGroup(
+      policy: WidgetOrderTraversalPolicy(),
+      child: chart,
+    );
 
 /// Focus and screen reader actions use the same inspection state, geometry
 /// and revealed prefix as touch. No extra hit target or touch recognizer.

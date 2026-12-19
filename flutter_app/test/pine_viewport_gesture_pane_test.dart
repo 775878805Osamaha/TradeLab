@@ -63,8 +63,13 @@ void main() {
     ));
     final cursorTarget = find.descendant(
         of: find.byKey(cursor), matching: find.byType(SizedBox));
-    Focus.of(tester.element(cursorTarget)).requestFocus();
-    await tester.pump();
+    final cursorFocus = Focus.of(tester.element(cursorTarget));
+    for (var tab = 1; tab <= 3; tab++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(cursorFocus.hasPrimaryFocus, tab == 3,
+          reason: 'Price and Time keep their places before the new crosshair.');
+    }
     int? inspected() {
       final dynamic painter =
           tester.widget<CustomPaint>(find.byKey(crosshair)).painter;
