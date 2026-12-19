@@ -12,9 +12,10 @@ import json
 import os
 import re
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
-from engine_compare import compare
+from engine_compare import _compare_validated, _validated
 from market_data import load_dataset
 
 SCHEMA = "tradelab.freqtrade_offline_export.v1"
@@ -108,11 +109,35 @@ def export(csv_path, manifest_path, output, *, source_sha256, manifest_sha256, s
     return receipt
 
 
+def _bind_observed_candles(trace, rows):
+    """Verify sparse ordered bar evidence against pinned Freqtrade inputs."""
+    previous = -1
+    count = 0
+    for event in trace["events"]:
+        if event["type"] != "bar":
+            continue
+        timestamp = _ms(datetime.fromisoformat(event["at"]))
+        current = previous + 1
+        while current < len(rows) and rows[current][0] < timestamp:
+            current += 1
+        if current == len(rows) or rows[current][0] != timestamp:
+            raise ValueError("observed candle timestamp absent, repeated or off the pinned grid")
+        for column, field in enumerate(("open", "high", "low", "close", "volume"), 1):
+            if Decimal(event[field]) != Decimal(str(rows[current][column])):
+                raise ValueError(f"observed candle {field} differs from pinned export")
+        previous = current
+        count += 1
+    return count
+
+
 def compare_pinned(export_dir, left, right, *, receipt_sha256):
     """Compare two *observed normalized* traces, bound to an owner-pinned export.
 
     This function does not infer Freqtrade traces from P&L summaries. The caller
     must extract, retain and review actual engine logs as separate evidence.
+    Any observed candle must equal the pinned export's timestamp and decimal
+    transport values. The report counts actual provided bars, not presumed
+    execution coverage. First-difference category is not causal attribution.
     Matching partial stages or fill-only evidence never establishes full parity.
     """
     root = Path(export_dir)
@@ -130,9 +155,20 @@ def compare_pinned(export_dir, left, right, *, receipt_sha256):
     pair = SYMBOL.fullmatch(copy.get("symbol",""))
     filename = f"{pair[1]}_USDT-{copy['timeframe']}.json" if pair else None
     if (filename != copy.get("data_file") or not filename
-            or re.fullmatch(r"[A-Z0-9]+_USDT-[0-9]+[mh]\.json",filename) is None
-            or _digest(_read(root / filename)) != copy.get("data_sha256")):
+            or re.fullmatch(r"[A-Z0-9]+_USDT-[0-9]+[mh]\.json",filename) is None):
         raise ValueError("exported candles do not match receipt")
+    blob = _read(root / filename)
+    if _digest(blob) != copy.get("data_sha256"):
+        raise ValueError("exported candles do not match receipt")
+    rows = _decode(blob)
+    del blob
+    if (not isinstance(rows, list) or not rows or len(rows) != copy.get("rows")
+            or any(not isinstance(row, list) or len(row) != 6
+                   or type(row[0]) is not int
+                   or any(type(value) not in (float, int) for value in row[1:])
+                   for row in rows)):
+        raise ValueError("exported candle count does not match receipt")
+    left, right = _validated(left), _validated(right)
     scope = {"provider":"binance", "scope":"spot", "symbol":copy["symbol"],
              "timeframe":copy["timeframe"], "price_basis":"trade"}
     if (left["engine"]["name"].casefold() == "freqtrade"
@@ -143,8 +179,22 @@ def compare_pinned(export_dir, left, right, *, receipt_sha256):
                 or datetime.fromisoformat(trace["window"]["start"]) != datetime.fromisoformat(copy["first_open"])
                 or datetime.fromisoformat(trace["window"]["end"]) != datetime.fromisoformat(copy["end_exclusive"])):
             raise ValueError("trace is not scoped to the full pinned exported dataset")
-    result = compare(left,right)
+    candle_counts = {
+        "left": _bind_observed_candles(left, rows),
+        "freqtrade": _bind_observed_candles(right, rows),
+    }
+    result = _compare_validated(left, right)
+    first = result["first_divergence"]
+    first_field = first["field"] if first else None
+    category = (
+        "cost_configuration" if first_field in {
+            "execution.fee_bps", "execution.spread_bps", "execution.slippage_bps",
+        } else "cost_observation" if first_field in {"execution_cost", "round_trip_cost"}
+        else "other_observation_or_configuration" if first else None
+    )
     return {**result,"export_receipt_sha256":pin,"partial_evidence_only":True,
+            "pinned_candle_evidence": {"export_rows": len(rows), **candle_counts},
+            "first_difference_category": category,
             "full_parity_certified":False,"paper_or_live_activation":False}
 
 

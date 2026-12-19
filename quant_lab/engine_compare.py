@@ -239,7 +239,12 @@ def compare(left, right, *, abs_tol="0.000000001", rel_tol="0"):
     Relative tolerance defaults to zero, so large nominal prices do not acquire
     an implicitly looser allowed error. Mismatched timings/counts are exact.
     """
-    a, b = _validated(left), _validated(right)
+    return _compare_validated(_validated(left), _validated(right),
+                              abs_tol=abs_tol, rel_tol=rel_tol)
+
+
+def _compare_validated(a, b, *, abs_tol="0.000000001", rel_tol="0"):
+    """Internal path for callers that already verified both trace identities."""
     abst = _decimal(abs_tol, "absolute tolerance", nonnegative=True)
     relt = _decimal(rel_tol, "relative tolerance", nonnegative=True)
     if Decimal(relt) >= 1:
