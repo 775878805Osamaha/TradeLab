@@ -737,6 +737,7 @@ class _Summary extends StatelessWidget {
     final theme = Theme.of(context);
     final p = PreviewPalette.of(context);
     return ListView(
+      key: const Key('strategy-overview-scroll'),
       padding: const EdgeInsets.all(16),
       children: [
         Container(
@@ -880,6 +881,19 @@ class _Summary extends StatelessWidget {
             fitContent: true,
           ),
         ),
+        const SizedBox(height: 10),
+        PreviewRow(
+          key: const Key('strategy-close-exposure'),
+          title: tr('المراكز عند الإغلاقات المرصودة', 'Positions at observed closes'),
+          subtitle: tr('حجم المركز بعد التنفيذ، وليس مدة بقائه مفتوحًا',
+              'Post-fill position size, not time in market'),
+          onTap: () => showPreviewPanel<void>(
+            context,
+            tr('المراكز عند الإغلاقات المرصودة', 'Positions at observed closes'),
+            _CloseExposure(report.closeExposure),
+            fitContent: true,
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
           tr(
@@ -889,6 +903,51 @@ class _Summary extends StatelessWidget {
           style: theme.textTheme.bodySmall,
         ),
       ],
+    );
+  }
+}
+
+class _CloseExposure extends StatelessWidget {
+  const _CloseExposure(this.metrics);
+  final PineCloseExposure? metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    final m = metrics;
+    final exposed = m == null ? null : m.longCloses + m.shortCloses;
+    final observed = m == null ? null : m.longCloses + m.shortCloses + m.flatCloses;
+    String count(int? n) => n?.toString() ?? '—';
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 12),
+      child: Column(
+        key: const Key('strategy-close-exposure-panel'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _MetricCell(
+            key: const Key('strategy-close-exposure-coverage'),
+            label: tr('إغلاقات بمركز مفتوح من الإغلاقات المرصودة',
+                'Exposed closes / observed closes'),
+            value: m == null ? '—' : '$exposed / $observed',
+          ),
+          _MetricCell(label: tr('مركز شراء', 'Long'),
+              value: count(m?.longCloses)),
+          _MetricCell(label: tr('مركز بيع', 'Short'),
+              value: count(m?.shortCloses)),
+          _MetricCell(label: tr('بلا مركز', 'Flat'),
+              value: count(m?.flatCloses)),
+          const SizedBox(height: 10),
+          Text(
+            m == null
+                ? tr('حجم المركز غير متاح في بعض سجلات الإغلاق.',
+                    'Position size is unavailable in some close receipts.')
+                : tr('يُحصى المركز بعد التنفيذ عند كل إغلاق مؤكد. لا تُحتسب الفجوات أو مدة المركز داخل الشمعة.',
+                    'One post-fill sample per confirmed close. Gaps and intrabar holding durations are not counted.'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
     );
   }
 }

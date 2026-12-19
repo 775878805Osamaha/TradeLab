@@ -26,3 +26,15 @@ Behavioral references: TradingView’s [Strategy Report Overview](https://www.tr
 shows commission paid and [Strategy properties](https://www.tradingview.com/support/solutions/43000628599-strategy-properties/)
 distinguishes commission from configured slippage. This does not claim
 TradingView numeric or pixel parity, live quotes, or an Android test.
+
+## Position observations at confirmed closes
+
+**Overview → Positions at observed closes** counts long, short and flat
+positions using the native broker's exact signed `post_fill.position.quantity_signed`.
+A partial Replay prefix reports only the observations it contains. The
+denominator is confirmed closes, not calendar intervals, and a flat close
+is known only from an explicit null position. If any confirmed close lacks a valid
+quantity, the counts remain unavailable rather than silently dropping that
+close. Gaps, intrabar fills, and unequal candle durations do not contribute
+to a time-in-market estimate. This is not QuantStats' return-based exposure
+metric, trade duration, real brokerage activity, or TradingView parity.

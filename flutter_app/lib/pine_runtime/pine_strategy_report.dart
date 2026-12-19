@@ -207,11 +207,15 @@ typedef PineClosedTradePerformance = ({
   String? netPerClosedTrade,
 });
 
+/// Counts committed post-fill position observations, not time in market.
+typedef PineCloseExposure = ({int longCloses, int shortCloses, int flatCloses});
+
 /// Offline broker receipts. The account values remain source decimal text;
 /// this is a confirmed candle-close report, not an intrabar drawdown estimate.
 final class PineStrategyReport {
   PineStrategyReport._({
     required List<PineEquityPoint> equity,
+    required this.closeExposure,
     required List<Map<String, Object?>> fills,
     required List<Map<String, Object?>> closed,
   })  : equity = List.unmodifiable(equity),
@@ -219,6 +223,10 @@ final class PineStrategyReport {
         closed = List.unmodifiable(closed);
 
   final List<PineEquityPoint> equity;
+
+  /// Null if any observed close does not supply an exact position value.
+  /// Gaps are not filled and no intrabar holding duration is estimated.
+  final PineCloseExposure? closeExposure;
   final List<Map<String, Object?>> fills, closed;
   late final int closedWithoutDirection = closed.where(
     (row) => row['direction'] != 'long' && row['direction'] != 'short',
@@ -530,12 +538,27 @@ final class PineStrategyReport {
     final points = <PineEquityPoint>[];
     final fills = <Map<String, Object?>>[];
     final closed = <Map<String, Object?>>[];
+    var completeExposure = true;
+    var longCloses = 0, shortCloses = 0, flatCloses = 0;
     for (final event in result.events) {
       final strategy = event['strategy'];
       if (strategy == null) continue;
       final row = strategy as Map<String, Object?>;
       final post = row['post_fill'] as Map<String, Object?>;
       final time = row['time_close'] as int;
+      final position = post['position'];
+      final direction = position is Map<String, Object?>
+          ? _decodeDirectionAmount(position['quantity_signed'])?.units.sign
+          : null;
+      if (direction == 1) {
+        longCloses++;
+      } else if (direction == -1) {
+        shortCloses++;
+      } else if (position == null && post.containsKey('position')) {
+        flatCloses++;
+      } else {
+        completeExposure = false;
+      }
       if (points.isNotEmpty && time <= points.last.timeUtcMs) {
         throw const FormatException('Unordered confirmed strategy receipts');
       }
@@ -572,6 +595,14 @@ final class PineStrategyReport {
     }
     return points.isEmpty
         ? null
-        : PineStrategyReport._(equity: points, fills: fills, closed: closed);
+        : PineStrategyReport._(
+            equity: points,
+            fills: fills,
+            closed: closed,
+            closeExposure: completeExposure
+                ? (longCloses: longCloses, shortCloses: shortCloses,
+                    flatCloses: flatCloses)
+                : null,
+          );
   }
 }

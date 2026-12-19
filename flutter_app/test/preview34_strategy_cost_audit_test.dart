@@ -120,6 +120,34 @@ void main() {
         _receipt([(side: 'buy', fee: '-0.1')], []).executionCostAudit, isNull);
   });
 
+  test('close exposure counts signed samples without implying gap duration', () {
+    PineStrategyReport receipt(List<String?> sizes) =>
+        PineStrategyReport.fromResult(PineResult.fromWire({
+          'version': 1, 'ok': true, 'output_sha256': '0' * 64,
+          'source_sha256': '1' * 64, 'timing': <String, Object?>{},
+          'cursor': {'mode': 'historical'},
+          'events': [
+            for (final (i, size) in sizes.indexed)
+              {'strategy': {
+                'time_close': i == 0 ? 60000 : 60000 * (i + 10),
+                'post_fill': {
+                  'equity': '100', 'netprofit': '0', 'openprofit': '0',
+                  if (size != null)
+                    'position': size == 'flat' ? null : {'quantity_signed': size},
+                  'closed_count': 0, 'new_closed': [], 'fills': [],
+                },
+              }},
+          ],
+        }, expectedMode: PineMode.historical))!;
+    expect(receipt(['1e-380', '-2', 'flat', 'flat']).closeExposure,
+        (longCloses: 1, shortCloses: 1, flatCloses: 2));
+    expect(receipt(['flat', 'flat']).closeExposure,
+        (longCloses: 0, shortCloses: 0, flatCloses: 2));
+    for (final bad in [null, '-0', 'NaN', 'Infinity', '1e999']) {
+      expect(receipt(['1', bad, 'flat']).closeExposure, isNull);
+    }
+  });
+
   for (final locale in ['ar', 'en']) {
     testWidgets(
         '$locale compact Strategy Tester uses actual native fee receipts and rewinds',
@@ -231,7 +259,40 @@ if bar_index==4
             findsOneWidget);
       }
 
+      Future<void> exposure(String expected) async {
+        final control = _key('strategy-close-exposure');
+        final scroll = find.descendant(
+            of: _key('strategy-overview-scroll'), matching: find.byType(Scrollable));
+        await t.scrollUntilVisible(control, 190, scrollable: scroll);
+        await t.pumpAndSettle();
+        expect(control.hitTestable(), findsOneWidget);
+        await t.tap(control);
+        await t.pumpAndSettle();
+        expect(find.descendant(
+          of: _key('strategy-close-exposure-coverage'),
+          matching: find.text(expected),
+        ), findsOneWidget);
+        if (folder != null) {
+          await t.runAsync(() async {
+            final boundary =
+                t.renderObject<RenderRepaintBoundary>(find.byKey(_root));
+            final image = await boundary.toImage();
+            try {
+              final out = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+              File('$folder/TradeLab-Strategy-CloseExposure-$locale-Linux.png')
+                  .writeAsBytesSync(out.buffer.asUint8List(
+                      out.offsetInBytes, out.lengthInBytes));
+            } finally {
+              image.dispose();
+            }
+          });
+        }
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+      }
+
       await show(await run());
+      await exposure('3 / 5');
       await tap('strategy-view-2');
       await tap('strategy-ledger-kind-2');
       await metric('strategy-fees-paid', '6.45');
@@ -274,6 +335,8 @@ if bar_index==4
       await metric('strategy-fees-paid', '3.17');
       expect(find.text('6.45'), findsNothing);
       await metric('strategy-fees-combined', '2.12');
+      await tap('strategy-view-0');
+      await exposure('2 / 3');
       expect(t.takeException(), isNull);
     }, skip: !native);
   }
