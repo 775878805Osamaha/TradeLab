@@ -216,22 +216,30 @@ class DeskPortfolioTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             a, b = make_sample(root, "BTCUSDT", 1), make_sample(root, "ETHUSDT", 2)
-            direct = run_diagnostic(a, [b], study_bars=500, benchmark_only=True,
-                                    historical_tail=True)
-            result = root / "report"
-            subprocess.run([sys.executable, str(Path(__file__).with_name("desk_runtime.py")),
-                str(a.csv), str(a.manifest), str(result), "--source-sha256", a.csv_sha256,
-                "--manifest-sha256", a.manifest_sha256, "--study-bars", "500",
-                "--portfolio-benchmark-only", "--portfolio-source", str(b.csv),
-                str(b.manifest), b.csv_sha256, b.manifest_sha256], check=True,
-                capture_output=True)
-            body = (result / "portfolio.json").read_bytes()
-            self.assertEqual(json.loads(body), direct)
-            audit = [json.loads(x) for x in (result / "audit.jsonl").read_text().splitlines()]
-            event = next(x for x in audit if x["role"] == "portfolio_manager")
-            self.assertEqual(event["state"], "executed")
-            self.assertEqual(event["result"]["allocation_mode"], "equal_weight_reference_only")
-            self.assertEqual(event["result"]["result_sha256"], sha256(body).hexdigest())
+            for include_tail in (False, True):
+                with self.subTest(include_tail=include_tail):
+                    direct = run_diagnostic(a, [b], study_bars=500, benchmark_only=True,
+                                            historical_tail=include_tail)
+                    result = root / ("report-tail" if include_tail else "report-base")
+                    flags = ["--portfolio-historical-tail"] if include_tail else []
+                    subprocess.run([sys.executable, str(Path(__file__).with_name("desk_runtime.py")),
+                        str(a.csv), str(a.manifest), str(result), "--source-sha256", a.csv_sha256,
+                        "--manifest-sha256", a.manifest_sha256, "--study-bars", "500",
+                        "--portfolio-benchmark-only", "--portfolio-source", str(b.csv),
+                        str(b.manifest), b.csv_sha256, b.manifest_sha256, *flags], check=True,
+                        capture_output=True)
+                    body = (result / "portfolio.json").read_bytes()
+                    observed = json.loads(body)
+                    self.assertEqual(observed, direct)
+                    self.assertIs("historical_loss_tail_method" in observed, include_tail)
+                    self.assertIs("historical_loss_tail" in observed["train"], include_tail)
+                    self.assertIs("historical_loss_tail" in observed["evaluation"]["benchmark"],
+                                  include_tail)
+                    audit = [json.loads(x) for x in (result / "audit.jsonl").read_text().splitlines()]
+                    event = next(x for x in audit if x["role"] == "portfolio_manager")
+                    self.assertEqual(event["state"], "executed")
+                    self.assertEqual(event["result"]["allocation_mode"], "equal_weight_reference_only")
+                    self.assertEqual(event["result"]["result_sha256"], sha256(body).hexdigest())
 
     def test_solver_free_benchmark_rejects_off_grid_and_duplicates(self):
         with TemporaryDirectory() as temp:
