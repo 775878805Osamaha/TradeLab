@@ -242,6 +242,11 @@ void main() {
       await tester.pumpAndSettle();
     }
     await open();
+    final importer = find.byKey(const Key('quant-forward-advanced-import'));
+    expect(find.byKey(const Key('quant-forward-paste')), findsNothing);
+    await tester.ensureVisible(importer);
+    await tester.tap(importer);
+    await tester.pumpAndSettle();
     final save = find.byKey(const Key('quant-forward-save'));
     for (final forged in [false, true]) {
       await tester.enterText(find.byKey(const Key('quant-forward-paste')), wire(forged));
@@ -251,13 +256,12 @@ void main() {
       expect(await storage.read(key: 'tradelab-quant-forward-review-v1'), wire(false));
     }
     expect(find.byKey(const Key('quant-forward-error')), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byKey(const Key('quant-forward-back')));
     await tester.pumpAndSettle();
     await open();
     expect(find.byKey(const Key('quant-forward-result')), findsOneWidget);
     expect(find.textContaining('not out-of-sample'), findsOneWidget);
     expect(find.byKey(const Key('quant-forward-paste')), findsNothing);
-    final importer = find.byKey(const Key('quant-forward-advanced-import'));
     await tester.ensureVisible(importer);
     await tester.tap(importer);
     await tester.pumpAndSettle();

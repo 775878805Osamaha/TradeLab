@@ -8,8 +8,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_forward_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_forward_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_receipt.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_role_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_scout_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_risk_screen.dart';
@@ -51,6 +53,7 @@ void main() {
         await tester.tap(diagnostics);
         await tester.pumpAndSettle();
       }
+
       expect(input, findsNothing);
       await openDiagnostics();
       await tester.enterText(input, wire);
@@ -78,14 +81,87 @@ void main() {
           ? 'متوسط العائد اللوغاريتمي (نقطة أساس)'
           : 'Mean log return (bps)');
       await tester.scrollUntilVisible(label, 100,
-          scrollable: find.descendant(
-              of: find.byKey(const Key('quant-scout-scroll')),
-              matching: find.byType(Scrollable)).first);
+          scrollable: find
+              .descendant(
+                  of: find.byKey(const Key('quant-scout-scroll')),
+                  matching: find.byType(Scrollable))
+              .first);
       final row = find.ancestor(of: label, matching: find.byType(ListTile));
       expect(
           double.tryParse(
               (tester.widget<ListTile>(row).subtitle as Text).data!),
           isNotNull);
+      expect(tester.takeException(), isNull);
+    }, skip: fixtures == null);
+    testWidgets('dashboard fails closed and refreshes receipts for $code',
+        (tester) async {
+      const storage = FlutterSecureStorage();
+      String fixture(String name) =>
+          File('$fixtures/$name.json').readAsStringSync();
+      final own = fixture('intent');
+      final orphan = fixture('forward');
+      FlutterSecureStorage.setMockInitialValues({
+        Preview34QuantIntentScreen.storageKey: own,
+        QuantForwardScreen.storageKey: orphan,
+      });
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(code),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const Preview34QuantIntentScreen(storage: storage),
+      ));
+      await tester.pumpAndSettle();
+      final riskLine =
+          find.byKey(const ValueKey('quant-saved-decision-risk-state'));
+      final forwardLine =
+          find.byKey(const ValueKey('quant-saved-decision-forward-state'));
+      final unavailable = code == 'ar'
+          ? 'التقرير المحفوظ غير متاح لهذا الاختبار.'
+          : 'The saved report is unavailable for this backtest.';
+      expect(tester.widget<Text>(forwardLine).data, unavailable);
+      expect(tester.widget<Text>(riskLine).data,
+          code == 'ar' ? 'لا يوجد تقرير محفوظ.' : 'No saved report.');
+      final review = find.byKey(const ValueKey('quant-saved-decision-risk'));
+      await tester.ensureVisible(review);
+      await tester.tap(review);
+      await tester.pumpAndSettle();
+      final diagnostics = find.byKey(const Key('quant-risk-diagnostics'));
+      await tester.ensureVisible(diagnostics);
+      await tester.tap(diagnostics);
+      await tester.pumpAndSettle();
+      final input = find.byKey(const Key('quant-risk-paste'));
+      await tester.enterText(input, fixture('risk'));
+      final save = find.byKey(const Key('quant-risk-save'));
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('quant-risk-reasons')), findsOneWidget);
+      expect(find.byKey(const Key('quant-risk-back')).hitTestable(),
+          findsOneWidget);
+      await tester.tap(find.byKey(const Key('quant-risk-back')));
+      await tester.pumpAndSettle();
+      expect(
+          tester.widget<Text>(riskLine).data,
+          code == 'ar'
+              ? 'لا اعتماد: لم يُجرَ تحقق مستقل.'
+              : 'Not approved: independent validation was not performed.');
+      expect(tester.widget<Text>(forwardLine).data, unavailable);
+      expect(await storage.read(key: QuantForwardScreen.storageKey), orphan);
+      await tester.pumpWidget(const SizedBox());
+      await storage.write(
+          key: Preview34QuantIntentScreen.storageKey,
+          value: fixture('different-intent'));
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(code),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const Preview34QuantIntentScreen(storage: storage),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(riskLine).data, unavailable);
+      expect(
+          await storage.read(key: QuantRiskScreen.storageKey), fixture('risk'));
       expect(tester.takeException(), isNull);
     }, skip: fixtures == null);
     testWidgets('actual synthetic research receipt renders in $code', (
@@ -116,6 +192,8 @@ void main() {
         Preview34QuantIntentScreen.timelineKey: timeline,
         QuantRiskScreen.storageKey:
             File('$fixtures/risk.json').readAsStringSync(),
+        QuantForwardScreen.storageKey:
+            File('$fixtures/same-forward.json').readAsStringSync(),
         QuantScoutScreen.storageKey:
             File('$fixtures/scout.json').readAsStringSync(),
       });
@@ -132,7 +210,8 @@ void main() {
           locale: Locale(code),
           supportedLocales: const [Locale('ar'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          theme: ThemeData(
+          theme: preview34Theme(
+            code == 'ar' ? Brightness.dark : Brightness.light,
             fontFamily: 'QuantEvidence-$code',
             fontFamilyFallback: [
               code == 'ar' ? 'QuantEvidence-en' : 'QuantEvidence-ar',
@@ -172,9 +251,6 @@ void main() {
           find.byKey(const Key('quant-execution-count-chart')), findsOneWidget);
       expect(find.byKey(const Key('quant-intent-paste')), findsNothing);
       expect(find.byKey(const Key('quant-advanced-diagnostics')), findsNothing);
-      for (final id in QuantRoleReceipt.roles) {
-        expect(find.byKey(ValueKey('quant-role-state-$id')), findsOneWidget);
-      }
       await capture('backtest');
       final scroll = find
           .descendant(
@@ -182,8 +258,51 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      final risk = find.byKey(const Key('quant-risk-open'));
-      await tester.scrollUntilVisible(risk, 100, scrollable: scroll);
+      final savedForward = QuantForwardReceipt.parse(
+        File('$fixtures/same-forward.json').readAsStringSync(),
+        QuantIntentReceipt.parse(intent),
+      );
+      expect(savedForward.bars, 195);
+      final riskLine =
+          find.byKey(const ValueKey('quant-saved-decision-risk-state'));
+      final forwardLine =
+          find.byKey(const ValueKey('quant-saved-decision-forward-state'));
+      await tester.scrollUntilVisible(forwardLine, 100, scrollable: scroll);
+      await tester.ensureVisible(riskLine);
+      await tester.pumpAndSettle();
+      expect(
+          tester.widget<Text>(riskLine).data,
+          code == 'ar'
+              ? 'لا اعتماد: لم يُجرَ تحقق مستقل.'
+              : 'Not approved: independent validation was not performed.');
+      expect(
+          tester.widget<Text>(forwardLine).data,
+          contains(code == 'ar'
+              ? '${savedForward.closed} صفقة مغلقة'
+              : '${savedForward.closed} closed trades'));
+      expect(riskLine.hitTestable(), findsOneWidget);
+      expect(forwardLine.hitTestable(), findsOneWidget);
+      await capture('saved-decisions');
+      final forwardDetail =
+          find.byKey(const ValueKey('quant-saved-decision-forward'));
+      await tester.ensureVisible(forwardDetail);
+      await tester.tap(forwardDetail);
+      await tester.pumpAndSettle();
+      final resultLine = find.byKey(const Key('quant-forward-result'));
+      expect(resultLine.hitTestable(), findsOneWidget);
+      expect(
+          tester.widget<Text>(resultLine).data,
+          contains(code == 'ar'
+              ? '${savedForward.closed} صفقة مغلقة'
+              : '${savedForward.closed} closed trades'));
+      expect(find.byKey(const Key('quant-forward-paste')), findsNothing);
+      final forwardBack = find.byKey(const Key('quant-forward-back'));
+      expect(forwardBack.hitTestable(), findsOneWidget);
+      await tester.tap(forwardBack);
+      await tester.pumpAndSettle();
+      expect(forwardLine, findsOneWidget);
+      final risk = find.byKey(const ValueKey('quant-saved-decision-risk'));
+      await tester.ensureVisible(risk);
       await tester.tap(risk);
       await tester.pumpAndSettle();
       expect(
@@ -207,7 +326,9 @@ void main() {
       );
       expect(find.byKey(const Key('quant-risk-paste')), findsNothing);
       await capture('risk');
-      expect(await tester.binding.handlePopRoute(), isTrue);
+      expect(find.byKey(const Key('quant-risk-back')).hitTestable(),
+          findsOneWidget);
+      await tester.tap(find.byKey(const Key('quant-risk-back')));
       await tester.pumpAndSettle();
       final heading = find.byKey(const Key('quant-timeline-heading'));
       final pending = find.text(
@@ -222,6 +343,14 @@ void main() {
             .hitTestable(),
         findsOneWidget,
       );
+      for (final id in QuantRoleReceipt.roles) {
+        final row = find.byKey(ValueKey('quant-role-state-$id'));
+        await tester.scrollUntilVisible(row, 50, scrollable: scroll);
+        expect(row, findsOneWidget);
+        expect(tester.getRect(row).center.dy, inInclusiveRange(56, 1000));
+      }
+      await tester.ensureVisible(heading);
+      await tester.pumpAndSettle();
       await capture('timeline');
       final researcher =
           find.byKey(const ValueKey('quant-role-toggle-strategy_researcher'));
@@ -238,8 +367,12 @@ void main() {
       expect(find.descendant(of: researchSteps, matching: find.byType(Text)),
           findsNWidgets(2));
       expect(
-          find.textContaining(
-              code == 'ar' ? 'تشخيص تطوير فقط' : 'Development diagnostic only'),
+          find.descendant(
+            of: researchSteps,
+            matching: find.textContaining(code == 'ar'
+                ? 'تشخيص تطوير فقط'
+                : 'Development diagnostic only'),
+          ),
           findsOneWidget);
       expect(find.byKey(const Key('quant-intent-paste')), findsNothing);
       await tester.ensureVisible(researchSteps);
@@ -275,10 +408,7 @@ void main() {
       await tester.tap(openForward);
       await tester.pumpAndSettle();
       expect(result, findsNothing);
-      final forwardAppBar = find.byType(AppBar).hitTestable();
-      expect(forwardAppBar, findsOneWidget);
-      final localizations = MaterialLocalizations.of(tester.element(forwardAppBar));
-      final back = find.byTooltip(localizations.backButtonTooltip).hitTestable();
+      final back = find.byKey(const Key('quant-forward-back')).hitTestable();
       expect(back, findsOneWidget);
       await tester.tap(back);
       await tester.pumpAndSettle();

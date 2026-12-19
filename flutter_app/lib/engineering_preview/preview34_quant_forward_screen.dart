@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../widgets/trade_design_system.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_quant_forward_receipt.dart';
 import 'preview34_ui.dart';
@@ -47,7 +48,7 @@ class _QuantForwardState extends State<QuantForwardScreen> {
     setState(() {
       receipt = loaded;
       unavailable = hidden;
-      showImport = loaded == null;
+      showImport = false;
       busy = false;
     });
   }
@@ -87,13 +88,17 @@ class _QuantForwardState extends State<QuantForwardScreen> {
     final current = receipt;
     final palette = PreviewPalette.of(context);
     Widget note(String label, {Key? key}) => Semantics(
-      liveRegion: true,
-      child: Text(label, key: key, style: TextStyle(color: palette.muted)),
-    );
+          liveRegion: true,
+          child: Text(label, key: key, style: TextStyle(color: palette.muted)),
+        );
     return Scaffold(
       appBar: AppBar(
-        title: Text(l('تشخيص التطوير على نافذة لاحقة',
-            'Forward development diagnostic')),
+        automaticallyImplyLeading: false,
+        leading: Navigator.canPop(context)
+            ? const WorkbenchBackButton(key: Key('quant-forward-back'))
+            : null,
+        title: Text(l(
+            'تشخيص التطوير على نافذة لاحقة', 'Forward development diagnostic')),
       ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (current != null)
@@ -151,17 +156,19 @@ class _QuantForwardState extends State<QuantForwardScreen> {
         const SizedBox(height: 12),
         note(l('بحث فقط؛ لا اعتماد ولا إذن تداول. البصمة لا تثبت هوية المصدر.',
             'Research only; no approval or trading permission. A checksum does not authenticate the source.')),
-        if (current != null) ...[
-          const SizedBox(height: 8),
-          PreviewAction(
-            key: const Key('quant-forward-advanced-import'),
-            label: showImport
-                ? l('إخفاء استيراد الإيصال', 'Hide receipt import')
-                : l('استيراد إيصال يدويًا', 'Import a receipt manually'),
-            showLabel: true,
-            onPressed: busy ? null : () => setState(() => showImport = !showImport),
-          ),
-        ],
+        const SizedBox(height: 8),
+        PreviewAction(
+          key: const Key('quant-forward-advanced-import'),
+          label: l('التشخيص المتقدم والتدقيق', 'Advanced Diagnostics & Audit'),
+          selected: showImport,
+          showLabel: true,
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                    if (showImport) FocusScope.of(context).unfocus();
+                    showImport = !showImport;
+                  }),
+        ),
         if (showImport) ...[
           TextField(
             controller: input,

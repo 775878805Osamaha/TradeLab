@@ -42,7 +42,8 @@ enum TradeGlyph {
   draw,
   sliders,
   research,
-  shield
+  shield,
+  back,
 }
 
 /// Font-independent line icons for essential controls and screenshot fixtures.
@@ -60,6 +61,22 @@ class TradeVectorIcon extends StatelessWidget {
           key: ValueKey('trade-vector-${glyph.name}'),
           size: Size.square(size),
           painter: _TradeGlyphPainter(glyph, color),
+        ),
+      );
+}
+
+/// Uses a vector so Android and Linux renders do not depend on icon fonts.
+class WorkbenchBackButton extends StatelessWidget {
+  const WorkbenchBackButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+        onPressed: () => Navigator.maybePop(context),
+        icon: Transform.flip(
+          flipX: Directionality.of(context) == TextDirection.rtl,
+          child: TradeVectorIcon(TradeGlyph.back,
+              color: Theme.of(context).colorScheme.onSurface),
         ),
       );
 }
@@ -155,6 +172,9 @@ class _TradeGlyphPainter extends CustomPainter {
           Offset(18, 11),
           Offset(20, 11)
         ]);
+      case TradeGlyph.back:
+        line(5, 12, 20, 12);
+        path(const [Offset(11, 6), Offset(5, 12), Offset(11, 18)]);
       case TradeGlyph.shield:
         path(const [
           Offset(12, 3),

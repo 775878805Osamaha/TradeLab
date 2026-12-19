@@ -132,12 +132,10 @@ void main() {
       await t.pumpAndSettle();
       expect(_key('quant-timeline-heading'), findsOneWidget);
       expect(_key('quant-intent-paste'), findsNothing);
-      final dashboardBar = find.byType(AppBar).hitTestable();
-      expect(dashboardBar, findsOneWidget);
-      final localizations =
-          MaterialLocalizations.of(t.element(dashboardBar));
-      final back = find.byTooltip(localizations.backButtonTooltip).hitTestable();
-      expect(back, findsOneWidget);
+      final back = _key('quant-dashboard-back');
+      expect(back.hitTestable(), findsOneWidget);
+      expect(find.descendant(of: back,
+          matching: _key('trade-vector-back')), findsOneWidget);
       await t.tap(back);
       await t.pumpAndSettle();
       expect(dashboard.hitTestable(), findsOneWidget);

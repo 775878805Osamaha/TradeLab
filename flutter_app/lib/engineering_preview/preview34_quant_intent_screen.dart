@@ -6,8 +6,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_ui.dart';
 import '../widgets/trade_design_system.dart';
+import 'preview34_quant_risk_receipt.dart';
 import 'preview34_quant_risk_screen.dart';
 import 'preview34_quant_scout_screen.dart';
+import 'preview34_quant_forward_receipt.dart';
 import 'preview34_quant_forward_screen.dart';
 import 'preview34_quant_role_receipt.dart';
 
@@ -27,10 +29,19 @@ class Preview34QuantIntentScreen extends StatefulWidget {
   State<Preview34QuantIntentScreen> createState() => _IntentState();
 }
 
+enum _SavedEvidenceState { loading, missing, unavailable, available }
+
+typedef _SavedEvidence<T> = ({_SavedEvidenceState state, T? receipt});
+
 class _IntentState extends State<Preview34QuantIntentScreen> {
   final _input = TextEditingController();
   QuantIntentReceipt? _receipt;
   QuantRoleReceipt? _timeline;
+  _SavedEvidence<QuantRiskReceipt> _risk =
+      (state: _SavedEvidenceState.missing, receipt: null);
+  _SavedEvidence<QuantForwardReceipt> _forward =
+      (state: _SavedEvidenceState.missing, receipt: null);
+  var _evidenceGeneration = 0;
   var _busy = true;
   (String, String)? _expandedRole;
   late bool _diagnostics = widget.diagnosticsInitiallyOpen;
@@ -58,13 +69,14 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
         key: Preview34QuantIntentScreen.storageKey,
       );
       final receipt = text == null ? null : QuantIntentReceipt.parse(text);
-      if (mounted)
-        setState(() {
-          _receipt = receipt;
-          _timeline = timeline;
-          if (timelineReadError) _error = 'read';
-          _busy = false;
-        });
+      if (!mounted) return;
+      setState(() {
+        _receipt = receipt;
+        _timeline = timeline;
+        if (timelineReadError) _error = 'read';
+        _busy = false;
+      });
+      if (receipt != null) unawaited(_refreshEvidence(receipt));
     } on Object {
       if (mounted)
         setState(() {
@@ -99,6 +111,7 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
         _receipt = receipt;
         _busy = false;
       });
+      unawaited(_refreshEvidence(receipt));
     } on Object {
       if (mounted)
         setState(() {
@@ -139,6 +152,57 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
           _busy = false;
         });
       }
+    }
+  }
+
+  Future<_SavedEvidence<T>> _readEvidence<T>(
+    String key,
+    T Function(String) parse,
+  ) async {
+    try {
+      final raw = await widget.storage.read(key: key);
+      if (raw == null) {
+        return (state: _SavedEvidenceState.missing, receipt: null);
+      }
+      return (state: _SavedEvidenceState.available, receipt: parse(raw));
+    } on Object {
+      return (state: _SavedEvidenceState.unavailable, receipt: null);
+    }
+  }
+
+  Future<void> _refreshEvidence(QuantIntentReceipt receipt) async {
+    final generation = ++_evidenceGeneration;
+    setState(() {
+      _risk = (state: _SavedEvidenceState.loading, receipt: null);
+      _forward = (state: _SavedEvidenceState.loading, receipt: null);
+    });
+    final risk = _readEvidence(QuantRiskScreen.storageKey,
+        (raw) => QuantRiskReceipt.parse(raw, receipt));
+    final forward = receipt.status == 'BACKTESTED'
+        ? await _readEvidence(QuantForwardScreen.storageKey,
+            (raw) => QuantForwardReceipt.parse(raw, receipt))
+        : (state: _SavedEvidenceState.missing, receipt: null);
+    final riskResult = await risk;
+    if (!mounted ||
+        generation != _evidenceGeneration ||
+        !identical(_receipt, receipt)) {
+      return;
+    }
+    setState(() {
+      _risk = riskResult;
+      _forward = forward;
+    });
+  }
+
+  Future<void> _openEvidence(
+    QuantIntentReceipt receipt,
+    Widget destination,
+  ) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => destination),
+    );
+    if (mounted && identical(_receipt, receipt)) {
+      await _refreshEvidence(receipt);
     }
   }
 
@@ -249,6 +313,10 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
     return Scaffold(
       backgroundColor: palette.surface,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: Navigator.canPop(context)
+            ? const WorkbenchBackButton(key: Key('quant-dashboard-back'))
+            : null,
         backgroundColor: palette.surface,
         actions: [
           if (receipt != null && receipt.status == 'BACKTESTED')
@@ -257,12 +325,9 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
               tooltip: l('تشخيص التطوير على نافذة لاحقة',
                   'Forward development diagnostic'),
               icon: TradeVectorIcon(TradeGlyph.research, color: scheme.primary),
-              onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                    builder: (_) => QuantForwardScreen(
-                          backtest: receipt,
-                          storage: widget.storage,
-                        )),
+              onPressed: () => _openEvidence(
+                receipt,
+                QuantForwardScreen(backtest: receipt, storage: widget.storage),
               ),
             ),
           if (receipt != null)
@@ -270,12 +335,9 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
               key: const Key('quant-risk-open'),
               tooltip: l('مراجعة المخاطر البحثية', 'Research risk review'),
               icon: TradeVectorIcon(TradeGlyph.shield, color: scheme.primary),
-              onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                    builder: (_) => QuantRiskScreen(
-                          backtest: receipt,
-                          storage: widget.storage,
-                        )),
+              onPressed: () => _openEvidence(
+                receipt,
+                QuantRiskScreen(backtest: receipt, storage: widget.storage),
               ),
             ),
         ],
@@ -342,6 +404,10 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
               ],
             ),
           ),
+          if (receipt != null) ...[
+            const SizedBox(height: WorkbenchSpace.gap),
+            _savedDecisionSurface(context, receipt),
+          ],
           const SizedBox(height: WorkbenchSpace.gap),
           WorkbenchSurface(
             child: Column(
@@ -494,6 +560,112 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
               onPressed: () => setState(() => _diagnostics = true),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _savedDecisionSurface(
+    BuildContext context,
+    QuantIntentReceipt parent,
+  ) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final risk = _risk.receipt;
+    final forward = _forward.receipt;
+    String status(_SavedEvidenceState state, String available) =>
+        switch (state) {
+          _SavedEvidenceState.loading =>
+            l('جارٍ التحقق من التطابق…', 'Checking the saved match…'),
+          _SavedEvidenceState.missing =>
+            l('لا يوجد تقرير محفوظ.', 'No saved report.'),
+          _SavedEvidenceState.unavailable => l(
+              'التقرير المحفوظ غير متاح لهذا الاختبار.',
+              'The saved report is unavailable for this backtest.',
+            ),
+          _SavedEvidenceState.available => available,
+        };
+    Widget row(
+        {required String id,
+        required String title,
+        required TradeGlyph icon,
+        required String summary,
+        required VoidCallback open}) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextButton.icon(
+              key: ValueKey('quant-saved-decision-$id'),
+              label: Text(title),
+              icon: TradeVectorIcon(icon,
+                  color: Theme.of(context).colorScheme.primary),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                minimumSize: const Size(0, WorkbenchSpace.target),
+                alignment: AlignmentDirectional.centerStart,
+              ),
+              onPressed: open,
+            ),
+            Semantics(
+              liveRegion: true,
+              child: Text(summary,
+                  key: ValueKey('quant-saved-decision-$id-state'),
+                  style: TextStyle(color: p.muted)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final riskSummary = risk?.closedTrades == null
+        ? l('لا اعتماد: لا يوجد اختبار مكتمل.',
+            'Not approved: no completed backtest.')
+        : risk!.reasons.contains('insufficient_trades')
+            ? l('لا اعتماد: ${risk.closedTrades} صفقة مغلقة مقابل حد أدنى ${risk.minimumTrades}.',
+                'Not approved: ${risk.closedTrades} closed trades; minimum ${risk.minimumTrades}.')
+            : l('لا اعتماد: لم يُجرَ تحقق مستقل.',
+                'Not approved: independent validation was not performed.');
+    final forwardBars = forward?.bars;
+    final forwardCloses = forward?.closed;
+    final forwardSummary = forwardBars == null || forwardCloses == null
+        ? l('لم يجتز تشخيص نافذة التطوير اللاحقة.',
+            'The later development window was not accepted.')
+        : l('$forwardBars شمعة · $forwardCloses صفقة مغلقة · تشخيص تطوير فقط.',
+            '$forwardBars bars · $forwardCloses closed trades · development only.');
+    return WorkbenchSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l('قرارات وتقارير محفوظة', 'Saved decisions and reports'),
+              key: const Key('quant-saved-decisions'),
+              style:
+                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          Text(
+              l('هذه التقارير لا تعني تشغيل أدوار إضافية أو منح إذن تداول.',
+                  'These reports do not indicate more roles ran or grant trading permission.'),
+              style: TextStyle(color: p.muted)),
+          row(
+            id: 'risk',
+            title: l('مراجعة المخاطر', 'Risk review'),
+            icon: TradeGlyph.shield,
+            summary: status(_risk.state, riskSummary),
+            open: () => _openEvidence(parent,
+                QuantRiskScreen(backtest: parent, storage: widget.storage)),
+          ),
+          if (parent.status == 'BACKTESTED')
+            row(
+              id: 'forward',
+              title: l('تشخيص نافذة لاحقة', 'Later-window diagnostic'),
+              icon: TradeGlyph.research,
+              summary: status(_forward.state, forwardSummary),
+              open: () => _openEvidence(
+                  parent,
+                  QuantForwardScreen(
+                      backtest: parent, storage: widget.storage)),
+            ),
         ],
       ),
     );

@@ -179,6 +179,17 @@ def main():
             file.write_text(json.dumps({"body": raw, "sha256": hashlib.sha256(raw.encode()).hexdigest()}))
             run_command(risk_probe, ROOT / "flutter_app", expected=1)
 
+        same_experiment_forward = run_command(
+            [*cli, "read-validation", identifier], ROOT, env=env)
+        check(json.loads(json.loads(same_experiment_forward)["body"])[
+              "backtest_receipt_sha256"] == envelope["sha256"],
+              "same-experiment diagnostic is not bound to dashboard backtest")
+        same_forward_file = tmp / "same-forward.json"
+        same_forward_file.write_bytes(same_experiment_forward)
+        run_command([*dart[:-1], "tool/check_quant_forward_receipt.dart",
+                     str(backtest_file), str(same_forward_file), "12"],
+                    ROOT / "flutter_app")
+
         forward_revision = lab.strategy_registry().freeze(
             "forward-witness", FORWARD_WITNESS, {},
             author="acceptance-harness", engine_version="test")
@@ -201,13 +212,15 @@ def main():
                                   ("scout.json", scout), ("risk.json", risk),
                                   ("different-intent.json", bad_report),
                                   ("forward-parent.json", forward_parent.read_bytes()),
-                                  ("forward.json", forward)):
+                                  ("forward.json", forward),
+                                  ("same-forward.json", same_experiment_forward)):
                 (args.visual_fixtures / name).write_bytes(payload)
             metadata = {"source": "synthetic_development_only", "renderer": "Flutter widget on Linux",
                         "independent_validation": False, "paper_eligible": False,
                         "device_or_reference_parity": False, "experiment_sha256": identifier,
                         "intent_sha256": hashlib.sha256(generated).hexdigest(),
                         "risk_sha256": hashlib.sha256(risk).hexdigest(),
+                        "same_forward_sha256": hashlib.sha256(same_experiment_forward).hexdigest(),
                         "forward_parent_sha256": hashlib.sha256(forward_parent.read_bytes()).hexdigest(),
                         "forward_sha256": hashlib.sha256(forward).hexdigest(),
                         "scout_sha256": hashlib.sha256(scout).hexdigest(),

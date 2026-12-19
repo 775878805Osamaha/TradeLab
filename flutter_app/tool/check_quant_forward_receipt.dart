@@ -10,7 +10,10 @@ void main(List<String> args) {
   final original = File(args[1]).readAsStringSync();
   final parent = QuantIntentReceipt.parse(File(args[0]).readAsStringSync());
   final parsed = QuantForwardReceipt.parse(original, parent);
-  if (parsed.bars != 195 || parsed.closed != 1 || parsed.totalBars != 400) {
+  final expectedClosures = args.length == 3 ? int.parse(args[2]) : 1;
+  if (parsed.bars != 195 ||
+      parsed.closed != expectedClosures ||
+      parsed.totalBars != 400) {
     throw StateError('Real diagnostic did not match witness');
   }
   for (final mutation in <void Function(Map<String, dynamic>)>[
@@ -39,5 +42,5 @@ void main(List<String> args) {
     throw StateError('Altered receipt accepted');
   }
   stdout.writeln(
-      '195 diagnostic bars; 1 simulated closure; 7 altered receipts rejected');
+      '195 diagnostic bars; $expectedClosures simulated closures; 7 altered receipts rejected');
 }

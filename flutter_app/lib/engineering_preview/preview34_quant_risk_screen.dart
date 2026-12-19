@@ -87,6 +87,10 @@ class _QuantRiskState extends State<QuantRiskScreen> {
     final current = receipt;
     return Scaffold(
       appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: Navigator.canPop(context)
+              ? const WorkbenchBackButton(key: Key('quant-risk-back'))
+              : null,
           title: Text(l('مراجعة المخاطر البحثية', 'Research risk review'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text(l('بحث فقط؛ لا اعتماد ولا إذن تداول. البصمة لا تثبت هوية المصدر.',
