@@ -77,7 +77,7 @@ void main() {
         clock: _fixedClock,
         client: MockClient((request) async {
           expect(request.followRedirects, isFalse);
-          expect(request.url.host, 'api.binance.com');
+          expect(request.url.host, 'data-api.binance.vision');
           expect(request.url.path, '/api/v3/klines');
           expect(request.url.queryParameters, {
             'symbol': 'BTCUSDT',
@@ -102,7 +102,7 @@ void main() {
     final api = Preview34ClosedCandles(
       clock: _fixedClock,
       client: MockClient((request) async {
-        expect(request.url.host, 'api.binance.com');
+        expect(request.url.host, 'data-api.binance.vision');
         expect(request.followRedirects, isFalse);
         final end = int.parse(request.url.queryParameters['endTime']!);
         expect(request.url.queryParameters['limit'],
@@ -212,7 +212,7 @@ void main() {
       clock: () => _clock(now),
       client: MockClient((request) async {
         cutoffs.add(request.url.queryParameters['endTime']);
-        expect(request.url.host, 'api.binance.com');
+        expect(request.url.host, 'data-api.binance.vision');
         expect(request.followRedirects, isFalse);
         final row = cutoffs.length == 1 ? (_edge - _step) : _edge;
         now = _edge + _step;

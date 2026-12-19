@@ -203,6 +203,209 @@ void main() {
     });
   }
 
+  for (final scenario in ['restore', 'navigation', 'new provider refusal']) {
+    testWidgets('manual retry waits for retired REST: $scenario', (
+      tester,
+    ) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 850);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      const codes = ['BTCUSDT', 'ETHUSDT'];
+      final pending = {
+        for (final code in codes) code: Completer<PreviewMarketStat>(),
+      };
+      final retiredHandshake = Completer<PreviewTickerSocket>();
+      final freshSocket = _TestSocket();
+      final requests = <String>[];
+      final admissions = <Set<String>>[];
+      final utc = DateTime.now().millisecondsSinceEpoch - 3000;
+      final boundary = GlobalKey();
+      final render = scenario == 'restore'
+          ? Platform.environment['TRADELAB_MARKETS_RETRY_RENDER']
+          : null;
+      if (render != null) {
+        await tester.runAsync(() async {
+          await (FontLoader('MarketRetryEvidence')..addFont(
+                Future.value(
+                  ByteData.sublistView(
+                    File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+                        .readAsBytesSync(),
+                  ),
+                ),
+              ))
+              .load();
+        });
+      }
+      Future<void> capture(String state) async {
+        if (render == null) return;
+        await tester.runAsync(() async {
+          final target =
+              boundary.currentContext!.findRenderObject()
+                  as RenderRepaintBoundary;
+          final image = await target.toImage();
+          try {
+            final data = (await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            ))!;
+            File('$render/markets-retry-$state.png').writeAsBytesSync(
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: preview34Theme(
+              Brightness.light,
+              fontFamily: render == null ? null : 'MarketRetryEvidence',
+            ),
+            home: Preview34Shell(
+              dark: false,
+              onDark: (_) {},
+              locale: const Locale('en'),
+              onLocale: (_) {},
+              marketRefreshEnabled: true,
+              marketTickerEnabled: true,
+              statsLoader: (code) async {
+                requests.add(code);
+                return requests.length > 2 && requests.length <= 4
+                    ? pending[code]!.future
+                    : PreviewMarketStat(
+                        code,
+                        requests.length <= 2 ? 90 : 95,
+                        1,
+                        utc,
+                      );
+              },
+              spotCatalogLoader: () async => [
+                for (final code in codes)
+                  TradeSymbol(
+                    code,
+                    code,
+                    InstrumentKind.crypto,
+                    TradeSource.binance,
+                    spotCatalogAdmitted: true,
+                  ),
+              ],
+              tickerOpener: (plan, _) async {
+                admissions.add(plan.symbols.keys.toSet());
+                return admissions.length == 1
+                    ? retiredHandshake.future
+                    : freshSocket;
+              },
+              marketLoader: (symbol, frame) async => PreviewFixture(
+                '',
+                'BINANCE:${symbol.code}',
+                '5',
+                const [],
+                const [],
+                null,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(by('preview34-tab-3'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(admissions, hasLength(1));
+      expect(requests, unorderedEquals(codes));
+
+      // Hold the periodic REST snapshot while the already-owned WSS handshake
+      // reports a provider pause. The click must not launch parallel requests.
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(4));
+      retiredHandshake.completeError(
+        const PreviewSpotFailure(PreviewSpotFailureKind.rateLimit),
+      );
+      await tester.pumpAndSettle();
+      final health = by('preview34-spot-health');
+      expect(
+        tester.widget<Text>(health).data,
+        contains('is limiting requests'),
+      );
+      await capture('paused');
+      final refresh = by('preview34-markets-refresh');
+      expect(refresh.hitTestable(), findsOneWidget);
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(4));
+      expect(admissions, hasLength(1));
+
+      expect(tester.widget<Text>(health).data, contains('Refreshing'));
+      if (scenario == 'navigation') {
+        await tester.tap(by('preview34-tab-2'));
+        await tester.pumpAndSettle();
+      }
+
+      // Old price would appear newer than the first snapshot, but its retired
+      // request must not publish into the newly requested market cycle.
+      for (final code in codes) {
+        if (scenario == 'new provider refusal' && code == 'ETHUSDT') {
+          pending[code]!.completeError(
+            const PreviewSpotFailure(PreviewSpotFailureKind.access),
+          );
+        } else {
+          pending[code]!.complete(PreviewMarketStat(code, 91, 1, utc + 1));
+        }
+      }
+      await tester.pumpAndSettle();
+      if (scenario != 'restore') {
+        await tester.pump(const Duration(seconds: 31));
+        expect(requests, hasLength(4));
+        expect(admissions, hasLength(1));
+        if (scenario == 'new provider refusal') {
+          expect(
+            tester.widget<Text>(health).data,
+            contains('did not allow access'),
+          );
+          expect(
+            tester.widget<Text>(health).data,
+            isNot(contains('Refreshing')),
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(tester.takeException(), isNull);
+        return;
+      }
+      expect(requests, hasLength(6));
+      expect(admissions, hasLength(2));
+      expect(admissions.last, unorderedEquals(codes));
+      freshSocket.input.add(
+        tick(
+          'BTCUSDT',
+          DateTime.now().millisecondsSinceEpoch + 20,
+          close: '96.75',
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 510));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(by('preview34-markets-price-BTCUSDT')).data,
+        '96.75',
+      );
+      expect(
+        tester.widget<Text>(health).data,
+        contains('price stream connected'),
+      );
+      await capture('restored');
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
       'Watchlist publishes the same qualified feed and retires it in background',
       (tester) async {

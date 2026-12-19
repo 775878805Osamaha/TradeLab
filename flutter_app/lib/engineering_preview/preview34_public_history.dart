@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_workspace_chart.dart';
+import '../widgets/trade_design_system.dart';
 import 'preview34_history_jump.dart';
 import 'preview34_line_break_panel.dart';
 import 'preview34_deep_replay.dart';
@@ -19,6 +20,9 @@ const _pageSize = 128;
 // End of the last reviewed period in the shipped public catalog, exclusive.
 final _reviewedThrough = DateTime.utc(2026, 12, 13).millisecondsSinceEpoch;
 const _symbols = ['BTCUSDT', 'ETHUSDT'];
+
+bool preview34SupportsPublicHistorySymbol(String symbol) =>
+    _symbols.contains(symbol);
 final _first = DateTime.utc(2017, 8, 17, 4).millisecondsSinceEpoch;
 const _ack = {
   'version',
@@ -430,6 +434,8 @@ final class Preview34PublicHistoryPane extends StatefulWidget {
       _Preview34PublicHistoryPaneState();
 }
 
+enum _HistoryFailure { unavailable, busy, rejected }
+
 final class _Download {
   bool cancelled = false;
   bool discardBookmark = false;
@@ -450,7 +456,7 @@ class _Preview34PublicHistoryPaneState
   _Download? _active;
   PreviewPublicPendingDownload? _pending;
   int _bookmarkEpoch = 0;
-  bool _error = false;
+  _HistoryFailure? _failure;
   var _choosing = false;
 
   int get _closed =>
@@ -554,7 +560,7 @@ class _Preview34PublicHistoryPaneState
         retained.canChart &&
         retained.start == start &&
         retained.end == end) {
-      if (_error) setState(() => _error = false);
+      if (_failure != null) setState(() => _failure = null);
       return;
     }
     final task = _Download();
@@ -566,7 +572,7 @@ class _Preview34PublicHistoryPaneState
         hint.end != end) return;
     _bookmarkEpoch++;
     setState(() {
-      _error = false;
+      _failure = null;
       _active = task;
       _pending = hint;
     });
@@ -579,6 +585,7 @@ class _Preview34PublicHistoryPaneState
       'end_ms': end,
       'closed_at_ms': closed,
     };
+    var verifying = false;
     try {
       try {
         await widget.bookmarks?.save(hint.encode());
@@ -594,17 +601,42 @@ class _Preview34PublicHistoryPaneState
       _worker = worker;
       final result = await worker.publicHistoryWindow(request);
       if (!mounted || task.cancelled) return;
+      final issue = result['error'];
+      if (result['ok'] == false &&
+          result['version'] == 1 &&
+          result['generation'] == 0 &&
+          issue is Map &&
+          issue['type'] == 'PublicHistoryUnavailable') {
+        final failure = issue['message'] == 'busy'
+            ? _HistoryFailure.busy
+            : _HistoryFailure.unavailable;
+        await _retireDownloadWorker(task);
+        if (mounted && !task.cancelled) setState(() => _failure = failure);
+        return;
+      }
+      verifying = true;
       final page = PreviewPublicArchivePage.verify(request, result);
       await _clearBookmark(hint);
       if (mounted && !task.cancelled) setState(() => _page = page);
     } on Object {
       await _retireDownloadWorker(task);
-      if (mounted && !task.cancelled) setState(() => _error = true);
+      if (mounted && !task.cancelled) {
+        setState(() => _failure =
+            verifying ? _HistoryFailure.rejected : _HistoryFailure.unavailable);
+      }
     } finally {
       if (task.discardBookmark) await _clearBookmark(hint);
       if (task.cancelled) await _retireDownloadWorker(task);
       if (mounted) setState(() => _active = null);
     }
+  }
+
+  Future<void> _loadLatestReviewed() async {
+    if (_choosing || _active != null) return;
+    final end = _closed < _reviewedThrough ? _closed : _reviewedThrough;
+    if (end <= _first) return;
+    final start = (end - _pageSize * _minute).clamp(_first, end - _minute);
+    await _load(start, end);
   }
 
   Future<void> _pick() async {
@@ -667,6 +699,7 @@ class _Preview34PublicHistoryPaneState
     final palette = PreviewPalette.of(context);
     final page = _selectedPage;
     final busy = _active != null;
+    final reviewedEnd = _closed < _reviewedThrough ? _closed : _reviewedThrough;
     final canPrevious = !busy && page != null && page.start > _first;
     final canNext = !busy && page != null && page.end < _closed;
     String when(int ms) => '\u2066${preview34HistoryUtcMinute(ms)} UTC\u2069';
@@ -708,7 +741,7 @@ class _Preview34PublicHistoryPaneState
                         if (_symbol != symbol) {
                           setState(() {
                             _symbol = symbol;
-                            _error = false;
+                            _failure = null;
                           });
                         }
                       },
@@ -725,14 +758,47 @@ class _Preview34PublicHistoryPaneState
             child: ListView(
           padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
           children: [
-            Text(l(
-              'Binance Spot · دقيقة واحدة · تنزيل عند الطلب، وليس سعرًا مباشرًا أو أرشيف استراتيجيات.',
-              'Binance Spot · 1 minute · Download on demand, not live or a strategy archive.',
-            )),
+            if (page == null)
+              WorkbenchSurface(
+                key: const Key('public-history-source'),
+                highlight: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        l('مدير البيانات التاريخية', 'Historical Data Manager'),
+                        style: Theme.of(context).textTheme.titleMedium),
+                    Text('Binance Spot · $_symbol · 1m',
+                        textDirection: TextDirection.ltr),
+                    const SizedBox(height: 6),
+                    Text(l(
+                      'أرشيف الشموع المغلقة. لا يعرض أسعارًا مباشرة ولا يدعم أرشيف الاستراتيجيات.',
+                      'Closed candle archive. Not a live quote or strategy archive.',
+                    )),
+                    const SizedBox(height: 6),
+                    PreviewAction(
+                      key: const Key('public-history-latest-reviewed'),
+                      icon: Icons.history,
+                      label: l('أحدث نافذة مدققة', 'Latest reviewed window'),
+                      showLabel: true,
+                      onPressed: busy || reviewedEnd <= _first
+                          ? null
+                          : _loadLatestReviewed,
+                    ),
+                  ],
+                ),
+              )
+            else
+              Text(l(
+                'Binance Spot · دقيقة واحدة · تنزيل عند الطلب، وليس سعرًا مباشرًا أو أرشيف استراتيجيات.',
+                'Binance Spot · 1 minute · Download on demand, not live or a strategy archive.',
+              )),
             if (_pending case final pending? when !busy)
               PreviewRow(
                 key: const Key('public-history-resume'),
-                title: l('متابعة طلب تنزيل محفوظ', 'Resume saved download'),
+                title: _failure != null && pending.symbol == _symbol
+                    ? l('إعادة محاولة الطلب نفسه', 'Retry the same request')
+                    : l('متابعة طلب تنزيل محفوظ', 'Resume saved download'),
                 subtitle:
                     '${pending.symbol} · ${when(pending.start)}\n${when(pending.end)}',
                 onTap: _resume,
@@ -759,14 +825,28 @@ class _Preview34PublicHistoryPaneState
                         : l('جارٍ تنزيل الأرشيف والتحقق منه…',
                             'Downloading and verifying the archive…'),
                   )),
-            if (_error)
+            if (_failure case final failure?)
               Semantics(
-                  liveRegion: true,
-                  child: PreviewRow(
-                    key: const Key('public-history-error'),
-                    title: l('تعذّر التحقق؛ لم تُعرض بيانات بديلة.',
-                        'Verification failed; no fallback data shown.'),
-                  )),
+                liveRegion: true,
+                child: PreviewRow(
+                  key: const Key('public-history-error'),
+                  title: switch (failure) {
+                    _HistoryFailure.unavailable => l(
+                        'تعذّر جلب نافذة Binance من الأرشيف المدقق.',
+                        'Could not retrieve the Binance window from the reviewed archive.'),
+                    _HistoryFailure.busy => l(
+                        'الأرشيف مشغول بطلب آخر. أعد المحاولة.',
+                        'Another archive request is active. Try again.'),
+                    _HistoryFailure.rejected => l(
+                        'رُفضت نافذة Binance لعدم اجتياز التحقق.',
+                        'The Binance window failed verification.'),
+                  },
+                  subtitle: page == null
+                      ? l('لم تُعرض بيانات بديلة.', 'No fallback data shown.')
+                      : l('المعروض هو آخر نافذة موثّقة، وليس نتيجة الطلب الفاشل.',
+                          'Showing the last verified window, not the failed request.'),
+                ),
+              ),
             if (page != null) ...[
               _ArchiveBounds(
                 key: const Key('public-history-coverage'),
@@ -821,6 +901,14 @@ class _Preview34PublicHistoryPaneState
                       title: reason(gap.reason),
                       subtitle: '${when(gap.start)}\n${when(gap.end)}'),
               ],
+              PreviewAction(
+                key: const Key('public-history-latest-reviewed'),
+                icon: Icons.history,
+                label: l('أحدث نافذة مدققة', 'Latest reviewed window'),
+                showLabel: true,
+                onPressed:
+                    busy || reviewedEnd <= _first ? null : _loadLatestReviewed,
+              ),
             ],
           ],
         )),

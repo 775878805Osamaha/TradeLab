@@ -23,6 +23,8 @@ String event(String code,
         'O': (close ?? at - 11) - 86400000,
         'c': '91.50000100',
         'P': '2.25',
+        'b': '91.50000100',
+        'a': '91.50000101',
         'o': '89.00',
         'h': '93.00',
         'l': '88.00',
@@ -42,7 +44,7 @@ void main() {
   test('actual combined ticker topology is canonical and exact', () {
     final plan = Preview34TickerPlan([sol, btc]);
     final target = Uri.parse(
-        'https://stream.binance.com/stream?streams=btcusdt@ticker/solusdt@ticker');
+        'https://data-stream.binance.vision/stream?streams=btcusdt@ticker/solusdt@ticker');
     expect(plan.destination.scheme, 'wss');
     expect(plan.destination.port, 443);
     expect(plan.destination.query, target.query);
@@ -55,6 +57,10 @@ void main() {
             'GET', target.replace(query: '${target.query}&extra=1')),
         isFalse);
     expect(plan.permitsUpgrade('POST', target), isFalse);
+    expect(
+        plan.permitsUpgrade('GET', target.replace(host: 'stream.binance.com')),
+        isFalse,
+        reason: 'Only the configured market data origin is permitted');
     expect(() => Preview34TickerPlan([btc, btc]), throwsArgumentError);
     expect(
         () => Preview34TickerPlan(
@@ -69,6 +75,9 @@ void main() {
     final wire = Preview34TickerWire(Preview34TickerPlan([sol, btc]));
     final quote = wire.decode(event('SOLUSDT'), now)!;
     expect(quote.closeTime, now - 11);
+    expect(quote.book?.bid, '91.50000100');
+    expect(quote.book?.ask, '91.50000101');
+    expect(quote.book?.spread, '0.00000001');
     expect(quote.rollingWindow?.last, '91.50000100');
     expect(quote.rollingWindow?.quoteVolume, '915.00001000');
     expect(quote.rollingWindow?.printRange?.last, 132);

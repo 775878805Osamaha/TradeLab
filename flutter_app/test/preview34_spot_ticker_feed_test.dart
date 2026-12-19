@@ -177,6 +177,59 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets(
+      'brief outages consume retries; a verified stable feed recovers the budget',
+      (tester) async {
+    var now = _now;
+    final sessions = <_Socket>[];
+    final states = <PreviewTickerStatus>[];
+    final feed = Preview34TickerFeed(
+      clock: () => now,
+      idleLimit: const Duration(milliseconds: 500),
+      retryBase: const Duration(milliseconds: 50),
+      stableRecovery: const Duration(milliseconds: 1200),
+      onState: (state, _) => states.add(state),
+      onBatch: (_) {},
+      open: (_, __) async {
+        final socket = _Socket();
+        sessions.add(socket);
+        return socket;
+      },
+    );
+    Future<void> elapsed(int ms) async {
+      now += ms;
+      await tester.pump(Duration(milliseconds: ms));
+    }
+
+    void packet() => sessions.last.incoming.add(tick('BTCUSDT', now));
+    void disconnect() =>
+        sessions.last.incoming.addError(StateError('transport closed'));
+    feed.start(Preview34TickerPlan([btc]));
+    await tester.pump();
+    disconnect();
+    await elapsed(50);
+    expect(sessions, hasLength(2));
+    packet();
+    await elapsed(20);
+    disconnect();
+    await elapsed(50);
+    expect(sessions, hasLength(2), reason: 'One packet must not reset retries');
+    await elapsed(50);
+    expect(sessions, hasLength(3));
+    for (var i = 0; i < 6; i++) {
+      packet();
+      await elapsed(250);
+    }
+    expect(states.last, PreviewTickerStatus.live);
+    disconnect();
+    expect(states.last, PreviewTickerStatus.reconnecting);
+    await elapsed(50);
+    expect(sessions, hasLength(4),
+        reason: 'Verified stability restored recovery');
+    feed.dispose();
+    await tester.pump();
+  });
+
   testWidgets('more than the bounded frame burst does not enter the UI batch',
       (tester) async {
     final socket = _Socket();

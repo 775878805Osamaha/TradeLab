@@ -67,7 +67,7 @@ void main() {
   test('SDK reconstructed empty fragment never denies the official upgrade',
       () {
     final expected =
-        Uri.parse('https://stream.binance.com/ws/btcusdt@kline_5m');
+        Uri.parse('https://data-stream.binance.vision/ws/btcusdt@kline_5m');
     final reconstructed = Uri(
         scheme: 'https',
         host: expected.host,
@@ -92,7 +92,7 @@ void main() {
 
   test('scope is fixed to official Binance Spot UTC, never forex', () {
     expect(_pair.endpoint,
-        Uri.parse('wss://stream.binance.com:443/ws/btcusdt@kline_1m'));
+        Uri.parse('wss://data-stream.binance.vision:443/ws/btcusdt@kline_1m'));
     expect(Preview34LivePair(_symbol, '1D').wireInterval, '1d');
     expect(() => Preview34LivePair(_symbol, '1M'), throwsArgumentError);
     expect(

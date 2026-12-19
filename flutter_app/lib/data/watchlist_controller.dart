@@ -133,6 +133,8 @@ class WatchlistController extends ChangeNotifier {
       RegExp(r'^[A-Z0-9]{1,16}USDT$').stringMatch(code) == code;
 
   Set<String> get favorites => Set.unmodifiable(_activeFavorites);
+  /// The built-in list remains distinct while a named watchlist is selected.
+  Set<String> get builtInFavorites => Set.unmodifiable(_favorites);
   WatchlistSort get sort => _sort;
   bool get compactQuotes => _compactQuotes;
   ({PreviewMarketSort field, bool descending}) get quoteOrder => _quoteOrder;

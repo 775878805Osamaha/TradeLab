@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -34,7 +35,137 @@ class _Http extends http.BaseClient {
   }
 }
 
+class _CatalogTransport extends http.BaseClient {
+  _CatalogTransport(this.handler);
+  final Future<http.StreamedResponse> Function(http.BaseRequest) handler;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      handler(request);
+}
+
+http.StreamedResponse envelope(int status, Map<String, Object?> body) =>
+    http.StreamedResponse(Stream.value(utf8.encode(jsonEncode(body))), status);
+
 void main() {
+  test('exact lookup admits only the provider-matched active Spot pair',
+      () async {
+    var sent = 0;
+    final service =
+        PreviewSpotCatalog(client: _CatalogTransport((request) async {
+      sent += 1;
+      expect(
+          request.url,
+          Uri.parse(
+              'https://data-api.binance.vision/api/v3/exchangeInfo?symbol=SOLUSDT&showPermissionSets=false'));
+      expect(request.method, 'GET');
+      expect(request.followRedirects, isFalse);
+      expect(request.headers.containsKey('authorization'), isFalse);
+      expect(request.headers.containsKey('X-MBX-APIKEY'), isFalse);
+      return envelope(200, {
+        'symbols': [row('SOL')]
+      });
+    }));
+    final sol = await service.loadExact('SOLUSDT');
+    expect(sol?.code, 'SOLUSDT');
+    expect(sol?.admittedPublicSpotFeed, isTrue);
+    await expectLater(
+        service.loadExact('BINANCE:SOLUSDT'), throwsFormatException);
+    await expectLater(service.loadExact('XAUUSD'), throwsFormatException);
+    expect(sent, 1);
+    service.close();
+  });
+
+  test('exact lookup distinguishes absent, disabled, refused and malformed',
+      () async {
+    Future<TradeSymbol?> fetch(int status, Map<String, Object?> body) async {
+      final service = PreviewSpotCatalog(
+          client: _CatalogTransport((_) async => envelope(status, body)));
+      try {
+        return await service.loadExact('SOLUSDT');
+      } finally {
+        service.close();
+      }
+    }
+
+    expect(await fetch(400, {'code': -1121, 'msg': 'Invalid symbol.'}), isNull);
+    expect(
+        await fetch(200, {
+          'symbols': [row('SOL', status: 'BREAK')]
+        }),
+        isNull);
+    expect(
+        await fetch(200, {
+          'symbols': [row('SOL', spot: false)]
+        }),
+        isNull);
+    for (final status in [403, 451, 418, 429]) {
+      await expectLater(
+          fetch(status, {'code': -1121}),
+          throwsA(isA<PreviewSpotCatalogFailure>()
+              .having((e) => e.requiresManualRetry, 'pause', isTrue)
+              .having(
+                  (e) => e.kind,
+                  'typed failure',
+                  status == 403 || status == 451
+                      ? PreviewSpotCatalogFailureKind.access
+                      : PreviewSpotCatalogFailureKind.rateLimit)));
+    }
+    for (final body in <Map<String, Object?>>[
+      {
+        'symbols': [row('BTC')]
+      },
+      {
+        'symbols': [row('SOL'), row('SOL')]
+      },
+      {'symbols': []},
+      {
+        'symbols': [
+          {...row('SOL'), 'isSpotTradingAllowed': null}
+        ]
+      },
+      {
+        'symbols': [
+          {...row('SOL'), 'quoteAsset': 'USDC'}
+        ]
+      },
+    ]) {
+      await expectLater(
+          fetch(200, body),
+          throwsA(isA<PreviewSpotCatalogFailure>().having((e) => e.kind,
+              'typed failure', PreviewSpotCatalogFailureKind.invalid)));
+    }
+    await expectLater(
+        fetch(400, {'code': -1000}),
+        throwsA(isA<PreviewSpotCatalogFailure>().having((e) => e.kind,
+            'typed failure', PreviewSpotCatalogFailureKind.invalid)));
+  });
+
+  test('an exact request aborts on deadline and permits a clean second read',
+      () async {
+    final aborted = Completer<void>();
+    var sent = 0;
+    final service = PreviewSpotCatalog(
+        timeout: const Duration(milliseconds: 30),
+        client: _CatalogTransport((req) async {
+          if (++sent == 1) {
+            await (req as http.AbortableRequest).abortTrigger;
+            aborted.complete();
+            throw http.RequestAbortedException();
+          }
+          return envelope(200, {
+            'symbols': [row('SOL')]
+          });
+        }));
+    await expectLater(
+        service.loadExact('SOLUSDT'),
+        throwsA(isA<PreviewSpotCatalogFailure>().having((e) => e.kind,
+            'typed failure', PreviewSpotCatalogFailureKind.timeout)));
+    await aborted.future.timeout(const Duration(seconds: 1));
+    expect((await service.loadExact('SOLUSDT'))?.code, 'SOLUSDT');
+    service.close();
+  });
+
   test(
       'active Spot catalog admits a third symbol to its exact public chart stream',
       () {

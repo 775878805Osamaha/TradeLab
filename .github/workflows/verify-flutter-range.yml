@@ -151,6 +151,19 @@ jobs:
           retention-days: 14
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
+      - name: Verify market discovery, scoped quotes, favorites and public history
+        run: >-
+          flutter test --concurrency=1
+          test/preview34_market_discovery_test.dart
+          test/preview34_market_exact_journey_test.dart
+          test/preview34_market_quote_details_test.dart
+          test/preview34_market_table_test.dart
+          test/preview_spot_catalog_test.dart
+          test/preview34_spot_ticker_feed_test.dart
+          test/preview34_spot_ticker_network_test.dart
+          test/preview34_spot_ticker_wire_test.dart
+          test/preview34_public_history_test.dart
+          test/preview34_market_verified_journey_test.dart
       - name: Run isolated editor, paper strategy and Replay with real workers
         shell: bash
         env:

@@ -40,14 +40,17 @@ def _epoch_ms(dt):
     return ((delta.days * 86400 + delta.seconds) * 1000 + delta.microseconds // 1000)
 
 
-def _symbol(value):
+def _symbol(value, *, market_discovery=False):
     if not isinstance(value, str) or not value.isascii():
         raise ValueError("expected a Binance Spot symbol")
     normalized = value.strip().upper()
-    if not re.fullmatch(r"(?:[A-Z0-9]{5,24}|[A-Z0-9]{2,20}/[A-Z0-9]{2,20})", normalized):
+    # Keep the historical collector's admitted symbol profile unchanged.
+    pattern = (r"(?:[A-Z0-9]{2,24}|[A-Z0-9]{1,20}/[A-Z0-9]{1,20})" if market_discovery
+               else r"(?:[A-Z0-9]{5,24}|[A-Z0-9]{2,20}/[A-Z0-9]{2,20})")
+    if not re.fullmatch(pattern, normalized):
         raise ValueError("expected a Binance Spot symbol, not a derivative alias")
     code = normalized.replace("/", "")
-    if not 5 <= len(code) <= 24:
+    if not (2 if market_discovery else 5) <= len(code) <= 24:
         raise ValueError("invalid Binance Spot symbol length")
     return normalized, code
 
@@ -79,25 +82,32 @@ def _transport(timeout_ms):
             "time": exchange.publicGetTime,
             "exchangeInfo": exchange.publicGetExchangeInfo,
             "klines": exchange.publicGetKlines,
+            "ticker24hr": exchange.publicGetTicker24hr,
         }[resource]
+        reason = "request rejected"
         for attempt in range(3):
             exchange.last_response_headers = None
             try:
                 return method(query)
             except ccxt.RateLimitExceeded:
+                reason = "rate limited"
                 delay = _retry_after(exchange.last_response_headers)
                 if delay is None or attempt == 2:
                     break
             except ccxt.DDoSProtection:
+                reason = "provider protection response"
                 break
-            except (ccxt.RequestTimeout, ccxt.ExchangeNotAvailable, ccxt.NetworkError):
+            except (ccxt.RequestTimeout, ccxt.ExchangeNotAvailable, ccxt.NetworkError) as exc:
+                reason = ("request timed out" if isinstance(exc, ccxt.RequestTimeout)
+                          else "source unavailable" if isinstance(exc, ccxt.ExchangeNotAvailable)
+                          else "network connection failed")
                 if attempt == 2:
                     break
                 delay = 1 << attempt
             except ccxt.BaseError:
                 break
             time.sleep(delay)
-        raise PublicDataUnavailable("Binance public Spot request could not be completed")
+        raise PublicDataUnavailable(f"Binance public Spot {resource}: {reason}")
 
     return call
 

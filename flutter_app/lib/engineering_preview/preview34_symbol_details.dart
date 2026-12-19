@@ -50,6 +50,7 @@ class Preview34SymbolDetails extends StatelessWidget {
         !c.high.isFinite ||
         !c.low.isFinite ||
         !c.close.isFinite ||
+        (symbol.source == TradeSource.binance && c.low <= 0) ||
         c.high < c.low ||
         c.open < c.low ||
         c.open > c.high ||

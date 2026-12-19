@@ -533,6 +533,23 @@ void main() {
         ),
       ),
     ));
+    Future<void> capture(String name) async {
+      if (directory == null) return;
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(shot));
+      await t.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final bytes =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File('$directory/$name.png').writeAsBytesSync(bytes.buffer
+              .asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+
+    await capture('TradeLab-History-Manager-$evidenceLabel-Linux');
     await date(t, isMarket ? '2026-12-12 14:07' : '2017-08-17 05:03');
     if (isMarket) {
       final bytes = File(realReceiptPath).readAsBytesSync();
@@ -565,22 +582,6 @@ void main() {
     expect(find.text('شموع مغلقة موثّقة: $count'), findsOneWidget);
     expect(find.text('نهاية الطلب (غير مشمولة)'), findsOneWidget);
     final chartLink = k('public-history-open-verified-chart');
-    Future<void> capture(String name) async {
-      if (directory == null) return;
-      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(shot));
-      await t.runAsync(() async {
-        final image = await boundary.toImage();
-        try {
-          final bytes =
-              (await image.toByteData(format: ui.ImageByteFormat.png))!;
-          File('$directory/$name.png').writeAsBytesSync(bytes.buffer
-              .asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
-        } finally {
-          image.dispose();
-        }
-      });
-    }
-
     await capture('TradeLab-History-Verified-Coverage-$evidenceLabel-Linux');
     await t.ensureVisible(chartLink);
     await t.tap(chartLink);
@@ -696,6 +697,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(worker.disposals, 1);
     expect(find.byType(PineWorkspaceChart), findsNothing);
+  });
+
+  testWidgets(
+      'latest reviewed request surfaces failures and retries exact scope',
+      (tester) async {
+    final store = _Bookmarks();
+    final busy = _Worker();
+    final invalid = _Worker();
+    final correct = _RecordingWorker();
+    var opens = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Preview34PublicHistoryPane(
+        initialSymbol: 'ETHUSDT',
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_first + 4 * _minute,
+            isUtc: true),
+        bookmarks: store,
+        openWorker: () async {
+          opens++;
+          if (opens == 1) throw StateError('private engine details');
+          return switch (opens) {
+            2 => busy,
+            3 => invalid,
+            _ => correct,
+          };
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    Future<void> tap(String name) async {
+      final target = k(name);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    expect(preview34SupportsPublicHistorySymbol('ETHUSDT'), isTrue);
+    expect(preview34SupportsPublicHistorySymbol('SOLUSDT'), isFalse);
+    await tap('public-history-latest-reviewed');
+    expect(find.textContaining('Could not retrieve the Binance window'),
+        findsOneWidget);
+    expect(find.textContaining('private engine details'), findsNothing);
+    expect(k('public-history-open-verified-chart'), findsNothing);
+
+    await tap('public-history-resume');
+    final scope = {..._scope, 'end_ms': _first + 4 * _minute};
+    expect(busy.scope, scope);
+    busy.pending.complete({
+      'version': 1,
+      'generation': 0,
+      'ok': false,
+      'cursor': null,
+      'error': {'type': 'PublicHistoryUnavailable', 'message': 'busy'},
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Another archive request is active. Try again.'),
+        findsOneWidget);
+    expect(busy.disposed, isTrue);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+
+    await tap('public-history-resume');
+    expect(invalid.scope, scope);
+    invalid.pending.complete(reply({...scope, 'symbol': 'BTCUSDT'}));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('The Binance window failed verification.'), findsOneWidget);
+    expect(invalid.disposed, isTrue);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+
+    await tap('public-history-resume');
+    expect(correct.scopes, [scope]);
+    expect(k('public-history-error'), findsNothing);
+    expect(k('public-history-open-verified-chart'), findsOneWidget);
+    expect(store.value, isNull);
+    await tap('public-history-open-verified-chart');
+    expect(k('public-history-verified-chart-route'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('reopened retry hint admits no stale or wrong-symbol candles',

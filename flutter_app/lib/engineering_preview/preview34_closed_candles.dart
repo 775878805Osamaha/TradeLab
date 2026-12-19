@@ -147,7 +147,7 @@ final class Preview34ClosedCandles {
       _requireCurrent(active);
       final request = http.AbortableRequest(
         'GET',
-        Uri.https('api.binance.com', '/api/v3/klines', {
+        Uri.https('data-api.binance.vision', '/api/v3/klines', {
           'symbol': symbol.code,
           'interval': interval == '1D' ? '1d' : interval,
           'limit':

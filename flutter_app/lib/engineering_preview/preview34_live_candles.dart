@@ -36,7 +36,7 @@ final class Preview34LivePair {
   String get wireInterval => interval == '1D' ? '1d' : interval;
   Uri get endpoint => Uri(
         scheme: 'wss',
-        host: 'stream.binance.com',
+        host: 'data-stream.binance.vision',
         port: 443,
         path: '/ws/${symbol.code.toLowerCase()}@kline_$wireInterval',
       );

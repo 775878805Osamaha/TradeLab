@@ -104,7 +104,7 @@ final class _TickerLease {
   PreviewTickerSocket? socket;
   StreamSubscription<Object?>? subscription;
   Completer<void>? opening;
-  Timer? silence, batch, retry;
+  Timer? silence, batch, retry, verifiedRecovery;
   var retries = 0;
   final pending = <String, PreviewMarketStat>{};
   bool verified = false;
@@ -121,13 +121,14 @@ final class Preview34TickerFeed {
     this.batchInterval = const Duration(milliseconds: 500),
     this.idleLimit = const Duration(seconds: 8),
     this.retryBase = const Duration(seconds: 2),
+    this.stableRecovery = const Duration(seconds: 24),
   }) : _clock = clock ?? _systemClock;
 
   final void Function(Map<String, PreviewMarketStat>) onBatch;
   final PreviewTickerStateChanged onState;
   final PreviewTickerOpener open;
   final int Function() _clock;
-  final Duration batchInterval, idleLimit, retryBase;
+  final Duration batchInterval, idleLimit, retryBase, stableRecovery;
 
   static int _systemClock() => DateTime.now().millisecondsSinceEpoch;
 
@@ -185,6 +186,8 @@ final class Preview34TickerFeed {
   void _drain(_TickerLease lease) {
     lease.silence?.cancel();
     lease.batch?.cancel();
+    lease.verifiedRecovery?.cancel();
+    lease.verifiedRecovery = null;
     lease.silence = null;
     lease.batch = null;
     lease.pending.clear();
@@ -278,6 +281,17 @@ final class Preview34TickerFeed {
         heartbeat();
         if (!lease.verified) {
           lease.verified = true;
+          if (lease.retries > 0) {
+            // One healthy packet is insufficient to reset the retry budget.
+            // A continuing, verified socket must first outlast repeated
+            // watchdog windows. Closing or silence cancels this timer.
+            lease.verifiedRecovery = Timer(stableRecovery, () {
+              lease.verifiedRecovery = null;
+              if (_owns(lease) && identical(lease.socket, socket)) {
+                lease.retries = 0;
+              }
+            });
+          }
           onState(PreviewTickerStatus.live, null);
           if (!_owns(lease)) return;
         }

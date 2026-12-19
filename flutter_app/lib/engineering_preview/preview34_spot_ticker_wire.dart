@@ -32,7 +32,9 @@ final class Preview34TickerPlan {
   Uri get destination {
     final codes = symbols.keys.toList()..sort();
     final streams = codes.map((s) => '${s.toLowerCase()}@ticker').join('/');
-    return Uri.parse('wss://stream.binance.com:443/stream?streams=$streams');
+    // Official public market-data-only origin; never fall back to an alternate.
+    return Uri.parse(
+        'wss://data-stream.binance.vision:443/stream?streams=$streams');
   }
 
   /// No host fallback, redirect, credentials or alternate stream query.
@@ -100,6 +102,8 @@ final class Preview34TickerWire {
         'closeTime': close,
         'openTime': data['O'],
         'lastPrice': data['c'],
+        'bidPrice': data['b'],
+        'askPrice': data['a'],
         'priceChangePercent': data['P'],
         'openPrice': data['o'],
         'highPrice': data['h'],

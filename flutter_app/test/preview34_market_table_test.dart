@@ -30,6 +30,30 @@ void main() {
     expect(stat.freshAt(timestamp + 90001), isFalse);
   });
 
+  test('best bid, ask and spread preserve exact decimal differences', () {
+    PreviewMarketStat decode(Object? bid, Object? ask) =>
+        PreviewMarketStat.decode('BTCUSDT', {
+          ...valid, 'bidPrice': bid, 'askPrice': ask,
+        }, timestamp);
+
+    final quote = decode('9999999999999999.000000000000000001',
+        '9999999999999999.000000000000000002');
+    expect(quote.book?.bid, '9999999999999999.000000000000000001');
+    expect(quote.book?.ask, '9999999999999999.000000000000000002');
+    expect(quote.book?.spread, '0.000000000000000001');
+    expect(decode('124.52', '126.53').book?.spread, '2.01');
+    expect(decode('925.0100', '925.01').book?.spread, '0');
+    for (final pair in [
+      ('2.01', '2.00'), ('0', '1'), ('1e2', '101'),
+      (4.1, '4.2'), ('2', null), ('2.4', 'NaN'),
+    ]) {
+      final invalid = decode(pair.$1, pair.$2);
+      expect(invalid.book, isNull);
+      expect(invalid.last, 925.01,
+          reason: 'Unusable optional book data is not a missing trade price');
+    }
+  });
+
   test('weighted price uses same-window turnover and IDs match provider count', () {
     final full = <String, Object?>{
       ...valid,

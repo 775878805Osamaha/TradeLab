@@ -7,6 +7,26 @@ import 'package:http/http.dart' as http;
 
 import 'tradelab_data.dart';
 
+enum PreviewSpotCatalogFailureKind {
+  network,
+  timeout,
+  access,
+  rateLimit,
+  invalid
+}
+
+final class PreviewSpotCatalogFailure implements Exception {
+  const PreviewSpotCatalogFailure(this.kind);
+  final PreviewSpotCatalogFailureKind kind;
+
+  bool get requiresManualRetry =>
+      kind == PreviewSpotCatalogFailureKind.access ||
+      kind == PreviewSpotCatalogFailureKind.rateLimit;
+
+  @override
+  String toString() => 'Binance Spot catalog: ${kind.name}';
+}
+
 /// Display and public-feed admission for active, ASCII USDT spot pairs.
 /// Never enables paper execution, owner APIs, or private archive access.
 final class PreviewSpotCatalog {
@@ -39,37 +59,13 @@ final class PreviewSpotCatalog {
     }
     final output = <String, TradeSymbol>{};
     for (final row in rows) {
-      if (row is! Map<String, dynamic> ||
-          row['status'] != 'TRADING' ||
-          row['isSpotTradingAllowed'] != true ||
-          row['quoteAsset'] != 'USDT') continue;
-      final base = row['baseAsset'];
-      final code = row['symbol'];
-      if (base is! String ||
-          !_asset.hasMatch(base) ||
-          code is! String ||
-          code != '${base}USDT' ||
-          base == 'USDT') {
-        continue;
-      }
-      // The watchlist v1 stores bare codes; never admit an ambiguous broker code.
-      if (tradeSymbols
-          .any((s) => s.source != TradeSource.binance && s.code == code)) {
-        continue;
-      }
-      if (output.containsKey(code) || output.length >= maxSpotRows) {
+      final admitted = _admit(row);
+      if (admitted == null) continue;
+      if (output.containsKey(admitted.code) || output.length >= maxSpotRows) {
         throw const FormatException(
             'Duplicate pair or catalog capacity exceeded');
       }
-      final known = tradeSymbols
-          .where((s) => s.source == TradeSource.binance && s.code == code);
-      output[code] = TradeSymbol(
-        code,
-        known.isEmpty ? '$base / USDT' : known.single.title,
-        InstrumentKind.crypto,
-        TradeSource.binance,
-        spotCatalogAdmitted: true,
-      );
+      output[admitted.code] = admitted;
     }
     if (output.isEmpty)
       throw const FormatException('No qualified USDT spot markets');
@@ -78,48 +74,153 @@ final class PreviewSpotCatalog {
     return List.unmodifiable(sorted);
   }
 
-  Future<List<TradeSymbol>> load() async {
+  static TradeSymbol? _admit(Object? row) {
+    if (row is! Map<String, dynamic> ||
+        row['status'] != 'TRADING' ||
+        row['isSpotTradingAllowed'] != true ||
+        row['quoteAsset'] != 'USDT') return null;
+    final base = row['baseAsset'];
+    final code = row['symbol'];
+    if (base is! String ||
+        !_asset.hasMatch(base) ||
+        code != '${base}USDT' ||
+        base == 'USDT') return null;
+    final canonical = code as String;
+    // Saved watchlists cannot safely admit a conflicting broker code.
+    if (tradeSymbols
+        .any((s) => s.source != TradeSource.binance && s.code == canonical))
+      return null;
+    final known = tradeSymbols
+        .where((s) => s.source == TradeSource.binance && s.code == canonical);
+    return TradeSymbol(
+      canonical,
+      known.isEmpty ? '$base / USDT' : known.single.title,
+      InstrumentKind.crypto,
+      TradeSource.binance,
+      spotCatalogAdmitted: true,
+    );
+  }
+
+  Future<List<TradeSymbol>> load() => _load(
+        Uri.https('data-api.binance.vision', '/api/v3/exchangeInfo', {
+          'permissions': 'SPOT',
+          'showPermissionSets': 'false',
+          'symbolStatus': 'TRADING',
+        }),
+        (response) async {
+          if (response.statusCode != 200) {
+            throw const PreviewSpotCatalogFailure(
+                PreviewSpotCatalogFailureKind.invalid);
+          }
+          final bytes = await _bytes(response, maxBodyBytes);
+          return List<TradeSymbol>.unmodifiable(await compute(decode, bytes));
+        },
+      );
+
+  /// Fast path for an explicit, canonical USDT Spot pair. This does not
+  /// download the entire universe or treat an unverified local name as active.
+  Future<TradeSymbol?> loadExact(String canonicalCode) async {
+    if (!canonicalCode.endsWith('USDT') ||
+        canonicalCode.length <= 4 ||
+        !_asset
+            .hasMatch(canonicalCode.substring(0, canonicalCode.length - 4)) ||
+        canonicalCode == 'USDTUSDT') {
+      throw const FormatException('Expected a canonical public USDT pair');
+    }
+    return _load<TradeSymbol?>(
+      Uri.https('data-api.binance.vision', '/api/v3/exchangeInfo', {
+        'symbol': canonicalCode,
+        'showPermissionSets': 'false',
+      }),
+      (response) async {
+        if (response.statusCode != 200 && response.statusCode != 400) {
+          throw const PreviewSpotCatalogFailure(
+              PreviewSpotCatalogFailureKind.invalid);
+        }
+        final bytes = await _bytes(response, 96 * 1024);
+        final wire = jsonDecode(utf8.decode(bytes));
+        if (wire is! Map<String, dynamic>) {
+          throw const FormatException('Invalid exact catalog envelope');
+        }
+        if (response.statusCode == 400 && wire['code'] == -1121) return null;
+        final rows = wire['symbols'];
+        if (response.statusCode != 200 ||
+            rows is! List ||
+            rows.length != 1 ||
+            rows.single is! Map<String, dynamic> ||
+            (rows.single as Map<String, dynamic>)['symbol'] != canonicalCode) {
+          throw const FormatException('Exact catalog identity mismatch');
+        }
+        final row = rows.single as Map<String, dynamic>;
+        if (row['baseAsset'] is! String ||
+            row['quoteAsset'] is! String ||
+            '${row['baseAsset']}${row['quoteAsset']}' != canonicalCode ||
+            row['status'] is! String ||
+            row['isSpotTradingAllowed'] is! bool) {
+          throw const FormatException(
+              'Exact catalog admission fields are malformed');
+        }
+        return _admit(row);
+      },
+    );
+  }
+
+  Future<T> _load<T>(
+      Uri uri, Future<T> Function(http.StreamedResponse) decodeResponse) async {
     if (_closed || _active != null)
       throw StateError('Catalog request unavailable');
     final lease = _active = Completer<void>();
-    final request = http.AbortableRequest(
-      'GET',
-      Uri.https('data-api.binance.vision', '/api/v3/exchangeInfo', {
-        'permissions': 'SPOT',
-        'showPermissionSets': 'false',
-        'symbolStatus': 'TRADING'
-      }),
-      abortTrigger: lease.future,
-    )
-      ..followRedirects = false
-      ..headers['accept'] = 'application/json';
+    final request =
+        http.AbortableRequest('GET', uri, abortTrigger: lease.future)
+          ..followRedirects = false
+          ..headers['accept'] = 'application/json'
+          ..headers['cache-control'] = 'no-cache';
+    Future<T> read() async {
+      final response = await _client.send(request);
+      switch (response.statusCode) {
+        case 403 || 451:
+          throw const PreviewSpotCatalogFailure(
+              PreviewSpotCatalogFailureKind.access);
+        case 418 || 429:
+          throw const PreviewSpotCatalogFailure(
+              PreviewSpotCatalogFailureKind.rateLimit);
+      }
+      return decodeResponse(response);
+    }
+
     try {
-      final result = await _read(request).timeout(timeout);
+      final result = await read().timeout(timeout);
       if (_closed || !identical(lease, _active)) {
         throw StateError('Catalog request retired');
       }
       return result;
+    } on TimeoutException {
+      throw const PreviewSpotCatalogFailure(
+          PreviewSpotCatalogFailureKind.timeout);
+    } on http.ClientException {
+      throw const PreviewSpotCatalogFailure(
+          PreviewSpotCatalogFailureKind.network);
+    } on FormatException {
+      throw const PreviewSpotCatalogFailure(
+          PreviewSpotCatalogFailureKind.invalid);
     } finally {
       if (identical(_active, lease)) _active = null;
       if (!lease.isCompleted) lease.complete();
     }
   }
 
-  Future<List<TradeSymbol>> _read(http.AbortableRequest request) async {
-    final response = await _client.send(request);
-    if (response.statusCode != 200 ||
-        (response.contentLength ?? 0) > maxBodyBytes) {
-      throw FormatException(
-          'Spot catalog unavailable (HTTP ${response.statusCode})');
+  Future<Uint8List> _bytes(http.StreamedResponse response, int limit) async {
+    if ((response.contentLength ?? 0) > limit) {
+      throw const FormatException('Catalog response exceeds its bound');
     }
     final data = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
-      if (data.length + chunk.length > maxBodyBytes) {
+      if (data.length + chunk.length > limit) {
         throw const FormatException('Catalog stream exceeds its bound');
       }
       data.add(chunk);
     }
-    return List.unmodifiable(await compute(decode, data.takeBytes()));
+    return data.takeBytes();
   }
 
   void close() {

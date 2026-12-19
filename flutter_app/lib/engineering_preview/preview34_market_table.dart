@@ -18,14 +18,15 @@ final class PreviewMarketStat {
     this.last,
     this.changePercent,
     this.closeTime,
-  ) : rollingWindow = null;
+  ) : rollingWindow = null, book = null;
 
   const PreviewMarketStat._provider(
     this.symbol, this.last, this.changePercent, this.closeTime,
-    this.rollingWindow,
+    this.rollingWindow, this.book,
   );
 
   final PreviewSpot24hWindow? rollingWindow;
+  final PreviewSpotBook? book;
   final String symbol;
   final double last, changePercent;
   final int closeTime;
@@ -55,7 +56,7 @@ final class PreviewMarketStat {
       throw const FormatException('Ticker stale or malformed');
     }
     return PreviewMarketStat._provider(expected, last, pct, end,
-        PreviewSpot24hWindow._decode(data, end));
+        PreviewSpot24hWindow._decode(data, end), PreviewSpotBook._decode(data));
   }
 
   /// Keep the compact watchlist readable without displaying an actual
@@ -71,6 +72,27 @@ final class PreviewMarketStat {
 
   int previewExpiryAt(int acceptedAt) =>
       math.min(closeTime + 90001, acceptedAt + 10000);
+}
+
+/// Best prices reported by the same Binance Spot ticker event or snapshot.
+/// A missing, zero or crossed side does not produce a displayed book.
+final class PreviewSpotBook {
+  const PreviewSpotBook._(this.bid, this.ask, this.spread);
+
+  final String bid, ask, spread;
+
+  static PreviewSpotBook? _decode(Map<String, dynamic> data) {
+    final bid = PreviewSpot24hWindow._parse(data['bidPrice']);
+    final ask = PreviewSpot24hWindow._parse(data['askPrice']);
+    if (bid == null || ask == null || bid.units.sign <= 0 ||
+        ask.units < bid.units) return null;
+    final units = (ask.units - bid.units).toString().padLeft(19, '0');
+    final integer = units.substring(0, units.length - 18);
+    final fraction = units.substring(units.length - 18)
+        .replaceFirst(RegExp(r'0+$'), '');
+    return PreviewSpotBook._(bid.text, ask.text,
+        fraction.isEmpty ? integer : '$integer.$fraction');
+  }
 }
 
 /// Optional bounded FULL ticker fields. Strings keep the provider's exact

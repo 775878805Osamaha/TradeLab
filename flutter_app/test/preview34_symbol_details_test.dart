@@ -356,6 +356,7 @@ void main() {
       (t) async {
     for (final bar in [
       const PineChartCandle(TradeCandle(25, 24, 23, 25), 0, 3600000),
+      const PineChartCandle(TradeCandle(2, 3, 0, 1), 0, 3600000),
       const PineChartCandle(TradeCandle(25, 26, 23, 25), 0, 3600000,
           confirmed: false),
     ]) {
