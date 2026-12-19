@@ -3,8 +3,8 @@
 No tasks are dispatched, no provider is called, and no artifact is created.
 The existing seven-role v1 timeline is not changed.
 """
-import argparse
 from contextlib import contextmanager
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -18,6 +18,8 @@ from pipeline import canonical
 from role_market_scout import read_profile
 from role_risk_followup import followup
 from role_runtime import read
+from solana_mint_evidence import (review_experimental_authorities, _ArgumentParser,
+                                  _Once, _read_local_capture)
 
 _ROLES = tuple(row.split("|", 1) for row in """
 chief_quant|Chief Quant Agent
@@ -270,6 +272,42 @@ def _project(lab, identifier, task):
     }
 
 
+def read_rug_evidence(mint_capture, **pinned_options):
+    """Run one deterministic evidence adapter, not an agent or Risk decision."""
+    alias, targets, skill = next(row for row in _ONCHAIN_ASSIGNMENTS if row[0] == "rug")
+    selected = "strategy_auditor"
+    if selected not in targets:
+        raise RuntimeError("RUG strategy audit assignment unavailable")
+    evidence = review_experimental_authorities(mint_capture, **pinned_options)
+    digest = sha256(canonical(evidence).encode("utf-8")).hexdigest()
+    step = _step("inspect_pinned_solana_authorities", evidence["finding"], digest,
+                 related=evidence["mint_capture_sha256"])
+    return {
+        "schema": "tradelab.quant.desk-onchain-role-evidence.v1",
+        "scope": "owner_local_pinned_solana_research_only",
+        "task": "observe_token_authorities",
+        "alias": alias, "skill": skill, "selection_kind": "evidence_query_not_dispatch",
+        "selected_roles": [selected], "canonical_role_count": len(_ROLES),
+        "roles": [
+            {"id": role, "label": name, "selected": role == selected,
+             "state": "observed_deterministic" if role == selected else "unrelated",
+             "tasks": [step] if role == selected else []}
+            for role, name in _ROLES
+        ],
+        "evidence": evidence,
+        "evidence_sha256": digest,
+        "evidence_hash_scope": "canonical_projection_not_persisted",
+        "new_execution": False,
+        "deterministic_adapter_evaluated": True,
+        "model_provider_used": False,
+        "qualification": False,
+        "risk_approval": False,
+        "paper_eligible": False,
+        "execution_allowed": False,
+        "live_order_authority": False,
+    }
+
+
 def read_desk_evidence(root, identifier, *, task):
     """Read one allowlisted projection; reject bad tasks before opening anything."""
     if type(task) is not str or task not in _TASK_ROLES:
@@ -280,14 +318,59 @@ def read_desk_evidence(root, identifier, *, task):
         return _project(lab, identifier, task)
 
 
+class _DeskParser(_ArgumentParser):
+    def error(self, message):
+        # Keep fixed legacy diagnostics without reflecting argparse's input.
+        if message not in (
+            "capability metadata cannot be combined with a research evidence request",
+            "linked local development evidence unavailable",
+        ):
+            message = "Local Quant Desk evidence arguments or evidence rejected."
+        self.exit(2, message + "\n")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path)
-    parser.add_argument("--task", choices=_TASK_ROLES)
+    parser = _DeskParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--root", type=Path, action=_Once)
+    parser.add_argument("--task", choices=_TASK_ROLES, action=_Once)
     parser.add_argument("--operational-capabilities", action="store_true")
+    parser.add_argument("--onchain-rug-evidence", action="count", default=0)
     parser.add_argument("experiment_sha256", nargs="?")
+    for option in ("mint-capture", "mint-sha256", "mint", "cluster", "source",
+                   "largest-capture", "largest-sha256", "accounts-capture", "accounts-sha256"):
+        parser.add_argument("--" + option, action=_Once)
+    parser.add_argument("--evaluation-ms", type=int, action=_Once)
+    parser.add_argument("--max-age-ms", type=int, action=_Once)
     args = parser.parse_args()
     fields = (args.root, args.task, args.experiment_sha256)
+    mandatory = (args.mint_capture, args.mint_sha256, args.mint, args.cluster,
+                 args.source, args.evaluation_ms, args.max_age_ms)
+    optional = (args.largest_capture, args.largest_sha256, args.accounts_capture, args.accounts_sha256)
+    if args.onchain_rug_evidence:
+        if (args.onchain_rug_evidence != 1 or args.operational_capabilities
+                or any(field is not None for field in fields) or any(x is None for x in mandatory)
+                or (args.largest_capture is None) != (args.largest_sha256 is None)
+                or (args.accounts_capture is None) != (args.accounts_sha256 is None)
+                or (args.accounts_capture is not None and args.largest_capture is None)):
+            parser.error("invalid Solana evidence options")
+        try:
+            result = read_rug_evidence(
+                _read_local_capture(args.mint_capture), expected_mint_sha256=args.mint_sha256,
+                expected_mint=args.mint, expected_cluster=args.cluster, expected_source=args.source,
+                evaluation_ms=args.evaluation_ms, max_age_ms=args.max_age_ms,
+                largest_capture=None if args.largest_capture is None
+                else _read_local_capture(args.largest_capture),
+                accounts_capture=None if args.accounts_capture is None
+                else _read_local_capture(args.accounts_capture),
+                expected_largest_sha256=args.largest_sha256,
+                expected_accounts_sha256=args.accounts_sha256,
+            )
+        except (ValueError, OSError):
+            parser.error("pinned local on-chain evidence unavailable")
+        print(canonical(result))
+        return
+    if any(x is not None for x in mandatory + optional):
+        parser.error("capture options require the dedicated on-chain evidence route")
     if args.operational_capabilities:
         if any(field is not None for field in fields):
             parser.error("capability metadata cannot be combined with a research evidence request")

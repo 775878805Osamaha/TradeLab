@@ -147,3 +147,27 @@ Even a grouped SPL authority with nearly all observed supply cannot
 establish a developer share. The result always reports a blocked
 no-authority decision and never qualifies or authorizes paper or live
 execution. No amounts, positions or orders are proposed.
+
+## Quant Desk RUG evidence route
+
+The Quant Desk evidence CLI can project the same original experimental
+authority review into the canonical `strategy_auditor` role:
+
+```sh
+python quant_lab/quant_desk_evidence.py --onchain-rug-evidence \
+  --mint-capture mint.json --mint-sha256 "$ADMITTED_CAPTURE_SHA256" \
+  --mint "$EXPECTED_MINT" --cluster devnet --source research_capture \
+  --evaluation-ms "$DECISION_UTC_MS" --max-age-ms 300000
+```
+
+This explicitly separated route also accepts the paired optional
+`--largest-capture`/`--largest-sha256` and, only with that match, the
+paired `--accounts-capture`/`--accounts-sha256`. File and provenance
+checks are unchanged. This is the real, bounded, deterministic RUG
+evidence query, not model or agent dispatch. It selects only
+`strategy_auditor` out of the existing 24 roles; the capability catalog
+still contains the same ten non-dispatched aliases. The returned hash
+covers the canonical on-chain evidence projection, with references to
+the independently supplied raw capture pins; it is not a stored or
+signed receipt. This route does not use, create, or update an experiment,
+workspace, SQLite database, authority, model provider, or trading state.
