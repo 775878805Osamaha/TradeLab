@@ -305,5 +305,161 @@ class LargestAccountEvidenceTest(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout), join())
 
 
+def authorities_fixture(largest=None):
+    ranked = (largest_fixture() if largest is None else largest)["response"]["result"]["value"]
+    return {
+        "schema": "tradelab.solana.token_accounts_capture.v1",
+        "cluster": "devnet", "source": "research_capture", "received_at_ms": 1002,
+        "request": {"jsonrpc": "2.0", "id": 9, "method": "getMultipleAccounts",
+                    "params": [[row["address"] for row in ranked],
+                               {"encoding": "jsonParsed", "commitment": "finalized", "minContextSlot": 22}]},
+        "response": {"jsonrpc": "2.0", "id": 9, "result": {
+            "context": {"slot": 22, "apiVersion": "2.2.3"},
+            "value": [
+                {"owner": LEGACY, "space": 165, "executable": False, "lamports": 123456,
+                 "rentEpoch": 18446744073709551615,
+                 "data": {"program": "spl-token", "space": 165,
+                          "parsed": {"type": "account",
+                                     "info": {"mint": MINT, "owner": AUTHORITY,
+                                              "state": "initialized" if i == 0 else "frozen",
+                                              "isNative": False,
+                                              "tokenAmount": {k: v for k, v in row.items() if k != "address"}}}}}
+                for i, row in enumerate(ranked)
+            ],
+        }},
+    }
+
+
+def inspect_authorities(obj=None, *, largest=None, **override):
+    raw = lambda document: json.dumps(document, separators=(",", ":")).encode()
+    mint, ranks, accounts = (
+        raw(fixture()), raw(largest_fixture() if largest is None else largest),
+        raw(authorities_fixture(largest) if obj is None else obj),
+    )
+    pins = dict(expected_mint_sha256=sha256(mint).hexdigest(),
+                expected_largest_sha256=sha256(ranks).hexdigest(),
+                expected_accounts_sha256=sha256(accounts).hexdigest(),
+                expected_mint=MINT, expected_cluster="devnet", expected_source="research_capture",
+                evaluation_ms=2000, max_age_ms=1000)
+    return seam.inspect_account_authorities(mint, ranks, accounts, **(pins | override))
+
+
+class AccountAuthorityEvidenceTest(unittest.TestCase):
+    def test_groups_observed_authority_not_beneficial_ownership(self):
+        result = inspect_authorities()
+        self.assertEqual([x["token_account_state"] for x in result["observed_authority_rows"]],
+                         ["initialized", "frozen"])
+        self.assertEqual(result["observed_authority_groups"], [{
+            "authority_address": AUTHORITY, "authority_account_kind": "unknown",
+            "token_account_count": 2, "balance_raw": "18446744073709551614",
+            "observed_supply_share": {
+                "numerator": "18446744073709551614", "denominator": "18446744073709551615"},
+        }])
+        self.assertIsNone(result["developer_concentration"])
+        for key in ("finality_attested", "beneficial_owners_verified", "full_holder_coverage",
+                    "risk_clearance", "execution_allowed"):
+            self.assertIs(result[key], False)
+
+    def test_missing_slots_are_unknown_and_supported_prefix_is_honest(self):
+        data = authorities_fixture()
+        result = data["response"]["result"]
+        result["value"][1] = None
+        joined = inspect_authorities(data)
+        self.assertEqual(joined["missing_token_accounts"], [ACCOUNT_B])
+        self.assertIsNone(joined["observed_authority_groups"])
+        self.assertEqual(joined["status"], "partial_missing_requested_accounts")
+        self.assertEqual(joined["matched_rows_observed"], 1)
+        result["value"].pop()
+        data["request"]["params"][0].pop()
+        joined = inspect_authorities(data)
+        self.assertEqual((joined["prefix_rows_requested"], joined["ranked_rows_observed"]), (1, 2))
+        self.assertIs(joined["full_holder_coverage"], False)
+
+    def test_order_slots_amounts_owner_kind_and_capture_pins_fail_closed(self):
+        for mode in ("request_reorder", "unknown_requested", "response_reorder", "other_slot",
+                     "short_response", "future", "other_source", "mint", "spl_2022",
+                     "wrong_amount", "unknown_owner", "bad_decimals", "bad_state", "extensions"):
+            data = authorities_fixture()
+            result = data["response"]["result"]
+            first = result["value"][0]
+            info = first["data"]["parsed"]["info"]
+            if mode == "request_reorder":
+                data["request"]["params"][0].reverse()
+            elif mode == "unknown_requested":
+                data["request"]["params"][0][1] = AUTHORITY
+            elif mode == "response_reorder":
+                result["value"].reverse()
+            elif mode == "other_slot":
+                result["context"]["slot"] = 23
+            elif mode == "short_response":
+                result["value"].pop()
+            elif mode == "future":
+                data["received_at_ms"] = 2001
+            elif mode == "other_source":
+                data["source"] = "other"
+            elif mode == "mint":
+                info["mint"] = ACCOUNT_A
+            elif mode == "spl_2022":
+                first["owner"] = TOKEN_2022
+            elif mode == "wrong_amount":
+                info["tokenAmount"]["amount"] = "7"
+            elif mode == "unknown_owner":
+                info["owner"] = None
+            elif mode == "bad_decimals":
+                info["tokenAmount"]["decimals"] = True
+            elif mode == "bad_state":
+                info["state"] = "uninitialized"
+            else:
+                info["extensions"] = []
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                inspect_authorities(data)
+        with self.assertRaises(ValueError):
+            inspect_authorities(expected_accounts_sha256="0" * 64)
+
+    def test_max_supported_prefix_fits_unmodified_byte_cap(self):
+        def public_key(seed):
+            n = int.from_bytes(sha256(bytes([seed])).digest(), "big")
+            digits = ""
+            while n:
+                n, digit = divmod(n, 58)
+                digits = seam.BASE58[digit] + digits
+            return digits
+        largest = largest_fixture()
+        largest["response"]["result"]["value"] = [
+            {"address": public_key(i), "amount": str(20-i), "decimals": 9,
+             "uiAmount": (20-i)/10**9, "uiAmountString": f"0.0000000{20-i:02}"}
+            for i in range(1, 12)
+        ]
+        data = authorities_fixture(largest)
+        with self.assertRaises(ValueError):
+            inspect_authorities(data, largest=largest)
+        data["request"]["params"][0].pop()
+        data["response"]["result"]["value"].pop()
+        result = inspect_authorities(data, largest=largest)
+        self.assertEqual(result["matched_rows_observed"], 10)
+        self.assertEqual(result["observed_authority_groups"][0]["balance_raw"], "145")
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"),
+                         "safe POSIX capture open required")
+    def test_owner_cli_explicit_three_pairs(self):
+        with TemporaryDirectory() as tmp:
+            paths = [Path(tmp) / name for name in ("mint", "largest", "accounts")]
+            blobs = [json.dumps(x, separators=(",", ":")).encode()
+                     for x in (fixture(), largest_fixture(), authorities_fixture())]
+            for path, blob in zip(paths, blobs, strict=True):
+                path.write_bytes(blob)
+            command = [sys.executable, seam.__file__, "--capture", str(paths[0]),
+                       "--sha256", sha256(blobs[0]).hexdigest(), "--mint", MINT,
+                       "--cluster", "devnet", "--source", "research_capture",
+                       "--evaluation-ms", "2000", "--max-age-ms", "1000",
+                       "--largest-capture", str(paths[1]), "--largest-sha256",
+                       sha256(blobs[1]).hexdigest(), "--accounts-capture", str(paths[2])]
+            bad = subprocess.run(command, capture_output=True, text=True, timeout=3)
+            self.assertEqual((bad.returncode, bad.stdout), (2, ""))
+            good = subprocess.run(command + ["--accounts-sha256", sha256(blobs[2]).hexdigest()],
+                                  capture_output=True, text=True, timeout=3, check=True)
+            self.assertEqual(json.loads(good.stdout), inspect_authorities())
+
+
 if __name__ == "__main__":
     unittest.main()

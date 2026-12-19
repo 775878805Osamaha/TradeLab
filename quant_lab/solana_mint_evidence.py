@@ -13,6 +13,7 @@ TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
 BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _DIGITS = {character: index for index, character in enumerate(BASE58)}
 _MAX_BYTES = 8192
+_MAX_OWNER_ROWS = 10
 _MAX_U64 = (1 << 64) - 1
 _SAFE_INT = (1 << 53) - 1
 
@@ -65,7 +66,7 @@ def _keys(obj, required, optional=()):
 
 def _capture(raw, *, expected_sha256, expected_mint, expected_cluster,
              expected_source, evaluation_ms, max_age_ms, schema, method,
-             allow_ui_decimal=False):
+             allow_ui_decimal=False, expected_accounts=None):
     if (not isinstance(raw, bytes) or not 0 < len(raw) <= _MAX_BYTES
             or not isinstance(expected_sha256, str)
             or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)):
@@ -101,14 +102,19 @@ def _capture(raw, *, expected_sha256, expected_mint, expected_cluster,
     if (_uint(request["id"], _SAFE_INT) != _uint(response["id"], _SAFE_INT)
             or request["jsonrpc"] != "2.0" or response["jsonrpc"] != "2.0"
             or request["method"] != method
-            or not isinstance(request["params"], list) or len(request["params"]) != 2
-            or request["params"][0] != mint):
-        raise ValueError("mint request not bound to response")
-    opts = request["params"][1]
-    if method == "getAccountInfo":
+            or not isinstance(request["params"], list) or len(request["params"]) != 2):
+        raise ValueError("request not bound to response")
+    subject, opts = request["params"]
+    if expected_accounts is None:
+        if subject != mint:
+            raise ValueError("request not bound to mint")
+    elif (not isinstance(subject, list) or not 1 <= len(subject) <= _MAX_OWNER_ROWS
+          or subject != expected_accounts[:len(subject)]):
+        raise ValueError("request not bound to ordered ranked account prefix")
+    if method in ("getAccountInfo", "getMultipleAccounts"):
         _keys(opts, ("encoding", "commitment"), ("minContextSlot",))
         if opts["encoding"] != "jsonParsed":
-            raise ValueError("mint requires jsonParsed encoding")
+            raise ValueError("parsed accounts require jsonParsed encoding")
     else:
         # Largest Accounts documents commitment only, not minContextSlot.
         _keys(opts, ("commitment",))
@@ -127,7 +133,7 @@ def _capture(raw, *, expected_sha256, expected_mint, expected_cluster,
     slot = _uint(ctx["slot"], _SAFE_INT)
     if slot < _uint(opts.get("minContextSlot", 0), _SAFE_INT):
         raise ValueError("context below requested minimum")
-    return digest, mint, received, slot, result["value"]
+    return digest, mint, received, slot, result["value"], subject
 
 
 def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
@@ -138,7 +144,7 @@ def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
     do not echo the queried account, attest finality, or authenticate the endpoint.
     The caller owns acquisition, cluster/source verification, and the pin.
     """
-    digest, mint, received, slot, value = _capture(
+    digest, mint, received, slot, value, _ = _capture(
         raw, expected_sha256=expected_sha256, expected_mint=expected_mint,
         expected_cluster=expected_cluster, expected_source=expected_source,
         evaluation_ms=evaluation_ms, max_age_ms=max_age_ms,
@@ -232,7 +238,7 @@ def inspect_largest_accounts(mint_capture, largest_capture, *,
     mint_evidence = inspect_mint(mint_capture, expected_sha256=expected_mint_sha256, **shared)
     if mint_evidence["status"] != "observed_legacy_mint":
         raise ValueError("fresh observed legacy SPL mint supply required")
-    digest, mint, received, slot, rows = _capture(
+    digest, mint, received, slot, rows, _ = _capture(
         largest_capture, expected_sha256=expected_largest_sha256, **shared,
         schema="tradelab.solana.largest_accounts_capture.v1",
         method="getTokenLargestAccounts", allow_ui_decimal=True,
@@ -276,6 +282,115 @@ def inspect_largest_accounts(mint_capture, largest_capture, *,
         "coverage_scope": "observed_token_accounts_only",
         "full_holder_coverage": False, "owners_verified": False, "developer_concentration": None,
         "risk_clearance": False, "execution_allowed": False,
+    }
+
+
+def _observe_token_authority(account, *, mint, decimals, expected_raw):
+    _keys(account, ("data", "owner", "executable", "lamports", "rentEpoch"), ("space",))
+    if account["owner"] != LEGACY or account["executable"] is not False:
+        raise ValueError("expected non-executable legacy SPL token account")
+    _uint(account["lamports"])
+    _uint(account["rentEpoch"])
+    if "space" in account and _uint(account["space"]) != 165:
+        raise ValueError("invalid legacy token account size")
+    payload = account["data"]
+    _keys(payload, ("program", "parsed", "space"))
+    if payload["program"] != "spl-token" or _uint(payload["space"]) != 165:
+        raise ValueError("invalid legacy token account parser")
+    body = payload["parsed"]
+    _keys(body, ("type", "info"))
+    if body["type"] != "account":
+        raise ValueError("expected parsed token account")
+    info = body["info"]
+    _keys(info, ("mint", "owner", "state", "isNative", "tokenAmount"),
+          ("delegate", "delegatedAmount", "rentExemptReserve", "closeAuthority"))
+    if (info["mint"] != mint or info["state"] not in ("initialized", "frozen")
+            or type(info["isNative"]) is not bool):
+        raise ValueError("invalid token account mint or state")
+    # Optional delegate/close authority don't replace owner and aren't inferred.
+    for key in ("delegate", "closeAuthority"):
+        if key in info:
+            _key(info[key])
+    for key in ("delegatedAmount", "rentExemptReserve"):
+        if key in info:
+            hint = info[key]
+            _keys(hint, ("amount", "decimals"), ("uiAmount", "uiAmountString"))
+            _check_ui_amount(hint, _raw_amount(hint["amount"]), _uint(hint["decimals"], 255))
+    amount = info["tokenAmount"]
+    _keys(amount, ("amount", "decimals"), ("uiAmount", "uiAmountString"))
+    if _uint(amount["decimals"], 255) != decimals or amount["amount"] != expected_raw:
+        raise ValueError("token account does not match ranked balance")
+    units = _raw_amount(amount["amount"])
+    _check_ui_amount(amount, units, decimals)
+    return _key(info["owner"]), units, info["state"]
+
+
+def inspect_account_authorities(mint_capture, largest_capture, accounts_capture, *,
+                                expected_mint_sha256, expected_largest_sha256,
+                                expected_accounts_sha256, expected_mint,
+                                expected_cluster, expected_source, evaluation_ms,
+                                max_age_ms):
+    """Group matching observed token account authorities; never classify owners."""
+    shared = dict(expected_mint=expected_mint, expected_cluster=expected_cluster,
+                  expected_source=expected_source, evaluation_ms=evaluation_ms,
+                  max_age_ms=max_age_ms)
+    largest = inspect_largest_accounts(
+        mint_capture, largest_capture, expected_mint_sha256=expected_mint_sha256,
+        expected_largest_sha256=expected_largest_sha256, **shared,
+    )
+    ranked = largest["token_accounts"]
+    digest, mint, received, slot, accounts, ordered = _capture(
+        accounts_capture, expected_sha256=expected_accounts_sha256, **shared,
+        schema="tradelab.solana.token_accounts_capture.v1",
+        method="getMultipleAccounts", allow_ui_decimal=True,
+        expected_accounts=[row["token_account"] for row in ranked],
+    )
+    if slot != largest["context_slot"] or evaluation_ms - received > max_age_ms:
+        raise ValueError("fresh account evidence from the exact same slot required")
+    if not isinstance(accounts, list) or len(accounts) != len(ordered):
+        raise ValueError("account response count differs from requested prefix")
+    matched, missing, grouped = [], [], {}
+    for ranked_row, account in zip(ranked[:len(ordered)], accounts, strict=True):
+        address = ranked_row["token_account"]
+        if account is None:
+            missing.append(address)
+            continue
+        authority, amount, state = _observe_token_authority(
+            account, mint=mint, decimals=largest["decimals"], expected_raw=ranked_row["amount_raw"],
+        )
+        matched.append({"token_account": address, "authority_address": authority,
+                        "authority_account_kind": "unknown", "balance_raw": str(amount),
+                        "token_account_state": state})
+        count, total = grouped.get(authority, (0, 0))
+        grouped[authority] = count + 1, total + amount
+    supply = largest["mint_supply_raw"]
+    # No aggregation at all when requested evidence is missing.
+    groups = None if missing else [
+        {"authority_address": authority, "authority_account_kind": "unknown",
+         "token_account_count": count, "balance_raw": str(amount),
+         "observed_supply_share": {"numerator": str(amount), "denominator": supply}}
+        for authority, (count, amount) in sorted(grouped.items(), key=lambda item: (-item[1][1], item[0]))
+    ]
+    return {
+        "schema": "tradelab.solana.account_authority_evidence.v1",
+        "status": "partial_missing_requested_accounts" if missing
+                  else "observed_ranked_prefix_account_authorities",
+        "network": "solana", "cluster": expected_cluster, "source": expected_source,
+        "mint": mint, "program": LEGACY, "context_slot": slot,
+        "mint_capture_sha256": largest["mint_capture_sha256"],
+        "largest_capture_sha256": largest["largest_capture_sha256"],
+        "accounts_capture_sha256": digest, "accounts_received_at_ms": received,
+        "mint_received_at_ms": largest["mint_received_at_ms"],
+        "largest_received_at_ms": largest["largest_received_at_ms"],
+        "requested_commitment": "finalized", "finality_attested": False,
+        "ranked_rows_observed": len(ranked), "prefix_rows_requested": len(ordered),
+        "prefix_rows_cap": _MAX_OWNER_ROWS, "matched_rows_observed": len(matched),
+        "decimals": largest["decimals"], "mint_supply_raw": supply,
+        "missing_token_accounts": missing, "observed_authority_rows": matched,
+        "observed_authority_groups": groups,
+        "grouping_scope": "token_account_owner_authority_not_beneficial_ownership",
+        "beneficial_owners_verified": False, "developer_concentration": None,
+        "full_holder_coverage": False, "risk_clearance": False, "execution_allowed": False,
     }
 
 
@@ -328,7 +443,12 @@ def main(argv=None):
     parser.add_argument("--max-age-ms", required=True, action=_Once, type=int)
     parser.add_argument("--largest-capture", action=_Once, metavar="FILE")
     parser.add_argument("--largest-sha256", action=_Once, metavar="HASH")
+    parser.add_argument("--accounts-capture", action=_Once, metavar="FILE")
+    parser.add_argument("--accounts-sha256", action=_Once, metavar="HASH")
     args = parser.parse_args(argv)
+    if ((args.accounts_capture is None) != (args.accounts_sha256 is None)
+            or args.accounts_capture is not None and args.largest_capture is None):
+        parser.error("paired account capture/pin and pinned largest capture required")
     if (args.largest_capture is None) != (args.largest_sha256 is None):
         parser.error("paired capture and pin required")
     try:
@@ -339,11 +459,16 @@ def main(argv=None):
         if args.largest_capture is None:
             report = inspect_mint(raw, expected_sha256=args.sha256, **shared)
         else:
-            report = inspect_largest_accounts(
-                raw, _read_local_capture(args.largest_capture),
-                expected_mint_sha256=args.sha256, expected_largest_sha256=args.largest_sha256,
-                **shared,
-            )
+            largest = _read_local_capture(args.largest_capture)
+            pins = dict(expected_mint_sha256=args.sha256,
+                        expected_largest_sha256=args.largest_sha256)
+            if args.accounts_capture is None:
+                report = inspect_largest_accounts(raw, largest, **pins, **shared)
+            else:
+                report = inspect_account_authorities(
+                    raw, largest, _read_local_capture(args.accounts_capture),
+                    expected_accounts_sha256=args.accounts_sha256, **pins, **shared,
+                )
     except (ValueError, OSError):
         parser.exit(2, "Local Solana mint capture could not be verified.\n")
     print(json.dumps(report, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False))

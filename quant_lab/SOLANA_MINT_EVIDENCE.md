@@ -85,3 +85,41 @@ any specific account, or the source/finality was independently attested.
 Owner/developer attribution, wallet link analysis, risk approval, network
 access, and execution are not implemented in this seam. A parser success is
 not a safety clearance. Public cluster RPC availability is not assumed.
+
+## Observed token-account authority groups
+
+The same CLI can also take `--accounts-capture accounts.json
+--accounts-sha256 "$ADMITTED_ACCOUNTS_SHA256"` along with both earlier
+capture/pin pairs. The third capture schema
+`tradelab.solana.token_accounts_capture.v1` uses the same independently
+pinned envelope. Its
+[getMultipleAccounts](https://solana.com/developers/docs/rpc/http/getmultipleaccounts)
+request must select an exact ordered prefix of the ranked token-account
+addresses, with explicit `jsonParsed` and requested `finalized`. This
+interface accepts at most 10 requested accounts per capture and retains
+the existing 8192-byte limit (individual payloads can still hit it).
+The response must be in request order per the RPC contract. All captures
+must be fresh at the decision time and share the exact context slot,
+source identifier, expected cluster and legacy mint scope.
+
+Each non-null positional result must be a non-executable, fixed-size
+legacy SPL Token Account with the exact same mint, denomination and raw
+balance as its corresponding ranked row, and have a valid initialized
+or frozen state. Distinct-balance reordering fails validation. As with
+the other captures, the response does not echo account addresses; if
+two balances are identical, this parser cannot independently prove
+network response order. The caller must have bound a trusted capture to
+the RPC client before admitting the pin. Slot equality does not prove
+finality or provider honesty.
+
+If any requested response row is null, return the explicitly missing
+addresses and positively witnessed rows, but no authority groups. When
+all requested rows match, grouping means only that their parsed SPL
+token-account `owner` fields contain the same authority address. Group
+balance and fraction of original mint supply are exact integers and an
+exact numerator/denominator. Authority address type is always unknown.
+It may identify an individual wallet, pool, multisig, custodian, or
+other authority, and does not establish a beneficial owner, holder
+distribution, developer link or shared control. Delegates, close
+authorities and native reserves are not substituted for the account
+owner field. No state grants risk clearance or execution.
