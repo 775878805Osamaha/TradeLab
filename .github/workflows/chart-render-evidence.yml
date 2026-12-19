@@ -6,6 +6,7 @@ on:
       - 'flutter_app/lib/chart/**'
       - 'flutter_app/lib/screens/chart_screen.dart'
       - 'flutter_app/test/chart_visual_evidence_test.dart'
+      - 'flutter_app/test/chart_accessible_layout_test.dart'
       - '.github/workflows/chart-render-evidence.yml'
   workflow_dispatch:
 permissions:
@@ -37,6 +38,16 @@ jobs:
           sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
           echo "EVIDENCE_ICONS=$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf" >> "$GITHUB_ENV"
       - run: flutter test --reporter expanded test/chart_visual_evidence_test.dart
+      - name: Verify narrow large-text chart with bilingual accessible toolbar
+        env:
+          TRADELAB_CHART_A11Y_RENDER: build/chart_visual_evidence
+        run: |
+          flutter test --reporter expanded test/chart_accessible_layout_test.dart
+          for variant in dark-ar light-en; do
+            for symbol in gold btc; do
+              test -s "build/chart_visual_evidence/260-a11y-$variant-$symbol.png"
+            done
+          done
       - name: Verify bilingual account and source-state captures
         run: |
           for theme in light dark; do

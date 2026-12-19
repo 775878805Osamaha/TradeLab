@@ -5800,15 +5800,62 @@ class _ChartScreenState extends State<ChartScreen>
     return null;
   }
 
-  Widget _referenceChartToolbar(Color surface) => Container(
+  Widget _referenceChartToolbar(Color surface) {
+    final theme = Theme.of(context);
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    final gold = _selectedSymbol.kind == InstrumentKind.gold;
+    final name = gold ? 'GOLD' : _symbol;
+    final symbolLabel = gold ? '$name · $_symbol' : name;
+    final chooseSymbol = arabic ? 'اختيار الرمز: $symbolLabel' : 'Choose symbol: $symbolLabel';
+    final chooseFrame = arabic ? 'اختيار الفريم: $_timeframe' : 'Choose timeframe: $_timeframe';
+    final timeframeLabel = _timeframe == '1m' ? '1 دق' : _timeframe;
+    final pending = _pendingReplayFrame != null;
+    final nameStyle = TextStyle(fontSize: 16,
+      color: theme.colorScheme.onSurface, fontWeight: FontWeight.w800);
+    const tickerStyle = TextStyle(fontSize: 10, color: Color(0xFF9B9B9B));
+    final frameStyle = TextStyle(fontSize: 15, fontWeight: FontWeight.w700,
+      color: theme.colorScheme.onSurface);
+    final scaler = MediaQuery.textScalerOf(context);
+    final largeText = scaler.scale(16) > 16 || scaler.scale(15) > 15;
+    Size measure(String label, TextStyle style, TextDirection direction) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: theme.textTheme.labelLarge?.merge(style) ?? style),
+        textScaler: scaler, textDirection: direction, maxLines: 1,
+        locale: Localizations.maybeLocaleOf(context),
+      )..layout();
+      final size = painter.size;
+      painter.dispose();
+      return size;
+    }
+
+    // Keep the compact, whole-slot layout at ordinary text sizes. Large
+    // accessibility text reserves enough height for both Gold labels, and
+    // wider text slots where possible without removing the scrollable tools.
+    final nameSize = largeText ? measure(name, nameStyle, TextDirection.ltr) : Size.zero;
+    final tickerSize = largeText && gold
+        ? measure(_symbol, tickerStyle, TextDirection.ltr) : Size.zero;
+    final frameSize = largeText
+        ? measure(timeframeLabel, frameStyle, Directionality.of(context)) : Size.zero;
+    final pendingSpace = largeText && pending ? 13.0 : 0.0;
+    final frameHeight = math.max(44.0, frameSize.height + pendingSpace + 4);
+    final height = largeText
+        ? math.max(54.0, math.max(nameSize.height + tickerSize.height, frameHeight) + 8)
+        : 54.0;
+
+    return Container(
     key: const Key('chart-reference-toolbar'),
     decoration: BoxDecoration(color: surface,
       border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
-    height: 54,
+    height: height,
     child: LayoutBuilder(builder: (context, constraints) {
-      const minSymbolWidth = 80.0;
-      const timeframeWidth = 48.0;
       final width = constraints.maxWidth;
+      final timeframeWidth = largeText
+          ? (frameSize.width + 12).clamp(48.0, math.max(48.0, width - 124)).toDouble()
+          : 48.0;
+      final minSymbolWidth = largeText
+          ? (math.max(nameSize.width, tickerSize.width) + 12)
+              .clamp(80.0, math.max(80.0, width - timeframeWidth - 44)).toDouble()
+          : 80.0;
       final available = math.max(44.0, width - minSymbolWidth - timeframeWidth);
       final visibleSlots = (available / 44).floor();
       final slotWidth = (available / visibleSlots).clamp(44.0, 48.0).toDouble();
@@ -5822,26 +5869,22 @@ class _ChartScreenState extends State<ChartScreen>
         key: const Key('chart-toolbar-scroll'),
         scrollDirection: Axis.horizontal,
         child: Row(children: [
-          SizedBox(width: symbolWidth, child: TextButton(
+          SizedBox(width: symbolWidth, child: Tooltip(
+            message: chooseSymbol, excludeFromSemantics: true,
+            child: TextButton(
             key: const Key('symbol-picker'),
             onPressed: _showSymbolPicker,
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               minimumSize: const Size(0, 48)),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(_selectedSymbol.kind == InstrumentKind.gold
-                  ? 'GOLD' : _symbol,
-                  textDirection: TextDirection.ltr, maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16,
-                      color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
-              if (_selectedSymbol.kind == InstrumentKind.gold)
-                Text(_symbol, textDirection: TextDirection.ltr, maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10,
-                        color: Color(0xFF9B9B9B))),
+              Text(name, semanticsLabel: chooseSymbol, textDirection: TextDirection.ltr,
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: nameStyle),
+              if (gold)
+                ExcludeSemantics(child: Text(_symbol, textDirection: TextDirection.ltr,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: tickerStyle)),
             ]),
-          )),
+          ))),
           SizedBox(width: timeframeWidth, child: TextButton(
             key: const Key('timeframe-picker'),
             onPressed: _showTimeframePicker,
@@ -5852,15 +5895,13 @@ class _ChartScreenState extends State<ChartScreen>
               liveRegion: _pendingReplayFrame != null,
               label: _pendingReplayFrame == null ? null
                   : 'جارٍ جلب إطار $_pendingReplayFrame للري بلاي',
-              child: SizedBox(width: 40, height: 44, child: Stack(
+              child: SizedBox(width: timeframeWidth - 8, height: frameHeight, child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Text(_timeframe == '1m' ? '1 دق' : _timeframe,
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.onSurface)),
-                  if (_pendingReplayFrame != null)
+                  Padding(padding: EdgeInsets.only(bottom: pendingSpace), child:
+                    Text(timeframeLabel, semanticsLabel: chooseFrame,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: frameStyle)),
+                  if (pending)
                     Positioned(bottom: 1, child: Icon(Icons.hourglass_top,
                       key: const Key('replay-timeframe-pending'),
                       size: 11, color: Theme.of(context).colorScheme.primary)),
@@ -5939,6 +5980,7 @@ class _ChartScreenState extends State<ChartScreen>
       );
     }),
   );
+  }
 
   @override
   Widget build(BuildContext context) {
