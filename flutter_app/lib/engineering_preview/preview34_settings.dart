@@ -425,12 +425,15 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
               '${client.catalogCount} symbols · ${client.sampleCandles} closed candles'),
           ),
           if (client.snapshot case final quote?)
-            PreviewRow(
+            _BrokerSnapshotCard(
               key: const ValueKey('preview34-ctrader-snapshot'),
-              title: l('لقطة سعر حديثة · ${client.syncedSymbol!.code}',
-                  'Fresh price snapshot · ${client.syncedSymbol!.code}'),
-              subtitle: 'BID ${quote.bid} · ASK ${quote.ask} · SPREAD ${quote.spread}\n'
-                  '${DateTime.fromMillisecondsSinceEpoch(quote.utcMs, isUtc: true).toIso8601String()}',
+              symbol: client.syncedSymbol!.code,
+              bid: '${quote.bid}',
+              ask: '${quote.ask}',
+              spread: '${quote.spread}',
+              timestamp: DateTime.fromMillisecondsSinceEpoch(
+                quote.utcMs, isUtc: true,
+              ).toIso8601String(),
             ),
           if (client.hasSnapshotRefresh)
             PreviewRow(
@@ -770,6 +773,64 @@ class _OwnerHistorySettingsRouteState extends State<_OwnerHistorySettingsRoute>
         'Private import from a local file',
       ),
       onTap: () => unawaited(showPreviewArchive(context, _controller)),
+    );
+  }
+}
+
+class _BrokerSnapshotCard extends StatelessWidget {
+  const _BrokerSnapshotCard({
+    super.key, required this.symbol, required this.bid, required this.ask,
+    required this.spread, required this.timestamp,
+  });
+
+  final String symbol, bid, ask, spread, timestamp;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: p.layer,
+        border: Border.all(color: p.line),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l('لقطة سعر حديثة · $symbol', 'Fresh price snapshot · $symbol'),
+              style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(l('للقراءة فقط · ليست بثًا مباشرًا',
+                 'Read-only · not a live stream'),
+              style: TextStyle(color: p.muted, fontSize: 12)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              for (final (label, value) in [('BID', bid), ('ASK', ask), ('SPREAD', spread)])
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 70),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, textDirection: TextDirection.ltr,
+                          style: TextStyle(color: p.muted, fontSize: 11)),
+                      Text(value, key: ValueKey('preview34-ctrader-price-$label'),
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(timestamp, textDirection: TextDirection.ltr,
+              style: TextStyle(color: p.muted, fontSize: 12)),
+        ],
+      ),
     );
   }
 }

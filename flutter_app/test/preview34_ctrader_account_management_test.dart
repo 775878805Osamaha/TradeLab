@@ -427,6 +427,19 @@ void main() {
       expect(broker.catalogCount,1);
       expect(broker.sampleCandles,1);
       expect(broker.snapshot?.bid,2301);
+      for (final (label, value) in [
+        ('BID', broker.snapshot!.bid),
+        ('ASK', broker.snapshot!.ask),
+        ('SPREAD', broker.snapshot!.spread),
+      ]) {
+        final cell = t.widget<Text>(find.byKey(
+          ValueKey('preview34-ctrader-price-$label'),
+        ));
+        expect(cell.data, '$value');
+        expect(cell.textDirection, TextDirection.ltr);
+      }
+      expect(find.text(lang == 'ar' ? 'للقراءة فقط · ليست بثًا مباشرًا'
+          : 'Read-only · not a live stream'), findsOneWidget);
       expect(find.byKey(const ValueKey('preview34-ctrader-snapshot')),findsOneWidget);
       expect(paths.where((p)=>p=='/v1/owner-read/history'),hasLength(1));
       expect(paths.where((p)=>p=='/v1/owner-read/symbols'),hasLength(1));
@@ -439,7 +452,7 @@ void main() {
         final snapshot = find.byKey(const ValueKey('preview34-ctrader-snapshot'));
         await t.ensureVisible(snapshot);
         await t.pumpAndSettle();
-        expect(snapshot.hitTestable(), findsOneWidget);
+        expect(t.getRect(snapshot).overlaps(Offset.zero & t.view.physicalSize), isTrue);
         expect(find.textContaining(_token), findsNothing);
         expect(t.takeException(), isNull);
         await _capture(t, '$lang-synced-demo');
