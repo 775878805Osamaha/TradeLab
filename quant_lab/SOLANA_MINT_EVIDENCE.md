@@ -225,3 +225,26 @@ account addresses appear in the summary; developer and beneficial ownership,
 wallet flow and mint safety remain unknown. The screen neither reruns the
 raw captures nor verifies finality, authenticity or current market state.
 Nothing is saved or linked to a Risk Officer or trading action.
+
+## Reproducing a common RUG and WHALE evidence snapshot
+
+Collect the `evidence_sha256` values from separate successful RUG and WHALE
+queries with identical raw capture/pin pairs, source, cluster, mint,
+evaluation time and freshness window. To compare them, call the same CLI
+with `--onchain-evidence-comparison --rug-evidence-sha256 "$RETAINED_RUG_PIN"
+--whale-evidence-sha256 "$RETAINED_WHALE_PIN"`, still supplying the same
+mint and largest-account capture/pin pairs and the original optional
+authority pair. Both role results are freshly rederived from the admitted
+raw inputs, not loaded from report JSON. Both expected pins must be
+independent distinct values. An evidence schema mismatch or cross-snapshot
+pin substitution is rejected. This is deterministic reproduction,
+not signature or transport authentication; only the caller's independently
+retained source pins establish the intended sample.
+
+The result summarizes the RUG disqualification and unknown reasons and
+the separate WHALE ranked-account and optional authority balance shares.
+It preserves unknown coverage without exposing account or authority
+addresses. A WHALE concentration observation cannot clarify a RUG unknown
+or override a disqualifying observation. The adapter has no authority to
+qualify a market, decide safety, resolve beneficial owners, execute
+trades, write a receipt, or dispatch a model.

@@ -400,6 +400,89 @@ def read_whale_evidence(
     )
 
 
+def read_onchain_comparison(
+    mint_capture, *, expected_rug_evidence_sha256, expected_whale_evidence_sha256,
+    **pinned_options,
+):
+    """Reproduce both original projections before comparing, never consume report JSON."""
+    pins = (expected_rug_evidence_sha256, expected_whale_evidence_sha256)
+    if not all(_is_digest(pin) for pin in pins) or pins[0] == pins[1]:
+        raise ValueError("two independently retained projection pins required")
+    if pinned_options.get("largest_capture") is None or pinned_options.get("expected_largest_sha256") is None:
+        raise ValueError("ranked token account capture and pin required")
+    rug = read_rug_evidence(mint_capture, **pinned_options)
+    whale = read_whale_evidence(mint_capture, **pinned_options)
+    r, w = rug["evidence"], whale["evidence"]
+    for report, verdict, alias, schema, pin in (
+        (rug, r, "rug", "tradelab.solana.experimental_authorities_review.v1", pins[0]),
+        (whale, w, "whale", "tradelab.solana.whale_observations.v1", pins[1]),
+    ):
+        if (report["schema"] != "tradelab.quant.desk-onchain-role-evidence.v1"
+                or report["alias"] != alias or verdict["schema"] != schema
+                or report["evidence_sha256"] != pin
+                or sha256(canonical(verdict).encode("utf-8")).hexdigest() != pin):
+            raise ValueError("produced evidence differs from pinned projection or profile version")
+    common_keys = ("network", "cluster", "source", "mint", "context_slot",
+                   "mint_capture_sha256", "mint_received_at_ms", "evaluation_ms",
+                   "max_age_ms", "requested_commitment", "finality_attested")
+    if any(r[key] != w[key] for key in common_keys) or r["finality_attested"] is not False:
+        raise ValueError("evidence projections describe different snapshots or clocks")
+    context = r["observational_context"]
+    group = w["account_authority_groups"]
+    if (context is None or context["largest_capture_sha256"] != w["largest_capture_sha256"]
+            or context["accounts_capture_sha256"] != group["capture_sha256"]
+            or context["use"] != "record_only_not_developer_evidence"):
+        raise ValueError("evidence projections describe different capture lineage")
+    # An allowlisted scalar summary avoids publishing token-account/authority
+    # addresses from either input, including the RUG checks.
+    ranked = w["ranked_token_accounts"]
+    largest_account = ranked["largest_observed_token_account"]["amount_raw"]
+    observed_group = group["largest_observed_authority_group"]
+    return {
+        "schema": "tradelab.quant.desk-onchain-comparison.v1",
+        "scope": "owner_local_pinned_solana_research_only",
+        "selection_kind": "evidence_query_not_dispatch",
+        "aliases_consulted": ["rug", "whale"],
+        "canonical_role_count": len(_ROLES),
+        "reproduced_evidence_sha256": {"rug": pins[0], "whale": pins[1]},
+        "evidence_hash_scope": "reproduced_canonical_projections_not_persisted",
+        "snapshot": {**{key: r[key] for key in common_keys},
+                     "largest_capture_sha256": w["largest_capture_sha256"],
+                     "accounts_capture_sha256": group["capture_sha256"]},
+        "rug": {
+            "disqualification_reasons": r["disqualification_reasons"],
+            "unknown_reasons": r["unknown_reasons"],
+            "finding": r["finding"], "research_profile": r["profile"],
+        },
+        "whale": {
+            "mint_supply_raw": w["mint_supply_raw"], "decimals": w["decimals"],
+            "ranked_rows_observed": ranked["rows_observed"], "rpc_rows_cap": ranked["rpc_rows_cap"],
+            "ranked_observed_balance": _exact_amount_share(
+                ranked["ranked_balance"]["amount_raw"], w["mint_supply_raw"],
+            ),
+            "unaccounted_supply_raw": ranked["unaccounted_supply_raw"],
+            "largest_observed_token_account": _exact_amount_share(largest_account, w["mint_supply_raw"]),
+            "authority_group_status": group["status"],
+            "authority_group_count": group["group_count"],
+            "authority_prefix_rows_requested": group["prefix_rows_requested"],
+            "authority_rows_matched": group["matched_rows_observed"],
+            "authority_rows_missing": group["missing_rows"],
+            "largest_observed_authority_group": None if observed_group is None
+            else _exact_amount_share(observed_group["amount_raw"], w["mint_supply_raw"]),
+        },
+        "token_account_addresses_disclosed": False,
+        "owner_authority_addresses_disclosed": False,
+        "beneficial_owners_verified": False, "full_holder_coverage": False,
+        "linked_wallets": None, "developer_concentration": None, "wallet_flow": None,
+        "mint_safety_assessed": False,
+        "new_execution": False, "deterministic_adapter_evaluated": True,
+        "model_provider_used": False, "qualification": False,
+        "decision": "blocked_no_authority",
+        "risk_approval": False, "paper_eligible": False,
+        "execution_allowed": False, "live_order_authority": False,
+    }
+
+
 def read_desk_evidence(root, identifier, *, task):
     """Read one allowlisted projection; reject bad tasks before opening anything."""
     if type(task) is not str or task not in _TASK_ROLES:
@@ -429,10 +512,14 @@ def main():
     onchain = parser.add_mutually_exclusive_group()
     onchain.add_argument("--onchain-rug-evidence", action="count", default=0)
     onchain.add_argument("--onchain-whale-evidence", action="count", default=0)
+    onchain.add_argument("--onchain-evidence-comparison", action="count", default=0)
     parser.add_argument("experiment_sha256", nargs="?")
     for option in ("mint-capture", "mint-sha256", "mint", "cluster", "source",
                    "largest-capture", "largest-sha256", "accounts-capture", "accounts-sha256"):
         parser.add_argument("--" + option, action=_Once)
+
+    parser.add_argument("--rug-evidence-sha256", action=_Once)
+    parser.add_argument("--whale-evidence-sha256", action=_Once)
     parser.add_argument("--evaluation-ms", type=int, action=_Once)
     parser.add_argument("--max-age-ms", type=int, action=_Once)
     args = parser.parse_args()
@@ -440,20 +527,24 @@ def main():
     mandatory = (args.mint_capture, args.mint_sha256, args.mint, args.cluster,
                  args.source, args.evaluation_ms, args.max_age_ms)
     optional = (args.largest_capture, args.largest_sha256, args.accounts_capture, args.accounts_sha256)
-    if args.onchain_rug_evidence or args.onchain_whale_evidence:
-        if (args.onchain_rug_evidence + args.onchain_whale_evidence != 1
-                or args.operational_capabilities
-                or (args.onchain_whale_evidence and args.largest_capture is None)
+    projection_pins = (args.rug_evidence_sha256, args.whale_evidence_sha256)
+    comparing = bool(args.onchain_evidence_comparison)
+    onchain_count = (args.onchain_rug_evidence + args.onchain_whale_evidence
+                     + args.onchain_evidence_comparison)
+    if onchain_count:
+        if (onchain_count != 1 or args.operational_capabilities
+                or ((args.onchain_whale_evidence or comparing) and args.largest_capture is None)
+                or (comparing and any(pin is None for pin in projection_pins))
+                or (not comparing and any(pin is not None for pin in projection_pins))
                 or any(field is not None for field in fields) or any(x is None for x in mandatory)
                 or (args.largest_capture is None) != (args.largest_sha256 is None)
                 or (args.accounts_capture is None) != (args.accounts_sha256 is None)
                 or (args.accounts_capture is not None and args.largest_capture is None)):
             parser.error("invalid Solana evidence options")
         try:
-            evaluator = read_whale_evidence if args.onchain_whale_evidence else read_rug_evidence
-            result = evaluator(
-                _read_local_capture(args.mint_capture), expected_mint_sha256=args.mint_sha256,
-                expected_mint=args.mint, expected_cluster=args.cluster, expected_source=args.source,
+            options = dict(
+                expected_mint_sha256=args.mint_sha256, expected_mint=args.mint,
+                expected_cluster=args.cluster, expected_source=args.source,
                 evaluation_ms=args.evaluation_ms, max_age_ms=args.max_age_ms,
                 largest_capture=None if args.largest_capture is None
                 else _read_local_capture(args.largest_capture),
@@ -462,11 +553,20 @@ def main():
                 expected_largest_sha256=args.largest_sha256,
                 expected_accounts_sha256=args.accounts_sha256,
             )
+            mint = _read_local_capture(args.mint_capture)
+            if comparing:
+                result = read_onchain_comparison(
+                    mint, expected_rug_evidence_sha256=args.rug_evidence_sha256,
+                    expected_whale_evidence_sha256=args.whale_evidence_sha256, **options,
+                )
+            else:
+                evaluator = read_whale_evidence if args.onchain_whale_evidence else read_rug_evidence
+                result = evaluator(mint, **options)
         except (ValueError, OSError):
             parser.error("pinned local on-chain evidence unavailable")
         print(canonical(result))
         return
-    if any(x is not None for x in mandatory + optional):
+    if any(x is not None for x in mandatory + optional + projection_pins):
         parser.error("capture options require the dedicated on-chain evidence route")
     if args.operational_capabilities:
         if any(field is not None for field in fields):
