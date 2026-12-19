@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -171,6 +172,57 @@ void main() {
               as List<PineWitnessTrend>;
 
       await _capture(tester, figure, '$language-390-candles');
+      final semantics = tester.ensureSemantics();
+      try {
+        final inspectionRuler = key('pine-witness-rulers');
+        final inspectionLegend = key('compact-chart-ohlc-legend');
+        final region = tester.getRect(inspectionRuler);
+        await tester.longPressAt(
+            region.topLeft + Offset(region.width * .58, region.height * .54));
+        await tester.pumpAndSettle();
+        final inspected = tester.widget<CustomPaint>(inspectionLegend).painter!
+            as PineWitnessLegendPainter;
+        final description = inspected
+            .semanticsBuilder!(tester.getSize(inspectionLegend))
+            .single
+            .properties
+            .label!;
+        expect(
+            description, contains(ar ? 'الشمعة المحددة' : 'Inspected candle'));
+        // CustomPainter semantics are native child nodes, not Widgets.
+        // Traverse the actual semantics tree rather than searching Elements.
+        final rootNode = tester.binding.renderViews.single.owner!
+            .semanticsOwner!.rootSemanticsNode!;
+        final matches = <SemanticsNode>[];
+        void visit(SemanticsNode node) {
+          if (node.getSemanticsData().label.contains(description))
+            matches.add(node);
+          node.visitChildren((child) {
+            visit(child);
+            return true;
+          });
+        }
+
+        visit(rootNode);
+        expect(matches, hasLength(1));
+        final candles = tester.widget<PineViewportGesturePane>(pane).candles;
+        final chosen =
+            candles.indexWhere((candle) => identical(candle, inspected.candle));
+        expect(chosen, inInclusiveRange(0, 34));
+        expect(
+            description,
+            contains(DateTime.fromMillisecondsSinceEpoch(
+                    1700000000000 + chosen * 300000,
+                    isUtc: true)
+                .toIso8601String()));
+        expect(
+            description,
+            contains(inspected.scale
+                .axisLabel(inspected.candle.close, inspected.chrome.digits)));
+        await _capture(tester, figure, '$language-390-semantic-inspection');
+      } finally {
+        semantics.dispose();
+      }
       await tools();
       await tap(find.text(ar ? 'نص ثابت على الشاشة' : 'Anchored text'));
       final ruler = find.byKey(const ValueKey('pine-witness-rulers'));
@@ -183,6 +235,24 @@ void main() {
       final protected = PineWitnessLegendPainter.compactBandHeight(
           plotHeight, legendPainter.volume != null);
       expect(protected, greaterThan(0));
+      final summary =
+          legendPainter.semanticsBuilder!(tester.getSize(legend)).single;
+      expect(summary.key, const ValueKey('preview34-ohlc-inspection-semantic'));
+      expect(summary.rect.height, protected);
+      expect(summary.properties.textDirection,
+          ar ? TextDirection.rtl : TextDirection.ltr);
+      expect(summary.properties.label,
+          contains(ar ? 'أحدث شمعة متاحة' : 'Latest available candle'));
+      expect(
+          summary.properties.label,
+          contains(DateTime.fromMillisecondsSinceEpoch(
+                  1700000000000 + 35 * 300000,
+                  isUtc: true)
+              .toIso8601String()));
+      expect(
+          summary.properties.label,
+          contains(legendPainter.scale.axisLabel(
+              legendPainter.candle.close, legendPainter.chrome.digits)));
       Future<void> fast(double x, double y) async {
         await tester.tapAt(
             bounds.topLeft + Offset(x * bounds.width, y * bounds.height));

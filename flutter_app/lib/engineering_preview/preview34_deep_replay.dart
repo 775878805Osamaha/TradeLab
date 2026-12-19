@@ -289,6 +289,21 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     });
   }
 
+  int? get _recoverableClose {
+    if (_visible || _rows.isEmpty || _busy || _target == null) return null;
+    final lastVerified = _rows.last.closeUtcMs;
+    // A retry of that exact close already has its own action.
+    return lastVerified != _target ? lastVerified : null;
+  }
+
+  void _recoverLastVerified() {
+    final close = _recoverableClose;
+    if (close == null || !_foreground || _retiring || _choosing) return;
+    // Do not reveal cached candles from before an incomplete rewind.
+    // The old UTC close is only a target for a new verified read.
+    unawaited(_seek(close));
+  }
+
   Future<void> _pickDate({bool reopen = false, bool playbackStop = false}) async {
     if (!_foreground || _choosing || _busy || _retiring) return;
     final driver = widget.driver;
@@ -406,8 +421,14 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       if (_reopenFailed) return l('لم تُفتح نقطة موثّقة', 'No verified checkpoint reopened');
       if (_saving) return l('جارٍ حفظ النقطة…', 'Saving checkpoint…');
       if (_busy) return l('جارٍ التحقق من الموضع…', 'Verifying Replay position…');
-      if (_failed) return l('تعذّر الانتقال · الموضع السابق الموثّق',
-          'Seek failed · showing the last verified position');
+      if (_failed) {
+        if (position == null) {
+          return l('تعذّر التحقق · لا شموع معروضة',
+            'Seek failed · no candles shown');
+        }
+        return l('تعذّر الانتقال · الموضع السابق الموثّق',
+            'Seek failed · showing the last verified position');
+      }
       if (_playing) return l('قيد التشغيل', 'Playing');
       if (position == null) return l('بانتظار اختيار البداية', 'Choose a start');
       if (_playbackStop != null && position >= _playbackStop!) {
@@ -729,6 +750,27 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                     ],
                   ],
                 ),
+              if (_recoverableClose case final close?) ...[
+                PreviewAction(
+                  key: const Key('preview34-replay-recover-verified'),
+                  icon: Icons.history,
+                  label: l('أعد التحقق من آخر إغلاق موثّق',
+                      'Reverify last displayed close'),
+                  showLabel: true,
+                  onPressed: _foreground && !_retiring
+                      ? _recoverLastVerified : null,
+                ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 10, 4),
+                  child: Text(
+                    l('هدف الاستعادة: ${comparisonUtc(close)} UTC',
+                        'Recovery target: ${comparisonUtc(close)} UTC'),
+                    key: const Key('preview34-replay-recovery-target'),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: PreviewPalette.of(context).muted),
+                  ),
+                ),
+              ],
               if (compareAction != null) Center(child: compareAction),
             ]);
           }),

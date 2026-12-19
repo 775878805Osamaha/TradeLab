@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsProperties;
 
 import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
@@ -194,6 +195,8 @@ final class PineWitnessLegendPainter extends CustomPainter {
     this.volume,
     this.colors, {
     this.compact = false,
+    this.inspectionDescription,
+    this.inspectionDirection = TextDirection.ltr,
   });
   final PineViewportWitnessChrome chrome;
   final TradeCandle candle;
@@ -201,6 +204,33 @@ final class PineWitnessLegendPainter extends CustomPainter {
   final double? volume;
   final ColorScheme colors;
   final bool compact;
+
+  final String? inspectionDescription;
+  final TextDirection inspectionDirection;
+
+  @override
+  SemanticsBuilderCallback? get semanticsBuilder {
+    final label = inspectionDescription;
+    if (!compact || label == null) return null;
+    return (size) {
+      final height = compactBandHeight(size.height, volume != null);
+      if (height == 0 || size.width <= 0) return const [];
+      return [CustomPainterSemantics(
+        key: const ValueKey('preview34-ohlc-inspection-semantic'),
+        rect: Rect.fromLTWH(0, 0, size.width, height),
+        properties: SemanticsProperties(
+          label: label,
+          textDirection: inspectionDirection,
+        ),
+      )];
+    };
+  }
+
+  @override
+  bool shouldRebuildSemantics(covariant PineWitnessLegendPainter old) =>
+      inspectionDescription != old.inspectionDescription ||
+      inspectionDirection != old.inspectionDirection ||
+      compact != old.compact || (volume != null) != (old.volume != null);
 
   /// A dedicated band in the autoscaled plot, with a separate hit-free chrome.
   /// Its layout is independent of price/volume magnitude and text direction.

@@ -205,6 +205,31 @@ jobs:
             test/pine_chart_surface_ownership_test.dart test/pine_guided_inputs_test.dart \
             test/pine_viewport_bookmark_availability_test.dart test/pine_viewport_bookmark_codec_test.dart test/pine_viewport_bookmark_flow_test.dart \
             test/pine_gesture_inertia_lifecycle_test.dart test/pine_local_completion_test.dart test/preview34_market_snapshot_test.dart
+      - name: Verify Replay recovery and actual candle accessibility in Preview
+        env:
+          TRADELAB_REPLAY_RECOVERY_FONTS: /usr/share/fonts/truetype/noto
+          TRADELAB_REPLAY_RECOVERY_RENDER: ${{ runner.temp }}/replay-recovery-synthetic
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir "$TRADELAB_REPLAY_RECOVERY_RENDER"
+          export TRADELAB_DRAWING_LABELS_FULL_RENDER="$RUNNER_TEMP/replay-candle-inspection"
+          export TRADELAB_DRAWING_LABELS_FONT_DIR="$TRADELAB_REPLAY_RECOVERY_FONTS"
+          flutter test --concurrency=1 test/preview34_replay_recovery_journey_test.dart test/preview34_drawing_legend_collision_test.dart
+          for lang in ar en; do
+            test -s "$TRADELAB_REPLAY_RECOVERY_RENDER/$lang-failed-rewind.png"
+            test -s "$TRADELAB_REPLAY_RECOVERY_RENDER/$lang-reverified-close.png"
+            cp "$TRADELAB_DRAWING_LABELS_FULL_RENDER/$lang-390-semantic-inspection.png" "$TRADELAB_REPLAY_RECOVERY_RENDER/"
+          done
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_REPLAY_RECOVERY_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+          printf '%s\n' '{"source":"synthetic_replay_and_chart_fixtures","renderer":"Flutter test on Linux","android_verified":false}' > "$TRADELAB_REPLAY_RECOVERY_RENDER/evidence.json"
+      - name: Publish Replay recovery screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-recovery-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/replay-recovery-synthetic/
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify chart style, drawing storage, and cTrader owner entry without building APK
         run: |
           export TRADELAB_ACCOUNT_EVIDENCE="$RUNNER_TEMP/product-owner-status"

@@ -17,6 +17,7 @@ import '../engineering_preview/preview34_ui.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/drawing_anchor_step.dart';
 import '../data/tradelab_data.dart';
+import 'pine_inspection_description.dart';
 import 'pine_viewport_witness_chrome.dart';
 import 'pine_chart_adapter.dart' show PineChartCandle;
 import 'pine_raw_drawing_magnet.dart';
@@ -3932,6 +3933,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           valueListenable: _inspection,
                           builder: (_, inspection, __) {
                             var index = count - 1;
+                            var inspected = false;
                             if (inspection != null &&
                                 inspection.index >= 0 &&
                                 inspection.index < count) {
@@ -3943,13 +3945,29 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                               if ((Offset.zero & plotSize)
                                   .contains(Offset(x, y))) {
                                 index = inspection.index;
+                                inspected = true;
                               }
                             }
+                            final bar = widget.candles[index];
+                            final arabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
+                            String price(double value) => legendScale.axisLabel(value, chrome.digits);
                             return CustomPaint(
                               key: const ValueKey('compact-chart-ohlc-legend'),
                               painter: PineWitnessLegendPainter(
-                                chrome, widget.candles[index], legendScale,
+                                chrome, bar, legendScale,
                                 volumes?[index], colors, compact: true,
+                                inspectionDirection: arabic ? TextDirection.rtl : TextDirection.ltr,
+                                inspectionDescription: pineInspectionDescription(
+                                  arabic: arabic,
+                                  index: index,
+                                  revealedCount: count,
+                                  revealedOpenUtcMs: _axisTimes,
+                                  inspected: inspected,
+                                  open: price(bar.open),
+                                  high: price(bar.high),
+                                  low: price(bar.low),
+                                  close: price(bar.close),
+                                ),
                               ),
                             );
                           },
