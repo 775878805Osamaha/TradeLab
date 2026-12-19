@@ -1,12 +1,25 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:tradelab_flutter/data/market_api.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/paper/paper_journal_controller.dart';
 import 'package:tradelab_flutter/paper/paper_journal_store.dart';
 import 'package:tradelab_flutter/paper/paper_ledger.dart';
 
 import 'paper_desk_execution_test.dart' show TestFeed, btc, plan;
+
+final class _BlockingFeed extends TestFeed {
+  final started = Completer<void>();
+
+  @override
+  Future<MarketQuote> fetch(TradeSymbol symbol) {
+    started.complete();
+    return super.fetch(symbol);
+  }
+}
 
 void main() {
   sqfliteFfiInit();
@@ -114,6 +127,62 @@ void main() {
       await expectLater(reduce('same-quote', .25), throwsStateError);
       feed.now += 1000;
       expect((await reduce('new-quote', .25)).remainingQuantity, .25);
+    });
+  });
+
+  test('break-even rechecks the confirmation and ledger revision at commit',
+      () async {
+    await session((service) async {
+      final ticket = await open(service);
+      final originalStop = (await service.deskHistory()).first.stopPrice;
+      expect(originalStop, 98);
+      feed.now += 1000;
+      await expectLater(
+        service.raiseDeskStopToBreakEven(ticketId: ticket, expectedStop: 97),
+        throwsStateError,
+      );
+      Future<void> raced({required bool retire}) async {
+        final release = Completer<void>();
+        final held = _BlockingFeed()
+          ..now = feed.now
+          ..bid = 102
+          ..ask = 102.05
+          ..pending = release.future;
+        final scoped = PaperTradeService(
+          quotes: held,
+          journal: service.journal,
+          nowMs: () => held.now,
+        );
+        var confirmed = true;
+        final result = scoped.raiseDeskStopToBreakEven(
+          ticketId: ticket,
+          expectedStop: originalStop,
+          stillConfirmed: () => confirmed,
+        );
+        final rejected = expectLater(result, throwsStateError);
+        await held.started.future.timeout(const Duration(seconds: 5));
+        if (retire) {
+          confirmed = false;
+        } else {
+          await service.journal.add(LedgerEntry(
+            id: 0,
+            accountKey: 'local:guest',
+            kind: LedgerKind.deposit,
+            timestampMs: feed.now,
+            amount: 25,
+          ));
+        }
+        release.complete();
+        await rejected;
+      }
+
+      await raced(retire: false);
+      await raced(retire: true);
+      expect((await service.deskHistory()).first.stopPrice, originalStop);
+      expect(
+          (await service.deskAudit())
+              .where((e) => e.event == 'break_even_stop'),
+          isEmpty);
     });
   });
 

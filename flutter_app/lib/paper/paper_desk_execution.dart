@@ -51,6 +51,7 @@ final class DeskPaperDecision {
     this.entryPrice,
     this.exitPrice,
     this.positionId,
+    this.stopPrice,
     this.reviewBookSha256,
     this.executionBookSha256,
   });
@@ -58,7 +59,7 @@ final class DeskPaperDecision {
   final DeskPaperState state;
   final DeskPaperReason reason;
   final int createdAtMs;
-  final double? entryPrice, exitPrice;
+  final double? entryPrice, exitPrice, stopPrice;
   final int? positionId;
   final String? reviewBookSha256, executionBookSha256;
 }

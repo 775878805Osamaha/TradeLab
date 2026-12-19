@@ -501,10 +501,12 @@ jobs:
             test/paper_journal_audit_test.dart \
             test/paper_trade_service_test.dart
       - name: Verify isolated Desk veto, execution and Arabic and English recovery without APK
-        run: flutter test --concurrency=1 test/paper_desk_execution_test.dart test/paper_desk_position_ops_test.dart test/preview34_quant_paper_desk_test.dart
+        run: flutter test --concurrency=1 test/paper_desk_execution_test.dart test/paper_desk_position_ops_test.dart test/preview34_quant_paper_desk_test.dart test/preview34_quant_model_providers_test.dart
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify Flutter to CPython Desk journey on Linux (synthetic archive)
+        run: bash tool/engineering_preview/verify_quant_desk_bridge.sh
       - name: Install pinned image comparator dependency
         run: python -m pip install 'Pillow==12.2.0'
       - name: Render bilingual narrow market rows in separate worktrees

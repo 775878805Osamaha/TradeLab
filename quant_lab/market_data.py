@@ -23,6 +23,7 @@ FRAMES = dict(zip(
 ))
 BINANCE_FRAMES = frozenset(FRAMES) - {"2m", "4m", "10m"}
 BINANCE_FORMAT = "binance_klines_csv"
+BINANCE_ARCHIVE_WINDOW = "binance_sealed_ohlcv_csv"
 NORMALIZED_FORMAT = "normalized_ohlcv_csv"
 COLUMNS = ("timestamp", "close_time", "open", "high", "low", "close", "volume")
 NUMBER = re.compile(r"[0-9]{1,24}(?:\.[0-9]{1,24})?")
@@ -185,12 +186,23 @@ def _load_dataset_snapshot(manifest_bytes, read_data) -> Dataset:
     archive_bounds = None
     unit = None
     if provider == "binance":
-        valid_fields |= {"timestamp_unit"}
         if not re.fullmatch(r"[A-Z0-9]{5,24}", symbol) or frame not in BINANCE_FRAMES:
             raise ValueError("unsupported Binance Spot symbol syntax or timeframe")
-        if form != BINANCE_FORMAT or m.get("timestamp_unit") not in ("ms", "us"):
-            raise ValueError("Binance requires native Spot archive CSV and timestamp_unit ms/us")
-        unit = 1000 if m["timestamp_unit"] == "ms" else 1
+        if form == BINANCE_FORMAT:
+            valid_fields |= {"timestamp_unit"}
+            if m.get("timestamp_unit") not in ("ms", "us"):
+                raise ValueError("Binance requires timestamp_unit ms/us")
+            unit = 1000 if m["timestamp_unit"] == "ms" else 1
+        elif form == BINANCE_ARCHIVE_WINDOW:
+            # Structural audit only. A manifest supplied to this parser cannot
+            # authenticate itself; the bridge independently mounts sealed data.
+            valid_fields |= {"archive_sha256"}
+            if (not isinstance(m.get("archive_sha256"), str)
+                    or not HASH.fullmatch(m["archive_sha256"]) or tick is None
+                    or source_uri is not None):
+                raise ValueError("sealed OHLCV snapshot requires archive pin and tick size")
+        else:
+            raise ValueError("unsupported Binance Spot CSV format")
         if source_uri and urlsplit(source_uri).hostname == "data.binance.vision":
             folder = rf"/klines/{symbol}/{frame}/{symbol}-{frame}-"
             pattern = r"/data/spot/(daily|monthly)" + folder + r"(\d{4}-\d{2})(-\d{2})?\.zip"
@@ -203,7 +215,10 @@ def _load_dataset_snapshot(manifest_bytes, read_data) -> Dataset:
                 else (archive_start.replace(day=28) + timedelta(days=4)).replace(day=1)
             )
             archive_bounds = (archive_start, archive_end)
-        scope = {"market": "spot", "volume_basis": "base_asset", "timestamp_unit": m["timestamp_unit"]}
+        scope = {"market": "spot", "volume_basis": "base_asset",
+                 "timestamp_unit": m.get("timestamp_unit", "iso8601")}
+        if form == BINANCE_ARCHIVE_WINDOW:
+            scope["archive_sha256"] = m["archive_sha256"]
     elif provider == "ctrader":
         valid_fields |= {"account_scope", "server", "symbol_id", "price_basis", "contract_size", "sessions"}
         if form != NORMALIZED_FORMAT or tick is None:
@@ -232,7 +247,7 @@ def _load_dataset_snapshot(manifest_bytes, read_data) -> Dataset:
         raise ValueError("input SHA-256 does not match manifest")
 
     rows = csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
-    if form == NORMALIZED_FORMAT and tuple(next(rows, ())) != COLUMNS:
+    if form in (NORMALIZED_FORMAT, BINANCE_ARCHIVE_WINDOW) and tuple(next(rows, ())) != COLUMNS:
         raise ValueError("normalized CSV columns must be: " + ",".join(COLUMNS))
     bars = []
     si = 0
@@ -253,8 +268,8 @@ def _load_dataset_snapshot(manifest_bytes, read_data) -> Dataset:
                     raise ValueError("normalized CSV requires exactly seven fields")
                 t, end = map(_iso, row[:2])
                 vals = row[2:]
-                if t < EPOCH or end != t + step:
-                    raise ValueError("cTrader close must be exclusive and on the declared timeframe")
+                if t < EPOCH or end != t + step or (form == BINANCE_ARCHIVE_WINDOW and (t - EPOCH) % step):
+                    raise ValueError("close must be exclusive and on the declared timeframe")
             if end > extracted:
                 raise ValueError("unclosed candle after extraction cutoff")
             if expected_next is not None and t != expected_next:

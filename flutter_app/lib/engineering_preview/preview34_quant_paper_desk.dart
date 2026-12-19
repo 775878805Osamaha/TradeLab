@@ -40,6 +40,9 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   bool _portfolioOpen = false, _reductionOpen = false;
   final _pendingReductions = <String, ({String id, double amount})>{};
   DeskPartialExit? _lastReduction;
+  bool _breakEvenOpen = false;
+  int _confirmationEpoch = 0;
+  double? _lastBreakEven;
   int _haltRevision = 0;
   double? _funded;
   bool? _halted;
@@ -66,6 +69,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
     if (state != AppLifecycleState.resumed) {
+      _confirmationEpoch++;
       setState(() => _prepared = null);
     } else if (!_current) {
       setState(() => _prepared = null);
@@ -92,6 +96,12 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     if (!_current) return;
     setState(() {
       if (scope == _haltRevision && !_halting) _halted = halted;
+      final activeDecision = _last;
+      if (activeDecision != null) {
+        final currentDecision =
+            rows.where((item) => item.id == activeDecision.id).firstOrNull;
+        if (currentDecision != null) _last = currentDecision;
+      }
       _history = List.unmodifiable(rows.take(_historyPageSize));
       _historyHasOlder = rows.length > _historyPageSize;
       _historyIsLatest = before == null;
@@ -254,6 +264,66 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     }
   }
 
+  Future<void> _raiseBreakEven(DeskPaperDecision row) async {
+    final priorStop = row.stopPrice;
+    if (!_current || _busy || _unavailable || _breakEvenOpen ||
+        priorStop == null) {
+      return;
+    }
+    final epoch = _confirmationEpoch;
+    bool validVisit() => _current && epoch == _confirmationEpoch;
+    _breakEvenOpen = true;
+    try {
+      final confirmed = await showPreviewPanel<bool>(
+        context,
+        _l('رفع الوقف إلى التعادل', 'Raise stop to break-even'),
+        Builder(builder: (panelContext) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(_l(
+                  'يُراجع أحدث سعر مؤهّل لمركز ${row.symbol} ويحسب تعادلًا يشمل الرسوم. هذا تعديل لحدّ التفعيل، وليس ضمانًا لسعر الخروج.',
+                  'Review a fresh eligible quote for ${row.symbol} and include fees in break-even. This adjusts the trigger, not a guaranteed exit price.',
+                )),
+                const SizedBox(height: 8),
+                PreviewAction(
+                  key: const Key('quant-paper-break-even-confirm'),
+                  icon: Icons.check,
+                  label: _l('أكّد تعديل الوقف', 'Confirm stop adjustment'),
+                  showLabel: true,
+                  selected: true,
+                  onPressed: () {
+                    if (ModalRoute.of(panelContext)?.isCurrent == true) {
+                      Navigator.pop(panelContext, true);
+                    }
+                  },
+                ),
+              ],
+            ),
+          );
+        }),
+        fitContent: true,
+        waitForDismissal: true,
+      );
+      if (!validVisit() || confirmed != true || _busy || _unavailable) return;
+      await _run(() async {
+        setState(() => _lastBreakEven = null);
+        final value = await widget.service.raiseDeskStopToBreakEven(
+          ticketId: row.id,
+          expectedStop: priorStop,
+          stillConfirmed: validVisit,
+        );
+        if (!validVisit()) return;
+        await _read();
+        if (validVisit()) setState(() => _lastBreakEven = value);
+      });
+    } finally {
+      _breakEvenOpen = false;
+    }
+  }
+
   Future<void> _showPortfolio() async {
     if (!_current || _portfolioOpen) return;
     _portfolioOpen = true;
@@ -345,6 +415,14 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                                   'commit' => _l('تأكيد التنفيذ الافتراضي',
                                       'Paper execution confirmation'),
                                   'exit' => _l('فحص الخروج', 'Exit check'),
+                                  'break_even_stop' => _l(
+                                    'تعديل الوقف إلى التعادل',
+                                    'Break-even stop adjusted',
+                                  ),
+                                  'partial_exit' => _l(
+                                    'إغلاق جزئي افتراضي',
+                                    'Simulated partial close',
+                                  ),
                                   'kill_enabled' => _l('تفعيل الإيقاف العام',
                                       'Global stop enabled'),
                                   'kill_disabled' => _l('تعطيل الإيقاف العام',
@@ -486,6 +564,13 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                 Text('${_l('الدخول', 'Entry')}: $entry USDT'),
               if (row.exitPrice case final exit?)
                 Text('${_l('الخروج', 'Exit')}: $exit USDT'),
+              if (row.state == DeskPaperState.opened && row.stopPrice != null)
+                Text(
+                  key: history
+                      ? ValueKey('quant-paper-stop-price-${row.id}')
+                      : const Key('quant-paper-current-stop-price'),
+                  '${_l('مستوى الوقف', 'Stop trigger')}: ${row.stopPrice!.toStringAsPrecision(10)} USDT',
+                ),
             ],
           ),
         SelectionArea(
@@ -510,6 +595,16 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
             showLabel: true,
             onPressed:
                 _busy || !_current ? null : () => unawaited(_checkExit(row.id)),
+          ),
+        if (history && row.state == DeskPaperState.opened && row.stopPrice != null)
+          PreviewAction(
+            key: ValueKey('quant-paper-break-even-${row.id}'),
+            label: _l('ارفع الوقف إلى التعادل', 'Raise stop to break-even'),
+            icon: Icons.shield_outlined,
+            showLabel: true,
+            onPressed: _busy || !_current || _unavailable
+                ? null
+                : () => unawaited(_raiseBreakEven(row)),
           ),
         if (history && row.state == DeskPaperState.opened)
           PreviewAction(
@@ -772,6 +867,17 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                         _title(
                           _l('سجل التذاكر المحلية', 'Local ticket journal'),
                         ),
+                        if (_lastBreakEven case final adjustment?)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              key: const Key('quant-paper-break-even-receipt'),
+                              _l(
+                                'مستوى وقف التعادل: ${adjustment.toStringAsPrecision(10)} USDT.',
+                                'Break-even stop trigger: ${adjustment.toStringAsPrecision(10)} USDT.',
+                              ),
+                            ),
+                          ),
                         if (_lastReduction case final reduction?)
                           Semantics(
                             liveRegion: true,

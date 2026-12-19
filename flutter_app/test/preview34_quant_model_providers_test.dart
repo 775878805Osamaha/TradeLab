@@ -1,0 +1,195 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_model_providers.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+
+class _LoopbackFixture extends HttpOverrides {
+  _LoopbackFixture(this.port);
+  final int port;
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)
+        ..connectionFactory = (uri, proxyHost, proxyPort) {
+          expect(uri.scheme, 'http');
+          expect(uri.host, '127.0.0.1');
+          expect(uri.port, 11434);
+          expect(proxyHost, isNull);
+          expect(proxyPort, isNull);
+          return Socket.startConnect(InternetAddress.loopbackIPv4, port);
+        };
+}
+
+void main() {
+  final visual = Platform.environment['TRADELAB_PROVIDER_RENDER'];
+  if (visual != null) {
+    for (final language in ['ar', 'en']) {
+      testWidgets('captures the honest offline provider surface in $language',
+          (tester) async {
+        tester.view.physicalSize = const Size(393, 852);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        for (final entry
+            in {'ar': 'QUANT_AR_FONT', 'en': 'QUANT_EN_FONT'}.entries) {
+          final path = Platform.environment[entry.value];
+          if (path == null) fail('Set ${entry.value} to render evidence');
+          await (FontLoader('provider-${entry.key}')
+                ..addFont(Future.value(
+                    ByteData.sublistView(File(path).readAsBytesSync()))))
+              .load();
+        }
+        final key = GlobalKey();
+        await tester.pumpWidget(MaterialApp(
+          locale: Locale(language),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: preview34Theme(
+            language == 'ar' ? Brightness.light : Brightness.dark,
+            fontFamily: 'provider-$language',
+            fontFamilyFallback: const ['provider-en', 'provider-ar'],
+          ),
+          home: RepaintBoundary(
+            key: key,
+            child: Preview34QuantModelProviderScreen(
+                checkLocal: () async => QuantOllamaProbeResult(
+                    QuantOllamaProbeStatus.unavailable,
+                    const Duration(milliseconds: 25),
+                    DateTime.utc(2026, 12, 20))),
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('quant-ollama-check')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.runAsync(() async {
+          final boundary =
+              key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final bytes =
+                await image.toByteData(format: ui.ImageByteFormat.png);
+            File('$visual/providers-linux-$language.png').writeAsBytesSync(
+                bytes!.buffer
+                    .asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      });
+    }
+  }
+
+  test('strictly admits bounded model names without exposing payload fields',
+      () {
+    expect(
+      QuantOllamaProbe.parseModelIndex(
+          '{"models":[{"name":"z:latest"},{"name":"llama3.2:1b"},{"name":"z:latest"}]}'),
+      ['llama3.2:1b', 'z:latest'],
+    );
+    for (final bad in [
+      '{}',
+      '{"models":{}}',
+      '{"models":[{"model":"other"}]}',
+      '{"models":[{"name":"a\\n"}]}',
+      '{"models":[{"name":"../a"}]}',
+      '{"models":[{"name":"<html>"}]}',
+    ]) {
+      expect(
+          () => QuantOllamaProbe.parseModelIndex(bad), throwsFormatException);
+    }
+  });
+
+  test(
+      'only GETs fixed loopback model index and rejects redirects and size overflow',
+      () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final seen = <String>[];
+    var mode = 0;
+    server.listen((request) async {
+      seen.add('${request.method} ${request.uri}');
+      expect(request.headers.value(HttpHeaders.authorizationHeader), isNull);
+      if (mode == 1) {
+        request.response
+          ..statusCode = HttpStatus.found
+          ..headers.set(HttpHeaders.locationHeader, '/must-not-follow');
+      } else if (mode == 2) {
+        request.response.write(' ' * 65537);
+      } else {
+        request.response.write('{"models":[{"name":"llama3.2:1b"}]}');
+      }
+      await request.response.close();
+    });
+    const probe = QuantOllamaProbe();
+    Future<QuantOllamaProbeResult> check() =>
+        HttpOverrides.runWithHttpOverrides(
+            probe.check, _LoopbackFixture(server.port));
+    final ok = await check();
+    expect(ok.status, QuantOllamaProbeStatus.available);
+    expect(ok.models, ['llama3.2:1b']);
+    mode = 1;
+    expect((await check()).status, QuantOllamaProbeStatus.rejected);
+    mode = 2;
+    expect((await check()).status, QuantOllamaProbeStatus.invalid);
+    expect(seen, List.filled(3, 'GET /api/tags'));
+  });
+
+  testWidgets('English dark panel checks only on tap and labels probe limits',
+      (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: preview34Theme(Brightness.dark),
+      home: Preview34QuantModelProviderScreen(checkLocal: () async {
+        calls++;
+        return QuantOllamaProbeResult(
+          QuantOllamaProbeStatus.available,
+          const Duration(milliseconds: 2),
+          DateTime.utc(2026),
+          models: const ['llama3.2:1b'],
+        );
+      }),
+    ));
+    expect(calls, 0);
+    expect(find.text('Model providers'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quant-ollama-check')));
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect(find.text('Model list verified'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quant-ollama-inspect')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('llama3.2:1b'));
+    await tester.pumpAndSettle();
+    expect(find.text('llama3.2:1b'), findsOneWidget);
+    expect(find.textContaining('does not verify inference'), findsOneWidget);
+  });
+
+  testWidgets('Arabic light panel displays an actual failed check as a failure',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: preview34Theme(Brightness.light),
+      home: Preview34QuantModelProviderScreen(
+        checkLocal: () async => QuantOllamaProbeResult(
+          QuantOllamaProbeStatus.unavailable,
+          Duration.zero,
+          DateTime.utc(2026),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('مزودو النماذج'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quant-ollama-check')));
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر الاتصال بـOllama المحلي'), findsOneWidget);
+    expect(find.byKey(const ValueKey('quant-ollama-inspect')), findsNothing);
+  });
+}

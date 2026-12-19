@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../pine_runtime/pine_workspace.dart';
 import '../widgets/trade_design_system.dart';
 import 'preview34_ui.dart';
+import 'preview34_quant_agent_run.dart';
 import 'preview34_quant_native_report_store.dart';
 import 'preview_deep_backtest.dart';
 
@@ -399,6 +400,25 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
               PreviewDeepEquityCurve(
                 key: const Key('quant-native-same-run-curve'),
                 points: broker.equityCurve,
+              ),
+            if (_status == 'saved' && selected != null &&
+                report.marketProvenance?.valid == true)
+              PreviewAction(
+                key: const Key('quant-native-open-agent-run'),
+                label: l('بحث الوكلاء على هذا النطاق', 'Agent research for this range'),
+                icon: Icons.groups_outlined,
+                showLabel: true,
+                onPressed: !_active || _busy ? null : () {
+                  bool owns() => _active && identical(_selected, selected) &&
+                      identical(_report, report);
+                  unawaited(Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => Preview34QuantAgentRun(
+                      script: selected, window: report.window,
+                      archiveHash: report.marketProvenance!.archiveSha256, symbol: widget.symbol,
+                      interval: widget.interval, current: owns,
+                    ),
+                  )));
+                },
               ),
             PreviewAction(
               key: const Key('quant-native-market-provenance'),

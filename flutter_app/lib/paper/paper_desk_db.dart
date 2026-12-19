@@ -92,6 +92,7 @@ DeskPaperDecision _deskDecision(Map<String, Object?> row) => DeskPaperDecision(
       positionId: row['position_id'] as int?,
       entryPrice: (row['entry_price'] as num?)?.toDouble(),
       exitPrice: (row['exit_price'] as num?)?.toDouble(),
+      stopPrice: (row['stop'] as num?)?.toDouble(),
       reviewBookSha256: row['review_book_sha256'] as String?,
       executionBookSha256: row['execution_book_sha256'] as String?,
     );

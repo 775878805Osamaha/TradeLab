@@ -49,7 +49,7 @@ void main() {
   final motion = Platform.environment['TRADELAB_DESK_PAPER_MOTION'];
   for (final locale in ['ar', 'en']) {
     testWidgets(
-        '$locale Quant Desk → fund → reject → review → confirm → mark → halt → reduce → exit → reopen',
+        '$locale Quant Desk → fund → reject → review → confirm → mark → halt → break-even → reduce → exit → reopen',
         (tester) async {
       final folder = Directory.systemTemp.createTempSync('tradelab-desk-ui-');
       final factory = databaseFactoryFfi;
@@ -293,6 +293,45 @@ void main() {
       fixture.now += 1000;
       fixture.ask = 106.1;
       fixture.bid = 106.0;
+      final originalStop = position.stopPrice;
+      expect(originalStop, 96);
+      final breakEvenKey = 'quant-paper-break-even-${position.id}';
+      await tap(breakEvenKey);
+      await until(() => enabled('quant-paper-break-even-confirm'));
+      final beforeCancel = fixture.calls;
+      await closePanel();
+      expect(fixture.calls, beforeCancel);
+      expect(
+        (await tester.runAsync(() => service.deskHistory()))!
+            .singleWhere((row) => row.id == position.id).stopPrice,
+        originalStop,
+      );
+
+      await tap(breakEvenKey);
+      await tap('quant-paper-break-even-confirm');
+      await until(() => by('quant-paper-break-even-receipt').evaluate().isNotEmpty);
+      final breakEven = (await tester.runAsync(() => service.deskHistory()))!
+          .singleWhere((row) => row.id == position.id).stopPrice;
+      expect(breakEven, closeTo((100 + .05 / .5) / .999, 1e-10));
+      final shown = breakEven!.toStringAsPrecision(10);
+      final summaryStop = by('quant-paper-current-stop-price');
+      final durableStop = by('quant-paper-stop-price-${position.id}');
+      final deskScroll = find.descendant(
+          of: by('quant-paper-desk'), matching: find.byType(Scrollable)).first;
+      Future<String?> readStop(Finder field, double step) async {
+        await tester.scrollUntilVisible(field, step, scrollable: deskScroll);
+        await tester.pumpAndSettle();
+        return tester.widget<Text>(field).data;
+      }
+
+      // ListView virtualizes the two cards. Inspect each laid-out card via
+      // scrolling rather than waiting for both to exist in the viewport cache.
+      final journalStopLabel = await readStop(durableStop, 120);
+      expect(journalStopLabel, contains(shown));
+      expect(await readStop(summaryStop, -120), journalStopLabel);
+      expect(await tester.runAsync(service.deskHalted), isTrue);
+      expect(journal.entries.where((row) => row.kind == LedgerKind.openTrade), hasLength(1));
+      await capture('break-even', 'quant-paper-break-even-receipt');
       await tap('quant-paper-reduce-${position.id}');
       await fill('quant-paper-reduce-amount', locale == 'ar' ? '٠٫٢' : '0.2');
       await tap('quant-paper-reduce-confirm');
@@ -318,6 +357,9 @@ void main() {
       await tap('quant-paper-audit');
       final auditExit = find.text(locale == 'ar' ? 'فحص الخروج' : 'Exit check');
       await until(() => auditExit.evaluate().isNotEmpty);
+      expect(find.text(locale == 'ar'
+          ? 'تعديل الوقف إلى التعادل'
+          : 'Break-even stop adjusted'), findsOneWidget);
       await tester.pumpAndSettle();
       await capture('audit', 'quant-paper-audit');
       await closePanel();

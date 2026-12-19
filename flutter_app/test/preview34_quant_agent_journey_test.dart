@@ -1,0 +1,186 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_local_research.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+
+void main() {
+  final locale = Platform.environment['TRADELAB_04C_RENDER_LANGUAGE'] ?? 'en';
+  final frames = Platform.environment['TRADELAB_04C_RENDER_DIR'];
+  testWidgets('admitted archive from Quant Desk runs CPython roles and reopens',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 900);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    const border = Key('research-render-boundary');
+    if (frames != null) {
+      for (final (family, env) in [
+        ('DeskLatin', 'TRADELAB_DESK_PAPER_LATIN'),
+        ('DeskArabic', 'TRADELAB_DESK_PAPER_ARABIC'),
+        ('MaterialIcons', 'TRADELAB_DESK_PAPER_ICONS'),
+      ]) {
+        final raw = File(Platform.environment[env]!).readAsBytesSync();
+        await (FontLoader(family)
+              ..addFont(Future.value(ByteData.sublistView(raw))))
+            .load();
+      }
+      Directory(frames).createSync(recursive: true);
+    }
+
+    final theme =
+        preview34Theme(locale == 'ar' ? Brightness.light : Brightness.dark);
+    await tester.pumpWidget(RepaintBoundary(
+      key: border,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: Locale(locale),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: frames == null
+            ? theme
+            : theme.copyWith(
+                textTheme: theme.textTheme.apply(
+                    fontFamily: 'DeskLatin',
+                    fontFamilyFallback: const ['DeskArabic']),
+              ),
+        home: Preview34Shell(
+          dark: locale == 'en',
+          locale: Locale(locale),
+          onDark: (_) {},
+          onLocale: (_) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Finder by(String key) => find.byKey(Key(key));
+    await tester.tap(by('preview34-tab-4'));
+    await tester.pumpAndSettle();
+    if (!Preview34QuantLocalResearch.available) {
+      expect(by('quant-open-local-agent-research'), findsNothing);
+      expect(find.byType(Preview34QuantLocalResearch), findsNothing);
+      return;
+    }
+    var frame = 0;
+    Future<void> snapshot(String path) async {
+      final boundary =
+          tester.renderObject<RenderRepaintBoundary>(find.byKey(border));
+      final image = await boundary.toImage();
+      try {
+        final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+        File(path).writeAsBytesSync(
+            bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+      } finally {
+        image.dispose();
+      }
+    }
+
+    Future<void> capture(int count, [String? still]) async {
+      if (frames == null) return;
+      for (var i = 0; i < count; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+        await snapshot(
+            '$frames/frame-${(frame++).toString().padLeft(5, '0')}.png');
+      }
+      if (still != null) await snapshot('$frames/$still.png');
+    }
+
+    Future<void> tap(String key) async {
+      final finder = by(key);
+      expect(finder, findsOneWidget, reason: "Before tapping $key");
+      await tester.ensureVisible(finder);
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.tap(finder);
+      await tester.pump();
+      await capture(12);
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+
+    Future<void> until(bool Function() ready) async {
+      final until = DateTime.now().add(const Duration(seconds: 35));
+      while (!ready() && DateTime.now().isBefore(until)) {
+        await Future<void>.delayed(const Duration(milliseconds: 45));
+        await tester.pump(const Duration(milliseconds: 45));
+        await capture(1);
+      }
+      expect(ready(), isTrue);
+    }
+
+    bool buttonReady(String key) {
+      final matches = by(key).evaluate();
+      return matches.length == 1 &&
+          tester.widget<PreviewAction>(by(key)).onPressed != null;
+    }
+
+    bool saved() {
+      if (by('quant-agent-state').evaluate().isEmpty) return false;
+      final widget = tester.widget<Text>(by('quant-agent-state'));
+      return widget.data!.contains(locale == 'ar' ? 'محفوظ' : 'Saved');
+    }
+
+    await tester.runAsync(() async {
+      try {
+        await capture(30, '01-desk');
+        await tap('quant-open-local-agent-research');
+        await until(() => by('quant-local-from').evaluate().isNotEmpty);
+        final choice = find.widgetWithText(
+            PreviewAction,
+            Platform.environment['TRADELAB_04C_STRATEGY_TITLE'] ??
+                'Archive Pine witness');
+        await tester.ensureVisible(choice);
+        await tester.tap(choice);
+        await tester.pump();
+        await capture(42, '02-scope');
+        await tap('quant-local-open-run');
+        await until(() => buttonReady('quant-agent-start'));
+        await capture(20);
+        await tap('quant-agent-start');
+        await until(saved);
+        expect(find.textContaining('CHIEF'), findsOneWidget);
+        await capture(35, '03-role-status');
+        final navigator =
+            Navigator.of(tester.element(by('quant-agent-scroll')));
+        await tap('quant-agent-role-scout');
+        await capture(40, '04-evidence');
+        navigator.pop();
+        await tester.pump(const Duration(milliseconds: 380));
+        final list = by('quant-agent-scroll');
+        final scrollable =
+            find.descendant(of: list, matching: find.byType(Scrollable));
+        await tester.scrollUntilVisible(by('quant-agent-analytics'), 280,
+            scrollable: scrollable);
+        await tester.pumpAndSettle();
+        expect(by('quant-agent-analytics'), findsOneWidget);
+        await capture(25, '05-comparison');
+        await tester.scrollUntilVisible(find.textContaining('Freqtrade'), 170,
+            scrollable: scrollable);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Freqtrade'), findsOneWidget);
+        await capture(25);
+        await tap('quant-agent-back');
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        await tap('quant-local-open-run');
+        await until(saved);
+        await capture(35, '06-reopened');
+        expect(by('quant-agent-start'), findsNothing);
+        await tap('quant-agent-back');
+        await tester.pumpAndSettle();
+        expect(by('quant-agent-scroll'), findsNothing);
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      } catch (e, stack) {
+        fail('$e\n$stack');
+      }
+    });
+    await tester.pump(const Duration(seconds: 4));
+    expect(tester.takeException(), isNull);
+  });
+}

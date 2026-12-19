@@ -91,16 +91,16 @@ def _performance(result):
     }
 
 
-def compare_development(root, identifier, *, timeout_seconds=20):
+def compare_development(root, identifier, *, timeout_seconds=20, cancelled=None):
     """Return one digest-bound, non-executable development-only comparison."""
     if type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 30:
         raise ValueError("invalid comparison deadline")
     with _open_existing(root) as lab, own_research_worker(lab):
         intent, dataset = load_verified_record(lab, identifier)
-        return _compare(intent, dataset, deadline=monotonic() + timeout_seconds)
+        return _compare(intent, dataset, deadline=monotonic() + timeout_seconds, cancelled=cancelled)
 
 
-def _compare(intent, dataset, *, deadline):
+def _compare(intent, dataset, *, deadline, cancelled=None):
     meta = dataset.receipt
     n = len(dataset.bars)
     if (meta["provider"] != "binance" or meta.get("scope", {}).get("market") != "spot"
@@ -121,7 +121,8 @@ def _compare(intent, dataset, *, deadline):
             _SOURCE, scope, bounded_history_pages(_rows(bars), _MAX_ROWS),
             inputs={"Window": window if window is not None else _BASELINE,
                     "Active": window is not None},
-            cancelled=lambda: monotonic() >= deadline, compact_ledger=True,
+            cancelled=lambda: (cancelled is not None and cancelled()) or monotonic() >= deadline,
+            compact_ledger=True,
         )
         if actual.bars != len(bars) or actual.source_sha256 != _hash(_SOURCE):
             raise ValueError("engine receipt does not match pinned comparison")

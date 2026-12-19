@@ -209,15 +209,27 @@ extension PaperDeskPositionOps on PaperTradeService {
   /// estimated net proceeds equal its retained cost including entry fees.
   /// This adjusts a trigger, not a guaranteed exit price. It needs an explicit
   /// owner action and never opens or increases a position.
-  Future<double> raiseDeskStopToBreakEven({required String ticketId}) async {
+  Future<double> raiseDeskStopToBreakEven({
+    required String ticketId,
+    double? expectedStop,
+    bool Function()? stillConfirmed,
+  }) async {
     final generation = journal.accountGeneration;
-    bool current() => _deskCurrent(generation);
+    bool current() =>
+        _deskCurrent(generation) && (stillConfirmed?.call() ?? true);
     final store = _requireDesk(generation);
     final db = await store._database;
-    final initial = await _ticket(db, ticketId);
+    final baseline = await db.transaction((txn) async {
+      _deskScope(current);
+      final ticket = await _ticket(txn, ticketId);
+      return (ticket: ticket, revision: (await _deskState(txn)).revision);
+    });
+    final initial = baseline.ticket;
     _deskScope(current);
     if (initial == null ||
-        _deskDecision(initial).state != DeskPaperState.opened) {
+        _deskDecision(initial).state != DeskPaperState.opened ||
+        (expectedStop != null &&
+            _deskDecision(initial).stopPrice != expectedStop)) {
       throw StateError('No matching open Desk ticket');
     }
     final symbol = tradeSymbols.firstWhere((s) =>
@@ -228,6 +240,13 @@ extension PaperDeskPositionOps on PaperTradeService {
     return db.transaction((txn) async {
       _deskScope(current);
       final ticket = await _ticket(txn, ticketId);
+      final state = await _deskState(txn);
+      _deskScope(current);
+      if (state.revision != baseline.revision ||
+          ticket?['stop'] != initial['stop'] ||
+          ticket?['updated_at'] != initial['updated_at']) {
+        throw StateError('Desk position changed during stop review');
+      }
       if (ticket == null ||
           ticket['symbol'] != symbol.code ||
           _deskDecision(ticket).state != DeskPaperState.opened) {
@@ -282,9 +301,9 @@ extension PaperDeskPositionOps on PaperTradeService {
       await _deskEvent(txn,
           ticket: ticketId,
           event: 'break_even_stop',
-          reason: DeskPaperReason.stop,
+          reason: DeskPaperReason.admitted,
           now: now,
-          revision: (await _deskState(txn)).revision);
+          revision: state.revision);
       _deskScope(current);
       return stop;
     });

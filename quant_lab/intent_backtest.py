@@ -77,7 +77,7 @@ def read_report(lab, identifier):
     return {"body": body, "sha256": pointer[0]}
 
 
-def execute(lab, identifier):
+def execute(lab, identifier, *, cancelled=None):
     """Explicit, idempotent first development backtest for one immutable intent."""
     intent, data = load_verified_record(lab, identifier)
     meta = data.receipt
@@ -113,8 +113,11 @@ def execute(lab, identifier):
             result = run_backtest(registry.source(revision), spec,
                         bounded_history_pages(_rows(data.bars), MAX_PARTITION_ROWS),
                         inputs=entry["settings"]["parameters"],
-                        cancelled=lambda: monotonic() >= deadline, compact_ledger=True)
+                        cancelled=lambda: (cancelled is not None and cancelled()) or monotonic() >= deadline,
+                        compact_ledger=True)
         except BacktestCancelled:
+            if cancelled is not None and cancelled():
+                raise
             # Transient capacity failure must not pin a nondeterministic result.
             raise ValueError("development backtest exceeded its existing worker deadline") from None
         except (BacktestError, PineError):

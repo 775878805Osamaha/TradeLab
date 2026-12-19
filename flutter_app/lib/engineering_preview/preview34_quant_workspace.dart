@@ -8,6 +8,8 @@ import 'preview34_quant_report_store.dart';
 import 'preview34_quant_saved_reports.dart';
 import 'preview34_quant_intent_screen.dart';
 import 'preview34_quant_launcher.dart';
+import 'preview34_quant_model_providers.dart';
+import 'preview34_quant_local_research.dart';
 
 export 'preview34_quant_report_store.dart'
     show PreviewQuantWindow, PreviewQuantWindowId;
@@ -394,6 +396,25 @@ class _Preview34QuantWorkspaceScreenState
                   _researchLaunch(context),
                   const SizedBox(height: 12),
                 ],
+                if (Preview34QuantLocalResearch.available) ...[
+                  WorkbenchSurface(
+                    child: PreviewRow(
+                      key: const Key('quant-open-local-agent-research'),
+                      title: l('تشغيل الوكلاء من الأرشيف', 'Run agents from archive'),
+                      subtitle: l('اختر نطاقًا واستراتيجية Pine محفوظة.',
+                          'Choose a range and saved Pine strategy.'),
+                      onTap: () {
+                        final current = widget.researchCurrent?.call();
+                        if (current?.call() != true) return;
+                        unawaited(Navigator.of(context).push<void>(
+                          MaterialPageRoute(builder: (_) =>
+                            Preview34QuantLocalResearch(current: current!)),
+                        ));
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 if (widget.launcher?.hasSavedRuns == true) ...[
                   const SizedBox(height: 10),
                   WorkbenchSurface(
@@ -448,6 +469,21 @@ class _Preview34QuantWorkspaceScreenState
                   ),
                   const SizedBox(height: 12),
                 ],
+                WorkbenchSurface(
+                  child: PreviewRow(
+                    key: const Key('quant-model-providers'),
+                    title: l('مزودو النماذج', 'Model providers'),
+                    subtitle: l('تحقق من التوفر دون تشغيل نموذج أو تكاليف.',
+                        'Check availability without inference or charges.'),
+                    trailing: const Icon(Icons.hub_outlined),
+                    onTap: () => unawaited(Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => const Preview34QuantModelProviderScreen(),
+                      ),
+                    )),
+                  ),
+                ),
+                const SizedBox(height: 12),
                 _researchOverview(context, entries.length),
                 const SizedBox(height: 12),
                 Text(l('سجل أبحاث هذه الجلسة', 'Research in this session'),

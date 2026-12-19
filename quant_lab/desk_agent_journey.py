@@ -63,7 +63,7 @@ def read(lab, session_id):
             **_BLOCKED}
 
 
-def run(lab, intent, *, resume=None, timeout_seconds=20, cancelled=lambda: False):
+def run(lab, intent, *, resume=None, timeout_seconds=20, cancelled=lambda: False, progress=lambda _: None):
     """Use one wall limit per stage. Phases acquire the existing lease separately."""
     if type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 30:
         raise ValueError("invalid Desk journey stage deadline")
@@ -75,6 +75,7 @@ def run(lab, intent, *, resume=None, timeout_seconds=20, cancelled=lambda: False
             raise ValueError("unknown Desk journey for this intent")
         if prior["state"] == "complete" or cancelled():
             return prior
+        progress("agents")
         session = desk_agent_session.run(lab, intent, session_id=resume,
                                          timeout_seconds=timeout_seconds, cancelled=cancelled)
     else:
@@ -82,9 +83,11 @@ def run(lab, intent, *, resume=None, timeout_seconds=20, cancelled=lambda: False
             raise ValueError("journey cancelled before preparation")
         # Explicitly activate the original Pine evaluator, never the job queue.
         # That evaluator retains its own existing stage resource limit.
+        progress("pine")
         with own_research_worker(lab):
             if read_report(lab, intent) is None:
-                execute(lab, intent)
+                execute(lab, intent, cancelled=cancelled)
+        progress("agents")
         session = desk_agent_session.run(lab, intent, timeout_seconds=timeout_seconds,
                                          cancelled=cancelled)
     identifier = session["session_sha256"]
@@ -93,9 +96,10 @@ def run(lab, intent, *, resume=None, timeout_seconds=20, cancelled=lambda: False
         return prior
     # Agent opinions cover the full development dataset but are not inputs to
     # the causal training-policy ablation. This avoids contaminating training.
+    progress("comparison")
     try:
         comparison = desk_agent_ablation.compare_development(lab.root, intent,
-                                                            timeout_seconds=timeout_seconds)
+                                                            timeout_seconds=timeout_seconds, cancelled=cancelled)
     except ResearchWorkerBusy:
         return {**prior, "retry_reason": "worker_busy"}
     except BacktestCancelled:
