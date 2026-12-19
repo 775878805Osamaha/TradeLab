@@ -27,9 +27,10 @@ const source = '//@version=6\nstrategy("Private witness")';
 
 PineWorkspaceScript _script({
   String code = source,
+  String id = 'native-test',
   Map<String, Object> inputs = const {'x': 2, 'y': true},
 }) => PineWorkspaceScript(
-  id: 'native-test', title: 'Private title', kind: PineLaneKind.strategy,
+  id: id, title: 'Private title', kind: PineLaneKind.strategy,
   source: code, inputs: inputs,
 );
 
@@ -149,6 +150,7 @@ void main() {
       Future<List<QuantNativeSavedRun>>? requestedHistory;
       var archiveRuns = 0;
       var rejectSave = false;
+      var readIssue = 0;
       const surface = ValueKey('quant-native-evidence');
       Finder keyed(String key) => find.byKey(ValueKey(key));
       Future<void> capture(String name, Finder anchor) async {
@@ -183,7 +185,7 @@ void main() {
           expect(scope.interval, '1m');
           await Navigator.of(context).push<void>(MaterialPageRoute(
             builder: (_) => Preview34QuantNativeEntry(
-              scripts: [script],
+              scripts: [script, _script(id: 'other', code: source)],
               symbol: scope.symbol,
               interval: scope.interval,
               current: current,
@@ -204,6 +206,9 @@ void main() {
                     timeframeMs: scope.timeframeMs!, script: s, receipt: receipt));
               },
               read: (s) {
+                if (readIssue == 1) throw StateError('Synthetic storage failure');
+                if (readIssue == 2) return Future<PreviewDeepReceipt?>.value();
+
                 final pending = Zone.root.run(() =>
                   store.read(symbol: scope.symbol, timeframeMs: scope.timeframeMs!,
                     script: s));
@@ -372,6 +377,19 @@ void main() {
             .timeout(const Duration(seconds: 10)));
       expect(unchanged?.sha256, report.sha256);
       await capture('native-unsaved-capacity', unsaved);
+      final reload = keyed('quant-native-reopen');
+      final notice = keyed('quant-native-reload-notice');
+      for (final failure in [1, 2]) {
+        readIssue = failure;
+        await tester.ensureVisible(reload);
+        await tester.tap(reload);
+        await tester.pumpAndSettle();
+        expect(notice, findsOneWidget);
+        expect(unsaved, findsOneWidget);
+        expect(closed, findsOneWidget);
+        expect(keyed('quant-native-same-run-curve'), findsOneWidget);
+        if (failure == 1) await capture('native-reload-retained', notice);
+      }
 
 
       final fingerprints = keyed('quant-native-market-provenance');
@@ -389,6 +407,31 @@ void main() {
           f.textDirection == TextDirection.ltr), isTrue);
       expect(fields.any((f) => f.data == provenance.marketSha256 &&
           f.textDirection == TextDirection.ltr), isTrue);
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      readIssue = 0;
+      requestedReport = null;
+      await tester.ensureVisible(reload);
+      await tester.tap(reload);
+      await tester.pumpAndSettle();
+      final recovered = await tester.runAsync(() =>
+          requestedReport!.timeout(const Duration(seconds: 10)));
+      expect(recovered?.sha256, unchanged?.sha256);
+      await tester.pumpAndSettle();
+      expect(unsaved, findsNothing);
+      expect(notice, findsNothing);
+      expect(find.text(code == 'ar'
+          ? 'النتيجة الموثّقة المحفوظة' : 'Saved verified result'), findsOneWidget);
+      final other = keyed('quant-native-strategy-other');
+      await tester.ensureVisible(other);
+      await tester.tap(other);
+      await tester.pumpAndSettle();
+      expect(closed, findsNothing);
+      final otherReceipt = await tester.runAsync(() =>
+          requestedReport!.timeout(const Duration(seconds: 10)));
+      expect(otherReceipt, isNull);
+      expect(keyed('quant-native-same-run-curve'), findsNothing);
+
     }, skip: render == null || fixturePath.isEmpty);
   }
 

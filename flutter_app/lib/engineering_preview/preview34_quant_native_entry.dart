@@ -51,6 +51,7 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
   PreviewDeepReceipt? _report;
   bool _busy = false;
   String? _status;
+  String? _reloadNotice;
 
   bool get _active => mounted && widget.retirement?.value != true &&
       widget.current();
@@ -76,6 +77,7 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
     setState(() {
       _busy = true;
       _status = null;
+      _reloadNotice = null;
       _report = null;
     });
     Future<void> writing = Future<void>.value();
@@ -131,21 +133,29 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
 
   Future<void> _reopen(PineWorkspaceScript script) async {
     if (!_active || _busy || !identical(script, _selected)) return;
+    final retain = _report != null;
     setState(() {
       _busy = true;
-      _report = null;
-      _status = 'loading';
+      _reloadNotice = 'loading';
     });
     try {
       final result = await widget.read(script);
       if (_active && identical(_selected, script)) {
         setState(() {
-          _report = result;
-          _status = result == null ? 'empty' : 'saved';
+          if (result != null) {
+            _report = result;
+            _status = 'saved';
+          } else if (!retain) {
+            _status = 'empty';
+          }
+          _reloadNotice = retain && result == null ? 'missing' : null;
         });
       }
     } on Object {
-      if (_active) setState(() => _status = 'error');
+      if (_active && identical(_selected, script)) setState(() {
+        if (!retain) _status = 'error';
+        _reloadNotice = retain ? 'failed' : null;
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -271,7 +281,12 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
                   ? null
                   : () {
                       if (!_active || identical(_selected, script)) return;
-                      setState(() => _selected = script);
+                      setState(() {
+                        _selected = script;
+                        _report = null;
+                        _status = null;
+                        _reloadNotice = null;
+                      });
                       unawaited(_reopen(script));
                     },
               showLabel: true,
@@ -299,11 +314,23 @@ class _QuantNativeEntryState extends State<Preview34QuantNativeEntry> {
               label: l('أعد قراءة النتيجة المحفوظة', 'Reload saved result'),
             ),
           ],
-          if (_status == 'loading')
+          if (_reloadNotice == 'loading')
             Semantics(
               liveRegion: true,
               child: Text(l('جارٍ قراءة النتيجة المحلية…',
                   'Reading local saved result…')),
+            ),
+          if (_reloadNotice == 'failed' || _reloadNotice == 'missing')
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _reloadNotice == 'failed'
+                  ? l('تعذّر إعادة القراءة. بقيت النتيجة المعروضة دون تغيير.',
+                      'Reload failed. The displayed result was kept.')
+                  : l('لم توجد نتيجة محفوظة. بقيت النتيجة المعروضة دون تغيير.',
+                      'No saved result was found. The displayed result was kept.'),
+                key: const Key('quant-native-reload-notice'),
+              ),
             ),
           if (_status == 'empty')
             Text(
