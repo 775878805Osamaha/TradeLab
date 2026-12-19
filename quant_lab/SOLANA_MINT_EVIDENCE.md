@@ -212,3 +212,16 @@ hash links the raw captures without creating a stored or signed receipt.
 The adapter does not infer a beneficial owner, linked wallets, developer
 concentration, order/transfer flow, mint safety, or full holder coverage.
 No risk approval, eligibility, or trading authority is created.
+
+### WHALE concentration in-app inspection
+
+Research Risk Review → Advanced Diagnostics & Audit → Audit captured token
+concentration accepts the original address-free WHALE CLI projection and the
+`evidence_sha256` retained separately. The inspector rechecks the canonical
+schema, role/capture lineage and exact unsigned raw amount ratios. It shows
+account ranks separately from observed SPL authority groups. Missing or
+unsupplied account context does not become a measured zero. No mint or
+account addresses appear in the summary; developer and beneficial ownership,
+wallet flow and mint safety remain unknown. The screen neither reruns the
+raw captures nor verifies finality, authenticity or current market state.
+Nothing is saved or linked to a Risk Officer or trading action.
