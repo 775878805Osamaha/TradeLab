@@ -2999,12 +2999,6 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         },
       ),
       PreviewAction(
-        key: const Key('preview34-chart-appearance'),
-        label: label('مظهر الشارت', 'Chart appearance'),
-        icon: Icons.settings_outlined,
-        onPressed: () => _chartActions(appearanceOnly: true),
-      ),
-      PreviewAction(
         key: const Key('preview34-chart-more'),
         label: label('المزيد', 'More'),
         icon: Icons.more_horiz,
@@ -3021,7 +3015,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           // The action slots stay fixed: long names and translated labels
           // must not push Pine/Replay/fullscreen or More off a phone display.
           const toolWidth = 44.0;
-          final spare = bounds.maxWidth - tools.length * toolWidth;
+          final coreSpare = bounds.maxWidth - tools.length * toolWidth;
           final token = TextPainter(
             text: TextSpan(
               text: marketToken,
@@ -3039,7 +3033,27 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           // omit the decorative glyph if the complete symbol still fits.
           final withGlyph = tokenWidth + 20 + 5 + 20;
           final tokenOnly = tokenWidth + 8;
-          final oneRow = spare >= toolWidth && spare >= tokenOnly;
+          final minimumSymbol = tokenOnly > toolWidth ? tokenOnly : toolWidth;
+          final fitsCore = coreSpare >= minimumSymbol;
+          final fitsShortcut = coreSpare - toolWidth >= minimumSymbol;
+          // Appearance is also reachable through More. Do not buy an
+          // extra shortcut at the cost of the plot's second toolbar row,
+          // or by squeezing primary touch targets on very narrow screens.
+          final hasAppearance = fitsShortcut ||
+              (!fitsCore && bounds.maxWidth >= tools.length * toolWidth);
+          final preparedTools = [
+            ...tools.take(tools.length - 1),
+            if (hasAppearance)
+              PreviewAction(
+                key: const Key('preview34-chart-appearance'),
+                label: label('مظهر الشارت', 'Chart appearance'),
+                icon: Icons.settings_outlined,
+                onPressed: () => _chartActions(appearanceOnly: true),
+              ),
+            tools.last,
+          ];
+          final spare = bounds.maxWidth - preparedTools.length * toolWidth;
+          final oneRow = spare >= minimumSymbol;
           final chooser = Directionality(
             textDirection: TextDirection.ltr,
             child: symbol(icon: !oneRow || spare >= withGlyph),
@@ -3048,7 +3062,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             width: toolWidth,
             child: Directionality(
               textDirection: TextDirection.ltr,
-              child: tools.first,
+              child: preparedTools.first,
             ),
           );
           if (oneRow) {
@@ -3056,7 +3070,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               children: [
                 Expanded(child: chooser),
                 interval,
-                for (final tool in tools.skip(1))
+                for (final tool in preparedTools.skip(1))
                   SizedBox(width: toolWidth, child: tool),
               ],
             );
@@ -3065,9 +3079,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           // Keep the primary controls visible instead of hiding Replay and
           // More offscreen. Instrument and interval occupy a separate row;
           // both market tokens remain LTR inside an RTL application.
-          final commandWidth = (tools.length - 1) * toolWidth;
+          final commandWidth = (preparedTools.length - 1) * toolWidth;
           final commands = Row(
-            children: [for (final tool in tools.skip(1)) Expanded(child: tool)],
+            children: [for (final tool in preparedTools.skip(1)) Expanded(child: tool)],
           );
           return Column(
             key: const Key('preview34-chart-toolbar-compact'),

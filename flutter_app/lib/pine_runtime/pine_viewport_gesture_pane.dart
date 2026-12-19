@@ -3665,13 +3665,6 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                                 allowMobileRail: constraints.maxWidth >= 280)
                             : null,
                       ),
-                    if (ownedToolbar && editable && _canOpenDrawingObjectsDirectly)
-                      PreviewAction(
-                        key: const Key('drawing-objects-direct'),
-                        label: previewLabel(context, 'إدارة الرسومات', 'Manage drawings'),
-                        icon: Icons.folder_open_outlined,
-                        onPressed: _openDrawingObjectsDirectly,
-                      ),
                     if (ownedToolbar)
                       PreviewAction(
                         label: previewLabel(context, 'مقياس السعر', 'Price scale'),
@@ -3754,6 +3747,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       tool(
                         'إعادة ضبط عرض الشارت', 'Reset chart view', Icons.refresh,
                         onPressed: widget.candles.isEmpty ? null : _resetFromUser,
+                      ),
+                    // Keep the core selected-drawing actions and Reset at
+                    // their original positions. The manager remains reachable
+                    // via Drawing tools or the end of this scrollable rail.
+                    if (ownedToolbar && editable && _canOpenDrawingObjectsDirectly)
+                      PreviewAction(
+                        key: const Key('drawing-objects-direct'),
+                        label: previewLabel(context, 'إدارة الرسومات', 'Manage drawings'),
+                        icon: Icons.folder_open_outlined,
+                        onPressed: _openDrawingObjectsDirectly,
                       ),
                   ],
                 ),
