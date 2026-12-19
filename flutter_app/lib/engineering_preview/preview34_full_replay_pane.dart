@@ -20,7 +20,8 @@ final class PreviewFullReplayPane extends StatefulWidget {
   State<PreviewFullReplayPane> createState() => _PreviewFullReplayPaneState();
 }
 
-final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
+final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane>
+    with WidgetsBindingObserver {
   final _diagnostic = PreviewReplayDiagnostic(
     Platform.isAndroid
         ? PreviewReplayDiagnosticHost.android
@@ -42,13 +43,27 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   bool _showWorkerTools = false;
   Timer? _nextPlaybackBar;
   bool _playing = false;
+  bool _foreground = true, _backgroundPaused = false;
+  bool _playbackRead = false, _abandonPlaybackRead = false;
   int _speed = 1;
   bool get _workUnavailable => _busy || _pssPending;
 
   @override
   void initState() {
     super.initState();
+    final binding = WidgetsBinding.instance;
+    final lifecycle = binding.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    binding.addObserver(this);
     unawaited(_run(_connect));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (foreground == _foreground) return;
+    setState(() => _foreground = foreground);
+    if (!foreground && _playing) _interruptPlayback(background: true);
   }
 
   bool _current(int generation) => mounted && generation == _generation;
@@ -123,8 +138,8 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     try {
       final result = await effect();
       if (_current(generation)) {
-        final suppressed =
-            _cancelled && operation != PreviewReplayDiagnosticOperation.cancel;
+        final suppressed = (_cancelled || _abandonPlaybackRead) &&
+            operation != PreviewReplayDiagnosticOperation.cancel;
         _diagnostic.add(
           operation,
           suppressed
@@ -160,7 +175,12 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     if (_busy || _pssPending) return;
     final id = ++_generation;
     setState(() {
-      if (!continuePlayback) _pausePlayback();
+      if (!continuePlayback) {
+        _pausePlayback();
+        _backgroundPaused = false;
+      }
+      _playbackRead = continuePlayback;
+      _abandonPlaybackRead = false;
       _busy = true;
       _failed = false;
       _cancelled = false;
@@ -172,7 +192,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     try {
       await operation(id);
     } on Object catch (error) {
-      if (_current(id) && !_cancelled) {
+      if (_current(id) && !_cancelled && !_abandonPlaybackRead) {
         setState(() {
           _failed = true;
           _failureStage = error is PreviewReplayFailure
@@ -185,6 +205,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         setState(() {
           _busy = false;
           _request = null;
+          _playbackRead = _abandonPlaybackRead = false;
         });
       }
     }
@@ -227,6 +248,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
 
   void _clearConnection() {
     _pausePlayback();
+    _backgroundPaused = _playbackRead = _abandonPlaybackRead = false;
     _client = null;
     _frame = null;
     _request = null;
@@ -342,11 +364,42 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     _nextPlaybackBar = null;
   }
 
+  void _interruptPlayback({bool background = false}) {
+    final active = _playbackRead && _request != null;
+    final request = _request;
+    final client = _client;
+    final generation = _generation;
+    setState(() {
+      _pausePlayback();
+      _backgroundPaused = background;
+      if (active) {
+        // The displayed, verified frame owns the cursor. An offscreen
+        // autoplay reply is never shown and cannot become the next origin.
+        _abandonPlaybackRead = true;
+      }
+    });
+    if (active && client != null && request != null) {
+      unawaited(_observe(
+        generation,
+        PreviewReplayDiagnosticOperation.cancel,
+        () => client.cancel(request),
+      ).onError((error, stackTrace) {
+        // The seek may have already finished at the worker. The frame
+        // publication fence remains authoritative even if cancellation races.
+      }));
+    }
+  }
+
   void _schedulePlayback() {
     _nextPlaybackBar?.cancel();
+    if (!_foreground) return;
     _nextPlaybackBar = Timer(Duration(milliseconds: 1000 ~/ _speed), () async {
       _nextPlaybackBar = null;
-      if (!mounted || !_playing || _client == null || _workUnavailable) return;
+      if (!mounted ||
+          !_foreground ||
+          !_playing ||
+          _client == null ||
+          _workUnavailable) return;
       final target = _cursor + 1;
       if (target > _maxCursor) {
         setState(_pausePlayback);
@@ -371,10 +424,14 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   }
 
   void _togglePlayback() {
+    if (!_foreground) return;
     if (_playing) {
-      setState(_pausePlayback);
+      _interruptPlayback();
     } else if (_frame != null && !_workUnavailable && _cursor < _maxCursor) {
-      setState(() => _playing = true);
+      setState(() {
+        _playing = true;
+        _backgroundPaused = false;
+      });
       _schedulePlayback();
     }
   }
@@ -410,7 +467,8 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     // A forward request may keep the already verified prefix visible. A
     // rewind must remove the later prefix before sending any request.
     setState(() {
-      _cursor = target;
+      // A pending autoplay seek has no new displayed cursor yet.
+      if (!_playbackRead) _cursor = target;
       if ((_frame?.cursor ?? 0) > target) _frame = null;
     });
     final frame = await _observe(
@@ -425,9 +483,10 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       },
       fallback: PreviewReplayStage.seek,
     );
-    if (!_current(generation) || _cancelled) return;
+    if (!_current(generation) || _cancelled || _abandonPlaybackRead) return;
     setState(() {
       _request = null;
+      _cursor = frame.cursor;
       _frame = frame;
     });
     if (frame.restoredFromDisk) _diagnostic.notePublishedDiskRestore();
@@ -514,6 +573,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pausePlayback();
     _generation++;
     final client = _client;
@@ -586,6 +646,19 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
             ],
           ),
         ),
+        if (_backgroundPaused)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 5, 12, 5),
+            child: Text(
+              _foreground
+                  ? l('اضغط تشغيل للمتابعة من آخر شمعة مؤكدة.',
+                      'Press Play to continue from the last verified bar.')
+                  : l('توقّف Replay في الخلفية.',
+                      'Replay paused in the background.'),
+              key: const Key('preview34-full-context-background-pause'),
+              style: TextStyle(color: palette.muted, fontSize: 12),
+            ),
+          ),
         if (_busy)
           Semantics(
             label: l('Replay قيد التنفيذ', 'Replay operation in progress'),
@@ -622,8 +695,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                 ),
         ),
         if (_showWorkerTools && plot != null)
-          Text(l('المؤشر الاصطناعي: $plot',
-              'Synthetic indicator: $plot')),
+          Text(l('المؤشر الاصطناعي: $plot', 'Synthetic indicator: $plot')),
         if (_showWorkerTools && frame != null && frame.rejectedAnchors > 0)
           Text(
             l(
@@ -766,14 +838,17 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                         key: const Key('preview34-full-context-play'),
                         label: _playing
                             ? l('إيقاف مؤقت', 'Pause')
-                            : l('تشغيل', 'Play'),
+                            : _backgroundPaused
+                                ? l('استئناف Replay', 'Resume Replay')
+                                : l('تشغيل', 'Play'),
                         icon: _playing ? Icons.pause : Icons.play_arrow,
                         selected: _playing,
                         flatSelection: true,
-                        onPressed: _playing ||
-                                (!_workUnavailable &&
-                                    frame != null &&
-                                    _cursor < _maxCursor)
+                        onPressed: _foreground &&
+                                (_playing ||
+                                    (!_workUnavailable &&
+                                        frame != null &&
+                                        _cursor < _maxCursor))
                             ? _togglePlayback
                             : null,
                       ),

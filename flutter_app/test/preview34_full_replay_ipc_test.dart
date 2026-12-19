@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_full_replay_ipc.dart';
@@ -404,11 +405,37 @@ void main() {
     'isolated chart enters real stdio Replay and reveals a bounded prefix',
     (tester) async {
       if (!PreviewFullReplayClient.enabled) return;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      addTearDown(() => tester.binding
+          .handleAppLifecycleStateChanged(AppLifecycleState.resumed));
       final symbols = ValueNotifier<TradeSymbol?>(null);
       addTearDown(symbols.dispose);
       final evidence = Platform.environment['TRADELAB_STAGE46_REPLAY_RENDER'];
       final baseline =
           Platform.environment['TRADELAB_STAGE46_REPLAY_BASELINE'] == '1';
+      final locale =
+          Platform.environment['TRADELAB_REPLAY_EVIDENCE_LOCALE'] ?? 'en';
+      final ar = locale == 'ar';
+      final textFont = Platform.environment['TRADELAB_REPLAY_EVIDENCE_FONT'];
+      final iconFont = Platform.environment['TRADELAB_REPLAY_ICON_FONT'];
+      final axisFont = Platform.environment['TRADELAB_REPLAY_AXIS_FONT'];
+      if (textFont != null || iconFont != null || axisFont != null) {
+        await tester.runAsync(() async {
+          for (final (name, path) in [
+            ('ReplayEvidence', textFont),
+            ('MaterialIcons', iconFont),
+            ('sans-serif', axisFont),
+          ]) {
+            if (path == null) continue;
+            final bytes = File(path).readAsBytesSync();
+            await (FontLoader(name)
+                  ..addFont(
+                    Future.value(ByteData.sublistView(bytes)),
+                  ))
+                .load();
+          }
+        });
+      }
       if (evidence != null) {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = const Size(360, 720);
@@ -420,6 +447,16 @@ void main() {
         RepaintBoundary(
           key: renderKey,
           child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            locale: Locale(locale),
+            supportedLocales: const [Locale('ar'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: textFont == null
+                ? null
+                : preview34Theme(
+                    ar ? Brightness.dark : Brightness.light,
+                    fontFamily: 'ReplayEvidence',
+                  ),
             home: Scaffold(
               body: Preview34ChartScreen(
                 active: true,
@@ -472,7 +509,8 @@ void main() {
       );
       expect(chart.historicalCandles.length, 128);
       expect(chart.historicalCandles.last.closeUtcMs, 129 * 60000);
-      if (evidence != null) {
+      Future<void> capture(String name) async {
+        if (evidence == null) return;
         await until(() => tester.widget<Slider>(slider).onChanged != null);
         final render = tester.renderObject<RenderRepaintBoundary>(
           find.byKey(renderKey),
@@ -484,8 +522,7 @@ void main() {
               format: ui.ImageByteFormat.png,
             ))!;
             Directory(evidence).createSync(recursive: true);
-            File('$evidence/replay-${baseline ? 'before' : 'after'}.png')
-                .writeAsBytesSync(
+            File('$evidence/$name.png').writeAsBytesSync(
               png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
             );
           } finally {
@@ -493,6 +530,8 @@ void main() {
           }
         });
       }
+
+      await capture('replay-${baseline ? 'before' : 'after'}');
       if (!baseline) {
         final tools = find.byKey(
           const Key('preview34-full-context-worker-tools'),
@@ -531,7 +570,8 @@ void main() {
         final speed = find.byKey(const Key('preview34-full-context-speed'));
         await tester.tap(speed);
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const Key('preview-replay-speed-choice-4')));
+        await tester
+            .tap(find.byKey(const Key('preview-replay-speed-choice-4')));
         await tester.pumpAndSettle();
         expect(tester.widget<PreviewAction>(speed).visibleLabel, '4×');
         await tester.tap(play);
@@ -547,6 +587,56 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         expect(tester.widget<PreviewAction>(play).selected, isFalse);
         expect(lastClose(), 130 * 60000);
+
+        // Launch a real stdio autoplay request, background before its
+        // asynchronous response is drained, and retain the verified cursor.
+        await tester.tap(play);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(tester.widget<Slider>(slider).onChanged, isNull);
+        tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await until(() => tester.widget<Slider>(slider).onChanged != null);
+        expect(lastClose(), 130 * 60000);
+        expect(tester.widget<Slider>(slider).value, 130);
+        expect(tester.widget<PreviewAction>(play).onPressed, isNull);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding
+            .handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump(const Duration(seconds: 2));
+        expect(lastClose(), 130 * 60000);
+        expect(tester.widget<PreviewAction>(play).label,
+            ar ? 'استئناف Replay' : 'Resume Replay');
+        final cue =
+            find.byKey(const Key('preview34-full-context-background-pause'));
+        expect(
+            tester.widget<Text>(cue).data,
+            ar
+                ? 'اضغط تشغيل للمتابعة من آخر شمعة مؤكدة.'
+                : 'Press Play to continue from the last verified bar.');
+        if (textFont != null && iconFont != null && axisFont != null) {
+          await capture('replay-background-resume-$locale');
+        }
+        await tester.tap(play);
+        await tester.pump(const Duration(milliseconds: 250));
+        await until(() => lastClose() == 131 * 60000);
+        await tester.tap(play);
+        await tester.pump();
+        expect(lastClose(), 131 * 60000);
+
+        // The explicit Pause control retires an active autoplay seek too.
+        await tester.tap(play);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(tester.widget<Slider>(slider).onChanged, isNull);
+        await tester.tap(play);
+        await until(() => tester.widget<Slider>(slider).onChanged != null);
+        await tester.pump(const Duration(seconds: 1));
+        expect(lastClose(), 131 * 60000);
+        expect(tester.widget<Slider>(slider).value, 131);
+
         await tester.tap(tools);
         await tester.pump();
         expect(
@@ -590,7 +680,8 @@ void main() {
               tester.widget<PreviewAction>(resume).onPressed != null,
         );
         expect(find.byType(PineWorkspaceChart), findsNothing);
-        expect(tester.widget<PreviewAction>(resume).label, 'Resume at 1');
+        expect(tester.widget<PreviewAction>(resume).label,
+            ar ? 'استئناف من 1' : 'Resume at 1');
         await tester.tap(resume);
         await tester.pump();
         await until(
