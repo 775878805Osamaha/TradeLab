@@ -62,6 +62,7 @@ import '../chart/chart_source_time_grid.dart';
 import '../chart/chart_time_ruler.dart';
 import '../chart/chart_time_axis_gesture.dart';
 import '../chart/chart_price_axis_gesture.dart';
+import '../chart/chart_axis_options_sheet.dart';
 import '../chart/chart_frame_profiler.dart';
 import '../chart/chart_panel_settings.dart';
 import '../chart/chart_panel_settings_page.dart';
@@ -4734,78 +4735,61 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _showPriceAxisMenu() async {
     _momentum.stop();
-    await showModalBottomSheet<void>(context: context, showDragHandle: true,
-      builder: (sheetContext) {
-        final arabic = Localizations.localeOf(sheetContext).languageCode == 'ar';
-        String l(String ar, String en) => arabic ? ar : en;
-        final manual = _manualPriceScale != null;
-        String modeLabel(String mode) => switch (mode) {
-          'تلقائي' => l(mode, 'Linear'),
-          'لوغاريتمي' => l(mode, 'Logarithmic'),
-          'النسبة المئوية' => l(mode, 'Percentage'),
-          'مؤشر 100' => l(mode, 'Indexed to 100'),
-          _ => mode,
-        };
-        return SafeArea(child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TradeSectionTitle(l('مقياس السعر', 'Price scale')),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text(
-              manual ? l('مدى يدوي', 'Manual range') : l('مدى تلقائي', 'Automatic range'),
-              key: const Key('price-axis-range-state'),
-              style: Theme.of(sheetContext).textTheme.labelMedium,
-            ),
-          ),
-          for (final mode in ChartScaleSettings.scaleModes)
-            ListTile(
-              key: Key('price-mode-$mode'),
-              title: Text(modeLabel(mode)),
-              selected: mode == _scaleSettings.scaleMode,
-              trailing: mode == _scaleSettings.scaleMode
-                ? const Icon(Icons.check) : null,
-              onTap: () {
-                if (mode == _scaleSettings.scaleMode) {
-                  Navigator.pop(sheetContext);
-                  return;
-                }
-                final updated = _scaleSettings.copyWith(scaleMode: mode);
-                setState(() { _scaleSettings = updated; _manualPriceScale = null; });
-                unawaited(_saveScaleSettings(updated));
-                Navigator.pop(sheetContext);
-              }),
-          ListTile(
-            key: const Key('price-mode-invert'),
-            title: Text(l('عكس المقياس', 'Invert scale')),
-            trailing: _scaleSettings.inverted ? const Icon(Icons.check) : null,
-            onTap: () {
-              final updated = _scaleSettings.copyWith(inverted: !_scaleSettings.inverted);
-              setState(() { _scaleSettings = updated; _manualPriceScale = null; });
-              unawaited(_saveScaleSettings(updated));
-              Navigator.pop(sheetContext);
-            }),
-          ListTile(
-            key: const Key('price-scale-price-only'),
-            title: Text(l('تحجيم السعر فقط', 'Scale price only')),
-            trailing: _scaleSettings.scalePriceOnly ? const Icon(Icons.check) : null,
-            onTap: () {
-              final updated =
-                  _scaleSettings.copyWith(scalePriceOnly: !_scaleSettings.scalePriceOnly);
-              setState(() { _scaleSettings = updated; _manualPriceScale = null; });
-              unawaited(_saveScaleSettings(updated));
-              Navigator.pop(sheetContext);
-            }),
-          ListTile(
-            key: const Key('price-axis-reset-auto'),
-            title: Text(l('إعادة التحجيم التلقائي', 'Reset to automatic range')),
-            onTap: () {
-              setState(() => _manualPriceScale = null);
-              Navigator.pop(sheetContext);
-            }),
-        ]),
-      ));
-      },
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    String l(String ar, String en) => arabic ? ar : en;
+    final manual = _manualPriceScale != null;
+    String modeLabel(String mode) => switch (mode) {
+      'تلقائي' => l('خطي', 'Linear'),
+      'لوغاريتمي' => l(mode, 'Logarithmic'),
+      'النسبة المئوية' => l(mode, 'Percentage'),
+      'مؤشر 100' => l(mode, 'Indexed to 100'),
+      _ => mode,
+    };
+    final action = await showChartAxisOptions<({String? mode, String? action})>(
+      context,
+      sheetKey: const Key('chart-price-axis-options'),
+      title: l('مقياس السعر', 'Price scale'),
+      statusKey: const Key('price-axis-range-state'),
+      status: manual
+          ? l('مدى يدوي', 'Manual range')
+          : l('مدى تلقائي', 'Automatic range'),
+      choices: [
+        for (final mode in ChartScaleSettings.scaleModes)
+          ChartAxisChoice((mode: mode, action: null), Key('price-mode-$mode'),
+            modeLabel(mode), selected: mode == _scaleSettings.scaleMode),
+        ChartAxisChoice((mode: null, action: 'invert'),
+          const Key('price-mode-invert'), l('عكس المقياس', 'Invert scale'),
+          toggle: true, selected: _scaleSettings.inverted),
+        ChartAxisChoice((mode: null, action: 'priceOnly'),
+          const Key('price-scale-price-only'),
+          l('تحجيم السعر فقط', 'Scale price only'),
+          toggle: true, selected: _scaleSettings.scalePriceOnly),
+      ],
+      footer: ChartAxisChoice((mode: null, action: 'reset'),
+        const Key('price-axis-reset-auto'),
+        l('إعادة التحجيم التلقائي', 'Reset to automatic range')),
+      footerEnabled: manual,
     );
+    if (!mounted || action == null) return;
+    if (action.action == 'reset') {
+      setState(() => _manualPriceScale = null);
+      return;
+    }
+    final updated = switch (action) {
+      (mode: final String mode, action: null) when mode != _scaleSettings.scaleMode
+        => _scaleSettings.copyWith(scaleMode: mode),
+      (mode: null, action: 'invert')
+        => _scaleSettings.copyWith(inverted: !_scaleSettings.inverted),
+      (mode: null, action: 'priceOnly')
+        => _scaleSettings.copyWith(scalePriceOnly: !_scaleSettings.scalePriceOnly),
+      _ => null,
+    };
+    if (updated == null) return;
+    setState(() {
+      _scaleSettings = updated;
+      _manualPriceScale = null;
+    });
+    unawaited(_saveScaleSettings(updated));
   }
 
   bool get _sharedRuler => _visibleStudies.isNotEmpty && _displayCandles.isNotEmpty;
@@ -5723,17 +5707,30 @@ class _ChartScreenState extends State<ChartScreen>
               style: const TextStyle(fontSize: 11))),
         ])),
         Expanded(child: Row(textDirection: TextDirection.ltr, children: [
-          OutlinedButton.icon(
-            key: const Key('chart-header-indicator-action'),
-            onPressed: _showIndicatorCatalog,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: active > 0 ? TradeColors.blue : scheme.onSurface,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(42, 26), padding: const EdgeInsets.symmetric(horizontal: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
-            icon: const Icon(Icons.functions, size: 15),
-            label: Text('المؤشرات ($active)', style: const TextStyle(fontSize: 11))),
-          const Spacer(),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Tooltip(
+                message: 'المؤشرات ($active)',
+                child: OutlinedButton.icon(
+                  key: const Key('chart-header-indicator-action'),
+                  onPressed: _showIndicatorCatalog,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: active > 0 ? TradeColors.blue : scheme.onSurface,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(42, 26),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                  ),
+                  icon: const Icon(Icons.functions, size: 15),
+                  label: Text('المؤشرات ($active)', maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11)),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
           IconButton(key:const Key('chart-toggle-drawing-rail'),
             tooltip:_drawingRailExpanded?'طي شريط الرسم':'إظهار شريط الرسم',
             visualDensity:VisualDensity.compact,
@@ -6815,39 +6812,54 @@ class _ChartScreenState extends State<ChartScreen>
 
   Widget _chartTimeZoneMenu(BuildContext context) {
     final zone = _symbolSettings.timeZone;
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return PopupMenuButton<ChartTimeZone>(
-      key: const Key('chart-time-zone-menu'),
-      tooltip: 'توقيت الشارت: ${zone.nameArabic}',
-      initialValue: zone,
-      position: PopupMenuPosition.under,
-      padding: EdgeInsets.zero,
-      onOpened: _momentum.stop,
-      onSelected: (selected) {
-        if (!mounted || selected == _symbolSettings.timeZone) return;
-        final updated = _symbolSettings.copyWith(timeZone: selected);
-        // Time labels only: preserve source, view, drawings and Replay cursor.
-        setState(() => _symbolSettings = updated);
-        unawaited(_saveSymbolSettings(updated));
-      },
-      itemBuilder: (_) => [
-        for (final option in ChartTimeZone.values)
-          PopupMenuItem<ChartTimeZone>(
-            key: Key('chart-time-zone-${option.name}'),
-            value: option,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(width: 18, child: option == zone
-                  ? const Icon(Icons.check, size: 16) : null),
-              const SizedBox(width: 8),
-              Text(option.labelAt(DateTime.now().toUtc()),
-                textDirection: TextDirection.rtl),
-            ]),
+    String l(String ar, String en) => arabic ? ar : en;
+    String zoneLabel(ChartTimeZone option) => switch (option) {
+      ChartTimeZone.newYork => l('نيويورك', 'New York'),
+      ChartTimeZone.utc => 'UTC',
+      ChartTimeZone.device => l('توقيت الجهاز', 'Device time'),
+      ChartTimeZone.sanaa => l('صنعاء', 'Sana’a'),
+    };
+    return Tooltip(
+      message: l('توقيت الشارت: ${zone.nameArabic}',
+        'Chart time zone: ${zoneLabel(zone)}'),
+      child: InkWell(
+        key: const Key('chart-time-zone-menu'),
+        onTap: () async {
+          _momentum.stop();
+          final now = DateTime.now().toUtc();
+          final selected = await showChartAxisOptions<ChartTimeZone>(
+            context,
+            sheetKey: const Key('chart-time-axis-options'),
+            title: l('توقيت الشارت', 'Chart time zone'),
+            choices: [
+              for (final option in ChartTimeZone.values)
+                ChartAxisChoice(option, Key('chart-time-zone-${option.name}'),
+                  zoneLabel(option),
+                  detail: option == ChartTimeZone.utc
+                    ? null : option.offsetLabelAt(now),
+                  selected: option == zone),
+            ],
+          );
+          if (!mounted || selected == null || selected == _symbolSettings.timeZone) return;
+          final updated = _symbolSettings.copyWith(timeZone: selected);
+          // Time labels only: preserve source, view, drawings and Replay cursor.
+          setState(() => _symbolSettings = updated);
+          unawaited(_saveSymbolSettings(updated));
+        },
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 5),
+            child: CustomPaint(
+              size: const Size(7, 4),
+              painter: _TimeZoneDisclosure(
+                Color(_panelSettings.resolvedAxisInk(dark))),
+            ),
           ),
-      ],
-      child: Align(alignment: Alignment.centerRight,
-        child: Padding(padding: const EdgeInsets.only(right: 2),
-          child: Icon(Icons.arrow_drop_down, size: 11,
-            color: Color(_panelSettings.resolvedAxisInk(dark))))),
+        ),
+      ),
     );
   }
 
@@ -8390,4 +8402,22 @@ class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
         child: const Text('اختيار الشمعة')),
     ],
   ));
+}
+
+/// Small physical-right time-ruler affordance, independent of icon fonts.
+class _TimeZoneDisclosure extends CustomPainter {
+  const _TimeZoneDisclosure(this.ink);
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width / 2, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = ink);
+  }
+
+  @override
+  bool shouldRepaint(_TimeZoneDisclosure oldDelegate) => oldDelegate.ink != ink;
 }

@@ -1173,9 +1173,11 @@ void main() {
     final studyPane = tester.widget<ChartStudyPane>(
       find.byKey(const Key('chart-native-study-pane-macd')));
     expect(studyPane.crosshairX, isNotNull);
-    final rulerPainter = tester.widget<CustomPaint>(
-      find.descendant(of: sharedRuler, matching: find.byType(CustomPaint))).painter
-      as ChartTimeRulerPainter;
+    final rulerPainter = tester.widget<CustomPaint>(find.descendant(
+      of: sharedRuler,
+      matching: find.byWidgetPredicate((widget) =>
+        widget is CustomPaint && widget.painter is ChartTimeRulerPainter),
+    )).painter as ChartTimeRulerPainter;
     expect(rulerPainter.crosshairX, studyPane.crosshairX);
     await gesture.up();
     await tester.pumpAndSettle();
@@ -1587,7 +1589,7 @@ void main() {
     expect(find.byKey(const Key('chart-reset-price-scale')), findsNothing);
     await tester.longPress(axis);
     await tester.pumpAndSettle();
-    expect(tester.widget<ListTile>(priceOnly).trailing, isA<Icon>());
+    expect(tester.widget<Semantics>(priceOnly).properties.toggled, isTrue);
     await tester.ensureVisible(priceOnly);
     await tester.tap(priceOnly);
     await tester.pumpAndSettle();
