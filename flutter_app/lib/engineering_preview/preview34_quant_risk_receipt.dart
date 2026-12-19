@@ -9,6 +9,7 @@ final class QuantRiskReceipt {
   QuantRiskReceipt._(
       this.envelope, this.closedTrades, this.minimumTrades, this.reasons);
   final String envelope;
+  String get digest => (jsonDecode(envelope) as Map<String, dynamic>)['sha256'] as String;
   final int? closedTrades;
   final int minimumTrades;
   final List<String> reasons;

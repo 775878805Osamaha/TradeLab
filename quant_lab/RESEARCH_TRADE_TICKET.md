@@ -29,5 +29,15 @@ python quant_lab/research_trade_ticket.py --root /owner/existing-lab \
   read EXPERIMENT_SHA --expected-sha256 TICKET_SHA
 ```
 
-No Android route, paper trading pipeline, live trading, or independent validation
+No native Android-specific route, paper trading pipeline, live trading, or independent validation
 is added by this CLI.
+
+## In-app inspection
+
+Open the corresponding saved Research Risk Review, then Advanced Diagnostics &
+Audit. Paste the CLI ticket and enter the expected fingerprint you retained
+separately. The screen checks the exact linked experiment, risk and backtest,
+revision, data, historical market, and engine identities. It recomputes the
+advisory expiry from local time, not the untrusted outer freshness label. The
+inspector displays only the blocked outcome and unknown fields. No ticket or pin
+is saved on the device, and closing diagnostics discards the inspection.

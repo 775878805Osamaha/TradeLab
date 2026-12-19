@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../widgets/trade_design_system.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_quant_risk_receipt.dart';
+import 'preview34_quant_trade_ticket.dart';
 import 'preview34_ui.dart';
 
 class QuantRiskScreen extends StatefulWidget {
@@ -176,8 +177,171 @@ class _QuantRiskState extends State<QuantRiskScreen> {
               key: const Key('quant-risk-save'),
               onPressed: busy ? null : save,
               child: Text(l('تحقق من التطابق واحفظ', 'Check match and save'))),
+          if (current != null &&
+              current.closedTrades != null &&
+              widget.backtest.status == 'BACKTESTED')
+            _TradeTicketInspector(
+              key: ValueKey('ticket:${widget.backtest.digest}:${current.digest}'),
+              backtest: widget.backtest,
+              risk: current,
+            ),
         ],
       ]),
     );
+  }
+}
+
+
+/// Mounted only while Advanced Diagnostics is open. No storage or executor.
+class _TradeTicketInspector extends StatefulWidget {
+  const _TradeTicketInspector({
+    required super.key,
+    required this.backtest,
+    required this.risk,
+  });
+  final QuantIntentReceipt backtest;
+  final QuantRiskReceipt risk;
+
+  @override
+  State<_TradeTicketInspector> createState() => _TradeTicketInspectorState();
+}
+
+class _TradeTicketInspectorState extends State<_TradeTicketInspector> {
+  final _input = TextEditingController();
+  final _pin = TextEditingController();
+  QuantResearchTradeTicket? _ticket;
+  bool _failed = false;
+  Timer? _expiry;
+  static int _now() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  void _clearResult() {
+    if (_ticket == null && !_failed) return;
+    _expiry?.cancel();
+    setState(() {
+      _ticket = null;
+      _failed = false;
+    });
+  }
+
+  void _check() {
+    FocusScope.of(context).unfocus();
+    _expiry?.cancel();
+    final now = _now();
+    try {
+      final ticket = QuantResearchTradeTicket.parse(
+        _input.text,
+        expectedDigest: _pin.text.trim(),
+        backtest: widget.backtest,
+        risk: widget.risk,
+        now: now,
+      );
+      _input.clear();
+      _pin.clear();
+      setState(() {
+        _ticket = ticket;
+        _failed = false;
+      });
+      final waitMs = ticket.expiresAt * 1000 - DateTime.now().millisecondsSinceEpoch;
+      if (waitMs > 0) {
+        _expiry = Timer(Duration(milliseconds: waitMs), () {
+          if (mounted) setState(() {});
+        });
+      }
+    } on FormatException {
+      setState(() {
+        _ticket = null;
+        _failed = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    _input.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final ticket = _ticket;
+    final now = _now();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Divider(),
+      PreviewHeading(
+        key: const Key('quant-ticket-heading'),
+        title: l('تدقيق التذكرة البحثية', 'Research Trade Ticket audit'),
+      ),
+      Text(l(
+          'استخدم البصمة التي احتفظت بها بشكل مستقل. التطابق لا يوثّق المصدر.',
+          'Use the fingerprint you retained independently. A match does not authenticate the source.')),
+      TextField(
+        key: const Key('quant-ticket-pin'),
+        controller: _pin,
+        textDirection: TextDirection.ltr,
+        autocorrect: false,
+        enableSuggestions: false,
+        maxLength: 64,
+        onChanged: (_) => _clearResult(),
+        decoration: InputDecoration(
+          labelText: l('البصمة المحتفظ بها', 'Independently retained fingerprint'),
+        ),
+      ),
+      TextField(
+        key: const Key('quant-ticket-paste'),
+        controller: _input,
+        textDirection: TextDirection.ltr,
+        autocorrect: false,
+        enableSuggestions: false,
+        minLines: 2,
+        maxLines: 3,
+        maxLength: QuantResearchTradeTicket.maxBytes,
+        onChanged: (_) => _clearResult(),
+        decoration: InputDecoration(
+          labelText: l('ألصق التذكرة البحثية', 'Paste research ticket'),
+        ),
+      ),
+      OutlinedButton(
+        key: const Key('quant-ticket-check'),
+        onPressed: _check,
+        child: Text(l('تحقّق للعرض فقط', 'Verify for viewing only')),
+      ),
+      if (_failed || ticket != null && now < ticket.issuedAt)
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            l('تعذّر مطابقة التذكرة المرفقة.', 'The supplied ticket did not match.'),
+            key: const Key('quant-ticket-error'),
+          ),
+        ),
+      if (ticket != null && now >= ticket.issuedAt)
+        WorkbenchSurface(
+          highlight: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+              l('موقوفة للبحث فقط؛ لا إذن تنفيذ.',
+                  'Blocked, research only. No execution authority.'),
+              key: const Key('quant-ticket-blocked'),
+            ),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                now >= ticket.expiresAt
+                    ? l('انتهت النافذة البحثية؛ متاحة للتدقيق فقط.',
+                        'Research window expired. Audit only.')
+                    : l('النافذة البحثية لم تنتهِ؛ لا تمنح صلاحية.',
+                        'Research window not expired. No authority granted.'),
+                key: const Key('quant-ticket-expiry'),
+              ),
+            ),
+            Text(l(
+              'بيانات السوق والاتجاه والدخول والوقف والهدف والكمية والتكاليف غير معروفة.',
+              'Market snapshot, side, entry, stop, target, quantity, and costs are unknown.',
+            )),
+          ]),
+        ),
+    ]);
   }
 }

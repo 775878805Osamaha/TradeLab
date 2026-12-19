@@ -85,11 +85,15 @@ jobs:
           export QUANT_ICON_FONT="$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
           test -s "$QUANT_ICON_FONT"
           mkdir "$QUANT_RENDER"
-          flutter test --reporter expanded test/preview34_quant_visual_evidence_test.dart
+          export QUANT_TICKET_RENDER="$QUANT_RENDER"
+          flutter test --concurrency=1 --reporter expanded test/preview34_quant_visual_evidence_test.dart test/preview34_quant_trade_ticket_test.dart
           for view in backtest timeline agent-steps risk scout forward; do
             for lang in ar en; do
               test -s "$QUANT_RENDER/$view-$lang.png"
             done
+          done
+          for lang in ar en; do
+            test -s "$QUANT_RENDER/research-ticket-$lang-Linux.png"
           done
           cp "$QUANT_FIXTURES/evidence.json" "$QUANT_RENDER/evidence.json"
           python ../scripts/stamp_flutter_evidence.py "$QUANT_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"

@@ -207,7 +207,19 @@ def main():
                      str(forward_parent), str(file)], ROOT / "flutter_app")
 
         if args.visual_fixtures:
+            ticket_cli = [sys.executable, str(ROOT / "quant_lab/research_trade_ticket.py"),
+                          "--root", str(lab.root)]
+            ticket = run_command([*ticket_cli, "record", identifier,
+                                  "--backtest-sha256", json.loads(generated)["sha256"],
+                                  "--risk-sha256", json.loads(risk)["sha256"]], ROOT, env=env)
+            ticket_pin = json.loads(ticket)["sha256"]
+            # Preserve a separate expected pin from the first recorded result.
+            check(ticket == run_command([*ticket_cli, "read", identifier,
+                                         "--expected-sha256", ticket_pin], ROOT, env=env),
+                  "synthetic research ticket changed after reopening")
             args.visual_fixtures.mkdir()
+            (args.visual_fixtures / "ticket.json").write_bytes(ticket)
+            (args.visual_fixtures / "ticket-pin.txt").write_text(ticket_pin + "\n")
             for name, payload in (("intent.json", generated), ("timeline.json", timeline),
                                   ("scout.json", scout), ("risk.json", risk),
                                   ("different-intent.json", bad_report),
