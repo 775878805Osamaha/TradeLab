@@ -17,8 +17,96 @@ import 'package:tradelab_flutter/paper/paper_journal_controller.dart';
 import 'package:tradelab_flutter/paper/paper_journal_store.dart';
 import 'package:tradelab_flutter/paper/paper_ledger.dart';
 import 'package:tradelab_flutter/theme/tradelab_theme.dart';
+import 'package:tradelab_flutter/widgets/trade_shell_navigation.dart';
 
 Finder keyed(String key) => find.byKey(ValueKey(key));
+
+List<String> _assertNavigation(
+  WidgetTester tester,
+  String locale,
+  int active, {
+  required double scale,
+  required bool actualFonts,
+}) {
+  final ar = locale == 'ar';
+  final labels = ar
+      ? ['قائمة المراقبة', 'رسوم بيانية', 'النتائج', 'الحساب']
+      : ['Watchlist', 'Chart', 'Results', 'Account'];
+  final boxes = <Rect>[];
+  final visible = <String>[];
+  for (var i = 0; i < labels.length; i++) {
+    final tab = keyed('trade-shell-tab-$i');
+    expect(tab.hitTestable(), findsOneWidget);
+    final box = tester.getRect(tab);
+    boxes.add(box);
+    expect(box.width, greaterThanOrEqualTo(48));
+    expect(box.height, greaterThanOrEqualTo(48));
+    final node = tester.getSemantics(tab);
+    expect(node.label, labels[i]);
+    expect(node.flagsCollection.isSelected.toBoolOrNull(), i == active);
+    expect(node.getSemanticsData().hasAction(ui.SemanticsAction.tap), isTrue);
+    final ordered = find.ancestor(
+      of: tab,
+      matching: find.byType(FocusTraversalOrder),
+    );
+    final order =
+        tester.widget<FocusTraversalOrder>(ordered).order as NumericFocusOrder;
+    expect(order.order, i.toDouble());
+    final semanticOrder =
+        tester
+                .widget<Semantics>(
+                  find.descendant(
+                    of: tab,
+                    matching: find.byWidgetPredicate(
+                      (widget) =>
+                          widget is Semantics &&
+                          widget.properties.sortKey is OrdinalSortKey,
+                    ),
+                  ),
+                )
+                .properties
+                .sortKey
+            as OrdinalSortKey;
+    expect(semanticOrder.order, i.toDouble());
+
+    final text = find.descendant(of: tab, matching: find.byType(Text));
+    final label = tester.widget<Text>(text).data!;
+    visible.add(label);
+    expect(tester.widget<Text>(text).style!.fontSize, 10.5);
+    expect(
+      MediaQuery.textScalerOf(tester.element(text)).scale(10.5),
+      closeTo(10.5 * scale, 1e-6),
+    );
+    if (actualFonts) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: text, matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+      for (final word in RegExp(r'\S+').allMatches(label)) {
+        final pieces = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: word.start, extentOffset: word.end),
+        );
+        expect(pieces, isNotEmpty);
+        expect(
+          pieces.map((part) => part.top).toSet(),
+          hasLength(1),
+          reason: 'Visible word must not split: ${word.group(0)}',
+        );
+      }
+    }
+  }
+  for (var i = 0; i < boxes.length; i++) {
+    expect(boxes[i].top, closeTo(boxes.first.top, .01));
+    expect(boxes[i].bottom, closeTo(boxes.first.bottom, .01));
+    if (i > 0) {
+      expect(
+        (ar ? -1 : 1) * (boxes[i].center.dx - boxes[i - 1].center.dx),
+        greaterThan(0),
+      );
+    }
+  }
+  return visible;
+}
 
 class _EmptyJournal implements PaperJournalStore {
   @override
@@ -85,6 +173,62 @@ void main() {
     });
   }
   for (final locale in ['ar', 'en']) {
+    testWidgets(
+      'standard-width navigation retains the full labels in $locale',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          for (final width in [320.0, 390.0]) {
+            await tester.binding.setSurfaceSize(Size(width, 780));
+            var theme = locale == 'ar' ? TradeTheme.dark() : TradeTheme.light();
+            if (render != null) {
+              theme = theme.copyWith(
+                textTheme: theme.textTheme.apply(
+                  fontFamily: 'Roboto',
+                  fontFamilyFallback: ['Noto Sans Arabic'],
+                ),
+              );
+            }
+            final tapped = <int>[];
+            await tester.pumpWidget(
+              MaterialApp(
+                locale: Locale(locale),
+                theme: theme,
+                supportedLocales: const [Locale('ar'), Locale('en')],
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                home: Scaffold(
+                  bottomNavigationBar: TradeShellNavigation(
+                    selectedIndex: 1,
+                    onSelected: tapped.add,
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              _assertNavigation(
+                tester,
+                locale,
+                1,
+                scale: 1,
+                actualFonts: render != null,
+              ),
+              locale == 'ar'
+                  ? ['قائمة المراقبة', 'رسوم بيانية', 'النتائج', 'الحساب']
+                  : ['Watchlist', 'Chart', 'Results', 'Account'],
+            );
+            for (var i = 0; i < 4; i++) {
+              await tester.tap(keyed('trade-shell-tab-$i'));
+            }
+            expect(tapped, [0, 1, 2, 3]);
+            expect(tester.takeException(), isNull);
+          }
+        } finally {
+          semantics.dispose();
+          await tester.binding.setSurfaceSize(null);
+        }
+      },
+    );
     testWidgets(
         'large text chart preserves ticker, labels, touch and source in $locale',
         (tester) async {
@@ -185,6 +329,17 @@ void main() {
         }
 
         checkChartControls();
+        final navLabels = _assertNavigation(
+          tester,
+          locale,
+          1,
+          scale: 1.85,
+          actualFonts: render != null,
+        );
+        if (render != null) {
+          expect(navLabels[3], ar ? 'حساب' : 'Profile');
+          if (!ar) expect(navLabels, ['Watch', 'Chart', 'Stats', 'Profile']);
+        }
         final time = ar ? 'اختيار الفريم:' : 'Choose timeframe:';
         expect(tester.getSemantics(timeframe).label, contains(time));
         final gold =
@@ -220,6 +375,36 @@ void main() {
         expect(keyed('chart-gesture-area'), findsOneWidget);
         expect(keyed('chart-source-empty'), findsNothing);
         await capture('btc');
+        await tester.tap(keyed('trade-shell-tab-3'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(ar ? 'وضع القراءة فقط' : 'Read-only mode').hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          _assertNavigation(
+            tester,
+            locale,
+            3,
+            scale: 1.85,
+            actualFonts: render != null,
+          ),
+          navLabels,
+        );
+        await tester.tap(tab);
+        await tester.pumpAndSettle();
+        expect(
+          _assertNavigation(
+            tester,
+            locale,
+            1,
+            scale: 1.85,
+            actualFonts: render != null,
+          ),
+          navLabels,
+        );
+        expect(keyed('chart-source-empty'), findsNothing);
+        expect(loaded, findsOneWidget);
         final drawings = find.descendant(
           of: toolbar,
           matching: find.byTooltip('أدوات الرسم'),

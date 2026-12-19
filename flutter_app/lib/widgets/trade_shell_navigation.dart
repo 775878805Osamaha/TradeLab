@@ -15,10 +15,34 @@ class TradeShellNavigation extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   static const _tabs = [
-    ('قائمة المراقبة', 'Watchlist', TradeGlyph.watch),
-    ('رسوم بيانية', 'Chart', TradeGlyph.chart),
-    ('النتائج', 'Results', TradeGlyph.results),
-    ('الحساب', 'Account', TradeGlyph.wallet),
+    (
+      ar: 'قائمة المراقبة',
+      en: 'Watchlist',
+      shortAr: 'المراقبة',
+      shortEn: 'Watch',
+      icon: TradeGlyph.watch,
+    ),
+    (
+      ar: 'رسوم بيانية',
+      en: 'Chart',
+      shortAr: 'الشارت',
+      shortEn: 'Chart',
+      icon: TradeGlyph.chart,
+    ),
+    (
+      ar: 'النتائج',
+      en: 'Results',
+      shortAr: 'نتائج',
+      shortEn: 'Stats',
+      icon: TradeGlyph.results,
+    ),
+    (
+      ar: 'الحساب',
+      en: 'Account',
+      shortAr: 'حساب',
+      shortEn: 'Profile',
+      icon: TradeGlyph.wallet,
+    ),
   ];
 
   @override
@@ -39,29 +63,80 @@ class TradeShellNavigation extends StatelessWidget {
           // indicator nor the bottom of the touch target drifts.
           child: FocusTraversalGroup(
             policy: OrderedTraversalPolicy(),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var index = 0; index < _tabs.length; index++)
-                    Expanded(
-                      child: FocusTraversalOrder(
-                        order: NumericFocusOrder(index.toDouble()),
-                        child: _ShellTab(
-                          key: ValueKey('trade-shell-tab-$index'),
-                          index: index,
-                          label: arabic ? _tabs[index].$1 : _tabs[index].$2,
-                          icon: _tabs[index].$3,
-                          active: index == selectedIndex,
-                          onTap: () => onSelected(index),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final labelWidth = constraints.maxWidth / _tabs.length -
+                    _ShellTab._padding.horizontal;
+                return IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var index = 0; index < _tabs.length; index++)
+                        Expanded(
+                          child: _tab(context, index, arabic, labelWidth),
                         ),
-                      ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _tab(BuildContext context, int index, bool arabic, double width) {
+    final tab = _tabs[index];
+    final full = arabic ? tab.ar : tab.en;
+    final short = arabic ? tab.shortAr : tab.shortEn;
+    final scaler = MediaQuery.textScalerOf(context);
+    // Keep the standard shell wording. At enlarged system text sizes, use
+    // the heavier selected style so changing tabs never changes the wording.
+    var showFull = true;
+    var wrap = true;
+    if (scaler.scale(_ShellTab._labelStyle.fontSize!) >
+        _ShellTab._labelStyle.fontSize!) {
+      final painter = TextPainter(
+        textDirection: Directionality.of(context),
+        locale: Localizations.maybeLocaleOf(context),
+        textScaler: scaler,
+      );
+      final style = DefaultTextStyle.of(context).style.merge(
+            _ShellTab._labelStyle.copyWith(fontWeight: FontWeight.w800),
+          );
+      bool fits(String value) {
+        if (width <= 0) return false;
+        painter.maxLines = 1;
+        for (final word in value.split(' ')) {
+          painter.text = TextSpan(text: word, style: style);
+          painter.layout();
+          if (painter.width > width) return false;
+        }
+        painter.maxLines = 2;
+        painter.text = TextSpan(text: value, style: style);
+        painter.layout(maxWidth: width);
+        return !painter.didExceedMaxLines;
+      }
+
+      try {
+        showFull = fits(full);
+        wrap = showFull || fits(short);
+      } finally {
+        painter.dispose();
+      }
+    }
+    return FocusTraversalOrder(
+      order: NumericFocusOrder(index.toDouble()),
+      child: _ShellTab(
+        key: ValueKey('trade-shell-tab-$index'),
+        index: index,
+        label: full,
+        visibleLabel: showFull ? full : short,
+        wrapLabel: wrap,
+        icon: tab.icon,
+        active: index == selectedIndex,
+        onTap: () => onSelected(index),
       ),
     );
   }
@@ -72,16 +147,22 @@ class _ShellTab extends StatelessWidget {
     super.key,
     required this.index,
     required this.label,
+    required this.visibleLabel,
+    required this.wrapLabel,
     required this.icon,
     required this.active,
     required this.onTap,
   });
 
   final int index;
-  final String label;
+  final String label, visibleLabel;
+  final bool wrapLabel;
   final TradeGlyph icon;
   final bool active;
   final VoidCallback onTap;
+
+  static const _padding = EdgeInsets.fromLTRB(3, 0, 3, 5);
+  static const _labelStyle = TextStyle(height: 1.12, fontSize: 10.5);
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +186,7 @@ class _ShellTab extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 58),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(3, 0, 3, 5),
+              padding: _padding,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -134,13 +215,12 @@ class _ShellTab extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    label,
+                    visibleLabel,
                     textAlign: TextAlign.center,
-                    maxLines: 2,
+                    softWrap: wrapLabel,
+                    maxLines: wrapLabel ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      height: 1.12,
-                      fontSize: 10.5,
+                    style: _labelStyle.copyWith(
                       color: foreground,
                       fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                     ),
