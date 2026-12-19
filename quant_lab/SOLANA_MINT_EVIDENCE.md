@@ -182,3 +182,33 @@ and unknown, and always leaves developer concentration unverified. It does not
 verify live state, authenticate the capture source, independently rerun the
 raw captures, or store the pasted evidence. The screen is not an input to
 the Risk Officer, Paper Trading, or any live execution.
+
+## Quant Desk WHALE evidence route
+
+Use the same evidence CLI with `--onchain-whale-evidence` (instead of
+`--onchain-rug-evidence`) and provide the mint capture/pin plus both
+`--largest-capture` and `--largest-sha256`. The optional
+`--accounts-capture`/`--accounts-sha256` pair adds only correctly bound SPL
+token-account authority observations. All three captures retain the earlier
+independent pin, same-slot, legacy SPL and freshness requirements. This is
+an offline, read-only adapter through the existing WHALE mapping; it
+selects `order_flow` for an evidence query, not to run a model or agent.
+It does not actually observe money flows.
+
+The ranked-account summary reports the admitted count, cap, raw observed
+balance and unaccounted supply, and the largest single observed account
+balance. The authority section separately reports the worked subset
+counts, total and largest observed authority-group amount where all
+requested rows match. Shares are decimal-string fractions of the pinned
+mint supply, not percentages or signs of developer control. With no
+third capture the authority section is `not_supplied`; an explicitly
+missing requested row makes it `withheld_missing_requested_accounts`,
+with no group count, balance or share. Neither condition is a zero
+holding or a passing risk score. Malformed, stale and incompatible account
+evidence is rejected rather than silently ignored. The route publishes no
+token-account or owner authority addresses, and the projected plain-data
+hash links the raw captures without creating a stored or signed receipt.
+
+The adapter does not infer a beneficial owner, linked wallets, developer
+concentration, order/transfer flow, mint safety, or full holder coverage.
+No risk approval, eligibility, or trading authority is created.

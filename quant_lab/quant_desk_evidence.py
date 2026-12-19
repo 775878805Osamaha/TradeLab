@@ -18,8 +18,10 @@ from pipeline import canonical
 from role_market_scout import read_profile
 from role_risk_followup import followup
 from role_runtime import read
-from solana_mint_evidence import (review_experimental_authorities, _ArgumentParser,
-                                  _Once, _read_local_capture)
+from solana_mint_evidence import (
+    inspect_account_authorities, inspect_largest_accounts, review_experimental_authorities,
+    _ArgumentParser, _Once, _read_local_capture,
+)
 
 _ROLES = tuple(row.split("|", 1) for row in """
 chief_quant|Chief Quant Agent
@@ -272,20 +274,17 @@ def _project(lab, identifier, task):
     }
 
 
-def read_rug_evidence(mint_capture, **pinned_options):
-    """Run one deterministic evidence adapter, not an agent or Risk decision."""
-    alias, targets, skill = next(row for row in _ONCHAIN_ASSIGNMENTS if row[0] == "rug")
-    selected = "strategy_auditor"
+def _onchain_role_projection(alias, selected, task, step_name, finding, evidence):
+    alias, targets, skill = next(row for row in _ONCHAIN_ASSIGNMENTS if row[0] == alias)
     if selected not in targets:
-        raise RuntimeError("RUG strategy audit assignment unavailable")
-    evidence = review_experimental_authorities(mint_capture, **pinned_options)
+        raise RuntimeError("on-chain evidence role assignment unavailable")
     digest = sha256(canonical(evidence).encode("utf-8")).hexdigest()
-    step = _step("inspect_pinned_solana_authorities", evidence["finding"], digest,
+    step = _step(step_name, finding, digest,
                  related=evidence["mint_capture_sha256"])
     return {
         "schema": "tradelab.quant.desk-onchain-role-evidence.v1",
         "scope": "owner_local_pinned_solana_research_only",
-        "task": "observe_token_authorities",
+        "task": task,
         "alias": alias, "skill": skill, "selection_kind": "evidence_query_not_dispatch",
         "selected_roles": [selected], "canonical_role_count": len(_ROLES),
         "roles": [
@@ -306,6 +305,99 @@ def read_rug_evidence(mint_capture, **pinned_options):
         "execution_allowed": False,
         "live_order_authority": False,
     }
+
+
+def read_rug_evidence(mint_capture, **pinned_options):
+    """Run one deterministic evidence adapter, not an agent or Risk decision."""
+    evidence = review_experimental_authorities(mint_capture, **pinned_options)
+    return _onchain_role_projection(
+        "rug", "strategy_auditor", "observe_token_authorities",
+        "inspect_pinned_solana_authorities", evidence["finding"], evidence,
+    )
+
+
+def _exact_amount_share(amount, supply):
+    return {"amount_raw": str(amount),
+            "observed_supply_share": {"numerator": str(amount), "denominator": supply}}
+
+
+def read_whale_evidence(
+    mint_capture, *, expected_mint_sha256, expected_mint, expected_cluster,
+    expected_source, evaluation_ms, max_age_ms, largest_capture,
+    expected_largest_sha256, accounts_capture=None, expected_accounts_sha256=None,
+):
+    """Report address-free ranks and observed SPL authority concentration."""
+    if (accounts_capture is None) != (expected_accounts_sha256 is None):
+        raise ValueError("optional account context requires its retained pin")
+    shared = dict(expected_mint=expected_mint, expected_cluster=expected_cluster,
+                  expected_source=expected_source, evaluation_ms=evaluation_ms,
+                  max_age_ms=max_age_ms, expected_mint_sha256=expected_mint_sha256,
+                  expected_largest_sha256=expected_largest_sha256)
+    ranked = inspect_largest_accounts(mint_capture, largest_capture, **shared)
+    supply = ranked["mint_supply_raw"]
+    authority = {"status": "not_supplied", "capture_sha256": None, "received_at_ms": None,
+                 "prefix_rows_requested": None, "matched_rows_observed": None,
+                 "missing_rows": None, "group_count": None, "prefix_balance": None,
+                 "largest_observed_authority_group": None}
+    if accounts_capture is not None:
+        observed = inspect_account_authorities(
+            mint_capture, largest_capture, accounts_capture,
+            expected_accounts_sha256=expected_accounts_sha256, **shared,
+        )
+        groups = observed["observed_authority_groups"]
+        authority.update({
+            "status": "observed_ranked_prefix" if groups is not None else "withheld_missing_requested_accounts",
+            "capture_sha256": observed["accounts_capture_sha256"],
+            "received_at_ms": observed["accounts_received_at_ms"],
+            "prefix_rows_requested": observed["prefix_rows_requested"],
+            "matched_rows_observed": observed["matched_rows_observed"],
+            "missing_rows": len(observed["missing_token_accounts"]),
+        })
+        if groups is not None:
+            balances = [int(group["balance_raw"]) for group in groups]
+            authority.update({
+                "group_count": len(groups),
+                "prefix_balance": _exact_amount_share(sum(balances), supply),
+                "largest_observed_authority_group": _exact_amount_share(max(balances), supply),
+            })
+
+    evidence = {
+        "schema": "tradelab.solana.whale_observations.v1",
+        "network": "solana", "cluster": ranked["cluster"], "source": ranked["source"],
+        "mint": ranked["mint"], "program": ranked["program"], "context_slot": ranked["context_slot"],
+        "mint_capture_sha256": ranked["mint_capture_sha256"],
+        "largest_capture_sha256": ranked["largest_capture_sha256"],
+        "mint_received_at_ms": ranked["mint_received_at_ms"],
+        "largest_received_at_ms": ranked["largest_received_at_ms"],
+        "evaluation_ms": evaluation_ms, "max_age_ms": max_age_ms,
+        "requested_commitment": "finalized", "finality_attested": False,
+        "decimals": ranked["decimals"], "mint_supply_raw": supply,
+        "ranked_token_accounts": {
+            "scope": "observed_token_accounts_only", "rows_observed": ranked["rows_observed"],
+            "rpc_rows_cap": ranked["rpc_rows_cap"],
+            "ranked_balance": {
+                "amount_raw": ranked["combined_observed_balance_raw"],
+                "observed_supply_share": ranked["observed_supply_share"],
+            },
+            "unaccounted_supply_raw": ranked["unaccounted_supply_raw"],
+            "largest_observed_token_account": _exact_amount_share(
+                ranked["token_accounts"][0]["amount_raw"], supply,
+            ),
+        },
+        "account_authority_groups": {
+            "scope": "observed_spl_authority_not_beneficial_ownership",
+            **authority,
+        },
+        "token_account_addresses_disclosed": False,
+        "owner_authority_addresses_disclosed": False,
+        "beneficial_owners_verified": False, "full_holder_coverage": False,
+        "linked_wallets": None, "developer_concentration": None, "wallet_flow": None,
+        "mint_safety_assessed": False,
+    }
+    return _onchain_role_projection(
+        "whale", "order_flow", "observe_onchain_concentration",
+        "inspect_pinned_solana_ranked_accounts", "observed_ranked_token_accounts", evidence,
+    )
 
 
 def read_desk_evidence(root, identifier, *, task):
@@ -334,7 +426,9 @@ def main():
     parser.add_argument("--root", type=Path, action=_Once)
     parser.add_argument("--task", choices=_TASK_ROLES, action=_Once)
     parser.add_argument("--operational-capabilities", action="store_true")
-    parser.add_argument("--onchain-rug-evidence", action="count", default=0)
+    onchain = parser.add_mutually_exclusive_group()
+    onchain.add_argument("--onchain-rug-evidence", action="count", default=0)
+    onchain.add_argument("--onchain-whale-evidence", action="count", default=0)
     parser.add_argument("experiment_sha256", nargs="?")
     for option in ("mint-capture", "mint-sha256", "mint", "cluster", "source",
                    "largest-capture", "largest-sha256", "accounts-capture", "accounts-sha256"):
@@ -346,15 +440,18 @@ def main():
     mandatory = (args.mint_capture, args.mint_sha256, args.mint, args.cluster,
                  args.source, args.evaluation_ms, args.max_age_ms)
     optional = (args.largest_capture, args.largest_sha256, args.accounts_capture, args.accounts_sha256)
-    if args.onchain_rug_evidence:
-        if (args.onchain_rug_evidence != 1 or args.operational_capabilities
+    if args.onchain_rug_evidence or args.onchain_whale_evidence:
+        if (args.onchain_rug_evidence + args.onchain_whale_evidence != 1
+                or args.operational_capabilities
+                or (args.onchain_whale_evidence and args.largest_capture is None)
                 or any(field is not None for field in fields) or any(x is None for x in mandatory)
                 or (args.largest_capture is None) != (args.largest_sha256 is None)
                 or (args.accounts_capture is None) != (args.accounts_sha256 is None)
                 or (args.accounts_capture is not None and args.largest_capture is None)):
             parser.error("invalid Solana evidence options")
         try:
-            result = read_rug_evidence(
+            evaluator = read_whale_evidence if args.onchain_whale_evidence else read_rug_evidence
+            result = evaluator(
                 _read_local_capture(args.mint_capture), expected_mint_sha256=args.mint_sha256,
                 expected_mint=args.mint, expected_cluster=args.cluster, expected_source=args.source,
                 evaluation_ms=args.evaluation_ms, max_age_ms=args.max_age_ms,
