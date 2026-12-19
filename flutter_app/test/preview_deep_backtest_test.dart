@@ -222,8 +222,18 @@ void main() {
       await tester.pump();
       expect(find.text(language == 'ar' ? 'الصفقات المغلقة: 24' : 'Closed trades: 24'),
           findsOneWidget);
-      expect(k('quant-native-same-run-curve'), findsOneWidget);
-      final curve = tester.widget<PreviewDeepEquityCurve>(k('quant-native-same-run-curve'));
+      // The full UTC window can move the curve below the initial viewport.
+      // Reach it through the actual report scroll, not a larger test surface.
+      final curveFinder = k('quant-native-same-run-curve');
+      final reportScroll = find.descendant(
+        of: find.byType(Preview34QuantNativeEntry),
+        matching: find.byWidgetPredicate((widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down),
+      ).first;
+      await tester.scrollUntilVisible(curveFinder, 160, scrollable: reportScroll);
+      await tester.pumpAndSettle();
+      expect(curveFinder.hitTestable(), findsOneWidget);
+      final curve = tester.widget<PreviewDeepEquityCurve>(curveFinder);
       expect(curve.points, same(receipt.broker!.equityCurve));
       expect(acquisitions, 1);
     });
