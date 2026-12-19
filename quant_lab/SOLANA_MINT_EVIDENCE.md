@@ -54,3 +54,34 @@ the size bound reject. No status indicates a token is safe: liquidity,
 holders, creator identity, metadata, manipulation, Token-2022 extensions,
 and alert/Risk/Paper integration are outside this initial seam. Risk
 clearance, execution permission, and finality attestation are always false.
+
+## Largest token accounts joined to supply
+
+For a bounded [getTokenLargestAccounts capture](https://solana.com/developers/docs/rpc/http/gettokenlargestaccounts),
+add `--largest-capture largest.json --largest-sha256 "$ADMITTED_LARGEST_SHA256"`
+to the existing CLI. Callers needing an in-process result can instead use
+`inspect_largest_accounts`. This second envelope uses schema
+`tradelab.solana.largest_accounts_capture.v1` and retains the same exact
+request-and-response capture fields as the mint envelope. The request
+specifies the same mint and explicitly requests `finalized`; this RPC method
+does not document an input minimum context slot.
+
+The two independently pinned captures must match the requested logical
+source, cluster and mint, both be fresh as of the decision time, and return
+the **same context slot**. The joined result is only for initialized legacy
+SPL Token with positive supply. Reject empty/missing/over-cap lists, duplicate
+accounts, ascending balance changes (equal balances may arrive in either
+order), inconsistent decimal denominations, malformed UI strings, and
+observed balances outside the known supply. Compare exact raw integer
+amounts; optional approximate `uiAmount` is not used in computations.
+The observed combined supply share is an exact numerator and denominator
+stored as decimal integer strings, not a floating-point risk estimate.
+
+Each row is one token **account**, not a wallet owner. Multiple rows can
+belong to a single owner and a row can be a pool or custody account. The
+endpoint is capped at 20 rows. Neither a reported share of one nor a
+matching context slot proves all holders are known, the developer controls
+any specific account, or the source/finality was independently attested.
+Owner/developer attribution, wallet link analysis, risk approval, network
+access, and execution are not implemented in this seam. A parser success is
+not a safety clearance. Public cluster RPC availability is not assumed.

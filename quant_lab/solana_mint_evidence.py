@@ -1,5 +1,6 @@
 """Bounded, local Solana mint evidence; never source authentication or risk clearance."""
 import argparse
+from decimal import Decimal
 from hashlib import sha256
 from hmac import compare_digest
 import json
@@ -29,6 +30,14 @@ def _bad_number(_):
     raise ValueError("expected exact JSON numbers only")
 
 
+def _ui_decimal(value):
+    if len(value) > 32 or not re.fullmatch(
+        r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]{1,3})?", value
+    ):
+        raise ValueError("invalid RPC decimal hint")
+    return Decimal(value)
+
+
 def _key(value):
     if not isinstance(value, str) or not 32 <= len(value) <= 44:
         raise ValueError("invalid Solana public key")
@@ -54,21 +63,16 @@ def _keys(obj, required, optional=()):
         raise ValueError("unexpected evidence fields")
 
 
-def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
-                 expected_source, evaluation_ms, max_age_ms):
-    """Inspect an already admitted envelope. Only a separately pinned input is trusted.
-
-    The request proves what the envelope claims was requested; Solana responses
-    do not echo the queried account, attest finality, or authenticate the endpoint.
-    The caller owns acquisition, cluster/source verification, and the pin.
-    """
+def _capture(raw, *, expected_sha256, expected_mint, expected_cluster,
+             expected_source, evaluation_ms, max_age_ms, schema, method,
+             allow_ui_decimal=False):
     if (not isinstance(raw, bytes) or not 0 < len(raw) <= _MAX_BYTES
             or not isinstance(expected_sha256, str)
             or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)):
         raise ValueError("invalid evidence bytes or pin")
     digest = sha256(raw).hexdigest()
     if not compare_digest(digest, expected_sha256):
-        raise ValueError("mint evidence pin mismatch")
+        raise ValueError("capture evidence pin mismatch")
     mint = _key(expected_mint)
     if expected_cluster not in ("mainnet-beta", "devnet", "testnet") or (
         not isinstance(expected_source, str)
@@ -81,11 +85,11 @@ def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
         raise ValueError("positive freshness policy required")
     try:
         doc = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique,
-                         parse_constant=_bad_number, parse_float=_bad_number)
+                         parse_constant=_bad_number, parse_float=_ui_decimal if allow_ui_decimal else _bad_number)
     except (UnicodeError, RecursionError) as exc:
         raise ValueError("invalid evidence JSON") from exc
     _keys(doc, ("schema", "cluster", "source", "received_at_ms", "request", "response"))
-    if (doc["schema"] != "tradelab.solana.mint_capture.v1"
+    if (doc["schema"] != schema
             or doc["cluster"] != expected_cluster or doc["source"] != expected_source):
         raise ValueError("mint evidence provenance mismatch")
     received = _uint(doc["received_at_ms"], _SAFE_INT)
@@ -96,14 +100,20 @@ def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
     _keys(response, ("jsonrpc", "id", "result"))
     if (_uint(request["id"], _SAFE_INT) != _uint(response["id"], _SAFE_INT)
             or request["jsonrpc"] != "2.0" or response["jsonrpc"] != "2.0"
-            or request["method"] != "getAccountInfo"
+            or request["method"] != method
             or not isinstance(request["params"], list) or len(request["params"]) != 2
             or request["params"][0] != mint):
         raise ValueError("mint request not bound to response")
     opts = request["params"][1]
-    _keys(opts, ("encoding", "commitment"), ("minContextSlot",))
-    if opts["encoding"] != "jsonParsed" or opts["commitment"] != "finalized":
-        raise ValueError("requires jsonParsed and requested finalized commitment")
+    if method == "getAccountInfo":
+        _keys(opts, ("encoding", "commitment"), ("minContextSlot",))
+        if opts["encoding"] != "jsonParsed":
+            raise ValueError("mint requires jsonParsed encoding")
+    else:
+        # Largest Accounts documents commitment only, not minContextSlot.
+        _keys(opts, ("commitment",))
+    if opts["commitment"] != "finalized":
+        raise ValueError("requires explicitly requested finalized commitment")
     result = response["result"]
     _keys(result, ("context", "value"))
     ctx = result["context"]
@@ -117,7 +127,23 @@ def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
     slot = _uint(ctx["slot"], _SAFE_INT)
     if slot < _uint(opts.get("minContextSlot", 0), _SAFE_INT):
         raise ValueError("context below requested minimum")
-    value = result["value"]
+    return digest, mint, received, slot, result["value"]
+
+
+def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
+                 expected_source, evaluation_ms, max_age_ms):
+    """Inspect an already admitted envelope. Only a separately pinned input is trusted.
+
+    The request proves what the envelope claims was requested; Solana responses
+    do not echo the queried account, attest finality, or authenticate the endpoint.
+    The caller owns acquisition, cluster/source verification, and the pin.
+    """
+    digest, mint, received, slot, value = _capture(
+        raw, expected_sha256=expected_sha256, expected_mint=expected_mint,
+        expected_cluster=expected_cluster, expected_source=expected_source,
+        evaluation_ms=evaluation_ms, max_age_ms=max_age_ms,
+        schema="tradelab.solana.mint_capture.v1", method="getAccountInfo",
+    )
     report = {
         "schema": "tradelab.solana.mint_evidence.v1",
         "network": "solana", "cluster": expected_cluster, "mint": mint,
@@ -158,9 +184,7 @@ def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
     if info["isInitialized"] is not True:
         raise ValueError("mint is not initialized")
     supply = info["supply"]
-    if not isinstance(supply, str) or not re.fullmatch(r"0|[1-9][0-9]{0,19}", supply):
-        raise ValueError("noncanonical raw supply")
-    _uint(int(supply))
+    _raw_amount(supply)
     for field, key in (("mintAuthority", "mint_authority"), ("freezeAuthority", "freeze_authority")):
         address = info[field]
         report[key] = {"state": "absent", "address": None} if address is None else {
@@ -168,6 +192,91 @@ def inspect_mint(raw, *, expected_sha256, expected_mint, expected_cluster,
         }
     return {**report, "status": "observed_legacy_mint", "supply_raw": supply,
             "decimals": _uint(info["decimals"], 255)}
+
+
+def _raw_amount(number):
+    if not isinstance(number, str) or not re.fullmatch(r"0|[1-9][0-9]{0,19}", number):
+        raise ValueError("noncanonical raw amount")
+    return _uint(int(number))
+
+
+def _check_ui_amount(row, amount, decimals):
+    # The legacy float is transport-only. The exact UI string, if supplied,
+    # must agree with the integer base units; neither drives computations.
+    ui = row.get("uiAmount")
+    if ui is not None and (
+        type(ui) not in (int, Decimal) or not 0 <= ui <= 10**20
+        or (type(ui) is Decimal and (not ui.is_finite() or abs(ui.adjusted()) > 324))
+    ):
+        raise ValueError("invalid UI amount hint")
+    if "uiAmountString" not in row:
+        return
+    value = row["uiAmountString"]
+    if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,19})(?:\.[0-9]{1,255})?", value):
+        raise ValueError("invalid exact UI amount")
+    integral, _, fractional = value.partition(".")
+    fractional = fractional.rstrip("0")
+    if (len(fractional) > decimals or
+            int(integral + fractional.ljust(decimals, "0")) != amount):
+        raise ValueError("UI amount disagrees with raw amount")
+
+
+def inspect_largest_accounts(mint_capture, largest_capture, *,
+                             expected_mint_sha256, expected_largest_sha256,
+                             expected_mint, expected_cluster, expected_source,
+                             evaluation_ms, max_age_ms):
+    """Join separately pinned, same-slot SPL observations; never infer owners."""
+    shared = dict(expected_mint=expected_mint, expected_cluster=expected_cluster,
+                  expected_source=expected_source, evaluation_ms=evaluation_ms,
+                  max_age_ms=max_age_ms)
+    mint_evidence = inspect_mint(mint_capture, expected_sha256=expected_mint_sha256, **shared)
+    if mint_evidence["status"] != "observed_legacy_mint":
+        raise ValueError("fresh observed legacy SPL mint supply required")
+    digest, mint, received, slot, rows = _capture(
+        largest_capture, expected_sha256=expected_largest_sha256, **shared,
+        schema="tradelab.solana.largest_accounts_capture.v1",
+        method="getTokenLargestAccounts", allow_ui_decimal=True,
+    )
+    if slot != mint_evidence["context_slot"] or evaluation_ms - received > max_age_ms:
+        raise ValueError("fresh evidence from the exact same context slot required")
+    supply = _raw_amount(mint_evidence["supply_raw"])
+    decimals = mint_evidence["decimals"]
+    if not supply or not isinstance(rows, list) or not 1 <= len(rows) <= 20:
+        raise ValueError("positive mint supply and 1–20 observed accounts required")
+    addresses = set()
+    previous, total = _MAX_U64, 0
+    accounts = []
+    for row in rows:
+        _keys(row, ("address", "amount", "decimals"), ("uiAmount", "uiAmountString"))
+        address = _key(row["address"])
+        amount = _raw_amount(row["amount"])
+        if address == mint or address in addresses or amount > previous:
+            raise ValueError("invalid, duplicate or out-of-order token account")
+        if _uint(row["decimals"], 255) != decimals:
+            raise ValueError("observed decimals differ from legacy mint")
+        _check_ui_amount(row, amount, decimals)
+        previous = amount
+        total += amount
+        addresses.add(address)
+        accounts.append({"token_account": address, "amount_raw": row["amount"]})
+    if not total or total > supply:
+        raise ValueError("observed account balances incompatible with mint supply")
+    return {
+        "schema": "tradelab.solana.largest_accounts_evidence.v1",
+        "status": "observed_same_slot_largest_token_accounts",
+        "network": "solana", "cluster": expected_cluster, "source": expected_source,
+        "mint": mint, "program": LEGACY, "context_slot": slot,
+        "mint_capture_sha256": mint_evidence["capture_sha256"], "largest_capture_sha256": digest,
+        "mint_received_at_ms": mint_evidence["received_at_ms"], "largest_received_at_ms": received,
+        "requested_commitment": "finalized", "finality_attested": False,
+        "rows_observed": len(accounts), "rpc_rows_cap": 20, "token_accounts": accounts,
+        "decimals": decimals, "mint_supply_raw": str(supply),
+        "combined_observed_balance_raw": str(total), "unaccounted_supply_raw": str(supply - total),
+        "observed_supply_share": {"numerator": str(total), "denominator": str(supply)},
+        "coverage_scope": "observed_token_accounts_only",
+        "full_holder_coverage": False, "owners_verified": False, "developer_concentration": None,
+        "risk_clearance": False, "execution_allowed": False,
+    }
 
 
 def _read_local_capture(path):
@@ -217,13 +326,24 @@ def main(argv=None):
     parser.add_argument("--source", required=True, action=_Once)
     parser.add_argument("--evaluation-ms", required=True, action=_Once, type=int)
     parser.add_argument("--max-age-ms", required=True, action=_Once, type=int)
+    parser.add_argument("--largest-capture", action=_Once, metavar="FILE")
+    parser.add_argument("--largest-sha256", action=_Once, metavar="HASH")
     args = parser.parse_args(argv)
+    if (args.largest_capture is None) != (args.largest_sha256 is None):
+        parser.error("paired capture and pin required")
     try:
-        report = inspect_mint(
-            _read_local_capture(args.capture), expected_sha256=args.sha256,
-            expected_mint=args.mint, expected_cluster=args.cluster, expected_source=args.source,
-            evaluation_ms=args.evaluation_ms, max_age_ms=args.max_age_ms,
-        )
+        raw = _read_local_capture(args.capture)
+        shared = dict(expected_mint=args.mint, expected_cluster=args.cluster,
+                      expected_source=args.source, evaluation_ms=args.evaluation_ms,
+                      max_age_ms=args.max_age_ms)
+        if args.largest_capture is None:
+            report = inspect_mint(raw, expected_sha256=args.sha256, **shared)
+        else:
+            report = inspect_largest_accounts(
+                raw, _read_local_capture(args.largest_capture),
+                expected_mint_sha256=args.sha256, expected_largest_sha256=args.largest_sha256,
+                **shared,
+            )
     except (ValueError, OSError):
         parser.exit(2, "Local Solana mint capture could not be verified.\n")
     print(json.dumps(report, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False))

@@ -176,5 +176,134 @@ class MintEvidenceTest(unittest.TestCase):
                 self.assertNotIn(MINT, result.stderr)
 
 
+ACCOUNT_A = "FYjHNoFtSQ5uijKrZFyYAxvEr87hsKXkXcxkcmkBAf4r"
+ACCOUNT_B = "BnsywxTcaYeNUtzrPxQUvzAWxfzZe3ZLUJ4wMMuLESnu"
+
+
+def largest_fixture():
+    return {
+        "schema": "tradelab.solana.largest_accounts_capture.v1",
+        "cluster": "devnet", "source": "research_capture", "received_at_ms": 1001,
+        "request": {"jsonrpc": "2.0", "id": 8, "method": "getTokenLargestAccounts",
+                    "params": [MINT, {"commitment": "finalized"}]},
+        "response": {"jsonrpc": "2.0", "id": 8, "result": {
+            "context": {"slot": 22, "apiVersion": "2.2.3"},
+            "value": [
+                {"address": ACCOUNT_A, "amount": "18446744073709551000", "decimals": 9,
+                 "uiAmount": 18446744073.70955, "uiAmountString": "18446744073.709551"},
+                {"address": ACCOUNT_B, "amount": "614", "decimals": 9,
+                 "uiAmount": 6.14e-7, "uiAmountString": "0.000000614"},
+            ],
+        }},
+    }
+
+
+def join(largest=None, mint=None, *, raw=None, **overrides):
+    mint_raw = json.dumps(fixture() if mint is None else mint).encode()
+    if raw is None:
+        raw = json.dumps(largest_fixture() if largest is None else largest).encode()
+    args = dict(expected_mint_sha256=sha256(mint_raw).hexdigest(),
+                expected_largest_sha256=sha256(raw).hexdigest(), expected_mint=MINT,
+                expected_cluster="devnet", expected_source="research_capture",
+                evaluation_ms=2000, max_age_ms=1000)
+    return seam.inspect_largest_accounts(mint_raw, raw, **(args | overrides))
+
+
+class LargestAccountEvidenceTest(unittest.TestCase):
+    def test_observed_share_is_exact_without_holder_or_finality_claims(self):
+        report = join()
+        self.assertEqual(report["combined_observed_balance_raw"], "18446744073709551614")
+        self.assertEqual(report["unaccounted_supply_raw"], "1")
+        self.assertEqual(report["observed_supply_share"], {
+            "numerator": "18446744073709551614", "denominator": "18446744073709551615",
+        })
+        self.assertEqual([a["token_account"] for a in report["token_accounts"]],
+                         [ACCOUNT_A, ACCOUNT_B])
+        self.assertEqual((report["rows_observed"], report["rpc_rows_cap"]), (2, 20))
+        self.assertIsNone(report["developer_concentration"])
+        for key in ("full_holder_coverage", "owners_verified", "risk_clearance",
+                    "execution_allowed", "finality_attested"):
+            self.assertIs(report[key], False)
+
+    def test_wrong_pin_future_wrong_slot_source_and_unknown_mint_reject(self):
+        for args in ({"expected_largest_sha256": "0" * 64}, {"evaluation_ms": 1000},
+                     {"evaluation_ms": 2001}):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                join(**args)
+        for focus, value in (("cluster", "mainnet-beta"), ("source", "other_capture")):
+            data = largest_fixture()
+            data[focus] = value
+            with self.subTest(focus=focus), self.assertRaises(ValueError):
+                join(data)
+        data = largest_fixture()
+        data["response"]["result"]["context"]["slot"] = 23
+        with self.assertRaises(ValueError):
+            join(data)
+        for owner in (TOKEN_2022, "11111111111111111111111111111111"):
+            mint = fixture()
+            mint["response"]["result"]["value"]["owner"] = owner
+            with self.subTest(owner=owner), self.assertRaises(ValueError):
+                join(mint=mint)
+        mint = fixture()
+        mint["response"]["result"]["value"] = None
+        with self.assertRaises(ValueError):
+            join(mint=mint)
+
+    def test_bad_rows_reject_before_any_observed_ratio(self):
+        for mode in ("duplicate", "reordered", "mint", "other_decimals", "unknown_field",
+                     "bad_ui", "negative", "over_supply", "no_rows", "more_than_cap", "no_balance"):
+            data = largest_fixture()
+            result = data["response"]["result"]
+            rows = result["value"]
+            if mode == "duplicate":
+                rows[1]["address"] = ACCOUNT_A
+            elif mode == "reordered":
+                rows.reverse()
+            elif mode == "mint":
+                rows[1]["address"] = MINT
+            elif mode == "other_decimals":
+                rows[1]["decimals"] = 8
+            elif mode == "unknown_field":
+                rows[0]["owner"] = AUTHORITY
+            elif mode == "bad_ui":
+                rows[1]["uiAmountString"] = "0.000000613"
+            elif mode == "negative":
+                rows[1]["amount"] = "-1"
+            elif mode == "over_supply":
+                rows[1].update(amount="616", uiAmountString="0.000000616")
+            elif mode == "no_rows":
+                rows.clear()
+            elif mode == "more_than_cap":
+                result["value"] *= 11
+            else:
+                for row in rows:
+                    row.update(amount="0", uiAmount=None, uiAmountString="0")
+            with self.subTest(mode=mode), self.assertRaises(ValueError):
+                join(data)
+        raw = json.dumps(largest_fixture()).encode().replace(b"6.14e-07", b"1e999999999999999999999")
+        with self.assertRaises(ValueError):
+            join(raw=raw)
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"),
+                         "safe POSIX capture open required")
+    def test_existing_cli_requires_and_consumes_both_new_arguments(self):
+        with TemporaryDirectory() as tmp:
+            a, b = Path(tmp) / "mint.json", Path(tmp) / "largest.json"
+            mint_raw = json.dumps(fixture()).encode()
+            largest_raw = json.dumps(largest_fixture()).encode()
+            a.write_bytes(mint_raw)
+            b.write_bytes(largest_raw)
+            command = [sys.executable, seam.__file__, "--capture", str(a),
+                       "--sha256", sha256(mint_raw).hexdigest(), "--mint", MINT,
+                       "--cluster", "devnet", "--source", "research_capture",
+                       "--evaluation-ms", "2000", "--max-age-ms", "1000",
+                       "--largest-capture", str(b)]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=3)
+            self.assertEqual((result.returncode, result.stdout), (2, ""))
+            result = subprocess.run(command + ["--largest-sha256", sha256(largest_raw).hexdigest()],
+                                    capture_output=True, text=True, timeout=3, check=True)
+            self.assertEqual(json.loads(result.stdout), join())
+
+
 if __name__ == "__main__":
     unittest.main()
