@@ -32,3 +32,31 @@ Stage 12 scorer and a test-only pin override; they reject malformed
 coordinates and different or rehashed source bytes. This is a diagnostic
 reader, not a current model performance claim, deployment gate or
 recommendation.
+
+### Optional direction reliability and skill
+
+Add `--direction-calibration` to the existing archive command to include
+matched-cohort direction reliability. The default output is unchanged. Every
+calibration cell has the same origin/context support for all three policies and
+all baselines, with context, horizon, trend, volatility, and sample count.
+The event remains strictly above origin close; a tie is not an up event.
+The five equal-width probability bins report count, mean forecast probability,
+and observed up rate (null values for an empty bin). The mean absolute bin
+gap weights each occupied bin by its sample count; it is a descriptive summary,
+not a measure of significance.
+
+Each baseline has its Brier loss, the absolute advantage (baseline loss minus
+retained-path loss), and relative skill (advantage divided by baseline loss).
+Positive skill means lower loss on the same matched cases; a zero baseline
+loss makes relative skill undefined, not zero. Do not compare skill across
+different sample supports or turn it into a recommendation. Relative skill is
+not emitted for the retained paths compared to themselves.
+
+The feature only replays saved draws in the already admitted synthetic archive.
+There is no probability export per specific forecast, model run, market
+accuracy claim, interval independence, final Holdout result, or new model
+dependency. A missing archive remains unavailable; a zero-size shared cohort
+has no calibration. Tests exercise the real archive replay scorer with
+test-only pins and replace the future labels in either direction: observed
+rates and Brier losses may change, not cohort membership, causal regimes,
+probability bin counts, or the probabilities in those bins.
