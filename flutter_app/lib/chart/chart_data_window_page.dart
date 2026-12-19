@@ -66,8 +66,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         if(d.hasSourcePrices)
           const Text('Source OHLC: أسعار الشموع الأصلية من المصدر، معروضة منفصلة عن القيم المحسوبة.'),
         const SizedBox(height:12),
-        Text(d.timestampAt(_index)??'لا يوجد توقيت موثق',textDirection:TextDirection.ltr,
-          key:const Key('chart-data-time')),
+        _ChartDataTimestamp(d.timestampAt(_index),
+          key:const Key('chart-data-time'), missing:'لا يوجد توقيت موثق'),
         Row(textDirection:TextDirection.ltr,children:[
           IconButton(key:const Key('chart-data-prev'),tooltip:'الشمعة السابقة',
             onPressed:_index>0?()=>_move(-1):null,icon:const Icon(Icons.chevron_left)),
@@ -115,6 +115,73 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         const Text('— تعني أن القيمة غير متاحة أو أن المؤشر لم يستكمل فترة التهيئة.'),
         const SizedBox(height:12),
       ]))));
+  }
+}
+
+// Only presentation changes: navigation/Clipboard/CSV still use the exact
+// canonical UTC timestamp. If an ISO timestamp does not fit, break only at
+// the date/time boundary. Even then the full timestamp remains accessible.
+class _ChartDataTimestamp extends StatelessWidget {
+  const _ChartDataTimestamp(this.utc, {this.missing = '—', super.key});
+
+  final String? utc;
+  final String missing;
+
+  @override
+  Widget build(BuildContext context) {
+    final stamp = utc;
+    if (stamp == null) return Text(missing);
+    return LayoutBuilder(builder: (context, constraints) {
+      final style = DefaultTextStyle.of(context).style.merge(
+        const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      );
+      double measure(String value) {
+        final painter = TextPainter(
+          text: TextSpan(text: value, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width;
+      }
+
+      final split = stamp.indexOf('T');
+      final fits = measure(stamp) <= constraints.maxWidth;
+      final parts = !fits && split > 0
+          ? [stamp.substring(0, split), stamp.substring(split + 1)]
+          : [stamp];
+      Widget line(String part) => Text(
+        part,
+        textDirection: TextDirection.ltr,
+        style: style,
+        maxLines: 1,
+        softWrap: false,
+      );
+      final content = parts.length == 1
+          ? line(parts.single)
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              textDirection: TextDirection.ltr,
+              children: [for (final part in parts) line(part)],
+            );
+      return Semantics(
+        label: stamp,
+        container: true,
+        textDirection: TextDirection.ltr,
+        excludeSemantics: true,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: parts.any((part) => measure(part) > constraints.maxWidth)
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: content,
+                )
+              : content,
+        ),
+      );
+    });
   }
 }
 
@@ -229,8 +296,10 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
           style:Theme.of(context).textTheme.titleLarge),
         const SizedBox(height:16),
         Text('من الشمعة ${_start+1} إلى ${_end+1}',key:const Key('chart-range-count')),
-        Text(d.timestampAt(_start)??'—',textDirection:TextDirection.ltr),
-        Text(d.timestampAt(_end)??'—',textDirection:TextDirection.ltr),
+        _ChartDataTimestamp(d.timestampAt(_start),
+          key:const Key('chart-range-start-time')),
+        _ChartDataTimestamp(d.timestampAt(_end),
+          key:const Key('chart-range-end-time')),
         if(d.count>1)RangeSlider(key:const Key('chart-range-slider'),
           min:0,max:(d.count-1).toDouble(),
           values:RangeValues(_start.toDouble(),_end.toDouble()),
@@ -344,9 +413,11 @@ class _ChartDataComparePageState extends State<ChartDataComparePage>{
       body:SafeArea(child:Column(children:[
         Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Column(children:[
           _selector('A',_first,(i)=>setState(()=>_first=i)),
-          Text(d.timestampAt(_first)??'—',textDirection:TextDirection.ltr),
+          _ChartDataTimestamp(d.timestampAt(_first),
+            key:const Key('chart-compare-a-time')),
           _selector('B',_second,(i)=>setState(()=>_second=i)),
-          Text(d.timestampAt(_second)??'—',textDirection:TextDirection.ltr),
+          _ChartDataTimestamp(d.timestampAt(_second),
+            key:const Key('chart-compare-b-time')),
           Text('الفرق B − A · ${d.priceKind}'),
           if(d.isProvisional(_first)||d.isProvisional(_second))
             const Text('المقارنة تشمل شمعة قيد التكوين.'),

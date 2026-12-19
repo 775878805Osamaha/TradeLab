@@ -51,6 +51,66 @@ void main(){
       expect(tester.takeException(), isNull);
     });
   }
+  for (final rtl in [false, true]) {
+    testWidgets('UTC timestamp layout keeps exact date and time, RTL=$rtl',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final data = ChartDataWindow(
+        candles: const [TradeCandle(10, 13, 9, 12), TradeCandle(12, 15, 11, 14)],
+        timestamps: const [1735732800123, 1735732860456], series: const {},
+        symbol: 'BTCUSDT', source: 'binance', timeframe: '1m',
+        replay: true, selected: 1,
+      );
+      const stampA = '2025-01-01T12:00:00.123Z';
+      const stampB = '2025-01-01T12:01:00.456Z';
+      Future<void> mount(Widget page, double width, double scale) async {
+        tester.view.physicalSize = Size(width, 1040);
+        await tester.pumpWidget(MaterialApp(home: MediaQuery(
+          data: MediaQueryData(size: Size(width, 1040),
+            textScaler: TextScaler.linear(scale)),
+          child: Directionality(
+            textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+            child: page,
+          ),
+        )));
+        await tester.pumpAndSettle();
+      }
+
+      Finder within(String key, Finder matching) =>
+          find.descendant(of: find.byKey(Key(key)), matching: matching);
+
+      void expectSplit(String key, String stamp) {
+        final parts = stamp.split('T');
+        final date = within(key, find.text(parts[0]));
+        final time = within(key, find.text(parts[1]));
+        expect(date, findsOneWidget);
+        expect(time, findsOneWidget);
+        expect(within(key, find.text(stamp)), findsNothing);
+        expect(within(key, find.bySemanticsLabel(stamp)), findsOneWidget);
+        expect(tester.getTopLeft(time).dy, greaterThan(tester.getTopLeft(date).dy));
+        expect(tester.widget<Text>(time).textDirection, TextDirection.ltr);
+        expect(tester.widget<Text>(time).softWrap, isFalse);
+      }
+
+      await mount(ChartDataWindowPage(data: data), 240, 1.7);
+      expectSplit('chart-data-time', stampB);
+      await mount(ChartDataRangePage(data: data, selected: 1), 240, 1.7);
+      expectSplit('chart-range-start-time', stampA);
+      expectSplit('chart-range-end-time', stampB);
+      await mount(ChartDataComparePage(data: data, initial: 1), 240, 1.7);
+      expectSplit('chart-compare-a-time', stampA);
+      expectSplit('chart-compare-b-time', stampB);
+      await mount(ChartDataComparePage(data: data, initial: 1), 720, 1.0);
+      expect(within('chart-compare-a-time', find.text(stampA)), findsOneWidget);
+      expect(within('chart-compare-b-time', find.text(stampB)), findsOneWidget);
+      expect(data.csv(0, 1), allOf(contains(stampA), contains(stampB)));
+      expect(data.copyAt(1), contains(stampB));
+      expect(data.indicesAtUtc(stampB), [1]);
+      expect(tester.takeException(), isNull);
+    });
+  }
   testWidgets('narrow RTL comparison stacks A, B and exact delta', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(260, 1000);
