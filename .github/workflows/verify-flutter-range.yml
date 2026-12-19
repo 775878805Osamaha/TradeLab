@@ -109,10 +109,21 @@ jobs:
           export QUANT_NATIVE_RENDER="$RUNNER_TEMP/quant-native-render"
           mkdir "$QUANT_NATIVE_RENDER"
           flutter test --reporter expanded --concurrency=1 --dart-define=TRADELAB_NATIVE_QUANT_FIXTURE="$RUNNER_TEMP/quant-native-signed-wire.json" test/preview34_quant_native_report_store_test.dart
-          test "$(find "$QUANT_NATIVE_RENDER" -maxdepth 1 -name '*.png' | wc -l)" -eq 12
-          for lang in ar en; do
-            for view in desk run reopen drawdown unsaved-capacity history; do
-              test -s "$QUANT_NATIVE_RENDER/native-$view-$lang.png"
+          langs=(ar en)
+          views=(desk run reopen drawdown unsaved-capacity history reload-retained)
+          expected_count=$((${#langs[@]} * ${#views[@]}))
+          actual_count="$(find "$QUANT_NATIVE_RENDER" -maxdepth 1 -name '*.png' | wc -l)"
+          if [[ "$actual_count" -ne "$expected_count" ]]; then
+            printf 'Expected %s native Quant screenshots; found %s\n' "$expected_count" "$actual_count" >&2
+            exit 1
+          fi
+          for lang in "${langs[@]}"; do
+            for view in "${views[@]}"; do
+              image="$QUANT_NATIVE_RENDER/native-$view-$lang.png"
+              if [[ ! -s "$image" ]]; then
+                printf 'Native Quant screenshot missing or empty: %s\n' "${image##*/}" >&2
+                exit 1
+              fi
             done
           done
           python ../scripts/stamp_flutter_evidence.py "$QUANT_NATIVE_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
