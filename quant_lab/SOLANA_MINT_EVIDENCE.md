@@ -171,3 +171,14 @@ covers the canonical on-chain evidence projection, with references to
 the independently supplied raw capture pins; it is not a stored or
 signed receipt. This route does not use, create, or update an experiment,
 workspace, SQLite database, authority, model provider, or trading state.
+
+### Read-only in-app inspection
+
+Open Research Risk Review → Advanced Diagnostics & Audit → Audit captured
+token authorities. Paste the CLI projection and the `evidence_sha256` you
+retained separately. The inspector matches the canonical projection, rejects
+authority-granting fields, distinguishes observed presence, observed absence
+and unknown, and always leaves developer concentration unverified. It does not
+verify live state, authenticate the capture source, independently rerun the
+raw captures, or store the pasted evidence. The screen is not an input to
+the Risk Officer, Paper Trading, or any live execution.

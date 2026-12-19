@@ -86,7 +86,11 @@ jobs:
           test -s "$QUANT_ICON_FONT"
           mkdir "$QUANT_RENDER"
           export QUANT_TICKET_RENDER="$QUANT_RENDER"
-          flutter test --concurrency=1 --reporter expanded test/preview34_quant_visual_evidence_test.dart test/preview34_quant_trade_ticket_test.dart
+          export QUANT_RUG_FIXTURES="$RUNNER_TEMP/quant-rug-synthetic-fixtures"
+          export QUANT_RUG_INTENT="$QUANT_FIXTURES/intent.json"
+          export QUANT_RUG_RENDER="$QUANT_RENDER"
+          python ../scripts/export_rug_visual_fixture.py "$QUANT_RUG_FIXTURES"
+          flutter test --concurrency=1 --reporter expanded test/preview34_quant_visual_evidence_test.dart test/preview34_quant_trade_ticket_test.dart test/preview34_quant_rug_inspector_test.dart
           for view in backtest timeline agent-steps risk scout forward; do
             for lang in ar en; do
               test -s "$QUANT_RENDER/$view-$lang.png"
@@ -94,6 +98,7 @@ jobs:
           done
           for lang in ar en; do
             test -s "$QUANT_RENDER/research-ticket-$lang-Linux.png"
+            test -s "$QUANT_RENDER/rug-evidence-$lang-Linux.png"
           done
           cp "$QUANT_FIXTURES/evidence.json" "$QUANT_RENDER/evidence.json"
           python ../scripts/stamp_flutter_evidence.py "$QUANT_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"

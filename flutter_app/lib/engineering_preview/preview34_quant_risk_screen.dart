@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../widgets/trade_design_system.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_quant_risk_receipt.dart';
+import 'preview34_quant_rug_inspector.dart';
 import 'preview34_quant_trade_ticket.dart';
 import 'preview34_ui.dart';
 
@@ -185,6 +186,7 @@ class _QuantRiskState extends State<QuantRiskScreen> {
               backtest: widget.backtest,
               risk: current,
             ),
+          const QuantRugInspector(),
         ],
       ]),
     );
