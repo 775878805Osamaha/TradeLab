@@ -32,3 +32,16 @@ peak; that scaling is an explicit TradeLab convention. Selecting a candle
 shows its exact OHLC, volume, opening UTC, trade bounds and the right-side
 witness. A true trade interval is required; empty and incomplete periods
 are never replaced by off-screen or synthetic candles.
+
+### Contiguous cumulative volume delta
+
+The selected witnessed interval also reports cumulative base-asset buy
+aggression minus sell aggression for the contiguous, populated run ending
+there. The readout shows the origin trade ID and interval count; it is not
+a full-session or rolling-market total. A gap in time or print ordinals
+resets the run and the readout labels the restart, even when the trade IDs
+on either side of skipped empty time are consecutive. Nothing after the selected interval, including its closing
+witness print, contributes. A hidden right witness or an address from a
+different projection returns no result. The sum uses exact admitted decimal
+units, independent of price-band grouping. No quote, order book, derivative
+liquidation, open interest or other unobserved field is inferred.

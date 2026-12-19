@@ -229,6 +229,13 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     final snapshot = widget.snapshot;
     final events = _model.tape.events;
     final selected = _selection;
+    final tape = _model.tape;
+    final revealed = tape.source.length;
+    final selectedAddress =
+        tape.addressAt(_selected, revealedSourceCount: revealed);
+    final cumulative = selectedAddress == null
+        ? null
+        : _model.cumulativeDelta(selectedAddress, revealedSourceCount: revealed);
     final levels = selected?.levels ?? const <FootprintLevel>[];
     final control = selected?.pointOfControl;
     final imbalances = _showImbalances && selected != null
@@ -709,6 +716,18 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                   l('بيع ${_v(selected.sell)} · شراء ${_v(selected.buy)} · فرق ${_v(selected.delta)}',
                       'Sell ${_v(selected.sell)} · Buy ${_v(selected.buy)} · Δ ${_v(selected.delta)}'),
                   key: const Key('preview34-binance-footprint-total')),
+              if (cumulative != null)
+                Text(
+                    l('الفرق التراكمي للفترات المتصلة: \u2066${_v(cumulative.delta)}\u2069 · الفترات: ${cumulative.intervals} · من \u2066#${snapshot.trades[cumulative.firstTradeOrdinal].id}\u2069',
+                        'Contiguous cumulative Δ: ${_v(cumulative.delta)} · intervals: ${cumulative.intervals} · from #${snapshot.trades[cumulative.firstTradeOrdinal].id}'),
+                    key: const Key('preview34-binance-footprint-cumulative'),
+                    style: TextStyle(color: palette.ink, fontSize: 12)),
+              if (cumulative?.resetAfterGap == true)
+                Text(
+                    l('بداية جديدة بعد فجوة في الفترات المرصودة.',
+                        'Restarted after a gap in witnessed intervals.'),
+                    key: const Key('preview34-binance-footprint-cumulative-reset'),
+                    style: TextStyle(color: palette.muted, fontSize: 11)),
               Text(
                   l('صفقات #${snapshot.trades[selected.firstTradeOrdinal].id}–${snapshot.trades[selected.lastTradeOrdinal].id} · شاهد الإغلاق #${snapshot.trades[selected.boundaryWitnessOrdinal].id}',
                       'Trades #${snapshot.trades[selected.firstTradeOrdinal].id}–${snapshot.trades[selected.lastTradeOrdinal].id} · right witness #${snapshot.trades[selected.boundaryWitnessOrdinal].id}'),

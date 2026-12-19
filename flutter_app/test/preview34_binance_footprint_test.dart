@@ -99,6 +99,64 @@ void main() {
     expect(() => _admit([_fixture.first, _fixture[2]]), throwsFormatException);
   });
 
+  test('closed cumulative delta is exact, projection-scoped and causal', () {
+    final snapshot = _admit(_fixture);
+    for (final ticks in [1, 20, 1000]) {
+      final view = BinanceTradeFootprint.fromSnapshot(snapshot,
+          intervalMs: 1000, ticksPerLevel: ticks);
+      final first = view.tape.addressAt(0, revealedSourceCount: 7)!;
+      final last = view.tape.addressAt(1, revealedSourceCount: 9)!;
+      expect(view.cumulativeDelta(last, revealedSourceCount: 8), isNull);
+      final full = view.cumulativeDelta(last, revealedSourceCount: 9)!;
+      expect((full.intervals, full.firstTradeOrdinal, full.lastTradeOrdinal,
+          full.boundaryWitnessOrdinal), (2, 2, 7, 8));
+      expect(qty(full.delta), '99999999999999998.5734560099999999999999');
+      expect(qty(full.buy), '99999999999999999.57345602');
+      expect(qty(full.sell), '1.0000000100000000000001');
+      final prior = view.cumulativeDelta(first, revealedSourceCount: 7)!;
+      expect(qty(prior.delta), '99999999999999999.2234560099999999999999');
+      expect(full.resetAfterGap, isFalse);
+      expect(view.cumulativeDelta(last, revealedSourceCount: 8), isNull);
+      expect(view.cumulativeDelta(first, revealedSourceCount: 6), isNull);
+      expect(view.cumulativeDelta(first, revealedSourceCount: 7), prior);
+      expect(view.cumulativeDelta(first, revealedSourceCount: 10), prior);
+      expect(view.cumulativeDelta(last, revealedSourceCount: 10), full);
+      final retired = BinanceTradeFootprint.fromSnapshot(snapshot,
+          intervalMs: 500, ticksPerLevel: ticks);
+      expect(retired.cumulativeDelta(last, revealedSourceCount: 10), isNull);
+    }
+  });
+
+  test('an omitted time bucket starts a new cumulative delta run', () {
+    final snapshot = _admit([
+      _trade(0, 999, 10001, '999', false),
+      _trade(1, 1000, 10001, '3.2', false),
+      _trade(2, 3000, 10001, '0.2', true),
+      _trade(3, 4000, 10001, '0.7', false),
+      _trade(4, 5000, 10001, '888', false),
+    ]);
+    final view = BinanceTradeFootprint.fromSnapshot(snapshot,
+        intervalMs: 1000, ticksPerLevel: 20);
+    final afterGap = view.tape.addressAt(1, revealedSourceCount: 5)!;
+    final last = view.tape.addressAt(2, revealedSourceCount: 5)!;
+    final reset = view.cumulativeDelta(afterGap, revealedSourceCount: 5)!;
+    final next = view.cumulativeDelta(last, revealedSourceCount: 5)!;
+    expect((reset.intervals, reset.firstTradeOrdinal, qty(reset.delta)),
+        (1, 2, '-0.2'));
+    expect((next.intervals, next.firstTradeOrdinal, qty(next.delta)),
+        (2, 2, '0.5'));
+    expect((reset.resetAfterGap, next.resetAfterGap), (true, true));
+    expect(view.tape.addressAt(2, revealedSourceCount: 4), isNull);
+    final unknownSide = Map<String, Object>.of(_fixture[2])
+      ..remove('isBuyerMaker');
+    final wrongType = Map<String, Object>.of(_fixture[2])
+      ..['isBuyerMaker'] = 'false';
+    for (final trade in [unknownSide, wrongType]) {
+      final raw = List<Map<String, Object>>.of(_fixture)..[2] = trade;
+      expect(() => _admit(raw), throwsFormatException);
+    }
+  });
+
   test('auction status uses exact extremes, not their pooled display band', () {
     final snapshot = _admit(_fixture);
     for (final ticks in [1, 20, 1000]) {
@@ -297,7 +355,7 @@ void main() {
       addTearDown(t.view.resetPhysicalSize);
       addTearDown(t.view.resetDevicePixelRatio);
       final captureDir = actual == null
-          ? null
+          ? Platform.environment['TRADELAB_FOOTPRINT_CUMULATIVE_EVIDENCE']
           : Platform.environment['TRADELAB_FOOTPRINT_TIMELINE_EVIDENCE'];
       if (captureDir != null && !registeredTimelineFonts) {
         final sdk = Platform.environment['FLUTTER_ROOT'];
@@ -337,6 +395,16 @@ void main() {
       ));
       Future<void> capture(String state) async {
         if (captureDir == null) return;
+        final originalSize = t.view.physicalSize;
+        if (actual == null) {
+          t.view.physicalSize = Size(originalSize.width, 1050);
+          await t.pumpAndSettle();
+          final readout = find.byKey(
+              const Key('preview34-binance-footprint-cumulative'));
+          await t.ensureVisible(readout);
+          await t.pumpAndSettle();
+          expect(t.getRect(find.byKey(root)).contains(t.getCenter(readout)), isTrue);
+        }
         final boundary =
             t.renderObject<RenderRepaintBoundary>(find.byKey(root));
         final bytes = await t.runAsync(() async {
@@ -350,8 +418,13 @@ void main() {
           }
         });
         Directory(captureDir).createSync(recursive: true);
-        File('$captureDir/TradeLab-Footprint-Timeline-$code-$state-Linux.png')
+        final label = actual == null ? 'Cumulative-Synthetic' : 'Timeline';
+        File('$captureDir/TradeLab-Footprint-$label-$code-$state-Linux.png')
             .writeAsBytesSync(bytes!);
+        if (actual == null) {
+          t.view.physicalSize = originalSize;
+          await t.pumpAndSettle();
+        }
       }
 
       await t.pumpAndSettle();
@@ -371,6 +444,13 @@ void main() {
       final latest = key('latest');
       expect(last.hitTestable(), findsOneWidget);
       expect(t.widget<PreviewAction>(latest).onPressed, isNull);
+      if (actual == null) {
+        final text = t.widget<Text>(key('cumulative')).data!;
+        expect(text, contains('-4'));
+        expect(text, contains('#1001'));
+        expect(text, contains(code == 'ar' ? 'التراكمي' : 'Contiguous'));
+        if (captureDir != null) await capture('newest-selection');
+      }
       await t.drag(timeline, const Offset(550, 0));
       await t.pumpAndSettle();
       expect(scroll.offset, greaterThan(300));
@@ -380,6 +460,8 @@ void main() {
       await t.pumpAndSettle();
       final witness = t.widget<Text>(key('witness')).data;
       final total = t.widget<Text>(key('total')).data;
+      final cumulative = t.widget<Text>(key('cumulative')).data;
+      if (actual == null) expect(cumulative, contains('2.5'));
       expect(t.widget<PreviewAction>(old).selected, isTrue);
       expect(t.widget<PreviewAction>(latest).onPressed, isNotNull);
       await capture('older');
@@ -390,11 +472,40 @@ void main() {
       expect(t.widget<PreviewAction>(last).selected, isFalse);
       expect(t.widget<Text>(key('witness')).data, witness);
       expect(t.widget<Text>(key('total')).data, total);
+      expect(t.widget<Text>(key('cumulative')).data, cumulative);
       expect(t.widget<PreviewAction>(latest).onPressed, isNull);
       await capture('latest');
       expect(t.takeException(), isNull);
     });
   }
+
+  testWidgets('Footprint names restart after a gap in witnessed intervals',
+      (t) async {
+    final snapshot = _admit([
+      _trade(0, 999, 10001, '999', false),
+      _trade(1, 1000, 10001, '3.2', false),
+      _trade(2, 3000, 10001, '0.2', true),
+      _trade(3, 4000, 10001, '0.7', false),
+      _trade(4, 5000, 10001, '888', false),
+    ]);
+    await t.pumpWidget(MaterialApp(
+        home: Preview34BinanceFootprint(snapshot: snapshot)));
+    await t.pumpAndSettle();
+    final cumulative =
+        find.byKey(const Key('preview34-binance-footprint-cumulative'));
+    final reset =
+        find.byKey(const Key('preview34-binance-footprint-cumulative-reset'));
+    expect(t.widget<Text>(cumulative).data,
+        'Contiguous cumulative Δ: 0.5 · intervals: 2 · from #1002');
+    expect(t.widget<Text>(reset).data,
+        'Restarted after a gap in witnessed intervals.');
+    final first = find.byKey(const Key('preview34-binance-footprint-interval-0'));
+    await t.tap(first);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(cumulative).data,
+        'Contiguous cumulative Δ: 3.2 · intervals: 1 · from #1001');
+    expect(reset, findsNothing);
+  });
 
   testWidgets('duration remaps the same contributing trade, not a bucket start',
       (t) async {
@@ -593,6 +704,8 @@ void main() {
     expect(ModalRoute.of(t.element(inline)), same(rawRoute));
     final ladder = find.byKey(const Key('preview34-binance-footprint-levels'));
     final total = find.byKey(const Key('preview34-binance-footprint-total'));
+    final cumulative =
+        find.byKey(const Key('preview34-binance-footprint-cumulative'));
     final witness =
         find.byKey(const Key('preview34-binance-footprint-witness'));
     expect(ladder, findsOneWidget);
@@ -601,6 +714,10 @@ void main() {
         .tape
         .events;
     final latest = events.last;
+    if (public == null) {
+      expect(t.widget<Text>(cumulative).data,
+          'Contiguous cumulative Δ: 99999999999999998.5734560099999999999999 · intervals: 2 · from #1002');
+    }
     expect(t.widget<Text>(total).data,
         'Sell ${qty(latest.sell)} · Buy ${qty(latest.buy)} · Δ ${qty(latest.delta)}');
     expect(
@@ -653,6 +770,10 @@ void main() {
           t.widget<Text>(witness).data,
           contains(
               'right witness #${snapshot.trades[events[events.length - 2].boundaryWitnessOrdinal].id}'));
+      if (public == null) {
+        expect(t.widget<Text>(cumulative).data,
+            'Contiguous cumulative Δ: 99999999999999999.2234560099999999999999 · intervals: 1 · from #1002');
+      }
       await captureInterval('previous');
       final latestButton = find.byKey(
           Key('preview34-binance-footprint-interval-${events.length - 1}'));

@@ -71,6 +71,18 @@ final class FootprintInterval {
   int get trades => lastTradeOrdinal - firstTradeOrdinal + 1;
 }
 
+/// A cumulative, closed-print observation scoped to one uninterrupted run.
+typedef FootprintCumulativeDelta = ({
+  bool resetAfterGap,
+  int intervals,
+  int firstTradeOrdinal,
+  int lastTradeOrdinal,
+  int boundaryWitnessOrdinal,
+  BigInt buy,
+  BigInt sell,
+  BigInt delta,
+});
+
 enum FootprintPrintSide { all, buy, sell }
 
 /// Subset of a verified price-band receipt. Binance Spot buyer-maker means
@@ -171,6 +183,43 @@ final class BinanceTradeFootprint {
     return lo < events.length && events[lo].firstTradeOrdinal <= ordinal
         ? lo
         : null;
+  }
+
+  /// Sum this and preceding contiguous witnessed intervals in this tape.
+  /// An omitted time interval resets the run; do not imply a session total.
+  /// No source following the exact selected right witness can contribute.
+  FootprintCumulativeDelta? cumulativeDelta(
+      MarketEventAddress address, {required int revealedSourceCount}) {
+    final resolved =
+        tape.resolve(address, revealedSourceCount: revealedSourceCount);
+    if (resolved == null) return null;
+    final last = resolved.display;
+    var first = last;
+    var count = 1;
+    var resetAfterGap = false;
+    var buy = last.buy, sell = last.sell;
+    for (var i = resolved.eventIndex - 1; i >= 0; i--) {
+      final previous = tape.events[i];
+      if (previous.endUtcMs != first.startUtcMs ||
+          previous.lastTradeOrdinal + 1 != first.firstTradeOrdinal) {
+        resetAfterGap = true;
+        break;
+      }
+      first = previous;
+      buy += first.buy;
+      sell += first.sell;
+      count++;
+    }
+    return (
+      resetAfterGap: resetAfterGap,
+      intervals: count,
+      firstTradeOrdinal: first.firstTradeOrdinal,
+      lastTradeOrdinal: last.lastTradeOrdinal,
+      boundaryWitnessOrdinal: last.boundaryWitnessOrdinal,
+      buy: buy,
+      sell: sell,
+      delta: buy - sell,
+    );
   }
 
   /// Returns only actual prints contributing to this already witnessed
