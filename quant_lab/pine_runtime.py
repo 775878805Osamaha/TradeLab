@@ -2601,6 +2601,11 @@ class PineRuntime:
             if e.tag=="call":
                 if e.value in CALENDAR_PARTS or e.value in {"timestamp", "timeframe.in_seconds"}:
                     return "int"
+                if (e.value in {"na", "timeframe.change"} and len(e.args) == 1
+                        and ("function", e.value) not in self.functions):
+                    # Static result typing is required even when the requested
+                    # lower-frame window has no available observation.
+                    return "bool"
                 if e.value == "fixnan" and len(e.args) == 1:
                     return inferred_expression(e.args[0], requested)
                 if e.value == "nz" and any(inferred_expression(a, requested) == "color" for a in e.args):
