@@ -45,3 +45,27 @@ python quant_lab/research_walkforward_stage14.py /path/to/archive-directory \
 TRADELAB_STAGE14_ARCHIVES=/path/to/archive-directory \
 python -m unittest discover -s quant_lab -p test_research_walkforward_stage14.py -v
 ```
+
+### Reproduce an owner-local rolling receipt
+
+After a development-only fixed-catalog receipt has already been recorded
+by `intent_walkforward.py ... run`, verify it numerically with:
+
+```sh
+python quant_lab/desk_walkforward_reproduction.py --root /path/to/owner-workspace EXPERIMENT_SHA256
+```
+
+This command opens the existing workspace and database read-only and
+acquires the existing single research worker lease. It reopens the exact
+admitted development plan and data, rechecks all window fingerprints,
+and reruns the rolling refit, cost cases, and frozen-first-fold benchmark
+with the current pinned implementation. It refuses any result that differs
+from the saved canonical report, even if the edited report's internal
+hashes are consistent. The returned ranges are zero-based and half-open;
+the embargo intervals contribute to neither fitting nor forward scoring
+within their fold. The command writes no receipt and requires original
+admitted data to remain available.
+
+This is **same-engine deterministic reproduction**, not cross-engine
+validation, execution of the Pine intent's strategy, an independent
+Holdout verdict, or trading approval.

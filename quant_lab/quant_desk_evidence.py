@@ -76,6 +76,10 @@ class _ReadOnlyLab:
     def __init__(self, root, connection):
         self.root, self.queue, self._connection = root, self, connection
 
+    def strategy_registry(self):
+        from strategy_registry import StrategyRegistry
+        return StrategyRegistry(self, existing_only=True)
+
     @contextmanager
     def _transaction(self):
         # This view is already inside a transaction; nested existing readers

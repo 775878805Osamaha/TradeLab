@@ -53,9 +53,11 @@ class StrategyRegistry:
     Freezing never compiles or executes source. This slice exposes DRAFT only;
     no caller-supplied attestation can promote it or activate paper orders.
     """
-    def __init__(self, lab):
+    def __init__(self, lab, *, existing_only=False):
         self._lab = lab
         self._queue = lab.queue
+        if existing_only:
+            return
         with self._queue._transaction() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS strategy_revisions_v1 (
                 revision_sha256 TEXT PRIMARY KEY,
