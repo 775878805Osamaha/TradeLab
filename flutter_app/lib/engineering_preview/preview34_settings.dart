@@ -322,6 +322,10 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
                 'لم يتحقق Android من رابط العودة إلى التطبيق. لم يُفتح المتصفح.',
                 'Android has not verified the app return link. The browser was not opened.',
               ),
+              PreviewCTraderConnectionBlock.ownerGateNotFound => l(
+                'تعذر العثور على صفحة التحقق من المالك. لم يبدأ التفويض.',
+                'The owner verification page was not found. Authorization did not start.',
+              ),
               PreviewCTraderConnectionBlock.ownerGateUnavailable => l(
                 'بوابة ربط المالك غير متاحة حاليًا. لم يبدأ التفويض.',
                 'The owner connection gate is unavailable. Authorization did not start.',

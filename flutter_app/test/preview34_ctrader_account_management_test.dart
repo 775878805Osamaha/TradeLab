@@ -55,8 +55,8 @@ void main() {
   for (final (lang, brightness) in const [
     ('en', Brightness.light), ('ar', Brightness.dark),
   ]) {
-    for (final verified in [false, true]) {
-      testWidgets('visible owner readiness failure has no launch ($lang, verified=$verified)', (t) async {
+    for (final (verified, status) in [(false, 503), (true, 503), (true, 404), (true, 410)]) {
+      testWidgets('visible owner readiness failure has no launch ($lang, verified=$verified, status=$status)', (t) async {
         var requests = 0;
         var launches = 0;
         final store = _PendingFixture();
@@ -67,8 +67,10 @@ void main() {
           clock: () => _now, launch: (_) async { launches++; return true; },
           client: MockClient((request) async {
             requests++;
-            expect(request.url.path, '$_prefix/owner-connect/readiness');
-            return http.Response('unavailable', 503);
+            expect(request.method, 'GET');
+            expect(request.url, Uri.parse('$_root$_prefix/owner-connect/readiness'));
+            expect(request.followRedirects, isFalse);
+            return http.Response('unavailable', status);
           }),
         );
         addTearDown(broker.dispose);
@@ -107,11 +109,13 @@ void main() {
           await t.tap(action);
           await t.pumpAndSettle();
         }
-        final message = switch ((lang, verified)) {
-          ('ar', false) => 'لم يتحقق Android من رابط العودة إلى التطبيق. لم يُفتح المتصفح.',
-          ('ar', true) => 'بوابة ربط المالك غير متاحة حاليًا. لم يبدأ التفويض.',
-          (_, false) => 'Android has not verified the app return link. The browser was not opened.',
-          (_, true) => 'The owner connection gate is unavailable. Authorization did not start.',
+        final message = switch ((lang, verified, status)) {
+          ('ar', false, _) => 'لم يتحقق Android من رابط العودة إلى التطبيق. لم يُفتح المتصفح.',
+          ('ar', true, 404 || 410) => 'تعذر العثور على صفحة التحقق من المالك. لم يبدأ التفويض.',
+          ('ar', true, _) => 'بوابة ربط المالك غير متاحة حاليًا. لم يبدأ التفويض.',
+          (_, false, _) => 'Android has not verified the app return link. The browser was not opened.',
+          (_, true, 404 || 410) => 'The owner verification page was not found. Authorization did not start.',
+          (_, true, _) => 'The owner connection gate is unavailable. Authorization did not start.',
         };
         expect(find.text(message), findsOneWidget);
         expect(find.byKey(const Key('preview34-ctrader-connect')), findsOneWidget);
@@ -119,7 +123,8 @@ void main() {
         expect(launches, 0);
         expect(store.hasPending, isFalse);
         expect(t.takeException(), isNull);
-        await _capture(t, 'TradeLab-OwnerReadiness-$lang-${verified ? 'gate' : 'app-link'}-Linux');
+        final state = !verified ? 'app-link' : status == 503 ? 'gate' : 'missing-$status';
+        await _capture(t, 'TradeLab-OwnerReadiness-$lang-$state-Linux');
       });
     }
 

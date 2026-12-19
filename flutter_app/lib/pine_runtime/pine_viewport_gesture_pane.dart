@@ -2478,6 +2478,20 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         nextX < plot.width ? result : null;
   }
 
+  bool get _canOpenDrawingObjectsDirectly =>
+      _tickerVisible && _appInteractive && _drawingEditStart == null &&
+      _pending == null && _patternDraft.isEmpty && _freehandContacts.isEmpty &&
+      _drawings.any(_drawingRevealed);
+
+  Future<void> _openDrawingObjectsDirectly() async {
+    // The rendered shortcut may have been obtained before a new draft,
+    // Replay rewind or another admitted data scope. Recheck at activation.
+    if (!_canOpenDrawingObjectsDirectly ||
+        widget.witnessStyle?.editDrawings != true ||
+        widget.witnessStyle?.reserveCompactLegend != true) return;
+    await _manageDrawingObjects();
+  }
+
   Future<void> _manageDrawingObjects() async {
     _stopFling();
     final scope = _drawingObjectScopes;
@@ -3650,6 +3664,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             ? () => _chooseDrawing(includeTrend: foldTrend,
                                 allowMobileRail: constraints.maxWidth >= 280)
                             : null,
+                      ),
+                    if (ownedToolbar && editable && _canOpenDrawingObjectsDirectly)
+                      PreviewAction(
+                        key: const Key('drawing-objects-direct'),
+                        label: previewLabel(context, 'إدارة الرسومات', 'Manage drawings'),
+                        icon: Icons.folder_open_outlined,
+                        onPressed: _openDrawingObjectsDirectly,
                       ),
                     if (ownedToolbar)
                       PreviewAction(

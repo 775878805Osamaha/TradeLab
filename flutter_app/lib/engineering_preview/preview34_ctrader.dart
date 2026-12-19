@@ -20,7 +20,11 @@ import 'preview34_closed_candles.dart'
 import 'preview_fixture.dart';
 import 'preview_owner_chart_cache.dart';
 
-enum PreviewCTraderConnectionBlock { appLinkUnverified, ownerGateUnavailable }
+enum PreviewCTraderConnectionBlock {
+  appLinkUnverified,
+  ownerGateUnavailable,
+  ownerGateNotFound,
+}
 
 enum Preview34CTraderPhase {
   unavailable,
@@ -653,6 +657,12 @@ final class Preview34CTrader extends ChangeNotifier {
                 .then(http.Response.fromStream)
                 .timeout(const Duration(seconds: 8));
             if (!_current(stamp)) return;
+            // Treat a route-level miss distinctly from an unavailable or
+            // invalid readiness document. This is not deployment attestation.
+            if (response.statusCode == 404 || response.statusCode == 410) {
+              _reject(stamp, block: PreviewCTraderConnectionBlock.ownerGateNotFound);
+              return;
+            }
             if (response.statusCode == 200) {
               ready = jsonDecode(utf8.decode(response.bodyBytes));
             }

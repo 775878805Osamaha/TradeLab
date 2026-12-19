@@ -23,7 +23,10 @@ void main() {
       Icons.vertical_align_center,
       Icons.arrow_right_alt,
       Icons.swap_vert,
-      Icons.delete_outline
+      Icons.delete_outline,
+      Icons.link,
+      Icons.archive_outlined,
+      Icons.adjust,
     ];
     expect(sample.every(PreviewGlyph.supported.contains), isTrue);
     await tester.pumpWidget(MaterialApp(

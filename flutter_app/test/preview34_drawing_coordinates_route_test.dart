@@ -155,6 +155,7 @@ void main() {
           (tester.widget<CustomPaint>(plot).painter as dynamic).lines
               as List<PineWitnessTrend>;
 
+      expect(key('drawing-objects-direct'), findsNothing);
       await _capture(tester, figure, '$language-390-candles');
       await tap(find.byTooltip(ar ? 'خط الاتجاه' : 'Trend line'));
       final undo = find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing');
@@ -178,8 +179,15 @@ void main() {
 
       final style = find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style');
       Future<void> select(int i) async {
-        await tools();
-        await tap(key('drawing-open-objects'));
+        if (i == 0) {
+          final shortcut = key('drawing-objects-direct');
+          expect(tester.getSize(shortcut).width, greaterThanOrEqualTo(44));
+          await tap(shortcut);
+          await _capture(tester, figure, '$language-390-drawings-direct');
+        } else {
+          await tools();
+          await tap(key('drawing-open-objects'));
+        }
         await tap(key('drawing-object-select-$i'));
       }
 

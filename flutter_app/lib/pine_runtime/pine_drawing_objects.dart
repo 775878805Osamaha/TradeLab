@@ -163,11 +163,17 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                     decoration: InputDecoration(
                       counterText: '',
                       labelText: l('ابحث بالاسم أو الملاحظة', 'Search by name or note'),
-                      prefixIcon: const Icon(Icons.search),
+                      prefixIcon: Center(
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: PreviewGlyph(Icons.search,
+                            color: PreviewPalette.of(context).muted),
+                      ),
                       suffixIcon: _search.text.isEmpty ? null : IconButton(
                         key: const Key('drawing-object-clear-search'),
                         tooltip: l('مسح البحث', 'Clear search'),
-                        icon: const Icon(Icons.close),
+                        icon: PreviewGlyph(Icons.close,
+                            color: PreviewPalette.of(context).muted),
                         onPressed: () {
                           _search.clear();
                           FocusScope.of(context).unfocus();

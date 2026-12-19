@@ -85,6 +85,9 @@ class PreviewGlyph extends StatelessWidget {
     Icons.delete_outline,
     Icons.insights_outlined,
     Icons.check,
+    Icons.link,
+    Icons.archive_outlined,
+    Icons.adjust,
   });
 }
 
@@ -247,6 +250,19 @@ class _GlyphPainter extends CustomPainter {
         p([4, 6, 20, 6]);
         p([4, 12, 15, 12]);
         p([4, 18, 10, 18]);
+      case Icons.link:
+        p([9.5, 8.5, 12.9, 5.1, 16.6, 4.6, 19.4, 7.4, 18.9, 11.1, 15.5, 14.5]);
+        p([14.5, 15.5, 11.1, 18.9, 7.4, 19.4, 4.6, 16.6, 5.1, 12.9, 8.5, 9.5]);
+        p([9, 15, 15, 9]);
+      case Icons.archive_outlined:
+        rect(5, 8, 14, 12, 1.6);
+        rect(3.8, 4, 16.4, 4, 1.1);
+        p([12, 11, 12, 17]);
+        p([9.5, 14.5, 12, 17, 14.5, 14.5]);
+      case Icons.adjust:
+        ring(12, 12, 7.3);
+        ring(12, 12, 3.2);
+        dot(12, 12, 1);
       case Icons.search:
         ring(10.5, 10.5, 5.8);
         p([15, 15, 20, 20]);

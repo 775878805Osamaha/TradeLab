@@ -3,11 +3,13 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/main_preview33.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
 PreviewFixture _fixture(TradeSymbol symbol, String interval) => PreviewFixture(
@@ -50,6 +52,24 @@ Future<void> _capture(WidgetTester tester, Finder boundary, String name) async {
 }
 
 void main() {
+  final appearanceFont = Platform.environment['TRADELAB_CHART_APPEARANCE_FONTS'];
+  if (appearanceFont != null) {
+    setUpAll(() async {
+      // The platform font aliases used by the chart Canvas must also be
+      // supplied when capturing Flutter tests, which normally load Ahem.
+      final latin = File('$appearanceFont/NotoSans-Regular.ttf').readAsBytesSync();
+      for (final alias in ['Roboto', 'sans-serif', 'monospace']) {
+        await (FontLoader(alias)..addFont(Future.value(
+          ByteData.sublistView(latin),
+        ))).load();
+      }
+      for (final family in ['NotoSans-Regular', 'NotoSansArabic-Regular']) {
+        final bytes = File('$appearanceFont/$family.ttf').readAsBytesSync();
+        await (FontLoader(family)
+          ..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+      }
+    });
+  }
   for (final locale in const [Locale('en'), Locale('ar')]) {
     for (final width in const [320.0, 240.0]) {
       testWidgets(
@@ -69,6 +89,11 @@ void main() {
               child: MaterialApp(
                 debugShowCheckedModeBanner: false,
                 locale: locale,
+                theme: appearanceFont == null ? null : preview34Theme(
+                  locale.languageCode == 'ar' ? Brightness.dark : Brightness.light,
+                  fontFamily: locale.languageCode == 'ar' ? 'NotoSansArabic-Regular' : 'NotoSans-Regular',
+                  fontFamilyFallback: const ['NotoSans-Regular','NotoSansArabic-Regular'],
+                ),
                 supportedLocales: const [Locale('en'), Locale('ar')],
                 localizationsDelegates: GlobalMaterialLocalizations.delegates,
                 builder: (context, child) => MediaQuery(
@@ -118,6 +143,7 @@ void main() {
             'pine',
             'replay',
             'fullscreen',
+            'chart-appearance',
             'chart-more',
           ]) {
             final frame = tester.getRect(find.byKey(Key('preview34-$control')));
@@ -151,6 +177,59 @@ void main() {
           for (var i = 0; i < bounds.length; i++) {
             expect(bounds.skip(i + 1).any(bounds[i].overlaps), isFalse);
           }
+          final appearance = find.byKey(
+            const Key('preview34-chart-appearance'),
+          );
+          final tooltip = find.descendant(
+            of: appearance,
+            matching: find.byType(Tooltip),
+          );
+          Focus.of(tester.element(tooltip)).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.pumpAndSettle();
+          final chartType = find.byKey(const Key('preview34-chart-type-row'));
+          final priceInput = find.byKey(
+            const Key('preview34-price-input-settings'),
+          );
+          expect(chartType, findsOneWidget);
+          expect(
+            find.byKey(const Key('preview34-symbol-details-option')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('preview34-chart-analysis-section')),
+            findsNothing,
+          );
+          await tester.tap(chartType);
+          await tester.pumpAndSettle();
+          final line = find.byKey(const Key('preview34-type-line'));
+          await tester.ensureVisible(line);
+          await tester.tap(line);
+          await tester.pumpAndSettle();
+          await tester.tap(appearance);
+          await tester.pumpAndSettle();
+          expect(priceInput, findsOneWidget);
+          await tester.tap(priceInput);
+          await tester.pumpAndSettle();
+          final opening = find.byKey(const Key('preview34-price-input-open'));
+          await tester.ensureVisible(opening);
+          await tester.tap(opening);
+          await tester.pumpAndSettle();
+          await tester.tap(appearance);
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<PreviewRow>(priceInput).subtitle,
+            locale.languageCode == 'ar' ? 'الافتتاح' : 'Open',
+          );
+          await _capture(
+            tester,
+            find.byKey(renderKey),
+            'chart-appearance-${width.toInt()}-${locale.languageCode}',
+          );
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+
           await tester.tap(find.byKey(const Key('preview34-fullscreen')));
           await tester.pump();
           expect(immersive, isTrue);

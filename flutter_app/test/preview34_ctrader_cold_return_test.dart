@@ -158,6 +158,10 @@ void main() {
   test('self-service has no invitation fallback and refuses missing or weakened readiness', () async {
     for(final (body,status,verified,expectRequests) in [
       (_qualified,404,true,1),
+      (_qualified,410,true,1),
+      (_qualified,302,true,1),
+      (_qualified,401,true,1),
+      (_qualified,503,true,1),
       ({..._qualified,'enabled':false},200,true,1),
       ({..._qualified,'scope':'trade'},200,true,1),
       ({..._qualified,'ownerVerification':'app_link_only'},200,true,1),
@@ -179,10 +183,13 @@ void main() {
         },
         launch:(_) async { launches++; return true; });
       await broker.connect();
+      await broker.acceptReturn(_linked);
       expect(broker.phase,Preview34CTraderPhase.rejected);
-      expect(broker.connectionBlock, verified
-        ? PreviewCTraderConnectionBlock.ownerGateUnavailable
-        : PreviewCTraderConnectionBlock.appLinkUnverified);
+      expect(broker.connectionBlock, switch ((verified, status)) {
+        (false, _) => PreviewCTraderConnectionBlock.appLinkUnverified,
+        (true, 404 || 410) => PreviewCTraderConnectionBlock.ownerGateNotFound,
+        _ => PreviewCTraderConnectionBlock.ownerGateUnavailable,
+      });
       expect(broker.ownerChallenge,isNull);
       expect(store.value,isNull);
       expect(requests,expectRequests);

@@ -2714,17 +2714,21 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     await route.completed;
   }
 
-  Future<void> _chartActions() async {
+  Future<void> _chartActions({bool appearanceOnly = false}) async {
     final stamp = _context;
     final action = await showPreviewPanel<String>(
       context,
-      previewLabel(context, 'أدوات الشارت', 'Chart actions'),
+      appearanceOnly
+          ? previewLabel(context, 'مظهر الشارت', 'Chart appearance')
+          : previewLabel(context, 'أدوات الشارت', 'Chart actions'),
       Builder(
         builder: (panel) => Column(
           children: [
             _ChartActionsSection(
               key: const Key('preview34-chart-display-section'),
-              label: previewLabel(panel, 'العرض والبيانات', 'Display and data'),
+              label: appearanceOnly
+                  ? previewLabel(panel, 'نوع الرسم ومصدر السعر', 'Style and price source')
+                  : previewLabel(panel, 'العرض والبيانات', 'Display and data'),
             ),
             PreviewRow(
               key: const Key('preview34-chart-type-row'),
@@ -2739,42 +2743,44 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               subtitle: _priceStyleLabel(panel, _priceStyle),
               onTap: () => Navigator.pop(panel, 'chart_type'),
             ),
-            PreviewRow(
-              key: const Key('preview34-symbol-details-option'),
-              title: previewLabel(panel, 'تفاصيل الرمز', 'Symbol details'),
-              subtitle: previewLabel(panel, 'المصدر وآخر شمعة مغلقة',
-                'Source and last closed candle'),
-              onTap: () => Navigator.pop(panel, 'symbol_details'),
-            ),
-            if (_paperAvailable)
+            if (!appearanceOnly) ...[
               PreviewRow(
-                key: const Key('preview34-chart-paper-local'),
-                title: previewLabel(panel, 'تداول تجريبي محلي', 'Local paper trading'),
-                subtitle: previewLabel(panel, 'دفتر الهاتف فقط، دون أوامر لدى الوسيط',
-                  'Device journal only. No broker orders.'),
-                onTap: () => Navigator.pop(panel, 'paper_local'),
+                key: const Key('preview34-symbol-details-option'),
+                title: previewLabel(panel, 'تفاصيل الرمز', 'Symbol details'),
+                subtitle: previewLabel(panel, 'المصدر وآخر شمعة مغلقة',
+                  'Source and last closed candle'),
+                onTap: () => Navigator.pop(panel, 'symbol_details'),
               ),
-            if (_paperAvailable)
-              PreviewRow(
-                key: const Key('preview34-chart-paper-journal'),
-                title: previewLabel(panel, 'دفتر المحاكاة المحلي', 'Local paper journal'),
-                onTap: () => Navigator.pop(panel, 'paper_journal'),
-              ),
-            if (_canCompareMarkets)
-              PreviewRow(
-                key: const Key('preview34-compare-option'),
-                title: previewLabel(panel, 'مقارنة الأسواق', 'Market comparison'),
-                subtitle: 'BTCUSDT / ETHUSDT · $_interval',
-                onTap: () => Navigator.pop(panel, 'market_compare'),
-              ),
-            if (_lineBreakAvailable)
-              PreviewRow(
-                key: const Key('preview34-open-line-break'),
-                title: previewLabel(panel, 'كسر الخط', 'Line Break'),
-                subtitle: previewLabel(panel, 'معاينة بخطوط الإغلاق المؤكدة',
-                  'Confirmed close-only preview'),
-                onTap: () => Navigator.pop(panel, 'line_break'),
-              ),
+              if (_paperAvailable)
+                PreviewRow(
+                  key: const Key('preview34-chart-paper-local'),
+                  title: previewLabel(panel, 'تداول تجريبي محلي', 'Local paper trading'),
+                  subtitle: previewLabel(panel, 'دفتر الهاتف فقط، دون أوامر لدى الوسيط',
+                    'Device journal only. No broker orders.'),
+                  onTap: () => Navigator.pop(panel, 'paper_local'),
+                ),
+              if (_paperAvailable)
+                PreviewRow(
+                  key: const Key('preview34-chart-paper-journal'),
+                  title: previewLabel(panel, 'دفتر المحاكاة المحلي', 'Local paper journal'),
+                  onTap: () => Navigator.pop(panel, 'paper_journal'),
+                ),
+              if (_canCompareMarkets)
+                PreviewRow(
+                  key: const Key('preview34-compare-option'),
+                  title: previewLabel(panel, 'مقارنة الأسواق', 'Market comparison'),
+                  subtitle: 'BTCUSDT / ETHUSDT · $_interval',
+                  onTap: () => Navigator.pop(panel, 'market_compare'),
+                ),
+              if (_lineBreakAvailable)
+                PreviewRow(
+                  key: const Key('preview34-open-line-break'),
+                  title: previewLabel(panel, 'كسر الخط', 'Line Break'),
+                  subtitle: previewLabel(panel, 'معاينة بخطوط الإغلاق المؤكدة',
+                    'Confirmed close-only preview'),
+                  onTap: () => Navigator.pop(panel, 'line_break'),
+                ),
+            ],
             if (ChartSeriesRenderer.allowsPriceInput(_priceStyle))
               PreviewRow(
                 key: const Key('preview34-price-input-settings'),
@@ -2789,61 +2795,63 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 subtitle: '${(_baselineLevel * 100).round()}%',
                 onTap: () => Navigator.pop(panel, 'baseline_settings'),
               ),
-            PreviewRow(
-              title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
-              onTap: () => Navigator.pop(panel, 'refresh'),
-            ),
-            _ChartActionsSection(
-              key: const Key('preview34-chart-analysis-section'),
-              label: previewLabel(
-                panel,
-                'المحاكاة والإعادة',
-                'Analysis and replay',
-              ),
-            ),
-            PreviewRow(
-              title: previewLabel(panel, 'نتائج المحاكاة', 'Strategy results'),
-              onTap: _replay == null
-                  ? () => Navigator.pop(panel, 'results')
-                  : null,
-            ),
-            if (_quantNativeAvailable)
+            if (!appearanceOnly) ...[
               PreviewRow(
-                key: const Key('preview34-quant-native-option'),
-                title: previewLabel(panel, 'اختبار Quant Lab', 'Quant Lab backtest'),
-                subtitle: previewLabel(panel, 'استراتيجيات Pine المحفوظة',
-                    'Saved Pine strategies'),
-                onTap: () => Navigator.pop(panel, 'quant_native'),
+                title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
+                onTap: () => Navigator.pop(panel, 'refresh'),
               ),
-            if (_canOpenDeepReplay)
+              _ChartActionsSection(
+                key: const Key('preview34-chart-analysis-section'),
+                label: previewLabel(
+                  panel,
+                  'المحاكاة والإعادة',
+                  'Analysis and replay',
+                ),
+              ),
               PreviewRow(
-                key: const Key('preview34-deep-replay-option'),
-                title: previewLabel(
-                  panel,
-                  'Replay التاريخي',
-                  'Historical Replay',
-                ),
-                subtitle: previewLabel(
-                  panel,
-                  'شموع Binance مغلقة فقط',
-                  'Closed Binance candles only',
-                ),
-                onTap: () => Navigator.pop(panel, 'deep_replay'),
+                title: previewLabel(panel, 'نتائج المحاكاة', 'Strategy results'),
+                onTap: _replay == null
+                    ? () => Navigator.pop(panel, 'results')
+                    : null,
               ),
-            if (PreviewFullReplayClient.enabled)
+              if (_quantNativeAvailable)
+                PreviewRow(
+                  key: const Key('preview34-quant-native-option'),
+                  title: previewLabel(panel, 'اختبار Quant Lab', 'Quant Lab backtest'),
+                  subtitle: previewLabel(panel, 'استراتيجيات Pine المحفوظة',
+                      'Saved Pine strategies'),
+                  onTap: () => Navigator.pop(panel, 'quant_native'),
+                ),
+              if (_canOpenDeepReplay)
+                PreviewRow(
+                  key: const Key('preview34-deep-replay-option'),
+                  title: previewLabel(
+                    panel,
+                    'Replay التاريخي',
+                    'Historical Replay',
+                  ),
+                  subtitle: previewLabel(
+                    panel,
+                    'شموع Binance مغلقة فقط',
+                    'Closed Binance candles only',
+                  ),
+                  onTap: () => Navigator.pop(panel, 'deep_replay'),
+                ),
+              if (PreviewFullReplayClient.enabled)
+                PreviewRow(
+                  key: const Key('preview34-full-context-option'),
+                  title: previewLabel(
+                    panel,
+                    'Replay الكامل (اصطناعي)',
+                    'Full Replay (synthetic)',
+                  ),
+                  onTap: () => Navigator.pop(panel, 'synthetic'),
+                ),
               PreviewRow(
-                key: const Key('preview34-full-context-option'),
-                title: previewLabel(
-                  panel,
-                  'Replay الكامل (اصطناعي)',
-                  'Full Replay (synthetic)',
-                ),
-                onTap: () => Navigator.pop(panel, 'synthetic'),
+                title: previewLabel(panel, 'متقدم', 'Advanced'),
+                onTap: () => Navigator.pop(panel, 'advanced'),
               ),
-            PreviewRow(
-              title: previewLabel(panel, 'متقدم', 'Advanced'),
-              onTap: () => Navigator.pop(panel, 'advanced'),
-            ),
+            ],
           ],
         ),
       ),
@@ -2989,6 +2997,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           setState(() => _immersive = !_immersive);
           widget.onImmersive(_immersive);
         },
+      ),
+      PreviewAction(
+        key: const Key('preview34-chart-appearance'),
+        label: label('مظهر الشارت', 'Chart appearance'),
+        icon: Icons.settings_outlined,
+        onPressed: () => _chartActions(appearanceOnly: true),
       ),
       PreviewAction(
         key: const Key('preview34-chart-more'),
