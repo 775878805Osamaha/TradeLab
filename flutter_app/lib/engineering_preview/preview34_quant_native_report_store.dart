@@ -4,10 +4,24 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../pine_runtime/pine_workspace.dart';
+import 'preview34_quant_launcher.dart' show PreviewQuantResearchScope;
 import 'preview_deep_backtest.dart';
 
 final class QuantNativeReportCapacity implements Exception {
   const QuantNativeReportCapacity();
+}
+
+/// A retained receipt resolved against a current exact script scope.
+final class QuantNativeSavedRun {
+  const QuantNativeSavedRun._({
+    required this.strategyTitle,
+    required this.symbol,
+    required this.interval,
+    required this.receipt,
+  });
+
+  final String strategyTitle, symbol, interval;
+  final PreviewDeepReceipt receipt;
 }
 
 /// Bounded owner-local reports from signed archive runs. Import has no
@@ -38,12 +52,21 @@ final class QuantNativeReportStore {
         script.kind != PineLaneKind.strategy) {
       throw const FormatException('Native research scope');
     }
-    final keys = script.inputs.keys.toList()..sort();
-    return _digest([
-      symbol, frame, script.id, _digest(script.source),
-      for (final key in keys) [key, script.inputs[key]],
-    ]);
+    return _scopedDigest(symbol, frame, _scriptScope(script));
   }
+
+  // Keep the original scope wire byte-for-byte, hashing the source once
+  // per script when resolving the bounded cross-product.
+  static List<Object> _scriptScope(PineWorkspaceScript script) {
+    final keys = script.inputs.keys.toList()..sort();
+    return [
+      script.id, _digest(script.source),
+      for (final key in keys) [key, script.inputs[key]],
+    ];
+  }
+
+  static String _scopedDigest(String symbol, int frame, List<Object> script) =>
+      _digest([symbol, frame, ...script]);
 
   static bool _keys(Map row, Set<String> fields) =>
       row.length == fields.length && fields.every(row.containsKey);
@@ -238,6 +261,64 @@ final class QuantNativeReportStore {
     // Unsuccessful writing must not poison storage for later executions.
     _writes = pending.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     await pending;
+  }
+
+  /// Reads one secure-store snapshot without a write, migration or runtime
+  /// call. Orphaned scope hashes are neither guessed nor removed.
+  Future<List<QuantNativeSavedRun>> listForWorkspace(
+    List<PineWorkspaceScript> scripts,
+  ) async {
+    if (scripts.length > PineWorkspaceSnapshot.maxScripts ||
+        scripts.map((script) => script.id).toSet().length != scripts.length) {
+      throw const FormatException('Native research workspace scope');
+    }
+    final strategies = <({String title, List<Object> scope})>[
+      for (final script in scripts)
+        if (script.kind == PineLaneKind.strategy)
+          (title: script.title, scope: _scriptScope(script)),
+    ];
+    await _writes;
+    final raw = await _storage.read(key: storageKey);
+    final retained = <String, ({int frame, PreviewDeepReceipt receipt})>{};
+    for (final row in _open(raw)) {
+      final saved = _decode(row);
+      if (retained.containsKey(saved.scope)) {
+        throw const FormatException('Duplicate native research scope');
+      }
+      retained[saved.scope] = (frame: saved.frame, receipt: saved.receipt);
+    }
+    if (retained.isEmpty || strategies.isEmpty) return const [];
+
+    final runs = <QuantNativeSavedRun>[];
+    for (final strategy in strategies) {
+      for (final symbol in PreviewQuantResearchScope.symbols) {
+        for (final interval in PreviewQuantResearchScope.intervals) {
+          final frame = PreviewQuantResearchScope(symbol, interval).timeframeMs;
+          if (frame == null) continue;
+          final match = retained.remove(_scopedDigest(symbol, frame, strategy.scope));
+          if (match == null) continue;
+          if (match.frame != frame) {
+            throw const FormatException('Native research scope frame');
+          }
+          runs.add(QuantNativeSavedRun._(
+            strategyTitle: strategy.title,
+            symbol: symbol,
+            interval: interval,
+            receipt: match.receipt,
+          ));
+        }
+      }
+    }
+    // Coverage end is not a creation or modification timestamp.
+    runs.sort((a, b) {
+      final end = b.receipt.window.end.compareTo(a.receipt.window.end);
+      if (end != 0) return end;
+      final symbol = a.symbol.compareTo(b.symbol);
+      if (symbol != 0) return symbol;
+      final frame = a.interval.compareTo(b.interval);
+      return frame != 0 ? frame : a.strategyTitle.compareTo(b.strategyTitle);
+    });
+    return List.unmodifiable(runs);
   }
 
   Future<PreviewDeepReceipt?> read({

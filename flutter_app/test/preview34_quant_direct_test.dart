@@ -139,6 +139,45 @@ void main() {
     expect(find.text('Completed with a verified receipt'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('saved history and new research share one revocable chart owner',
+      (tester) async {
+    final launcher = PreviewQuantNativeLauncher();
+    final done = Completer<PreviewQuantLaunch>();
+    var researchCalls = 0, savedCalls = 0;
+    bool Function()? valid;
+    final detach = launcher.attach(
+      (_, __, ___) async {
+        researchCalls++;
+        return PreviewQuantLaunch.opened;
+      },
+      openHistory: (_, current) {
+        savedCalls++;
+        valid = current;
+        return done.future;
+      },
+    );
+    late BuildContext root;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) {
+      root = context;
+      return const SizedBox();
+    })));
+    expect(launcher.hasSavedRuns, isTrue);
+    final opened = launcher.openSavedRuns(root, () => true);
+    await tester.pump();
+    expect(savedCalls, 1);
+    expect(valid?.call(), isTrue);
+    expect(
+        await launcher.openResearch(
+            root, const PreviewQuantResearchScope('BTCUSDT', '1m'), () => true),
+        PreviewQuantLaunch.busy);
+    expect(researchCalls, 0);
+    detach();
+    expect(valid?.call(), isFalse);
+    expect(launcher.hasSavedRuns, isFalse);
+    done.complete(PreviewQuantLaunch.unavailable);
+    expect(await opened, PreviewQuantLaunch.unavailable);
+  });
 }
 
 final class _LateDriver implements PreviewDeepDriver {

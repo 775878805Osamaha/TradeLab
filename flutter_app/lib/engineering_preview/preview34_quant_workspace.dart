@@ -67,11 +67,11 @@ class _Preview34QuantWorkspaceScreenState
   bool _compare = false;
   bool _diagnosticsOpen = false;
   String? _symbol, _frame;
-  bool _opening = false;
-  PreviewQuantLaunch? _launchResult;
+  bool _opening = false, _openingHistory = false;
+  PreviewQuantLaunch? _launchResult, _historyResult;
 
   Future<void> _launchResearch(PreviewQuantResearchScope scope) async {
-    if (_opening) return;
+    if (_opening || _openingHistory) return;
     final launcher = widget.launcher;
     final current = widget.researchCurrent?.call();
     if (launcher == null || current == null || !current()) return;
@@ -87,9 +87,26 @@ class _Preview34QuantWorkspaceScreenState
     }
   }
 
+  Future<void> _openSavedRuns() async {
+    if (_opening || _openingHistory) return;
+    final launcher = widget.launcher;
+    final current = widget.researchCurrent?.call();
+    if (launcher == null || current == null || !current()) return;
+    setState(() {
+      _openingHistory = true;
+      _historyResult = null;
+    });
+    try {
+      final result = await launcher.openSavedRuns(context, current);
+      if (mounted && current()) setState(() => _historyResult = result);
+    } finally {
+      if (mounted) setState(() => _openingHistory = false);
+    }
+  }
+
   Future<void> _chooseResearchInput({required bool symbol}) async {
     final current = widget.researchCurrent?.call();
-    if (_opening || current?.call() != true) return;
+    if (_opening || _openingHistory || current?.call() != true) return;
     final title = symbol
         ? previewLabel(context, 'رمز الدراسة', 'Research symbol')
         : previewLabel(context, 'فريم الدراسة', 'Research timeframe');
@@ -152,13 +169,13 @@ class _Preview34QuantWorkspaceScreenState
           key: const Key('quant-research-symbol'),
           title: l('الرمز', 'Symbol'),
           subtitle: symbol ?? l('اختر الرمز', 'Select symbol'),
-          onTap: _opening ? null : () => unawaited(_chooseResearchInput(symbol: true)),
+          onTap: _opening || _openingHistory ? null : () => unawaited(_chooseResearchInput(symbol: true)),
         ),
         PreviewRow(
           key: const Key('quant-research-frame'),
           title: l('الفريم', 'Timeframe'),
           subtitle: frame ?? l('اختر الفريم', 'Select timeframe'),
-          onTap: _opening ? null : () => unawaited(_chooseResearchInput(symbol: false)),
+          onTap: _opening || _openingHistory ? null : () => unawaited(_chooseResearchInput(symbol: false)),
         ),
         const SizedBox(height: 8),
         PreviewAction(
@@ -167,7 +184,7 @@ class _Preview34QuantWorkspaceScreenState
           showLabel: true,
           selected: true,
           size: 48,
-          onPressed: _opening || symbol == null || frame == null ? null :
+          onPressed: _opening || _openingHistory || symbol == null || frame == null ? null :
               () => unawaited(_launchResearch(PreviewQuantResearchScope(symbol, frame))),
           label: _opening ? l('جارٍ فتح الاستراتيجيات…', 'Opening strategies…') :
               l('اختر استراتيجية', 'Choose strategy'),
@@ -374,6 +391,36 @@ class _Preview34QuantWorkspaceScreenState
                 if (widget.launcher != null && widget.researchCurrent != null) ...[
                   _researchLaunch(context),
                   const SizedBox(height: 12),
+                ],
+                if (widget.launcher?.hasSavedRuns == true) ...[
+                  const SizedBox(height: 10),
+                  WorkbenchSurface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PreviewAction(
+                          key: const Key('quant-research-saved-pine'),
+                          icon: Icons.folder_open_outlined,
+                          showLabel: true,
+                          size: 48,
+                          label: _openingHistory
+                              ? l('جارٍ قراءة الاختبارات المحفوظة…', 'Reading saved backtests…')
+                              : l('اختبارات Pine المحفوظة', 'Saved Pine backtests'),
+                          onPressed: _opening || _openingHistory
+                              ? null : () => unawaited(_openSavedRuns()),
+                        ),
+                        if (_historyResult case final result?
+                            when result != PreviewQuantLaunch.opened)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(l('تعذّر فتح الاختبارات المحفوظة.',
+                              'Saved Pine backtests could not be opened.'),
+                              key: const Key('quant-research-saved-pine-unavailable')),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                 ],
                 _researchOverview(context, entries.length),
                 const SizedBox(height: 12),

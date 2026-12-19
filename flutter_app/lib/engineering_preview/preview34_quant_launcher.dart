@@ -22,21 +22,32 @@ typedef PreviewQuantOpen = Future<PreviewQuantLaunch> Function(
   bool Function(),
 );
 
+typedef PreviewQuantOpenHistory = Future<PreviewQuantLaunch> Function(
+  BuildContext,
+  bool Function(),
+);
+
 /// Dispatches to the single chart session owner; has no worker authority.
 final class PreviewQuantNativeLauncher {
   PreviewQuantOpen? _open;
+  PreviewQuantOpenHistory? _history;
   bool _opening = false;
   Object? _owner;
 
-  void Function() attach(PreviewQuantOpen open) {
+  bool get hasSavedRuns => _history != null;
+
+  void Function() attach(PreviewQuantOpen open,
+      {PreviewQuantOpenHistory? openHistory}) {
     if (_open != null) throw StateError('Research launcher already attached');
     final owner = Object();
     _owner = owner;
     _open = open;
+    _history = openHistory;
     return () {
       if (!identical(_owner, owner)) return;
       _owner = null;
       _open = null;
+      _history = null;
     };
   }
 
@@ -45,20 +56,32 @@ final class PreviewQuantNativeLauncher {
     PreviewQuantResearchScope scope,
     bool Function() current,
   ) async {
-    if (_opening) return PreviewQuantLaunch.busy;
     final open = _open;
-    if (open == null ||
-        scope.timeframeMs == null ||
-        !context.mounted ||
-        !current()) return PreviewQuantLaunch.unavailable;
+    if (open == null || scope.timeframeMs == null) {
+      return PreviewQuantLaunch.unavailable;
+    }
+    return _invoke(context, current, (owned) => open(context, scope, owned));
+  }
+
+  Future<PreviewQuantLaunch> openSavedRuns(
+      BuildContext context, bool Function() current) async {
+    final open = _history;
+    if (open == null) return PreviewQuantLaunch.unavailable;
+    return _invoke(context, current, (owned) => open(context, owned));
+  }
+
+  Future<PreviewQuantLaunch> _invoke(
+    BuildContext context,
+    bool Function() current,
+    Future<PreviewQuantLaunch> Function(bool Function()) action,
+  ) async {
+    if (_opening) return PreviewQuantLaunch.busy;
+    if (!context.mounted || !current()) return PreviewQuantLaunch.unavailable;
     final owner = _owner;
     _opening = true;
     try {
-      return await open(
-        context,
-        scope,
-        () => identical(_owner, owner) && current(),
-      );
+      return await action(
+          () => identical(_owner, owner) && context.mounted && current());
     } finally {
       _opening = false;
     }

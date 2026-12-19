@@ -61,6 +61,7 @@ import 'preview34_quant_workspace.dart';
 import 'preview34_quant_launcher.dart';
 import 'preview34_quant_native_entry.dart';
 import 'preview34_quant_native_report_store.dart';
+import 'preview34_quant_saved_runs.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
 import 'preview34_replay_transport.dart';
@@ -260,7 +261,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.symbols.addListener(_chooseFromMarkets);
-    _detachQuantLauncher = widget.quantLauncher?.attach(_openDirectQuant);
+    _detachQuantLauncher = widget.quantLauncher?.attach(_openDirectQuant,
+        openHistory: _openDirectQuantSavedRuns);
     if (widget.cTrader case final connection?) {
       _ctraderReadState = (connection, connection.generation, connection.canRead);
       connection.addListener(_ctraderChanged);
@@ -274,7 +276,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (oldWidget.quantLauncher != widget.quantLauncher) {
       _quantRetirement?.value = true;
       _detachQuantLauncher?.call();
-      _detachQuantLauncher = widget.quantLauncher?.attach(_openDirectQuant);
+      _detachQuantLauncher = widget.quantLauncher?.attach(_openDirectQuant,
+        openHistory: _openDirectQuantSavedRuns);
     }
     if (oldWidget.symbols != widget.symbols) {
       _marketSelectionEpoch++;
@@ -2643,9 +2646,42 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     PreviewQuantResearchScope scope,
     bool Function() current,
   ) async {
+    if (scope.timeframeMs == null) return PreviewQuantLaunch.unavailable;
+    return _withDirectQuant(from, current, (session, workspace, retired, owns) async {
+      if (!workspace.scripts.any((s) => s.kind == PineLaneKind.strategy)) {
+        return PreviewQuantLaunch.noStrategy;
+      }
+      await _pushQuantEntry(from, scope, session, workspace, owns,
+        retirement: retired);
+      return PreviewQuantLaunch.opened;
+    });
+  }
+
+  Future<PreviewQuantLaunch> _openDirectQuantSavedRuns(
+    BuildContext from, bool Function() current,
+  ) => _withDirectQuant(from, current, (session, workspace, retired, owns) async {
+    final saved = await QuantNativeReportStore().listForWorkspace(workspace.scripts);
+    if (!from.mounted || !owns() || ModalRoute.of(from)?.isCurrent != true) {
+      return PreviewQuantLaunch.unavailable;
+    }
+    final route = MaterialPageRoute<void>(builder: (_) => Preview34QuantSavedRuns(
+      runs: saved, current: owns, retirement: retired,
+    ));
+    await Navigator.of(from).push<void>(route);
+    retired.value = true;
+    await route.completed;
+    return PreviewQuantLaunch.opened;
+  });
+
+  Future<PreviewQuantLaunch> _withDirectQuant(
+    BuildContext from,
+    bool Function() current,
+    Future<PreviewQuantLaunch> Function(NativePreview34PineSession,
+       PineWorkspaceSnapshot, ValueNotifier<bool>, bool Function()) use,
+  ) async {
     if (_quantOpening) return PreviewQuantLaunch.busy;
     if (!mounted || !from.mounted || !current() ||
-        ModalRoute.of(from)?.isCurrent != true || scope.timeframeMs == null ||
+        ModalRoute.of(from)?.isCurrent != true ||
         defaultTargetPlatform != TargetPlatform.android) {
       return PreviewQuantLaunch.unavailable;
     }
@@ -2661,13 +2697,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         return PreviewQuantLaunch.unavailable;
       }
       final workspace = _workspace;
-      if (workspace == null ||
-          !workspace.scripts.any((s) => s.kind == PineLaneKind.strategy)) {
-        return PreviewQuantLaunch.noStrategy;
-      }
-      await _pushQuantEntry(from, scope, session, workspace, current,
-        retirement: retired);
-      return PreviewQuantLaunch.opened;
+      if (workspace == null) return PreviewQuantLaunch.unavailable;
+      bool owns() => mounted && from.mounted && !retired.value && current() &&
+        identical(_native, session) && identical(_workspace, workspace);
+      return await use(session, workspace, retired, owns);
     } on Object {
       return PreviewQuantLaunch.unavailable;
     } finally {

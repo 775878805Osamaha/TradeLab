@@ -10,6 +10,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_native_entry.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_launcher.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_workspace.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_saved_runs.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 
 import 'package:crypto/crypto.dart';
@@ -145,6 +146,8 @@ void main() {
       Zone.root.run(() => FlutterSecureStorage.setMockInitialValues({}));
       stderr.writeln('native Quant $code: mount app');
       Future<PreviewDeepReceipt?>? requestedReport;
+      Future<List<QuantNativeSavedRun>>? requestedHistory;
+      var archiveRuns = 0;
       var rejectSave = false;
       const surface = ValueKey('quant-native-evidence');
       Finder keyed(String key) => find.byKey(ValueKey(key));
@@ -184,11 +187,14 @@ void main() {
               symbol: scope.symbol,
               interval: scope.interval,
               current: current,
-              discover: (selected, token) => Preview34DeepBacktestDriver.discover(
-                spotSymbol: scope.symbol, timeframeMs: scope.timeframeMs!,
-                script: selected, cancellation: token, current: current,
-                worker: () async => _SignedFixtureWorker(wire),
-              ),
+              discover: (selected, token) {
+                archiveRuns++;
+                return Preview34DeepBacktestDriver.discover(
+                  spotSymbol: scope.symbol, timeframeMs: scope.timeframeMs!,
+                  script: selected, cancellation: token, current: current,
+                  worker: () async => _SignedFixtureWorker(wire),
+                );
+              },
               // Use the real secure store through the test platform bridge.
               save: (s, receipt) {
                 if (rejectSave) {
@@ -205,6 +211,15 @@ void main() {
                 return pending;
               },
             ),
+          ));
+          return PreviewQuantLaunch.opened;
+        }, openHistory: (context, current) async {
+          final pending = Zone.root.run(() => store.listForWorkspace([script]));
+          requestedHistory = pending;
+          final outcomes = await pending;
+          if (!context.mounted || !current()) return PreviewQuantLaunch.unavailable;
+          await Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => Preview34QuantSavedRuns(runs: outcomes, current: current),
           ));
           return PreviewQuantLaunch.opened;
         }));
@@ -278,6 +293,30 @@ void main() {
       expect(back, findsOneWidget);
       await tester.tap(back);
       await tester.pumpAndSettle();
+      await tester.tap(keyed('quant-native-back'));
+      await tester.pumpAndSettle();
+      final savedPine = keyed('quant-research-saved-pine');
+      await tester.ensureVisible(savedPine);
+      await tester.tap(savedPine);
+      await tester.pumpAndSettle();
+      expect(requestedHistory, isNotNull);
+      final history = await tester.runAsync(() =>
+        requestedHistory!.timeout(const Duration(seconds: 10)));
+      await tester.pumpAndSettle();
+      expect(history, hasLength(1));
+      final stored = history!.single;
+      expect(stored.receipt.sha256, report!.sha256);
+      expect(stored.symbol, 'BTCUSDT');
+      expect(stored.interval, '1m');
+      expect(stored.receipt.broker!.closedTrades, 24);
+      expect(archiveRuns, 1, reason: 'History must not attach an archive or rerun Pine');
+      expect(keyed('quant-native-saved-runs'), findsOneWidget);
+      await tester.ensureVisible(keyed('quant-saved-run-open-0'));
+      await tester.tap(keyed('quant-saved-run-open-0'));
+      await tester.pumpAndSettle();
+      expect(keyed('deep-equity-curve'), findsOneWidget);
+      expect(find.text(stored.receipt.sha256), findsNothing);
+      await capture('native-history', keyed('deep-equity-curve'));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       requestedReport = null;
@@ -289,7 +328,7 @@ void main() {
       expect(requestedReport, isNotNull);
       final loaded = await tester.runAsync(() =>
         requestedReport!.timeout(const Duration(seconds: 10)));
-      expect(loaded?.sha256, report!.sha256);
+      expect(loaded?.sha256, report.sha256);
       await tester.pumpAndSettle();
       stderr.writeln('native Quant $code: capture reopened route');
       await capture('native-reopen', closed);
