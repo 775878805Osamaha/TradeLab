@@ -1,0 +1,788 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data/tradelab_data.dart';
+import '../paper/paper_desk_execution.dart';
+import '../paper/paper_ledger.dart';
+import '../paper/paper_trade_service.dart';
+import '../widgets/trade_design_system.dart';
+import 'preview34_ui.dart';
+
+/// Local paper-only route. The service owns quotes, risk, and the durable
+/// ticket lifecycle; this widget never approves or calculates a fill.
+class Preview34QuantPaperDesk extends StatefulWidget {
+  const Preview34QuantPaperDesk({
+    super.key,
+    required this.service,
+    required this.current,
+  });
+
+  final PaperTradeService service;
+  final bool Function() current;
+
+  @override
+  State<Preview34QuantPaperDesk> createState() =>
+      _Preview34QuantPaperDeskState();
+}
+
+class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
+    with WidgetsBindingObserver {
+  static final _symbols = tradeSymbols
+      .where((symbol) => deskPaperSymbols.contains(symbol.code))
+      .toList(growable: false);
+  final _units = TextEditingController();
+  final _stop = TextEditingController();
+  final _target = TextEditingController();
+  late TradeSymbol _symbol = _symbols.first;
+  bool _busy = false, _fundingOpen = false, _halting = false;
+  int _haltRevision = 0;
+  double? _funded;
+  bool? _halted;
+  bool _invalid = false;
+  bool _unavailable = false;
+  DeskPreparedTrade? _prepared;
+  DeskPaperDecision? _last;
+  List<DeskPaperDecision>? _history;
+
+  bool get _current => mounted && widget.current();
+  bool get _canPlan => !_busy && !_halting && _halted == false && _current;
+  String _l(String ar, String en) => previewLabel(context, ar, en);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refresh());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (state != AppLifecycleState.resumed) {
+      setState(() => _prepared = null);
+    } else if (!_current) {
+      setState(() => _prepared = null);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _units.dispose();
+    _stop.dispose();
+    _target.dispose();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    final scope = _haltRevision;
+    final halted = await widget.service.deskHalted();
+    if (!_current) return;
+    final history = await widget.service.deskHistory();
+    if (!_current) return;
+    setState(() {
+      if (scope == _haltRevision && !_halting) _halted = halted;
+      _history = List.unmodifiable(history);
+      if (halted || scope != _haltRevision) _prepared = null;
+    });
+  }
+
+  Future<void> _run(Future<void> Function() job) async {
+    if (!_current || _busy) return;
+    setState(() {
+      _busy = true;
+      _unavailable = false;
+    });
+    try {
+      await job();
+    } on Object {
+      if (mounted)
+        setState(() {
+          _prepared = null;
+          _halted = null; // Unknown status, not a license to trade.
+          _unavailable = true;
+        });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _refresh() => _run(_read);
+
+  void _changed() {
+    _prepared = null;
+    _last = null;
+    _invalid = false;
+  }
+
+  double? _decimal(String original) {
+    final raw = original.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹٫]'), (m) {
+      final ch = m[0]!.codeUnitAt(0);
+      if (ch == 0x66b) return '.';
+      return (ch >= 0x6f0 ? ch - 0x6f0 : ch - 0x660).toString();
+    });
+    if (!RegExp(r'^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$').hasMatch(raw)) {
+      return null;
+    }
+    final number = double.tryParse(raw);
+    return number != null && number.isFinite && number > 0 ? number : null;
+  }
+
+  Future<void> _review() async {
+    if (!_canPlan) return;
+    final units = _decimal(_units.text);
+    final stop = _decimal(_stop.text);
+    final target = _decimal(_target.text);
+    setState(_changed);
+    if (units == null || stop == null || target == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    final symbol = _symbol;
+    final plan = DeskPaperPlan(
+      side: PaperSide.buy,
+      units: units,
+      stop: stop,
+      target: target,
+    );
+    final haltRevision = _haltRevision;
+    await _run(() async {
+      final prepared = await widget.service.reviewDesk(symbol, plan);
+      if (!_current) return;
+      setState(() {
+        _last = prepared.decision;
+        _prepared = haltRevision == _haltRevision &&
+                !_halting &&
+                prepared.decision.state == DeskPaperState.reviewed
+            ? prepared
+            : null;
+      });
+      await _read();
+    });
+  }
+
+  Future<void> _commit() async {
+    final prepared = _prepared;
+    if (!_canPlan || prepared == null) return;
+    setState(() => _prepared = null); // No replay or late double submission.
+    await _run(() async {
+      final decision = await widget.service.commitDesk(prepared);
+      if (!_current) return;
+      setState(() => _last = decision);
+      await _read();
+    });
+  }
+
+  Future<void> _setHalted(bool stop) async {
+    if (!_current || _halting || (!stop && _busy)) return;
+    setState(() {
+      _prepared = null;
+      _halting = true;
+      _haltRevision++;
+      _unavailable = false;
+    });
+    try {
+      // A stop request does not wait for a network review to complete.
+      await widget.service.setDeskHalted(stop);
+      if (_current) setState(() => _halted = stop);
+    } on Object {
+      if (mounted)
+        setState(() {
+          _halted = null;
+          _unavailable = true;
+        });
+    } finally {
+      if (mounted) setState(() => _halting = false);
+    }
+  }
+
+  Future<void> _fundPaper() async {
+    if (!_current || _busy || _halting || _fundingOpen) return;
+    _fundingOpen = true;
+    try {
+      final amount = await showPreviewPanel<double>(
+        context,
+        _l('إضافة رصيد افتراضي', 'Add virtual balance'),
+        _PaperFundingForm(parse: _decimal),
+        fitContent: true,
+        waitForDismissal: true,
+      );
+      if (!_current || amount == null) return;
+      setState(_changed);
+      await _run(() async {
+        final journal = widget.service.journal;
+        await journal.refresh();
+        if (!_current ||
+            journal.error != null ||
+            journal.accountKey != deskPaperAccount) {
+          throw StateError('Paper journal unavailable');
+        }
+        await journal.add(LedgerEntry(
+          id: 0,
+          accountKey: deskPaperAccount,
+          kind: LedgerKind.deposit,
+          amount: amount,
+          timestampMs: DateTime.now().millisecondsSinceEpoch,
+        ));
+        if (_current) {
+          setState(() => _funded = amount);
+          await _read();
+        }
+      });
+    } finally {
+      _fundingOpen = false;
+    }
+  }
+
+  Future<void> _checkExit(String ticket) => _run(() async {
+        final decision = await widget.service.checkDeskExit(ticket);
+        if (!_current) return;
+        setState(() => _last = decision);
+        await _read();
+      });
+
+  Future<void> _showAudit() => _run(() async {
+        final events = await widget.service.deskAudit();
+        if (!_current) return;
+        await showPreviewPanel<void>(
+          context,
+          _l('سجل قرارات المكتب', 'Desk decision log'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (events.isEmpty)
+                    Text(_l(
+                        'لم تُسجّل قرارات بعد.', 'No decisions recorded yet.')),
+                  for (final event in events)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                                switch (event.event) {
+                                  'review' =>
+                                    _l('مراجعة المخاطر', 'Risk review'),
+                                  'commit' => _l('تأكيد التنفيذ الافتراضي',
+                                      'Paper execution confirmation'),
+                                  'exit' => _l('فحص الخروج', 'Exit check'),
+                                  'kill_enabled' => _l('تفعيل إيقاف المكتب',
+                                      'Desk stop enabled'),
+                                  'kill_disabled' => _l('تعطيل إيقاف المكتب',
+                                      'Desk stop disabled'),
+                                  _ => _l('حدث محلي', 'Local event'),
+                                },
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700)),
+                            for (final reason in DeskPaperReason.values)
+                              if (reason.name == event.reason &&
+                                  reason != DeskPaperReason.admitted)
+                                Text(_reason(reason)),
+                            WorkbenchUtcStamp(
+                              DateTime.fromMillisecondsSinceEpoch(event.atMs,
+                                      isUtc: true)
+                                  .toIso8601String(),
+                            ),
+                            if (event.ticketId case final ticket?)
+                              SelectableText(ticket,
+                                  textDirection: TextDirection.ltr,
+                                  style: const TextStyle(fontSize: 12)),
+                          ]),
+                    ),
+                ]),
+          ),
+        );
+      });
+
+  Widget _field(String key, String label, TextEditingController controller) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextField(
+        key: ValueKey('quant-paper-$key'),
+        enabled: _canPlan,
+        controller: controller,
+        maxLength: 24,
+        textDirection: TextDirection.ltr,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: previewFieldDecoration(
+          context,
+          label: label,
+        ).copyWith(counterText: ''),
+        onChanged: (_) => setState(_changed),
+      ),
+    );
+  }
+
+  Widget _title(String title) => Text(
+        title,
+        style: TextStyle(
+          color: PreviewPalette.of(context).ink,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
+      );
+
+  String _reason(DeskPaperReason reason) => switch (reason) {
+        DeskPaperReason.admitted => '',
+        DeskPaperReason.halted =>
+          _l('إيقاف الطوارئ مفعّل.', 'The emergency stop is active.'),
+        DeskPaperReason.scope => _l('تغيّر نطاق الجلسة أو الرمز.',
+            'The session or market scope changed.'),
+        DeskPaperReason.stale => _l('انتهت صلاحية السعر؛ اطلب مراجعة جديدة.',
+            'The quote expired; request a new review.'),
+        DeskPaperReason.portfolioChanged => _l(
+            'تغيّر الدفتر أو سياسة الإيقاف؛ اطلب مراجعة جديدة.',
+            'The journal or halt policy changed; request a new review.'),
+        DeskPaperReason.marketChanged => _l(
+            'تغيّر سعر السوق؛ اطلب مراجعة جديدة.',
+            'The market quote changed; request a new review.'),
+        DeskPaperReason.unavailable => _l('تعذّر التحقق من السعر أو الدفتر.',
+            'The quote or journal could not be verified.'),
+        DeskPaperReason.invalidPlan => _l(
+            'اضبط الوقف أسفل سعر العرض، والهدف فوق سعر الطلب.',
+            'Set a stop below the bid and a target above the ask.'),
+        DeskPaperReason.spread => _l('الفرق بين العرض والطلب يتجاوز الحد.',
+            'The bid–ask spread exceeds the limit.'),
+        DeskPaperReason.liquidity => _l(
+            'كمية أفضل سعر غائبة أو أقل من الحد المطلوب.',
+            'Best-quote size is missing or insufficient.'),
+        DeskPaperReason.capital => _l('الدفتر بحاجة إلى رصيد افتراضي موجب.',
+            'The journal requires a positive virtual balance.'),
+        DeskPaperReason.exposure => _l('يتجاوز حجم المركز حد التعرض الافتراضي.',
+            'The position exceeds the paper exposure limit.'),
+        DeskPaperReason.concentration => _l(
+            'يوجد بالفعل مركز مفتوح لهذا الرمز.',
+            'A position is already open for this symbol.'),
+        DeskPaperReason.dailyLoss => _l('بلغ الدفتر حد الخسارة اليومية.',
+            'The journal reached its daily loss limit.'),
+        DeskPaperReason.drawdown => _l('بلغ الدفتر حد التراجع.',
+            'The journal reached its drawdown limit.'),
+        DeskPaperReason.tradeRisk => _l('تتجاوز المخاطرة المقدّرة حد الصفقة.',
+            'Estimated risk exceeds the per-trade limit.'),
+        DeskPaperReason.stop => _l('تحقّق شرط الوقف عند فحص السعر.',
+            'The stop condition was met at the quote check.'),
+        DeskPaperReason.target => _l('تحقّق شرط الهدف عند فحص السعر.',
+            'The target condition was met at the quote check.'),
+        DeskPaperReason.manualClose => _l('سُجّل إغلاق يدوي في الدفتر.',
+            'A manual close was recorded in the journal.'),
+      };
+
+  String _status(DeskPaperDecision decision) => switch (decision.state) {
+        DeskPaperState.reviewed => _l('تمت مراجعة الخطة', 'Plan reviewed'),
+        DeskPaperState.rejected => _l('مرفوضة', 'Rejected'),
+        DeskPaperState.opened =>
+          _l('مركز افتراضي مفتوح', 'Paper position open'),
+        DeskPaperState.closed =>
+          _l('مركز افتراضي مغلق', 'Paper position closed'),
+      };
+
+  Widget _decision(DeskPaperDecision row, {required bool history}) {
+    final p = PreviewPalette.of(context);
+    final outcome = _reason(row.reason);
+    return Column(
+      key: ValueKey(
+        history
+            ? 'quant-paper-history-${row.id}'
+            : 'quant-paper-current-decision',
+      ),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            '${row.symbol} · ${_status(row)}',
+            style: TextStyle(color: p.ink, fontWeight: FontWeight.w700),
+          ),
+        ),
+        if ((row.state == DeskPaperState.rejected ||
+                row.state == DeskPaperState.closed) &&
+            outcome.isNotEmpty)
+          Text(outcome, style: TextStyle(color: p.muted)),
+        if (row.entryPrice != null || row.exitPrice != null)
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              if (row.entryPrice case final entry?)
+                Text('${_l('الدخول', 'Entry')}: $entry USDT'),
+              if (row.exitPrice case final exit?)
+                Text('${_l('الخروج', 'Exit')}: $exit USDT'),
+            ],
+          ),
+        SelectionArea(
+          child: Text(
+            row.id,
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: p.muted, fontSize: 12),
+          ),
+        ),
+        WorkbenchUtcStamp(
+          DateTime.fromMillisecondsSinceEpoch(
+            row.createdAtMs,
+            isUtc: true,
+          ).toIso8601String(),
+          style: TextStyle(color: p.muted, fontSize: 12),
+        ),
+        if (history && row.state == DeskPaperState.opened)
+          PreviewAction(
+            key: ValueKey('quant-paper-exit-${row.id}'),
+            label: _l('تحقّق من الوقف والهدف', 'Check stop and target'),
+            icon: Icons.track_changes,
+            showLabel: true,
+            onPressed:
+                _busy || !_current ? null : () => unawaited(_checkExit(row.id)),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    final stop = _halted;
+    final last = _last;
+    final history = _history;
+    final notices = [
+      if (!_current)
+        _l(
+          'انتهت هذه الجلسة. افتح المكتب مجددًا.',
+          'This visit expired. Reopen the desk.',
+        ),
+      if (_unavailable)
+        _l(
+          'تعذّر تأكيد العملية. حدّث السجل قبل إعادة المحاولة.',
+          'The operation could not be confirmed. Refresh the journal before retrying.',
+        ),
+      if (_invalid)
+        _l(
+          'أدخل كمية ووقفًا وهدفًا موجبة بالأرقام.',
+          'Enter a positive quantity, stop and target.',
+        ),
+    ];
+    return Scaffold(
+      key: const Key('quant-paper-desk'),
+      backgroundColor: p.surface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            PreviewChromeBar(
+              title: _l('مكتب التنفيذ الافتراضي', 'Paper Execution Desk'),
+              actions: [
+                PreviewAction(
+                  key: const Key('quant-paper-back'),
+                  icon: Icons.arrow_back,
+                  label: _l('رجوع', 'Back'),
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+              ],
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(12),
+                children: [
+                  WorkbenchSurface(
+                    highlight: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _title(_l('محاكاة محلية فقط', 'Local simulation only')),
+                        const SizedBox(height: 8),
+                        Text(
+                          _l(
+                            'محاكاة شراء نقدي فقط بأسعار Binance Spot وبتأكيدك أنت. الرسوم الافتراضية: 0.1% لكل تنفيذ. لا تُرسل أوامر إلى السوق.',
+                            'Cash-only long simulation at Binance Spot quotes, with your confirmation. Simulated fee: 0.1% per fill. No orders reach the market.',
+                          ),
+                          style: TextStyle(color: p.muted),
+                        ),
+                        const SizedBox(height: 12),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                              switch (stop) {
+                                true => _l(
+                                    'إيقاف طوارئ المكتب: مفعّل',
+                                    'Desk emergency stop: active',
+                                  ),
+                                false => _l(
+                                    'إيقاف طوارئ المكتب: غير مفعّل',
+                                    'Desk emergency stop: inactive',
+                                  ),
+                                null => _l(
+                                    'حالة إيقاف الطوارئ غير مؤكدة',
+                                    'Emergency stop status not confirmed',
+                                  ),
+                              },
+                              key: const Key('quant-paper-halt-status')),
+                        ),
+                        PreviewAction(
+                          key: const Key('quant-paper-toggle-halt'),
+                          icon: stop == false
+                              ? Icons.stop_circle_outlined
+                              : Icons.play_circle_outline,
+                          showLabel: true,
+                          label: stop == false
+                              ? _l(
+                                  'أوقف الصفقات الجديدة في المكتب',
+                                  'Stop new Desk trades',
+                                )
+                              : _l(
+                                  'اسمح بمحاكاة الصفقات',
+                                  'Enable paper trades',
+                                ),
+                          onPressed: stop == null ||
+                                  _halting ||
+                                  (stop == true && _busy) ||
+                                  !_current
+                              ? null
+                              : () => unawaited(_setHalted(!stop)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (notices.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          notices.join('\n'),
+                          key: const Key('quant-paper-warning'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    ),
+                  WorkbenchSurface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _title(_l('خطة محاكاة', 'Paper trade plan')),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final symbol in _symbols)
+                              IntrinsicWidth(
+                                child: PreviewAction(
+                                  key: ValueKey(
+                                    'quant-paper-symbol-${symbol.code}',
+                                  ),
+                                  label: symbol.code,
+                                  showLabel: true,
+                                  selected: symbol == _symbol,
+                                  onPressed: _canPlan
+                                      ? () => setState(() {
+                                            if (symbol == _symbol) return;
+                                            _symbol = symbol;
+                                            _units.clear();
+                                            _stop.clear();
+                                            _target.clear();
+                                            _changed();
+                                          })
+                                      : null,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        _field(
+                          'units',
+                          _l('الكمية بوحدات الأصل', 'Quantity in base units'),
+                          _units,
+                        ),
+                        _field(
+                          'stop',
+                          _l('سعر الوقف (USDT)', 'Stop price (USDT)'),
+                          _stop,
+                        ),
+                        _field(
+                          'target',
+                          _l('سعر الهدف (USDT)', 'Target price (USDT)'),
+                          _target,
+                        ),
+                        PreviewAction(
+                          key: const Key('quant-paper-review'),
+                          label: _l(
+                            'راجع السعر والمخاطر',
+                            'Review quote and risk',
+                          ),
+                          icon: Icons.fact_check_outlined,
+                          showLabel: true,
+                          onPressed:
+                              _canPlan ? () => unawaited(_review()) : null,
+                        ),
+                        if (last != null)
+                          Semantics(
+                            liveRegion: true,
+                            child: _decision(last, history: false),
+                          ),
+                        if (_prepared != null)
+                          PreviewAction(
+                            key: const Key('quant-paper-confirm'),
+                            label: _l(
+                              'أكّد التنفيذ الافتراضي',
+                              'Confirm paper execution',
+                            ),
+                            icon: Icons.check_circle_outline,
+                            showLabel: true,
+                            selected: true,
+                            onPressed:
+                                _canPlan ? () => unawaited(_commit()) : null,
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  WorkbenchSurface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PreviewAction(
+                          key: const Key('quant-paper-fund'),
+                          label:
+                              _l('أضف رصيدًا افتراضيًا', 'Add virtual balance'),
+                          icon: Icons.add_circle_outline,
+                          showLabel: true,
+                          onPressed: _busy || _halting || !_current
+                              ? null
+                              : () => unawaited(_fundPaper()),
+                        ),
+                        if (_funded case final amount?)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  _l('أُضيف رصيد افتراضي: $amount USD',
+                                      'Virtual deposit recorded: $amount USD'),
+                                  key: const Key('quant-paper-funded'),
+                                )),
+                          ),
+                        _title(
+                          _l('سجل التذاكر المحلية', 'Local ticket journal'),
+                        ),
+                        Text(
+                          _l(
+                            'يُفحص الوقف والهدف عند الطلب فقط، ولا يوجد تنفيذ في الخلفية.',
+                            'Stops and targets are checked on demand only; there is no background execution.',
+                          ),
+                          style: TextStyle(color: p.muted),
+                        ),
+                        PreviewAction(
+                          key: const Key('quant-paper-audit'),
+                          label: _l('اعرض سجل القرارات', 'View decision log'),
+                          icon: Icons.receipt_long_outlined,
+                          showLabel: true,
+                          onPressed: _busy || !_current
+                              ? null
+                              : () => unawaited(_showAudit()),
+                        ),
+                        PreviewAction(
+                          key: const Key('quant-paper-refresh'),
+                          label: _busy
+                              ? _l('جارٍ العمل…', 'Working…')
+                              : _l('حدّث السجل', 'Refresh journal'),
+                          icon: Icons.refresh,
+                          showLabel: true,
+                          onPressed: _busy || !_current
+                              ? null
+                              : () => unawaited(_refresh()),
+                        ),
+                        if (history == null)
+                          Text(
+                            _l(
+                              'لم تُؤكّد قراءة السجل.',
+                              'Journal read not confirmed.',
+                            ),
+                          )
+                        else if (history.isEmpty)
+                          Text(_l('لا توجد تذاكر محفوظة.', 'No saved tickets.'))
+                        else
+                          for (final row in history)
+                            _decision(row, history: true),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PaperFundingForm extends StatefulWidget {
+  const _PaperFundingForm({required this.parse});
+  final double? Function(String) parse;
+
+  @override
+  State<_PaperFundingForm> createState() => _PaperFundingFormState();
+}
+
+class _PaperFundingFormState extends State<_PaperFundingForm> {
+  final _amount = TextEditingController();
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(l('رصيد محاكاة محلي فقط؛ لا تُحوَّل أموال ولا يُربط حساب.',
+            'Local simulation credit only. No money moves and no account is connected.')),
+        const SizedBox(height: 8),
+        TextField(
+          key: const Key('quant-paper-fund-amount'),
+          controller: _amount,
+          maxLength: 14,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textDirection: TextDirection.ltr,
+          onChanged: (_) {
+            if (_invalid) setState(() => _invalid = false);
+          },
+          decoration: previewFieldDecoration(context,
+                  label:
+                      l('المبلغ الافتراضي بالدولار', 'Virtual amount in USD'))
+              .copyWith(
+            counterText: '',
+            errorText: _invalid
+                ? l('أدخل مبلغًا بين 0.01 و1,000,000.',
+                    'Enter 0.01–1,000,000 USD.')
+                : null,
+          ),
+        ),
+        PreviewAction(
+          key: const Key('quant-paper-fund-confirm'),
+          icon: Icons.check,
+          label: l('سجّل الإيداع الافتراضي', 'Record virtual deposit'),
+          showLabel: true,
+          selected: true,
+          onPressed: () {
+            final value = widget.parse(_amount.text);
+            if (value == null || value < .01 || value > 1000000) {
+              setState(() => _invalid = true);
+            } else if (ModalRoute.of(context)?.isCurrent == true) {
+              Navigator.pop(context, value);
+            }
+          },
+        ),
+      ]),
+    );
+  }
+}

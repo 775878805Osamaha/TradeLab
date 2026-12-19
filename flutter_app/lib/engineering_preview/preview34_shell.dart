@@ -9,6 +9,9 @@ import 'package:flutter/foundation.dart'
 import '../data/tradelab_data.dart';
 import '../data/preview_spot_catalog.dart';
 import '../data/watchlist_controller.dart';
+import '../paper/paper_journal_controller.dart';
+import '../paper/paper_journal_store.dart';
+import '../paper/paper_trade_service.dart';
 import 'preview34_chart_screen.dart';
 import 'preview34_ctrader.dart';
 import 'preview_ctrader_foreground.dart';
@@ -23,6 +26,7 @@ import 'preview34_spot_ticker_wire.dart';
 import 'preview34_market_quote_details.dart';
 import 'preview34_markets_browse.dart';
 import 'preview34_quant_workspace.dart';
+import 'preview34_quant_paper_desk.dart';
 import 'preview34_quant_launcher.dart';
 import 'preview34_watchlist_collections.dart';
 import 'preview34_symbol_picker.dart' show previewExplicitTicker, previewFindSymbols;
@@ -82,6 +86,32 @@ class _Preview34ShellState extends State<Preview34Shell>
     return () => visibleAtLaunch && mounted && _foreground &&
         _tab == _quantTab && _quantEpoch == epoch;
   }
+  bool _paperDeskOpen = false;
+
+  Future<void> _openPaperDesk() async {
+    final quantVisit = _captureQuantVisit();
+    if (!quantVisit() || _paperDeskOpen) return;
+    _paperDeskOpen = true;
+    final journal = PaperJournalController(store: SqlitePaperJournalStore());
+    var retired = false;
+    late MaterialPageRoute<void> route;
+    bool current() => !retired && quantVisit() && route.isActive;
+    final service = PaperTradeService(
+      journal: journal,
+      quotes: const DeskBinancePaperQuoteProvider(),
+      contextCurrent: current,
+    );
+    route = MaterialPageRoute<void>(builder: (_) =>
+      Preview34QuantPaperDesk(service: service, current: current));
+    try {
+      await Navigator.of(context).push(route);
+    } finally {
+      retired = true;
+      journal.dispose();
+      _paperDeskOpen = false;
+    }
+  }
+
   int _tab = 1;
   bool _immersive = false;
   bool _marketHistoryOpen = false;
@@ -737,6 +767,7 @@ class _Preview34ShellState extends State<Preview34Shell>
                 workspace: _research,
                 launcher: _quantLauncher,
                 researchCurrent: _captureQuantVisit,
+                openPaperDesk: () => unawaited(_openPaperDesk()),
                 embedded: true,
               ),
             ),

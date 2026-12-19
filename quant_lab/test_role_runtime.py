@@ -86,6 +86,44 @@ with _own_research_worker(LocalLab(sys.argv[1])):
         self.assertEqual(state["state"], "complete")
         self.assertFalse(state["qualification"] or state["paper_eligible"])
 
+    def test_offline_draft_requires_scout_and_reopens_immutable_source_bound_receipt(self):
+        with self.assertRaisesRegex(ValueError, "Market Scout"):
+            runtime.draft_hypothesis(self.h.lab, self.identifier, token_budget=64)
+        with patch("intent_backtest.execute", side_effect=ValueError("stop after scout")):
+            with self.assertRaisesRegex(ValueError, "stop after scout"):
+                runtime.run(self.h.lab, self.identifier)
+        original = runtime.read(self.h.lab, self.identifier)
+        self.assertEqual([s["status"] for s in original["stages"]], ["accepted", "observed"])
+        self.assertIsNone(runtime.read_hypothesis(self.h.lab, self.identifier))
+        with self.assertRaisesRegex(ValueError, "within budget"):
+            runtime.draft_hypothesis(self.h.lab, self.identifier, token_budget=63)
+        self.assertIsNone(runtime.read_hypothesis(self.h.lab, self.identifier))
+        cli = Path(__file__).with_name("local_worker.py")
+        created = subprocess.run(
+            [sys.executable, str(cli), "--root", str(self.h.root),
+             "draft-research-hypothesis", self.identifier, "--token-budget", "64"],
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual((created.returncode, created.stderr), (0, ""))
+        saved = json.loads(created.stdout)
+        evidence = json.loads(saved["body"])
+        self.assertEqual(evidence["experiment_sha256"], self.identifier)
+        self.assertEqual(evidence["mode"], "deterministic_offline_no_model")
+        self.assertEqual(evidence["hypothesis"], {"family": "trend", "feature": "close", "window": 20})
+        self.assertFalse(evidence["qualification"] or evidence["paper_eligible"])
+        with patch("research_model_router.offline_baseline", side_effect=AssertionError("reexecuted")), \
+                patch("role_runtime.load_verified_record", side_effect=AssertionError("reopened data")):
+            self.assertEqual(runtime.draft_hypothesis(self.h.lab, self.identifier, token_budget=0), saved)
+        self.assertEqual(self.h.invoke("read-research-hypothesis", self.identifier).stdout, created.stdout)
+        self.assertEqual(runtime.read(self.h.lab, self.identifier), original)
+        evidence["hypothesis"]["window"] = 21
+        forged = self.h.lab.put(runtime.canonical(evidence).encode())
+        with self.h.lab.queue._transaction() as db:
+            db.execute("UPDATE local_role_hypotheses_v1 SET digest=? WHERE intent=?",
+                       (forged, self.identifier))
+        with self.assertRaisesRegex(ValueError, "immutable context"):
+            runtime.read_hypothesis(self.h.lab, self.identifier)
+
     def test_rejected_program_stops_before_diagnostic(self):
         row = self.h.lab.strategy_registry().freeze(
             "rejected-witness", fixture.STRATEGY + "\nplot(unknown_fixture_identifier)\n",

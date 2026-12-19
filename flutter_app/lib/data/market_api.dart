@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show HttpDate;
 
 import 'package:http/http.dart' as http;
 
@@ -517,6 +518,57 @@ class MarketApi {
       bid: bid, ask: ask, timestampMs: DateTime.now().toUtc().millisecondsSinceEpoch);
   }
 
+  /// Desk-only observed L1 data. HTTP Date is not an exchange event time,
+  /// but prevents an undated/stale cached book from being stamped with now.
+  Future<MarketQuote> binanceDeskQuote(String symbol, {int Function()? clock}) async {
+    if (!const {'BTCUSDT', 'ETHUSDT'}.contains(symbol)) {
+      throw const MarketDataException('Unsupported Desk symbol');
+    }
+    final now = clock ?? () => DateTime.now().millisecondsSinceEpoch;
+    final request = http.Request('GET', Uri.https('data-api.binance.vision',
+      '/api/v3/ticker/bookTicker', {'symbol': symbol}))
+      ..followRedirects = false
+      ..headers['Accept'] = 'application/json'
+      ..headers['Cache-Control'] = 'no-cache';
+    final response = await _client.send(request).timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      throw const MarketDataException('Public order book unavailable');
+    }
+    final rawDate = response.headers['date'];
+    final age = int.tryParse(response.headers['age'] ?? '0');
+    if (rawDate == null || age == null || age < 0 || age > 30) {
+      throw const MarketDataException('Missing or stale public book observation');
+    }
+    final stamp = HttpDate.parse(rawDate).millisecondsSinceEpoch;
+    final body = await (() async {
+      final bytes = <int>[];
+      await for (final chunk in response.stream) {
+        if (bytes.length + chunk.length > 8192) {
+          throw const FormatException('Oversized public book observation');
+        }
+        bytes.addAll(chunk);
+      }
+      return jsonDecode(utf8.decode(bytes));
+    })().timeout(const Duration(seconds: 8));
+    final observedAge = now() - stamp;
+    if (observedAge < 0 || observedAge > 30000 ||
+        body is! Map || body['symbol'] != symbol) {
+      throw const MarketDataException('Unqualified public book observation');
+    }
+    double price(String name) {
+      final value = body[name] is String ? double.tryParse(body[name] as String) : null;
+      if (value == null || !value.isFinite || value <= 0) {
+        throw const FormatException('Invalid public L1 field');
+      }
+      return value;
+    }
+    final bid = price('bidPrice'), ask = price('askPrice');
+    if (ask < bid) throw const FormatException('Crossed public book');
+    return MarketQuote(symbol: symbol, source: TradeSource.binance,
+      bid: bid, ask: ask, timestampMs: stamp,
+      bidUnits: price('bidQty'), askUnits: price('askQty'));
+  }
+
   Future<List<MarketBar>> binanceCandles({required String symbol,
     required String timeframe, int limit = 500, DateTime? before,
     int? exactDurationMs}) async {
@@ -590,13 +642,15 @@ class MarketDataException implements Exception {
 
 class MarketQuote {
   const MarketQuote({required this.symbol, required this.source,
-    required this.bid, required this.ask, required this.timestampMs});
+    required this.bid, required this.ask, required this.timestampMs,
+    this.bidUnits, this.askUnits});
 
   final String symbol;
   final TradeSource source;
   final double bid;
   final double ask;
   final int timestampMs;
+  final double? bidUnits, askUnits;
 
   /// A simulated BUY crosses the ask; a simulated SELL crosses the bid.
   double executionPrice({required bool buy}) => buy ? ask : bid;

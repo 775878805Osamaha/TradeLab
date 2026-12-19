@@ -49,10 +49,12 @@ class Preview34QuantWorkspaceScreen extends StatefulWidget {
     required this.workspace,
     this.launcher,
     this.researchCurrent,
+    this.openPaperDesk,
     this.embedded = false,
   });
   final PreviewQuantNativeLauncher? launcher;
   final bool Function() Function()? researchCurrent;
+  final VoidCallback? openPaperDesk;
   final bool embedded;
   final PreviewQuantWorkspace workspace;
 
@@ -421,6 +423,30 @@ class _Preview34QuantWorkspaceScreenState
                     ),
                   ),
                   const SizedBox(height: 10),
+                ],
+                if (widget.openPaperDesk != null) ...[
+                  WorkbenchSurface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PreviewHeading(
+                          title: l('التداول الافتراضي', 'Paper Trading'),
+                          subtitle: l(
+                            'راجع السعر والمخاطر، ثم أكّد بنفسك. يبقى كل شيء في الدفتر المحلي.',
+                            'Review the quote and risk, then confirm yourself. Everything stays in the local journal.'),
+                        ),
+                        const SizedBox(height: 8),
+                        PreviewAction(
+                          key: const Key('quant-open-paper-desk'),
+                          icon: Icons.fact_check_outlined,
+                          label: l('افتح مكتب التنفيذ الافتراضي', 'Open Paper Execution Desk'),
+                          showLabel: true,
+                          onPressed: widget.openPaperDesk,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                 ],
                 _researchOverview(context, entries.length),
                 const SizedBox(height: 12),

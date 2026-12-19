@@ -129,3 +129,75 @@ def _run_owned(lab, identifier):
         if blocked:
             break
     return read(lab, identifier)
+
+
+def _hypothesis_context(lab, identifier):
+    from role_market_scout import read_profile
+
+    market = read_profile(lab, identifier)
+    if market is None:
+        raise ValueError("verified Market Scout profile required")
+    return market["sha256"], json.loads(market["body"])["closed_bars"]
+
+
+def _hypothesis_payload(identifier, profile_sha256, observations, suggestion):
+    return {
+        "schema": "tradelab.quant.offline-hypothesis.v1",
+        "scope": _SCOPE,
+        "experiment_sha256": identifier,
+        "market_profile_sha256": profile_sha256,
+        "observations": observations,
+        "mode": "deterministic_offline_no_model",
+        "status": "unvalidated_suggestion",
+        "hypothesis": suggestion,
+        "qualification": False,
+        "paper_eligible": False,
+    }
+
+
+def read_hypothesis(lab, identifier):
+    profile_sha256, observations = _hypothesis_context(lab, identifier)
+    with lab.queue._transaction() as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND "
+                          "name='local_role_hypotheses_v1'").fetchone():
+            return None
+        row = db.execute("SELECT digest FROM local_role_hypotheses_v1 "
+                         "WHERE intent=?", (identifier,)).fetchone()
+    if row is None:
+        return None
+    body = lab.get(row[0], max_bytes=4096).decode()
+    # V1 has a single known deterministic rule. Recheck exact canonical bytes
+    # against pinned scout evidence; do not invoke a provider when reopening.
+    expected = _hypothesis_payload(identifier, profile_sha256, observations, {
+        "family": "trend", "feature": "close", "window": min(20, observations),
+    })
+    if body != canonical(expected):
+        raise ValueError("hypothesis does not match its immutable context")
+    return {"body": body, "sha256": row[0]}
+
+
+def draft_hypothesis(lab, identifier, *, token_budget):
+    from dataclasses import asdict
+    from research_model_router import Provider, ResearchRequest, TokenBudget, offline_baseline, route_hypothesis
+
+    budget = TokenBudget(token_budget)
+    with _own_research_worker(lab):
+        found = read_hypothesis(lab, identifier)
+        if found is not None:
+            return found
+        profile_sha256, observations = _hypothesis_context(lab, identifier)
+        result = route_hypothesis(
+            ResearchRequest(observations, ("close",)),
+            (Provider("offline-baseline", 64, 32, offline_baseline),),
+            budget,
+            timeout_seconds=1,
+        )
+        if result.hypothesis is None:
+            raise ValueError("offline hypothesis unavailable within budget")
+        payload = _hypothesis_payload(identifier, profile_sha256, observations, asdict(result.hypothesis))
+        digest = lab.put(canonical(payload).encode())
+        with lab.queue._transaction() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS local_role_hypotheses_v1 ("
+                       "intent TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+            db.execute("INSERT INTO local_role_hypotheses_v1 VALUES (?, ?)", (identifier, digest))
+        return read_hypothesis(lab, identifier)

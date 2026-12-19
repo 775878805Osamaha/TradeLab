@@ -13,6 +13,10 @@ class PaperJournalController extends ChangeNotifier {
   bool _disposed = false;
   int get accountGeneration => _accountGeneration;
 
+  // Desk capability exists only for the app's real transactional store.
+  SqlitePaperJournalStore? get deskStore => _store is SqlitePaperJournalStore
+      ? _store : null;
+
   bool hasAccountScope(String key, int generation) =>
       !_disposed && key == _accountKey && generation == _accountGeneration;
   List<LedgerEntry> entries = const [];

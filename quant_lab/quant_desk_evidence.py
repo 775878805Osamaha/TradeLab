@@ -483,6 +483,83 @@ def read_onchain_comparison(
     }
 
 
+def read_onchain_review(mint_capture, **pinned_options):
+    """Resolve existing RUG/WHALE observations into a research-only journal.
+
+    This route accepts original captures and independently retained pins, not
+    editable opinion JSON. It reports role work under the existing registry;
+    it does not dispatch agents, call Risk, or issue a trade ticket.
+    """
+    comparison = read_onchain_comparison(mint_capture, **pinned_options)
+    rug, whale = comparison["rug"], comparison["whale"]
+    snapshot = comparison["snapshot"]
+    sources = comparison["reproduced_evidence_sha256"]
+
+    observed = list(rug["disqualification_reasons"])
+    unknown = list(rug["unknown_reasons"])
+    status = whale["authority_group_status"]
+    context_code = {
+        "observed_ranked_prefix": "spl_authority_prefix_context_only",
+        "withheld_missing_requested_accounts": "spl_authority_prefix_incomplete",
+        "not_supplied": "spl_authority_prefix_not_supplied",
+    }[status]
+
+    # There is intentionally no "approve" outcome. A ranked token balance
+    # measures a different fact; it never rebuts an active mint or freeze
+    # authority, and cannot identify a developer.
+    outcome = "exclude_from_experimental_research" if observed else "insufficient_evidence"
+    comparison_sha256 = sha256(canonical(comparison).encode("utf-8")).hexdigest()
+    basis = {
+        "outcome": outcome,
+        "policy": "strict_legacy_spl_research_review.v1",
+        "comparison_sha256": comparison_sha256,
+        "evaluated_at_ms": snapshot["evaluation_ms"],
+        "observed_disqualifiers": observed,
+        "unresolved_observations": unknown,
+        "context_only_observations": ["ranked_token_accounts_not_ownership", context_code],
+        "official_risk_review_performed": False,
+        "decision": "blocked_no_authority",
+    }
+    basis_sha256 = sha256(canonical(basis).encode("utf-8")).hexdigest()
+    assignments = {alias: roles for alias, roles, _ in _ONCHAIN_ASSIGNMENTS}
+    roles = {alias: assignments[alias][0] for alias in ("rug", "whale", "chief", "journal")}
+    timeline = [
+        {
+            "alias": "rug", "role_id": roles["rug"], "kind": "deterministic_evidence",
+            "disposition": rug["finding"], "artifact_sha256": sources["rug"],
+        },
+        {
+            "alias": "whale", "role_id": roles["whale"], "kind": "deterministic_evidence",
+            "disposition": "context_only", "artifact_sha256": sources["whale"],
+        },
+        {
+            "alias": "chief", "role_id": roles["chief"], "kind": "deterministic_research_review",
+            "disposition": outcome, "artifact_sha256": basis_sha256,
+        },
+        {
+            "alias": "journal", "role_id": roles["journal"], "kind": "audit_projection",
+            "disposition": "reproducible_not_persisted", "artifact_sha256": basis_sha256,
+        },
+    ]
+    result = {
+        "schema": "tradelab.quant.desk-onchain-review.v1",
+        "scope": comparison["scope"],
+        "selection_kind": comparison["selection_kind"],
+        "canonical_role_count": len(_ROLES),
+        "snapshot": snapshot,
+        "reproduced_evidence_sha256": sources,
+        "research_disposition": basis,
+        "research_disposition_sha256": basis_sha256,
+        "timeline": timeline,
+        "evidence_hash_scope": "canonical_review_excluding_own_sha256_not_persisted",
+        "new_execution": False, "model_provider_used": False,
+        "qualification": False, "risk_approval": False, "paper_eligible": False,
+        "execution_allowed": False, "live_order_authority": False,
+    }
+    result["review_sha256"] = sha256(canonical(result).encode("utf-8")).hexdigest()
+    return result
+
+
 def read_desk_evidence(root, identifier, *, task):
     """Read one allowlisted projection; reject bad tasks before opening anything."""
     if type(task) is not str or task not in _TASK_ROLES:
@@ -513,6 +590,7 @@ def main():
     onchain.add_argument("--onchain-rug-evidence", action="count", default=0)
     onchain.add_argument("--onchain-whale-evidence", action="count", default=0)
     onchain.add_argument("--onchain-evidence-comparison", action="count", default=0)
+    onchain.add_argument("--onchain-evidence-review", action="count", default=0)
     parser.add_argument("experiment_sha256", nargs="?")
     for option in ("mint-capture", "mint-sha256", "mint", "cluster", "source",
                    "largest-capture", "largest-sha256", "accounts-capture", "accounts-sha256"):
@@ -528,9 +606,9 @@ def main():
                  args.source, args.evaluation_ms, args.max_age_ms)
     optional = (args.largest_capture, args.largest_sha256, args.accounts_capture, args.accounts_sha256)
     projection_pins = (args.rug_evidence_sha256, args.whale_evidence_sha256)
-    comparing = bool(args.onchain_evidence_comparison)
+    comparing = bool(args.onchain_evidence_comparison or args.onchain_evidence_review)
     onchain_count = (args.onchain_rug_evidence + args.onchain_whale_evidence
-                     + args.onchain_evidence_comparison)
+                     + args.onchain_evidence_comparison + args.onchain_evidence_review)
     if onchain_count:
         if (onchain_count != 1 or args.operational_capabilities
                 or ((args.onchain_whale_evidence or comparing) and args.largest_capture is None)
@@ -555,7 +633,8 @@ def main():
             )
             mint = _read_local_capture(args.mint_capture)
             if comparing:
-                result = read_onchain_comparison(
+                evaluator = read_onchain_review if args.onchain_evidence_review else read_onchain_comparison
+                result = evaluator(
                     mint, expected_rug_evidence_sha256=args.rug_evidence_sha256,
                     expected_whale_evidence_sha256=args.whale_evidence_sha256, **options,
                 )
