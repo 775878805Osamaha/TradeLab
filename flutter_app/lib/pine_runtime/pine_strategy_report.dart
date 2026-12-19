@@ -168,6 +168,18 @@ class _CostSum {
   }
 
   String get text => _directionText(units, scale);
+
+  String? average(int count) {
+    if (count == 0) return null;
+    final outputScale = math.max(8, scale);
+    final denominator = BigInt.from(count);
+    final magnitude = units.abs() * BigInt.from(10).pow(outputScale - scale);
+    var rounded = magnitude ~/ denominator;
+    if (magnitude.remainder(denominator) * BigInt.from(2) >= denominator) {
+      rounded += BigInt.one;
+    }
+    return _directionText(units.isNegative ? -rounded : rounded, outputScale);
+  }
 }
 
 class _FillCostSum {
@@ -188,6 +200,12 @@ class _FillCostSum {
 
 /// Local reporting convention. The interpreted script does not set this rate.
 const pineReportAnnualBenchmark = 0.02;
+
+typedef PineClosedTradePerformance = ({
+  String? averageNetWin,
+  String? averageNetLoss,
+  String? netPerClosedTrade,
+});
 
 /// Offline broker receipts. The account values remain source decimal text;
 /// this is a confirmed candle-close report, not an intrabar drawdown estimate.
@@ -313,6 +331,36 @@ final class PineStrategyReport {
       flat: flat,
       winRatePercent: closed.isEmpty ? null : wins / closed.length * 100,
       netProfitFactor: factor != null && factor.isFinite ? factor : null,
+    );
+  }
+
+  /// Closed trade amounts are already net of engine-accounted fees.
+  /// Flat trades enter the all-trade mean, not the win or loss mean.
+  /// Divisions round half away from zero to max(8, source scale) places.
+  /// Unavailable decimal evidence is never derived from open positions,
+  /// inferred directions or sampled equity.
+  late final PineClosedTradePerformance? closedTradePerformance =
+      _measureClosedTrades();
+
+  PineClosedTradePerformance? _measureClosedTrades() {
+    final total = _CostSum(), positive = _CostSum(), negative = _CostSum();
+    var wins = 0, losses = 0;
+    for (final row in closed) {
+      final amount = _decodeDirectionAmount(row['net_profit']);
+      if (amount == null) return null;
+      total.add(amount);
+      if (amount.units.sign > 0) {
+        positive.add(amount);
+        wins++;
+      } else if (amount.units.sign < 0) {
+        negative.add(amount);
+        losses++;
+      }
+    }
+    return (
+      averageNetWin: positive.average(wins),
+      averageNetLoss: negative.average(losses),
+      netPerClosedTrade: total.average(closed.length),
     );
   }
 

@@ -867,6 +867,19 @@ class _Summary extends StatelessWidget {
             fitContent: true,
           ),
         ),
+        const SizedBox(height: 10),
+        PreviewRow(
+          key: const Key('strategy-closed-trade-performance'),
+          title: tr('متوسطات الصفقات المغلقة', 'Closed-trade averages'),
+          subtitle: tr('صافي النتائج المؤكدة بعد الرسوم',
+              'Confirmed net results after fees'),
+          onTap: () => showPreviewPanel<void>(
+            context,
+            tr('متوسطات الصفقات المغلقة', 'Closed-trade averages'),
+            _ClosedTradePerformance(report.closedTradePerformance),
+            fitContent: true,
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
           tr(
@@ -876,6 +889,50 @@ class _Summary extends StatelessWidget {
           style: theme.textTheme.bodySmall,
         ),
       ],
+    );
+  }
+}
+
+class _ClosedTradePerformance extends StatelessWidget {
+  const _ClosedTradePerformance(this.metrics);
+  final PineClosedTradePerformance? metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 12),
+      child: Column(
+        key: const Key('strategy-closed-trade-average-panel'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _MetricCell(
+            key: const Key('strategy-closed-average-win'),
+            label: tr('متوسط صافي الصفقة الرابحة', 'Average net win'),
+            value: metrics?.averageNetWin ?? '—',
+          ),
+          _MetricCell(
+            key: const Key('strategy-closed-average-loss'),
+            label: tr('متوسط صافي الصفقة الخاسرة', 'Average net loss'),
+            value: metrics?.averageNetLoss ?? '—',
+          ),
+          _MetricCell(
+            key: const Key('strategy-closed-expectancy'),
+            label: tr('متوسط الصافي لكل صفقة مغلقة',
+                'Net expectancy per closed trade'),
+            value: metrics?.netPerClosedTrade ?? '—',
+          ),
+          const SizedBox(height: 14),
+          Text(
+            tr(
+              'القيم بعملة الحساب وبعد الرسوم. الصفقات المحايدة تدخل في متوسط كل الصفقات فقط. الشرطة تعني أن المتوسط غير متاح.',
+              'Account-currency amounts after fees. Flat trades count only in the all-trades average. A dash means the average is unavailable.',
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
     );
   }
 }

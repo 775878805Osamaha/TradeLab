@@ -1,0 +1,469 @@
+{
+  "schema": "tradelab.quant.source-registry.v1",
+  "sources": [
+    {
+      "id": "openai-agents",
+      "name": "OpenAI Agents SDK",
+      "priority": "A",
+      "repository": "https://github.com/openai/openai-agents-python",
+      "version": "0.27.0 (source manifest; not a release attestation)",
+      "commit_sha": "510ae4b53f909252fab2146777f361dc14f831b2",
+      "license": "MIT",
+      "dependencies": [
+        "Python >=3.10",
+        "OpenAI >=3.48,<4; Pydantic >=2.12.2,<3",
+        "Griffelib >=2,<3; WebSockets >=15,<18",
+        "MCP >=1.30,<3 excluding 2.0.* and 2.1.*"
+      ],
+      "security_findings": "The manifest applies MCP advisory floors; no resolved SBOM/advisory scan. Default-disable MCP, shell and outbound tools.",
+      "supported_platforms": "Python 3.10–3.14 classifiers; Unix local sandbox with optional Docker/Windows; Android unverified.",
+      "model_weight_license": "Not applicable to SDK; providers and models have separate terms.",
+      "dataset_license": "Not applicable to SDK; do not transmit TradeLab research artifacts by default.",
+      "integration_method": "Optional research-worker provider adapter behind existing planner and deterministic risk; mock runs are not model runs.",
+      "external_service_requirements": "Real provider requires separately authorized API credential and budget. No provider enabled.",
+      "resource_requirements": "CPU worker; bound token, time, network and transport use; unmeasured.",
+      "integration_status": "Research Reference",
+      "test_evidence": "Pinned metadata and security constraints read; no install and no TradeLab agent execution.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "pyproject.toml",
+        "README.md"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "rd-agent",
+      "name": "Microsoft RD-Agent",
+      "priority": "A",
+      "repository": "https://github.com/microsoft/RD-Agent",
+      "version": "Dynamic setuptools-scm; audit pin only",
+      "commit_sha": "484776c211e4fbbeef03e0ec00d6bbee7362a4f4",
+      "license": "MIT",
+      "dependencies": [
+        "Python >=3.10",
+        "LiteLLM >=1.73, OpenAI client, Docker",
+        "pandas, numpy, PyArrow, scikit-learn, MLflow",
+        "pydantic-ai-slim[mcp,openai,prefect]==1.66.0"
+      ],
+      "security_findings": "Generates and executes code. Block runtime until disposable isolated worker, no host Docker socket or credentials, bounded resources/egress, and resolved advisory review.",
+      "supported_platforms": "Python 3.10/3.11 classifiers; Docker documented for most scenarios; Android unverified.",
+      "model_weight_license": "No approved bundled model. Provider/checkpoint terms differ.",
+      "dataset_license": "External scenario-specific data rights; no example corpus approved.",
+      "integration_method": "Proposed declarative experiment adapter; forbid generated code on host and preserve causal gates.",
+      "external_service_requirements": "Model/embedding provider varies; Docker commonly documented. No services enabled.",
+      "resource_requirements": "Isolated off-device worker; training and interpreter cost unmeasured.",
+      "integration_status": "Blocked",
+      "test_evidence": "Pinned license, manifests and security policy read, no sandbox qualified or executed.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "pyproject.toml",
+        "requirements.txt",
+        "README.md",
+        "SECURITY.md"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "qlib",
+      "name": "Microsoft Qlib",
+      "priority": "A",
+      "repository": "https://github.com/microsoft/qlib",
+      "version": "Dynamic setuptools-scm; audit pin only",
+      "commit_sha": "8a165037314818e6d6b93dc165841e5582063a74",
+      "license": "MIT",
+      "dependencies": [
+        "Python >=3.8",
+        "Cython/C++ extensions; NumPy >=1.24 build",
+        "pandas >=1.1, MLflow <3.13, PyArrow, LightGBM, CVXPY",
+        "filelock >=3.16,<3.30, Redis/pymongo dependencies"
+      ],
+      "security_findings": "Restrict to trusted locally produced artifacts and data-only interfaces; avoid untrusted serialized objects. Manifest audit only.",
+      "supported_platforms": "Linux/Windows/macOS; Python 3.8–3.12 classifiers; Android unverified.",
+      "model_weight_license": "No selected model/checkpoint.",
+      "dataset_license": "Official example dataset unavailable per pinned README; community mirror and its rights not qualified.",
+      "integration_method": "Optional off-device factor comparison with immutable time partitions; no primary engine replacement.",
+      "external_service_requirements": "Local-file path intended; any cache or database backend separately assessed.",
+      "resource_requirements": "Native Python worker; feature-matrix RAM/disk not measured.",
+      "integration_status": "Research Reference",
+      "test_evidence": "Pinned code, manifests, build metadata and security policy read; no execution.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "pyproject.toml",
+        "setup.py",
+        "README.md",
+        "SECURITY.md"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "kronos",
+      "name": "Kronos",
+      "priority": "A",
+      "repository": "https://github.com/shiyu-coder/Kronos",
+      "version": "Unversioned source snapshot",
+      "commit_sha": "67b630e67f6a18c9e9be918d9b4337c960db1e9a",
+      "license": "MIT",
+      "dependencies": [
+        "Publisher Python >=3.10, torch >=2.0",
+        "pandas ==2.2.2, huggingface_hub ==0.33.1",
+        "einops ==0.8.1, safetensors ==0.6.2"
+      ],
+      "security_findings": "Use content-addressed safetensors and separately pinned tokenizer/config. No remote code, untrusted pickle, or unverified checkpoint.",
+      "supported_platforms": "Publisher Python/PyTorch, CUDA example; no mobile benchmark.",
+      "model_weight_license": "Publisher card for Kronos-base declares MIT; existing isolated Mini/Tokenizer-2k files were digest-pinned for diagnostics. Distribution rights and independently verified training cutoff were not admitted. No new checkpoint qualified.",
+      "dataset_license": "Publisher cites 45+ exchanges; no reusable corpus license verified.",
+      "integration_method": "Existing isolated, disabled-by-default CPU Mini/Tokenizer-2k research adapter. No mobile predictor, no corrected candles, no use in paper/live execution. Retain causal baseline comparison.",
+      "external_service_requirements": "Hub optional only for later approved acquisition; not required once artifacts are local.",
+      "resource_requirements": "Prior isolated x86_64 CPU smoke observed 397764 KiB peak RSS, 7.151 s startup. This is not a phone measurement; separate recorded path/geometry diagnostics found invalid OHLC.",
+      "integration_status": "Partially Integrated",
+      "test_evidence": "Pinned source and publisher cards reviewed in this audit. Earlier TradeLab isolated native CPU Mini/Tokenizer-2k tests ran with actual weights on synthetic bars; tests of the adapter with fake sampler do not rerun weights.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "README.md",
+        "requirements.txt"
+      ],
+      "additional_evidence_urls": [
+        "https://huggingface.co/NeoQuasar/Kronos-base/tree/2b554741eca47781b64468546e77fef3e85130e6"
+      ],
+      "tradelab_evidence": {
+        "adapter": "quant_lab/kronos_grid_adapter.py",
+        "tests": "quant_lab/test_kronos_grid_adapter.py",
+        "recorded_run": "quant_lab/forecast_stage9.md",
+        "scope": "Recorded isolated real CPU inference on synthetic inputs; source pin matches audited repository snapshot. Research only and off by default."
+      }
+    },
+    {
+      "id": "timesfm",
+      "name": "Google TimesFM",
+      "priority": "A",
+      "repository": "https://github.com/google-research/timesfm",
+      "version": "3.0.2 code manifest; weight versions independent",
+      "commit_sha": "ea457bd17a31c7df4d392ceef30bcb170ae1272a",
+      "license": "Apache-2.0 source",
+      "dependencies": [
+        "Python >=3.10, numpy >=1.26.4",
+        "huggingface_hub >=0.30, safetensors >=0.5.3",
+        "Optional PyTorch, MLX, Flax/JAX/CUDA12 and BigQuery"
+      ],
+      "security_findings": "Separate code and checkpoint rights. No unpinned assets, remote model code or installed unresolved dependencies.",
+      "supported_platforms": "CPU PyTorch/Flax; optional CUDA and Apple MLX; Android unverified.",
+      "model_weight_license": "3.0 weights: timesfm-non-commercial-license-v1.0, non-commercial/non-production. 2.5-200m PyTorch publisher card: Apache-2.0, candidate only. Neither pinned model repo revision is a weight-file digest.",
+      "dataset_license": "Publisher lists GiftEvalPretrain, Wikimedia Pageviews, Google Trends and generated data for 2.5; no blanket redistribution grant.",
+      "integration_method": "Exclude 3.0 weights from product. Any 2.5 experiment needs compatible code, artifact digests and causal baselines; no candles sourced from forecasts.",
+      "external_service_requirements": "Hub for optional approved acquisition; no BigQuery authorization or spend.",
+      "resource_requirements": "2.5 has 200M parameters; actual RAM and latency unmeasured; off-device only.",
+      "integration_status": "License Restricted",
+      "test_evidence": "Pinned code and separate publisher model terms reviewed; no downloaded weights or runtime execution.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "pyproject.toml",
+        "README.md"
+      ],
+      "additional_evidence_urls": [
+        "https://huggingface.co/google/timesfm-3.0-pytorch/blob/297aa8f81ab7e152fa70c00de64e2da596d50572/LICENSE",
+        "https://huggingface.co/google/timesfm-2.5-200m-pytorch/blob/1d952420fba87f3c6dee4f240de0f1a0fbc790e3/README.md"
+      ],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "riskfolio",
+      "name": "Riskfolio-Lib",
+      "priority": "A",
+      "repository": "https://github.com/dcajasn/Riskfolio-Lib",
+      "version": "7.4.1 source manifest",
+      "commit_sha": "344b899eb72e5636330647f08e3c5d88a8f71a84",
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "Python >=3.10; numpy >=1.26.4, scipy >=1.16.1",
+        "pandas >=2.2.2, CVXPY >=1.7.2",
+        "Clarabel >=0.11.1, SCS >=3.2.7, pybind11 >=3.1",
+        "VectorBT >=0.28"
+      ],
+      "security_findings": "Requires solver/BLAS pin, resource caps, non-finite/stale rejection and SBOM review. Cannot decide execution authority.",
+      "supported_platforms": "Python 3.10–3.14 classifiers, Windows/Unix, native build; Android unverified.",
+      "model_weight_license": "Not applicable to library.",
+      "dataset_license": "Caller-provided data rights apply.",
+      "integration_method": "Proposed optional solver comparison, preserving independent deterministic TradeLab risk gate.",
+      "external_service_requirements": "None for locally supplied returns; no solver service approved.",
+      "resource_requirements": "Bound asset count, solve time and memory; unmeasured.",
+      "integration_status": "Research Reference",
+      "test_evidence": "Pinned license and manifests reviewed. TradeLab's existing offline allocator uses skfolio, not Riskfolio-Lib.",
+      "upstream_evidence_paths": [
+        "LICENSE.txt",
+        "setup.py",
+        "pyproject.toml",
+        "requirements.txt"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "quantstats",
+      "name": "QuantStats",
+      "priority": "A",
+      "repository": "https://github.com/ranaroussi/quantstats",
+      "version": "0.0.86 source pin and existing TradeLab optional profile",
+      "commit_sha": "d1a214fb906e76f974f45cdccf923b601c67a756",
+      "license": "Apache-2.0",
+      "dependencies": [
+        "Python >=3.10, pandas >=2, numpy >=1.24",
+        "scipy >=1.11, matplotlib >=3.7, seaborn >=0.13",
+        "tabulate >=0.9, yfinance >=0.2.40, python-dateutil >=2.8"
+      ],
+      "security_findings": "Pass explicit checked series; tests deny automatic downloads. No transitive security assurance.",
+      "supported_platforms": "Python offline reporting worker; Linux dependency profile; Android not qualified.",
+      "model_weight_license": "Not applicable to library.",
+      "dataset_license": "Caller data rights apply; Yahoo access not implicitly authorized.",
+      "integration_method": "Existing optional independent equity-statistics comparison; the app's Strategy Tester does not execute upstream reporting code.",
+      "external_service_requirements": "None for explicit return series; do not use shipped yfinance integration.",
+      "resource_requirements": "Optional Python analytics stack off-device; no mobile profiling claimed.",
+      "integration_status": "Partially Integrated",
+      "test_evidence": "Existing TradeLab Python equity path and pinned dependency CI exercise actual QuantStats; no mobile integration or execution gate.",
+      "upstream_evidence_paths": [
+        "LICENSE.txt",
+        "quantstats/version.py",
+        "pyproject.toml",
+        "requirements.txt"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": {
+        "adapter": "quant_lab/performance.py",
+        "tests": "quant_lab/test_performance.py",
+        "workflow": ".github/workflows/quant-lab-tests.yml",
+        "scope": "Optional offline equity comparison against QuantStats 0.0.86; no model, broker, market feed, or mobile runtime."
+      }
+    },
+    {
+      "id": "aggr",
+      "name": "AGGR",
+      "priority": "B",
+      "repository": "https://github.com/Tucsky/aggr",
+      "version": "3.8.3 source manifest",
+      "commit_sha": "88dfdeadaef0099f3ad411843004c4bb7775c1e9",
+      "license": "GPL version 3 root license",
+      "dependencies": [
+        "Node 20.2.0, npm 9.7.1",
+        "Vue 2.7, Vite 4, Web Workers, IndexedDB, protobufjs",
+        "Pinned lightweight-charts fork"
+      ],
+      "security_findings": "Do not copy/ship code or assets without separate license review. Legacy dependencies and optional CORS relays not admitted.",
+      "supported_platforms": "Browser app, Node development on Linux/macOS/Windows; no Android reuse proven.",
+      "model_weight_license": "Not applicable to aggregator.",
+      "dataset_license": "Exchange feeds and archives are subject to their provider terms.",
+      "integration_method": "Independent read-only trade aggregation reference; no code import.",
+      "external_service_requirements": "Public exchange WebSocket and optional upstream historical relay; not enabled.",
+      "resource_requirements": "Measure memory, throughput, backpressure and cache policy.",
+      "integration_status": "License Restricted",
+      "test_evidence": "Pinned root license and manifests read; no integration test.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "package.json",
+        "package-lock.json",
+        "README.md"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "openbb",
+      "name": "OpenBB",
+      "priority": "B",
+      "repository": "https://github.com/openbq-org/OpenBB",
+      "version": "5.0.0 platform; 2.0.1 core (source manifests)",
+      "commit_sha": "97d575ea360144bafb71e986040f27f9df5d6cef",
+      "license": "Apache-2.0 repository code",
+      "dependencies": [
+        "Python >=3.11.5,<4",
+        "OpenBB core, FastAPI/uvicorn, Pydantic, aiohttp",
+        "Provider-dependent packages; Deribit example adds pandas, cache and aiosqlite"
+      ],
+      "security_findings": "Approve only a specific provider and scoped data permissions. No Workspace/remote MCP or paid providers by default; dependency scan outstanding.",
+      "supported_platforms": "Off-device Python worker/server; Android unqualified.",
+      "model_weight_license": "No weights needed for router.",
+      "dataset_license": "Provider-specific terms, no market-data rights inherited from source license.",
+      "integration_method": "Optional read-only provider adapter with normalized provenance; no wholesale install.",
+      "external_service_requirements": "Provider-specific credentials/cost not authorized; offline fixture path should not access network.",
+      "resource_requirements": "Bound Python worker, network and storage; unmeasured.",
+      "integration_status": "Research Reference",
+      "test_evidence": "Pinned root and provider manifests reviewed; no runtime usage.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "openbb_platform/pyproject.toml",
+        "openbb_platform/core/pyproject.toml",
+        "openbb_platform/providers/deribit/pyproject.toml",
+        "README.md",
+        "SECURITY.md"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "liquidation-map",
+      "name": "Liquidation Map",
+      "priority": "B",
+      "repository": "https://github.com/aoki-h-jp/py-liquidation-map",
+      "version": "1.0.1 source manifest",
+      "commit_sha": "b810f2eeb516e5995d20817f1b11c55d014adb90",
+      "license": "MIT root code",
+      "dependencies": [
+        "Python 3.11 README badge; no minimum in setup.py",
+        "Two unpinned Binance/Bybit downloader VCS dependencies",
+        "pandas, matplotlib and rich imports"
+      ],
+      "security_findings": "Unpinned executable dependencies not admitted. Archive trade prints are not forced-liquidation events.",
+      "supported_platforms": "Desktop/server Python; Android unverified.",
+      "model_weight_license": "Not applicable to heuristic.",
+      "dataset_license": "Exchange archive terms apply; not granted by code license.",
+      "integration_method": "Independent estimated-zone evaluator only; distinguish modelled zones from verified futures events.",
+      "external_service_requirements": "Uses Binance/Bybit public historical trade archives upstream; no data acquired.",
+      "resource_requirements": "Bound history, CPU and dataframe allocation; not measured.",
+      "integration_status": "Research Reference",
+      "test_evidence": "Pinned code/manifest design reviewed; no compile, weights, or execution.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "setup.py",
+        "requirements.txt",
+        "README.md",
+        "liqmap/mapping.py"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "nautilus",
+      "name": "NautilusTrader",
+      "priority": "C",
+      "repository": "https://github.com/nautechsystems/nautilus_trader",
+      "version": "Audited upstream Python 2.0.0rc12 / Rust 0.71.0 prerelease; earlier executed TradeLab profile separately pinned 1.231.0",
+      "commit_sha": "d01dfc122bcb69183e956e3cbc84d3faf9ea4255",
+      "license": "LGPL-3.0-only; separate linking/distribution review",
+      "dependencies": [
+        "Rust 1.100.1, CPython >=3.13,<3.16",
+        "PyO3, maturin 1.16.0, patchelf",
+        "Native Arrow and optional Redis/Postgres integration surfaces"
+      ],
+      "security_findings": "Prerelease, binary and dependency scan not verified. Exclude live adapters, remote persistence and mobile linking.",
+      "supported_platforms": "Linux x86_64/ARM64, macOS ARM64, Windows x86_64; Android unqualified.",
+      "model_weight_license": "Not applicable to benchmark adapter.",
+      "dataset_license": "Supplied data rights separate.",
+      "integration_method": "Existing isolated offline benchmark (1.231.0) preserves event/fill and sizing differences. The audited 2.0.0rc12 is not installed or admitted; no mobile replacement.",
+      "external_service_requirements": "None for local benchmark; no brokerage/Redis/Postgres credentials.",
+      "resource_requirements": "For existing 1.231.0 only, recorded 351344–351968 KiB RSS, 0.816 s wall median including imports for two local controls. Not mobile; new prerelease unmeasured.",
+      "integration_status": "Partially Integrated",
+      "test_evidence": "Earlier isolated NautilusTrader 1.231.0 fixture ran actual fill controls. Stage 10 documented equal witnessed public hourly fills and a synthetic thin-volume mismatch; the newly audited prerelease was not executed.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "Cargo.toml",
+        "version.json",
+        "python/pyproject.toml",
+        "README.md",
+        "SECURITY.md"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": {
+        "adapter": "quant_lab/offline_nautilus_ohlc.py",
+        "tests": "quant_lab/test_offline_engine_comparison.py",
+        "recorded_run": "quant_lab/OFFLINE_ENGINE_COMPARISON_STAGE10.md",
+        "scope": "Optional isolated NautilusTrader 1.231.0 execution; not the audited 2.0.0rc12 prerelease or a qualified Android engine."
+      }
+    },
+    {
+      "id": "lean",
+      "name": "QuantConnect LEAN",
+      "priority": "C",
+      "repository": "https://github.com/QuantConnect/Lean",
+      "version": "Pinned master source; projects target net10.0",
+      "commit_sha": "2f0b9b5529c817569d452e5ccac4b1aee046e0e4",
+      "license": "Apache-2.0 engine source",
+      "dependencies": [
+        ".NET 10 and C#; optional Python with QuantConnect.pythonnet 2.0.71",
+        "MathNet.Numerics, Newtonsoft.Json, NodaTime, protobuf-net, QLNet"
+      ],
+      "security_findings": "Live broker and plugin surfaces excluded; no cloud access. Fee/slippage/order semantics must be compared. No dependency scan performed.",
+      "supported_platforms": "Desktop Linux/macOS/Windows per README; Android unqualified.",
+      "model_weight_license": "Not applicable to benchmark adapter.",
+      "dataset_license": "Market datasets, brokerage and cloud services separately licensed.",
+      "integration_method": "Keep existing pinned method-only C# stop fixture as a limited reference. Full independent offline LEAN launcher/benchmark not yet qualified; TradeLab Pine/Native remain authoritative.",
+      "external_service_requirements": "No cloud or CLI account authorized; local disk replay only.",
+      "resource_requirements": "Bound local .NET/Python runtime; not measured.",
+      "integration_status": "Blocked",
+      "test_evidence": "Pinned source reviewed. Existing older extracted-method stop test ran against stubs (not full LEAN); previous full-runtime attempt was blocked before launch. The current pin was not executed.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "readme.md",
+        "Common/QuantConnect.csproj",
+        "Launcher/QuantConnect.Lean.Launcher.csproj",
+        "Data/readme.md"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "finrl",
+      "name": "FinRL",
+      "priority": "D",
+      "repository": "https://github.com/AI4Finance-Foundation/FinRL",
+      "version": "0.3.8 source manifest",
+      "commit_sha": "f99a934d06d30f4816c2d06b4fcf79ce76081f60",
+      "license": "MIT framework source",
+      "dependencies": [
+        "Python >=3.7 declared, install matrix unverified",
+        "Gymnasium, Stable-Baselines3/SB3-contrib, NumPy, pandas, Ray, TA-Lib",
+        "Unpinned Git ElegantRL in Poetry; Alpaca/WRDS/ccxt optional or upstream surfaces"
+      ],
+      "security_findings": "Dependency lock and advisory review required; isolated seeded offline training only; no broker API modules or credentials.",
+      "supported_platforms": "Host Python, no Android qualification.",
+      "model_weight_license": "No external weights approved; train only isolated test models if admitted.",
+      "dataset_license": "Provider/example data terms separate from code license.",
+      "integration_method": "Bounded simulator adapter for one proven algorithm first; costs, baseline, separate training/evaluation and no auto-promotion.",
+      "external_service_requirements": "No account for synthetic offline research; provider integrations excluded.",
+      "resource_requirements": "CPU-first off-device and budgeted; actual RAM/CPU not measured.",
+      "integration_status": "Research Reference",
+      "test_evidence": "Pinned code metadata and package surfaces reviewed only.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "setup.py",
+        "pyproject.toml",
+        "requirements.txt",
+        "README.md",
+        "finrl/agents/stablebaselines3/models.py"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    },
+    {
+      "id": "finrl-x",
+      "name": "FinRL-X",
+      "priority": "D",
+      "repository": "https://github.com/AI4Finance-Foundation/FinRL-Trading",
+      "version": "2.0.2 finrl_trading source manifest",
+      "commit_sha": "4409abe925c904e570be78ebfb5e77ac3491dff8",
+      "license": "Apache-2.0 repository code, distinct from FinRL MIT",
+      "dependencies": [
+        "Python >=3.11 (3.11/3.12 classifiers)",
+        "numpy/pandas/scikit-learn, LightGBM/XGBoost, bt, Pydantic, SQLAlchemy",
+        "ML extra torch/Gymnasium/SB3; full stack includes network/provider tooling"
+      ],
+      "security_findings": "Upstream provides finrl-trade CLI and broker interfaces; never import full CLI or external hooks. Need dependency scan and broker-free import proof.",
+      "supported_platforms": "Python worker, no Android qualification.",
+      "model_weight_license": "No checkpoint license or digest admitted.",
+      "dataset_license": "FMP, Yahoo Finance, WRDS and other feeds separately licensed.",
+      "integration_method": "Isolated bounded simulated training/backtest adapter for comparison only; no broker handoff.",
+      "external_service_requirements": "None for local synthetic/approved data path, no upstream LLM/live providers authorized.",
+      "resource_requirements": "Seeded CPU worker first; training memory/checkpoints not measured.",
+      "integration_status": "Research Reference",
+      "test_evidence": "Pinned setup/requirements/license inspected; no execution.",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "setup.py",
+        "requirements.txt",
+        "README.md"
+      ],
+      "additional_evidence_urls": [],
+      "tradelab_evidence": null
+    }
+  ]
+}

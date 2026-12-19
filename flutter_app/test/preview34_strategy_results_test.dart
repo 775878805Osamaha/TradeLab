@@ -139,7 +139,7 @@ void main() {
   test(
     'closed metrics use the complete net-result prefix and real losses only',
     () {
-      PineCloseMetrics metrics(List<String> profits) =>
+      PineStrategyReport report(List<String> profits) =>
           PineStrategyReport.fromResult(
             PineResult.fromWire({
               'version': 1,
@@ -172,7 +172,26 @@ void main() {
                 },
               ],
             }, expectedMode: PineMode.historical),
-          )!.closeMetrics;
+          )!;
+      PineCloseMetrics metrics(List<String> profits) => report(profits).closeMetrics;
+      PineClosedTradePerformance averages(List<String> profits) =>
+          report(profits).closedTradePerformance!;
+      expect(averages(['20', '-5', '0', '-5']),
+          (averageNetWin: '20', averageNetLoss: '-5', netPerClosedTrade: '2.5'));
+      expect(averages([]),
+          (averageNetWin: null, averageNetLoss: null, netPerClosedTrade: null));
+      expect(averages(['10']),
+          (averageNetWin: '10', averageNetLoss: null, netPerClosedTrade: '10'));
+      expect(averages(['-5']),
+          (averageNetWin: null, averageNetLoss: '-5', netPerClosedTrade: '-5'));
+      expect(averages(['0']),
+          (averageNetWin: null, averageNetLoss: null, netPerClosedTrade: '0'));
+      expect(averages(['1', '0', '0']).netPerClosedTrade, '0.33333333');
+      expect(averages(['-1', '0', '0']).netPerClosedTrade, '-0.33333333');
+      expect(averages(['0.1', '0.2', '-0.3']),
+          (averageNetWin: '0.15', averageNetLoss: '-0.3', netPerClosedTrade: '0'));
+      expect(averages(['1e-10']).averageNetWin, '0.0000000001');
+      expect(report(['1.${'0' * 129}']).closedTradePerformance, isNull);
       final mixed = metrics(['20', '-5', '0', '-5']);
       expect((mixed.wins, mixed.losses, mixed.flat), (1, 2, 1));
       expect(mixed.winRatePercent, 25);
@@ -452,7 +471,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final evidence = env['TRADELAB_DIRECTION_REPORT_RENDER'];
-    if (evidence != null) {
+    final averagesEvidence = env['TRADELAB_TRADE_PERFORMANCE_RENDER'];
+    final showFonts = evidence != null || averagesEvidence != null;
+    if (showFonts) {
       for (final (family, file) in const [
         ('DirectionArabic', 'NotoSansArabic-Regular.ttf'),
         ('DirectionLatin', 'NotoSans-Regular.ttf'),
@@ -461,6 +482,13 @@ void main() {
           ByteData.sublistView(File('/usr/share/fonts/truetype/noto/$file').readAsBytesSync()),
         ));
         await font.load();
+      }
+      final icons = env['TRADELAB_STRATEGY_ICON_FONT'];
+      if (icons != null) {
+        final bytes = File(icons).readAsBytesSync();
+        await (FontLoader('MaterialIcons')
+              ..addFont(Future.value(ByteData.sublistView(bytes))))
+            .load();
       }
     }
     final service = (await tester.runAsync(() => PineRuntimeService.start(
@@ -502,19 +530,72 @@ if bar_index==3
     const frame = ValueKey('strategy-direction-frame');
     const open = ValueKey('strategy-direction-breakdown');
     const net = ValueKey('strategy-direction-net');
-    Future<void> show(List<PineWorkspaceLane> lanes) async {
+    Future<void> mount(List<PineWorkspaceLane> lanes, String locale) async {
       expect(lanes.single.error, isNull);
-      await tester.pumpWidget(RepaintBoundary(key: frame, child:
-        _subject(lanes, locale: 'ar',
-          font: evidence == null ? null : 'DirectionArabic')));
+      // A fresh route starts at the top of the verified report.
+      await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
+      await tester.pumpWidget(RepaintBoundary(key: frame, child:
+        _subject(lanes, locale: locale,
+          font: showFonts ? 'DirectionArabic' : null)));
+      await tester.pumpAndSettle();
+    }
+    Future<void> show(List<PineWorkspaceLane> lanes) async {
+      await mount(lanes, 'ar');
       await tester.scrollUntilVisible(find.byKey(open), 160);
       await tester.tap(find.byKey(open));
       await tester.pumpAndSettle();
     }
     Finder hasNet(String value) => find.descendant(of: find.byKey(net), matching: find.text(value));
 
-    await show(await run());
+    Future<void> averages(
+      List<PineWorkspaceLane> lanes,
+      String locale, {
+      required String loss,
+      required String expectancy,
+      bool capture = false,
+    }) async {
+      await mount(lanes, locale);
+      final action = find.byKey(const Key('strategy-closed-trade-performance'));
+      await tester.scrollUntilVisible(action, 160);
+      expect(action.hitTestable(), findsOneWidget);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      final panel = find.byKey(const Key('strategy-closed-trade-average-panel'));
+      expect(panel, findsOneWidget);
+      for (final (key, value) in [
+        ('strategy-closed-average-win', '12'),
+        ('strategy-closed-average-loss', loss),
+        ('strategy-closed-expectancy', expectancy),
+      ]) {
+        expect(find.descendant(of: find.byKey(Key(key)),
+            matching: find.text(value)), findsOneWidget);
+      }
+      expect(find.text(locale == 'ar' ? 'متوسطات الصفقات المغلقة' : 'Closed-trade averages'),
+          findsWidgets);
+      if (capture && averagesEvidence != null) {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frame));
+        await tester.runAsync(() async {
+          final png = await boundary.toImage(pixelRatio: 1);
+          try {
+            final bytes = (await png.toByteData(format: ui.ImageByteFormat.png))!;
+            File('$averagesEvidence/tradelab-closed-trade-averages-$locale.png')
+                .writeAsBytesSync(bytes.buffer.asUint8List(
+                    bytes.offsetInBytes, bytes.lengthInBytes));
+          } finally {
+            png.dispose();
+          }
+        });
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(panel, findsNothing);
+    }
+
+    final full = await run();
+    await averages(full, 'ar', loss: '-3', expectancy: '4.5', capture: true);
+    await averages(full, 'en', loss: '-3', expectancy: '4.5', capture: true);
+    await show(full);
     expect(hasNet('9'), findsOneWidget);
     await tester.tap(find.text('شراء'));
     await tester.pumpAndSettle();
@@ -536,7 +617,9 @@ if bar_index==3
     }
     Navigator.of(tester.element(find.byKey(net))).pop();
     await tester.pumpAndSettle();
-    await show(await run(prefix: 3));
+    final prefix = await run(prefix: 3);
+    await averages(prefix, 'ar', loss: '—', expectancy: '12');
+    await show(prefix);
     expect(hasNet('12'), findsOneWidget);
     await tester.tap(find.text('بيع'));
     await tester.pumpAndSettle();
