@@ -187,18 +187,24 @@ void main() {
     await open();
     final save = find.byKey(const Key('quant-risk-save'));
     final input = find.byKey(const Key('quant-risk-paste'));
+    final diagnostics = find.byKey(const Key('quant-risk-diagnostics'));
     for (final forged in [false, true]) {
+      expect(input, findsNothing);
+      await tester.ensureVisible(diagnostics);
+      await tester.tap(diagnostics);
+      await tester.pumpAndSettle();
       await tester.enterText(input, wire(forged: forged));
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(await storage.read(key: QuantRiskScreen.storageKey), wire());
     }
-    expect(find.byKey(const Key('quant-risk-error')), findsOneWidget);
-    await tester.pageBack();
+    expect(find.byKey(const Key('quant-risk-error')).hitTestable(), findsOneWidget);
+    expect(await tester.binding.handlePopRoute(), isTrue);
     await tester.pumpAndSettle();
     await open();
     expect(find.byKey(const Key('quant-risk-reasons')), findsOneWidget);
+    expect(input, findsNothing);
   });
 
   testWidgets('forward development receipt saves, rejects false authority and reopens', (tester) async {

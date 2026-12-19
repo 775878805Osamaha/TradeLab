@@ -205,6 +205,7 @@ void main() {
             .hitTestable(),
         findsOneWidget,
       );
+      expect(find.byKey(const Key('quant-risk-paste')), findsNothing);
       await capture('risk');
       expect(await tester.binding.handlePopRoute(), isTrue);
       await tester.pumpAndSettle();
