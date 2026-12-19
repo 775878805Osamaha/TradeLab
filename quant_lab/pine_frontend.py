@@ -1060,11 +1060,25 @@ def compile_pine(source):
                                 part.value == {"symbol":"syminfo.main_tickerid", "timeframe":"timeframe.main_period"}[key])):
                         raise part.token.error("nested context identity must be a string literal or inherited")
                 def pure_scalar(value):
+                    if value.tag == "call" and value.value == "timeframe.in_seconds":
+                        # Whitelist one stateless conversion of the active or
+                        # main timeframe. Do not admit arbitrary calls, chart
+                        # values, history or user functions into nested legs.
+                        if not value.args:
+                            return True
+                        if len(value.args) != 1:
+                            return False
+                        arg = value.args[0]
+                        if arg.tag == "kw" and arg.value == "timeframe":
+                            arg = arg.args[0]
+                        return (arg.tag == "lit" and type(arg.value) is str
+                                or arg.tag == "name" and arg.value in {
+                                    "timeframe.period", "timeframe.main_period"})
                     return (value.tag in {"lit","number"} or
                             value.tag in {"name","history"} or
                             value.tag in {"unary","binary","choice"} and all(map(pure_scalar,value.args)))
                 if not nested and not pure_scalar(selection):
-                    raise selection.token.error("nested request expression must be a pure scalar without calls")
+                    raise selection.token.error("nested request expression must be a pure scalar (only timeframe.in_seconds metadata conversion is allowed)")
             if not dynamic_requests and (local or any(non_dynamic_strength(args[k]) > 2 for k in argc[:2])):
                 raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
             items=selection.args if selection.tag=="tuple" else (selection,)

@@ -2599,7 +2599,7 @@ class PineRuntime:
                     if container and container.startswith("array<"):
                         return container[6:-1]
             if e.tag=="call":
-                if e.value in CALENDAR_PARTS or e.value == "timestamp":
+                if e.value in CALENDAR_PARTS or e.value in {"timestamp", "timeframe.in_seconds"}:
                     return "int"
                 if e.value == "fixnan" and len(e.args) == 1:
                     return inferred_expression(e.args[0], requested)
