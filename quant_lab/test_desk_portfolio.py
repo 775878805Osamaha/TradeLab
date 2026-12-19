@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import csv
 from hashlib import sha256
+from fractions import Fraction
 from importlib.util import find_spec
 import json
 from pathlib import Path
@@ -12,7 +13,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from desk_portfolio import PortfolioInput, _variance_attribution, run_diagnostic
+from desk_portfolio import PortfolioInput, _empirical_tail_loss, _variance_attribution, run_diagnostic
 from portfolio_research import AllocationBlocked
 
 
@@ -38,6 +39,85 @@ def make_sample(root, symbol, seed, n=400, offset=0):
 
 
 class DeskPortfolioTests(unittest.TestCase):
+    def test_tail_fractional_empirical_mass_matches_independent_exact_oracle(self):
+        for n in range(100, 201):
+            with self.subTest(n=n):
+                # CDF via counts and ES via interval intersection on exact
+                # probability mass, independent of production heap ranks.
+                observed = [Fraction((i * 37 % n) - n // 2, 1000) for i in range(n)]
+                threshold = Fraction(19, 20)
+                var = next(loss for i, loss in enumerate(sorted(observed), 1)
+                           if Fraction(i, n) >= threshold)
+                es = sum(
+                    loss * max(Fraction(0), Fraction(i, n) -
+                               max(threshold, Fraction(i - 1, n)))
+                    for i, loss in enumerate(sorted(observed), 1)
+                ) / (1 - threshold)
+                measured = _empirical_tail_loss([-float(loss) for loss in observed])
+                self.assertEqual(measured["availability"], "measured")
+                self.assertAlmostEqual(measured["var_loss_per_bar"], float(var), places=14)
+                self.assertAlmostEqual(measured["expected_shortfall_loss_per_bar"], float(es), places=14)
+                self.assertEqual(measured["boundary_weight_twentieths"], n % 20)
+
+    def test_runtime_tail_requires_explicit_benchmark_before_writing(self):
+        from desk_runtime import development_cycle
+        with TemporaryDirectory() as temp:
+            root = Path(temp) / "no-side-effect"
+            with self.assertRaisesRegex(AllocationBlocked, "explicit portfolio benchmark"):
+                development_cycle(Path("not-read"), Path("not-read"), root,
+                                  approved_sha256="0" * 64, approved_manifest_sha256="0" * 64,
+                                  study_bars=500, portfolio_historical_tail=True)
+            self.assertFalse(root.exists())
+
+    def test_tail_unknown_and_signed_gain_are_not_coerced_to_zero(self):
+        few = _empirical_tail_loss([0.] * 99)
+        self.assertEqual(few["availability"], "insufficient_tail_observations")
+        self.assertIsNone(few["var_loss_per_bar"])
+        self.assertIsNone(few["expected_shortfall_loss_per_bar"])
+        flat = _empirical_tail_loss([0.] * 100)
+        self.assertEqual((flat["availability"], flat["var_loss_per_bar"]), ("measured", 0.0))
+        self.assertEqual(flat["expected_shortfall_loss_per_bar"], 0)
+        gain = _empirical_tail_loss([.01] * 103)
+        self.assertAlmostEqual(gain["var_loss_per_bar"], -.01)
+        self.assertAlmostEqual(gain["expected_shortfall_loss_per_bar"], -.01)
+        for bad in (float("nan"), float("inf"), True, None, -1, 10 ** 400):
+            with self.subTest(bad=bad), self.assertRaises(AllocationBlocked):
+                _empirical_tail_loss([0.] * 100 + [bad])
+        with self.assertRaises(AllocationBlocked):
+            _empirical_tail_loss([])
+
+    def test_tail_cli_reuses_distinct_windows_and_exact_existing_result_hashes(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            a, b = make_sample(root, "BTCUSDT", 1), make_sample(root, "ETHUSDT", 2)
+            default = run_diagnostic(a, [b], study_bars=500, benchmark_only=True)
+            command = [sys.executable, str(Path(__file__).with_name("desk_portfolio.py")),
+                       "--study-bars", "500", "--historical-tail"]
+            for source in (a, b):
+                command.extend(["--source", str(source.csv), str(source.manifest),
+                                source.csv_sha256, source.manifest_sha256])
+            a_out, b_out = root / "one.json", root / "two.json"
+            first = [*command, "--output", str(a_out)]
+            wire = json.loads(subprocess.check_output(first))
+            subprocess.check_output([*command, "--output", str(b_out)])
+            body = a_out.read_bytes()
+            self.assertEqual(body, b_out.read_bytes())
+            self.assertEqual(sha256(body).hexdigest(), wire["sha256"])
+            report = json.loads(body)
+            self.assertFalse(report["historical_loss_tail_method"]["risk_or_execution_authority"])
+            report.pop("historical_loss_tail_method")
+            train = report["train"].pop("historical_loss_tail")
+            evaluation = report["evaluation"]["benchmark"].pop("historical_loss_tail")
+            self.assertEqual((train["bars"], train["full_tail_observations"]), (300, 15))
+            self.assertEqual((evaluation["bars"], evaluation["full_tail_observations"]), (100, 5))
+            self.assertEqual(report, default)
+            self.assertLess(report["train"]["end_close"], report["evaluation"]["benchmark"]["start_close"])
+            self.assertFalse(report["final_holdout_used"] or report["execution_allowed"] or report["risk_approval"])
+            self.assertNotEqual(subprocess.run(first, capture_output=True).returncode, 0)
+            self.assertEqual(a_out.read_bytes(), body)
+            with self.assertRaisesRegex(AllocationBlocked, "requires fixed equal weights"):
+                run_diagnostic(a, [b], study_bars=500, historical_tail=True)
+
     def test_variance_attribution_allows_hedges_and_never_invents_shares(self):
         grid = [datetime(2025, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=i)
                 for i in range(4)]
@@ -136,7 +216,8 @@ class DeskPortfolioTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             a, b = make_sample(root, "BTCUSDT", 1), make_sample(root, "ETHUSDT", 2)
-            direct = run_diagnostic(a, [b], study_bars=500, benchmark_only=True)
+            direct = run_diagnostic(a, [b], study_bars=500, benchmark_only=True,
+                                    historical_tail=True)
             result = root / "report"
             subprocess.run([sys.executable, str(Path(__file__).with_name("desk_runtime.py")),
                 str(a.csv), str(a.manifest), str(result), "--source-sha256", a.csv_sha256,

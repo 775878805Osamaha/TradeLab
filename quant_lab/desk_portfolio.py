@@ -4,13 +4,15 @@ import json
 import os
 from dataclasses import dataclass
 from hashlib import sha256
+from heapq import nlargest
+from itertools import chain, islice
 from pathlib import Path
 from math import expm1, fsum, isclose, isfinite, log1p
 from statistics import StatisticsError, correlation, covariance, stdev
 
 from lab import Idea
 from market_data import load_dataset
-from portfolio_research import AllocationBlocked, allocate, returns_for_strategy, _digest, _validate
+from portfolio_research import MAX_ROWS, AllocationBlocked, allocate, returns_for_strategy, _digest, _validate
 
 
 @dataclass(frozen=True)
@@ -19,6 +21,36 @@ class PortfolioInput:
     manifest: Path
     csv_sha256: str
     manifest_sha256: str
+
+
+def _empirical_tail_loss(returns):
+    """Signed one-bar historical loss, not a gate or forecast."""
+    n = len(returns)
+    if not 0 < n <= MAX_ROWS or any(
+        type(r) not in (int, float) or not -.999999 < r <= 10 or not isfinite(r)
+        for r in returns
+    ):
+        raise AllocationBlocked("invalid or missing simple returns")
+    full, remainder = divmod(n, 20)
+    report = {
+        "bars": n,
+        "full_tail_observations": full,
+        "boundary_weight_twentieths": remainder,
+        "var_loss_per_bar": None,
+        "expected_shortfall_loss_per_bar": None,
+        "availability": "insufficient_tail_observations",
+    }
+    if full < 5:
+        return report
+    # Retain only the tail and its boundary. Index full is the 95% inverse
+    # empirical CDF rank in descending loss order, including for n % 20 = 0.
+    losses = nlargest(full + 1, (-float(r) if r else 0. for r in returns))
+    boundary = losses[full]
+    shortfall = fsum(chain(islice(losses, full), (boundary * (remainder / 20),))) / (n / 20)
+    if not isfinite(shortfall):
+        raise AllocationBlocked("nonfinite empirical tail loss")
+    return {**report, "var_loss_per_bar": boundary,
+            "expected_shortfall_loss_per_bar": shortfall, "availability": "measured"}
 
 
 def _variance_attribution(sleeves, grid, start, stop):
@@ -47,7 +79,7 @@ def _variance_attribution(sleeves, grid, start, stop):
     }
 
 
-def _benchmark(sleeves, cutoff, *, risk_attribution=False):
+def _benchmark(sleeves, cutoff, *, risk_attribution=False, historical_tail=False):
     """Fixed equal exposure for comparison only; no fitting or approval."""
     grid, ntrain = _validate(sleeves, cutoff)
     if len({s.exposure_group for s in sleeves}) != len(sleeves):
@@ -62,10 +94,13 @@ def _benchmark(sleeves, cutoff, *, risk_attribution=False):
             drawdown = max(drawdown, -expm1(wealth_log - peak))
         if abs(wealth_log) > 700:
             raise AllocationBlocked("portfolio return compound overflow")
-        return {"bars": len(rows), "start_close": grid[start].isoformat(),
-                "end_close": grid[stop-1].isoformat(), "cumulative_return": expm1(wealth_log),
-                "max_drawdown": drawdown, "stddev_per_bar": stdev(rows),
-                "returns_sha256": _digest(rows)}
+        result = {"bars": len(rows), "start_close": grid[start].isoformat(),
+                  "end_close": grid[stop-1].isoformat(), "cumulative_return": expm1(wealth_log),
+                  "max_drawdown": drawdown, "stddev_per_bar": stdev(rows),
+                  "returns_sha256": _digest(rows)}
+        if historical_tail:
+            result["historical_loss_tail"] = _empirical_tail_loss(rows)
+        return result
     prefixes = [s.returns[:ntrain] for s in sleeves]
     def corr(a,b):
         try:
@@ -84,6 +119,17 @@ def _benchmark(sleeves, cutoff, *, risk_attribution=False):
                             "data_sha256":s.data_sha256,"manifest_sha256":s.manifest_sha256}
                            for s in sleeves],
             "risk_approval":False, "execution_allowed":False}
+    if historical_tail:
+        report["historical_loss_tail_method"] = {
+            "confidence_percent": 95,
+            "sample": "same synchronized closed-bar net simple returns; training and evaluation separate",
+            "signed_loss": "negative of the return; negative loss denotes gain",
+            "var": "inverse empirical CDF without interpolation",
+            "expected_shortfall": "mean of the worst 5% empirical mass, fractional boundary included",
+            "minimum_whole_tail_observations": 5,
+            "annualized": False,
+            "risk_or_execution_authority": False,
+        }
     if risk_attribution:
         report["variance_attribution"] = {
             "method": "sample covariance of each sleeve with the fixed portfolio, times fixed weight",
@@ -94,10 +140,13 @@ def _benchmark(sleeves, cutoff, *, risk_attribution=False):
     return report
 
 
-def run_diagnostic(primary, additional, *, study_bars, benchmark_only=False, risk_attribution=False):
+def run_diagnostic(primary, additional, *, study_bars, benchmark_only=False,
+                   risk_attribution=False, historical_tail=False):
     """Fit only on study train; evaluate on development validation, not final."""
     if risk_attribution and not benchmark_only:
         raise AllocationBlocked("variance attribution requires fixed equal weights")
+    if historical_tail and not benchmark_only:
+        raise AllocationBlocked("historical loss tail requires fixed equal weights")
     sources = (primary, *tuple(additional))
     if not 2 <= len(sources) <= 8:
         raise AllocationBlocked("diagnostic requires 2–8 owner-pinned development sources")
@@ -113,7 +162,8 @@ def run_diagnostic(primary, additional, *, study_bars, benchmark_only=False, ris
         # One fixed rule per source. No candidate selection or retuning here.
         sleeves.append(returns_for_strategy(data, Idea(4, 10, 0.), strategy_id=f"diagnostic-{index+1}"))
     cutoff = sleeves[0].closes[train_rows-1]
-    report = (_benchmark(sleeves, cutoff, risk_attribution=risk_attribution)
+    report = (_benchmark(sleeves, cutoff, risk_attribution=risk_attribution,
+                         historical_tail=historical_tail)
               if benchmark_only else allocate(sleeves, train_through=cutoff))
     if (report["risk_approval"] is not False or report["execution_allowed"] is not False
             or report["evaluation"]["weights_refit"] is not False):
@@ -139,13 +189,16 @@ def main():
                         help="declared study length; input must already contain only its 80%% development prefix")
     parser.add_argument("--risk-attribution", action="store_true",
                         help="add variance contributions on synchronized development returns")
+    parser.add_argument("--historical-tail", action="store_true",
+                        help="add historical per-bar loss VaR and expected shortfall")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     sources = [PortfolioInput(Path(csv), Path(manifest), data_sha, manifest_sha)
                for csv, manifest, data_sha, manifest_sha in args.source]
     try:
         report = run_diagnostic(sources[0], sources[1:], study_bars=args.study_bars,
-                                benchmark_only=True, risk_attribution=args.risk_attribution)
+                                benchmark_only=True, risk_attribution=args.risk_attribution,
+                                historical_tail=args.historical_tail)
         digest = write_report(report, args.output)
     except (ValueError, OSError, ArithmeticError):
         parser.error("benchmark input, simulation or new output rejected")
