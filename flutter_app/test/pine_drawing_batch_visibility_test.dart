@@ -24,6 +24,13 @@ void main() {
         final data = File('/usr/share/fonts/truetype/noto/$name.ttf').readAsBytesSync();
         await (FontLoader(alias)..addFont(Future.value(ByteData.sublistView(data)))).load();
       }
+      final icons = Platform.environment['EVIDENCE_ICONS'];
+      if (icons != null) {
+        final bytes = File(icons).readAsBytesSync();
+        await (FontLoader('MaterialIcons')..addFont(
+          Future.value(ByteData.sublistView(bytes)),
+        )).load();
+      }
     });
   }
   for (final ar in [false, true]) {
@@ -109,16 +116,18 @@ void main() {
         await t.tapAt(bounds.topLeft+Offset(bounds.width*x,bounds.height*y));
         await t.pump(const Duration(milliseconds: 20));
       }
-      Future<void> rect(double x, double y) async {
+      Future<void> rect(double x, double y, {bool ellipse = false}) async {
         await tools();
-        await tap(find.text(ar ? 'مستطيل' : 'Rectangle'));
+        await tap(find.text(ellipse
+            ? (ar ? 'شكل بيضاوي' : 'Ellipse')
+            : (ar ? 'مستطيل' : 'Rectangle')));
         final box = t.getRect(plot);
         for (final (dx, dy) in [(x, y), (x+.24,y+.17)]) {
           await t.tapAt(box.topLeft+Offset(box.width*dx,box.height*dy));
           await t.pump(const Duration(milliseconds:20));
         }
       }
-      await rect(.25,.21);
+      await rect(.25,.21, ellipse: true);
       await rect(.27,.71);
       List<PineWitnessTrend> lines() =>
           overlay().lines as List<PineWitnessTrend>;
@@ -129,9 +138,23 @@ void main() {
       final batch = key('drawing-object-open-batch');
       expect(batch, findsOneWidget, reason: 'Single visibility transaction for selected drawings.');
       await tap(batch);
-      await tap(key('drawing-batch-item-0'));
-      await tap(key('drawing-batch-item-2'));
-      await photo('select');
+      final search = key('drawing-batch-search');
+      Future<void> searchFor(String value) async {
+        await t.enterText(search, value);
+        await t.testTextInput.receiveAction(TextInputAction.search);
+        await t.pumpAndSettle();
+      }
+      await searchFor(ar ? 'مُسْتَطِيل' : 'ReCtAnGle');
+      expect(key('drawing-batch-item-1'), findsNothing);
+      await tap(key('drawing-batch-select-all'));
+      expect(find.text(ar ? 'المحدد: 2' : 'Selected: 2'), findsOneWidget);
+      await searchFor(ar ? 'بيضاوي' : 'ellipse');
+      expect(key('drawing-batch-item-0'), findsNothing);
+      expect(find.text(ar ? 'المطابق: 1 · محدد خارج البحث: 2'
+          : 'Matches: 1 · selected outside filter: 2'), findsOneWidget);
+      await photo('outside-filter');
+      await searchFor(ar ? 'مستطيل' : 'rectangle');
+      await photo('filtered-selection');
       final hide = key('drawing-batch-hide');
       final show = key('drawing-batch-show');
       expect(t.widget<PreviewAction>(show).onPressed,isNull);

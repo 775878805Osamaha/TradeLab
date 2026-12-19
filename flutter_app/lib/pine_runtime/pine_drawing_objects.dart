@@ -368,6 +368,20 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
   final _selected = <int>{};
 
   var _property = _DrawingBatchProperty.visibility;
+  var _query = '';
+
+  List<int> _matches(BuildContext context) {
+    final terms = _PineDrawingObjectsState._normalize(_query)
+        .split(_PineDrawingObjectsState._space);
+    return [
+      for (final (i, drawing) in widget.drawings.indexed)
+        if (terms.every(_PineDrawingObjectsState._normalize(
+          '${_drawingObjectLabel(context, drawing.kind)} ${drawing.note}',
+        ).contains))
+          i,
+    ];
+  }
+
 
   Future<void> _confirmDelete() async {
     if (_selected.isEmpty || ModalRoute.of(context)?.isCurrent != true) return;
@@ -436,6 +450,9 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final visibility = _property == _DrawingBatchProperty.visibility;
+    final matches = _matches(context);
+    final filtering = _query.trim().isNotEmpty;
+    final outside = _selected.where((i) => !matches.contains(i)).length;
     bool canChangeTo(bool value) =>
         _selected.any((i) => _property.valueOf(widget.drawings[i]) != value);
     return Padding(
@@ -445,6 +462,25 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
           l('المحدد: ${_selected.length}', 'Selected: ${_selected.length}'),
           key: const Key('drawing-batch-count'),
         )),
+        TextField(
+          key: const Key('drawing-batch-search'),
+          maxLength: 100,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => FocusScope.of(context).unfocus(),
+          onChanged: (value) => setState(() => _query = value),
+          decoration: InputDecoration(
+            counterText: '',
+            labelText: l('ابحث بالاسم أو الملاحظة', 'Search by name or note'),
+          ),
+        ),
+        if (filtering)
+          Semantics(
+            liveRegion: true,
+            child: Text(l(
+              'المطابق: ${matches.length} · محدد خارج البحث: $outside',
+              'Matches: ${matches.length} · selected outside filter: $outside',
+            ), key: const Key('drawing-batch-search-count')),
+          ),
         Wrap(spacing: 4, runSpacing: 4, children: [
           for (final (property, id, ar, en) in [
             (_DrawingBatchProperty.visibility, 'visibility', 'الظهور', 'Visibility'),
@@ -466,10 +502,12 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
         Wrap(spacing: 4, runSpacing: 4, children: [
           PreviewAction(
             key: const Key('drawing-batch-select-all'),
-            label: l('تحديد الكل', 'Select all'), showLabel: true,
-            onPressed: _selected.length == widget.drawings.length ? null
-                : () => setState(() => _selected.addAll(
-                    Iterable<int>.generate(widget.drawings.length))),
+            label: filtering
+                ? l('تحديد المطابق', 'Select matches')
+                : l('تحديد الكل', 'Select all'),
+            showLabel: true,
+            onPressed: matches.every(_selected.contains) ? null
+                : () => setState(() => _selected.addAll(matches)),
           ),
           PreviewAction(
             key: const Key('drawing-batch-clear'),
@@ -477,8 +515,9 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
             onPressed: _selected.isEmpty ? null : () => setState(_selected.clear),
           ),
         ]),
-        for (final (i, drawing) in widget.drawings.indexed)
+        for (final i in matches)
           Builder(builder: (context) {
+            final drawing = widget.drawings[i];
             final label = '${_drawingObjectLabel(context, drawing.kind)} ${i + 1}';
             final shown = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
             final locked = drawing.positionLocked ? l('مقفل', 'Locked') : l('غير مقفل', 'Unlocked');
