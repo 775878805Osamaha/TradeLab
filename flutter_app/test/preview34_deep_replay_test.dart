@@ -264,7 +264,7 @@ void main() {
     expect((await driver.read(stop)).single.closeUtcMs, stop);
     expect((await driver.read(stop - step)).single.closeUtcMs, stop - step);
     await expectLater(driver.read(stop + step), throwsFormatException);
-    expect(requested.map((uri) => uri.host), everyElement('api.binance.com'));
+    expect(requested.map((uri) => uri.host), everyElement('data-api.binance.vision'));
     expect(requested.map((uri) => uri.queryParameters['endTime']), [
       '${stop - 1}',
       '${stop - step - 1}',
