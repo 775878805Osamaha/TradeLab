@@ -45,6 +45,42 @@ exit_management|Exit Management
 performance_evaluation|Performance Evaluation
 strategy_auditor|Strategy Auditor
 """.strip().splitlines())
+# Functional assignments only: reuse the 24 roles, with no new authority.
+_ONCHAIN_ASSIGNMENTS = (
+    ("chief", ("chief_quant",), "decision_coordinator"),
+    ("scout", ("market_scout",), "token_discovery"),
+    ("rug", ("strategy_auditor", "fundamental_analysis"), "token_security"),
+    ("whale", ("order_flow", "market_structure"), "holder_and_wallet_observation"),
+    ("sniper", ("technical_analysis", "strategy_research"), "simulated_entry_proposal"),
+    ("risk", ("risk_management",), "central_risk_review"),
+    ("exit", ("exit_management",), "simulated_exit_proposal"),
+    ("shill", ("market_sentiment", "news_analysis"), "source_and_sentiment_review"),
+    ("signal", ("technical_analysis", "order_flow"), "existing_pine_signal"),
+    ("journal", ("strategy_auditor", "performance_evaluation"), "decision_audit"),
+)
+
+
+def operational_capabilities():
+    """Expose wiring targets, not agents, model results or permissions."""
+    approved = {role for role, _ in _ROLES}
+    if len(_ONCHAIN_ASSIGNMENTS) != len({row[0] for row in _ONCHAIN_ASSIGNMENTS}) or any(
+            not roles or not set(roles) <= approved for _, roles, _ in _ONCHAIN_ASSIGNMENTS):
+        raise RuntimeError("invalid operational assignment")
+    return {
+        "schema": "tradelab.quant.operational-capabilities.v1",
+        "canonical_role_count": len(approved),
+        "capabilities": [
+            {"alias": alias, "roles": list(roles), "skill": skill, "version": 1,
+             "status": "mapped_not_dispatched"}
+            for alias, roles, skill in _ONCHAIN_ASSIGNMENTS
+        ],
+        "new_execution": False,
+        "model_provider_used": False,
+        "paper_eligible": False,
+        "live_order_authority": False,
+    }
+
+
 _TASK_ROLES = {
     "development_timeline": ("chief_quant", "market_scout", "strategy_research"),
     "backtest_receipt": ("backtesting",),
@@ -246,10 +282,19 @@ def read_desk_evidence(root, identifier, *, task):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", required=True, type=Path)
-    parser.add_argument("--task", required=True, choices=_TASK_ROLES)
-    parser.add_argument("experiment_sha256")
+    parser.add_argument("--root", type=Path)
+    parser.add_argument("--task", choices=_TASK_ROLES)
+    parser.add_argument("--operational-capabilities", action="store_true")
+    parser.add_argument("experiment_sha256", nargs="?")
     args = parser.parse_args()
+    fields = (args.root, args.task, args.experiment_sha256)
+    if args.operational_capabilities:
+        if any(field is not None for field in fields):
+            parser.error("capability metadata cannot be combined with a research evidence request")
+        print(canonical(operational_capabilities()))
+        return
+    if any(field is None for field in fields):
+        parser.error("evidence requires --root, --task and experiment SHA-256")
     try:
         result = read_desk_evidence(args.root, args.experiment_sha256, task=args.task)
     except (ValueError, OSError, sqlite3.Error):

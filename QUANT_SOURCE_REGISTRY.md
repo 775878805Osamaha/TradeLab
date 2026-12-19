@@ -99,3 +99,31 @@ arithmetic currency-unit trade average. This mobile view does not run the
 QuantStats package. A separate local ledger receipt will be needed before
 the same figures can appear in saved Quant Lab reports; sampled equity and
 trade counts alone cannot reconstruct these averages.
+
+## E — PumpGrok functional reference, separate from the original 14 sources
+
+[PumpGrok 0.1.0 at `0026fd9`](https://github.com/swcstudiospace/PumpGrok/commit/0026fd9edc9df1de10897ac62153aa17f5cbf0cf)
+is declared AGPL-3.0-only, copyright 2026 Spectrum Web Co LLC. TradeLab
+remains MIT. No PumpGrok code, prompts, skills, assets, gateway, signer or
+dependencies are adopted. A separate service is not a license determination.
+
+| Pinned object | Identity |
+|---|---|
+| Source tree | `c78507c422ecbcaa8c310ddd6723d71938e4887e` |
+| LICENSE SHA-256 | `26b6dbe372c4726dfe3add3296b5c8e0e3cbed9fa65cdbad8b1fb8c96edf65fc` |
+| pyproject.toml SHA-256 | `1650df2f74d87dad1876f49c5921bfc034dd5a2f2166e42fba4a31a884259fd7` |
+| Root uv.lock SHA-256 | `c9e7eeef21f8b517a4e49d4021e71444b3ab51fb1a9292d801cf11c480440a65` |
+
+Upstream [CI](https://github.com/swcstudiospace/PumpGrok/actions/runs/50242504181)
+and [security checks](https://github.com/swcstudiospace/PumpGrok/actions/runs/50242504048)
+succeeded for the pin, with the optional nightly soak skipped. Upstream
+quality gate self-tests passed; a separate gates job skipped. These are
+upstream results only; TradeLab did not install or run that code.
+The upstream dependency inventory is **not** a TradeLab lock or SBOM.
+
+Run `python quant_lab/quant_desk_evidence.py --operational-capabilities`
+to list ten functional assignments onto the existing 24 research roles.
+That command does not read local research records, dispatch tasks, call a
+model, or grant risk or broker authority. It does not qualify a skill,
+a token, or an execution route. Independent implementation of Solana
+data admission remains separate from this source entry.

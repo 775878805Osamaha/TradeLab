@@ -15,7 +15,7 @@ class QuantSourceRegistryTest(unittest.TestCase):
 
     def test_manifest_preserves_all_exact_approved_sources(self):
         self.assertEqual({x["id"] for x in self.data["sources"]}, set(registry.SOURCES))
-        self.assertEqual(sum(registry.summary(self.data).values()), 14)
+        self.assertEqual(sum(registry.summary(self.data).values()), 15)
         for item in self.data["sources"]:
             for path in item["upstream_evidence_paths"]:
                 self.assertIn(f"/blob/{item['commit_sha']}/", registry.upstream_permalink(item, path))
@@ -27,6 +27,15 @@ class QuantSourceRegistryTest(unittest.TestCase):
         self.assertIsNone(self.item("timesfm")["tradelab_evidence"])
         self.item("qlib")["integration_status"] = "Integrated"
         with self.assertRaisesRegex(ValueError, "implementation and tests"):
+            registry.validate(self.data)
+
+    def test_pumpgrok_reference_does_not_claim_source_integration(self):
+        item = self.item("pumpgrok")
+        self.assertIn("AGPL-3.0-only", item["license"])
+        self.assertIsNone(item["tradelab_evidence"])
+        self.assertEqual(item["integration_status"], "License Restricted")
+        item["integration_status"] = "Integrated"
+        with self.assertRaisesRegex(ValueError, "source adoption stays restricted"):
             registry.validate(self.data)
 
     def test_existing_research_evidence_is_scoped_to_its_observed_runtime(self):

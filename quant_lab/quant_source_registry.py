@@ -23,6 +23,7 @@ SOURCES = {
     "lean": ("C", "QuantConnect/Lean"),
     "finrl": ("D", "AI4Finance-Foundation/FinRL"),
     "finrl-x": ("D", "AI4Finance-Foundation/FinRL-Trading"),
+    "pumpgrok": ("E", "swcstudiospace/PumpGrok"),
 }
 STATUSES = frozenset({
     "Already Integrated", "Integrated", "Partially Integrated",
@@ -106,6 +107,8 @@ def validate(registry, *, root=ROOT):
         status = item["integration_status"]
         if type(status) is not str or status not in STATUSES:
             raise ValueError(f"{ident}: unknown integration status")
+        if ident == "pumpgrok" and status != "License Restricted":
+            raise ValueError("pumpgrok: source adoption stays restricted; clean-room work is separate")
         evidence = item["tradelab_evidence"]
         if status not in ACTIVE:
             if evidence is not None:

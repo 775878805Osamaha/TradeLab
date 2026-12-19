@@ -464,6 +464,48 @@
       ],
       "additional_evidence_urls": [],
       "tradelab_evidence": null
+    },
+    {
+      "id": "pumpgrok",
+      "name": "PumpGrok",
+      "priority": "E",
+      "repository": "https://github.com/swcstudiospace/PumpGrok",
+      "version": "0.1.0 source package; separate from repository tags",
+      "commit_sha": "0026fd9edc9df1de10897ac62153aa17f5cbf0cf",
+      "license": "AGPL-3.0-only; copyright 2026 Spectrum Web Co LLC",
+      "dependencies": [
+        "uv.lock: 68 package records; no packages adopted",
+        "pydantic 2.14.1",
+        "pydantic-settings 2.16.1",
+        "httpx 0.28.1",
+        "websockets 17.3",
+        "PyYAML 6.0.3",
+        "tenacity 9.2.1",
+        "prometheus-client 0.26.0",
+        "defusedxml 0.7.1",
+        "solders 0.29.0 (native)"
+      ],
+      "security_findings": "Upstream includes gateway and signer capabilities; do not execute, bundle or grant network, custody or order authority. Upstream checks are not verification of TradeLab.",
+      "supported_platforms": "Upstream declares CPython 3.12 only; this audit does not qualify Android ARM64 or any upstream runtime.",
+      "model_weight_license": "No bundled model weights qualified; xAI and host-model terms not reviewed for use.",
+      "dataset_license": "No on-chain data redistribution licensed by this audit; source-specific terms and provenance remain separate.",
+      "integration_method": "Functional reference only. Independently implement approved behaviors without upstream source, prompts, skills, assets, gateway, signer or dependency imports.",
+      "external_service_requirements": "Upstream references Solana RPC, Jupiter, pump.fun and optional model services. No service or credentials enabled by this entry.",
+      "resource_requirements": "No runtime resources allocated to PumpGrok. TradeLab isolated Android and workstation limits unchanged.",
+      "integration_status": "License Restricted",
+      "upstream_evidence_paths": [
+        "LICENSE",
+        "pyproject.toml",
+        "uv.lock",
+        "docs/VENDOR_PIN.md"
+      ],
+      "additional_evidence_urls": [
+        "https://github.com/swcstudiospace/PumpGrok/actions/runs/50242504181",
+        "https://github.com/swcstudiospace/PumpGrok/actions/runs/50242504048",
+        "https://github.com/swcstudiospace/PumpGrok/actions/runs/50242504093"
+      ],
+      "test_evidence": "Upstream exact-commit CI and security succeeded; nightly soak skipped. Quality gate self-test succeeded; separate gates job skipped. No upstream code or tests executed by TradeLab.",
+      "tradelab_evidence": null
     }
   ]
 }
