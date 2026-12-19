@@ -1,12 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_paper_journal.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_glyph.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/paper/paper_journal_controller.dart';
 import 'package:tradelab_flutter/paper/paper_journal_store.dart';
 import 'package:tradelab_flutter/paper/paper_ledger.dart';
@@ -424,15 +434,28 @@ void main() {
     await tester.tap(find.text('open paper'));
     await tester.pumpAndSettle();
     expect(find.text('ASK: 2000.4'), findsOneWidget);
+    final submit = find.byKey(const Key('paper-open-local-position'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('سعر 2000.4'), findsOneWidget);
+    // The quote expires while the user is deciding in the modal.
     now += 61000;
+    await tester.tap(find.text('فتح تجريبي'));
+    await tester.pumpAndSettle();
+    expect(journal.entries, isEmpty);
+    expect(find.byKey(const Key('paper-local-order-feedback')), findsOneWidget);
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     feed.quote = quote(2010, 2010.3, timestamp: now);
-    await tester.tap(find.byKey(const Key('paper-refresh-verified-quote')));
+    final reload = find.byKey(const Key('paper-refresh-verified-quote'));
+    await tester.ensureVisible(reload);
+    await tester.tap(reload);
     await tester.pumpAndSettle();
     expect(find.text('ASK: 2010.3'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '١٫٢٥');
     tester.testTextInput.hide();
     await tester.pumpAndSettle();
-    final submit = find.byKey(const Key('paper-open-local-position'));
+    expect(find.byKey(const Key('paper-local-order-feedback')), findsNothing);
     await tester.ensureVisible(submit);
     await tester.tap(submit);
     await tester.pumpAndSettle();
@@ -445,6 +468,254 @@ void main() {
     expect(position.entryPrice, 2010.3);
     expect(position.side, PaperSide.buy);
     expect(tester.takeException(), isNull);
+  });
+
+  final evidenceFont = Platform.environment['TRADELAB_PAPER_EVIDENCE_FONTS'];
+  if (evidenceFont != null) {
+    setUpAll(() async {
+      for (final (family, filename) in [
+        ('Roboto', 'NotoSans-Regular'),
+        ('sans-serif', 'NotoSans-Regular'),
+        ('PaperLatin', 'NotoSans-Regular'),
+        ('PaperArabic', 'NotoSansArabic-Regular'),
+      ]) {
+        final file = File('$evidenceFont/$filename.ttf');
+        await (FontLoader(family)
+              ..addFont(Future.value(
+                ByteData.sublistView(file.readAsBytesSync()),
+              )))
+            .load();
+      }
+    });
+  }
+
+  for (final lang in ['ar', 'en']) {
+    testWidgets(
+        '$lang Preview chart opens, journals, then closes one simulation',
+        (tester) async {
+      final store = _Store();
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      addTearDown(symbols.dispose);
+      final ar = lang == 'ar';
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 820);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      const renderKey = Key('paper-journey-render');
+      MarketQuote spot(double bid, double ask) => MarketQuote(
+            source: TradeSource.binance,
+            symbol: 'BTCUSDT',
+            timestampMs: DateTime.now().millisecondsSinceEpoch,
+            bid: bid,
+            ask: ask,
+          );
+      final quotes = _QuoteProvider(spot(100, 101));
+      Future<PreviewFixture> candles(TradeSymbol symbol, String step) async =>
+          PreviewFixture(
+              'Synthetic test data',
+              'BINANCE:${symbol.code}',
+              step,
+              [
+                for (var i = 0; i < 18; i++)
+                  PineChartCandle(
+                    TradeCandle(98.0 + i % 4, 105.0, 96.0, 101.0,
+                        sourceVolume: 21.0),
+                    1700000000000 + i * 300000,
+                    1700000000000 + (i + 1) * 300000,
+                  ),
+              ],
+              const [],
+              null);
+      await tester.pumpWidget(RepaintBoundary(
+        key: renderKey,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(lang),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: preview34Theme(ar ? Brightness.dark : Brightness.light,
+              fontFamily: evidenceFont == null
+                  ? null
+                  : (ar ? 'PaperArabic' : 'PaperLatin'),
+              fontFamilyFallback:
+                  evidenceFont == null ? null : ['PaperLatin', 'PaperArabic']),
+          home: Scaffold(
+              body: Preview34ChartScreen(
+            active: true,
+            symbols: symbols,
+            onAccount: () {},
+            onImmersive: (_) {},
+            loadMarket: candles,
+            loadOlderMarket: (sym, step, _) => candles(sym, step),
+            paperQuoteProvider: quotes,
+            paperJournalStore: store,
+          )),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      Finder key(String value) => find.byKey(ValueKey(value));
+      Future<void> tap(String target) async {
+        await tester.ensureVisible(key(target));
+        expect(key(target).hitTestable(), findsOneWidget);
+        await tester.tap(key(target));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> capture(String name) async {
+        final out = Platform.environment['TRADELAB_PAPER_EVIDENCE_RENDER'];
+        if (out == null) return;
+        final render =
+            tester.renderObject<RenderRepaintBoundary>(find.byKey(renderKey));
+        await tester.runAsync(() async {
+          final image = await render.toImage(pixelRatio: 1);
+          try {
+            final data =
+                (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            Directory(out).createSync(recursive: true);
+            File('$out/$lang-$name.png').writeAsBytesSync(data.buffer
+                .asUint8List(data.offsetInBytes, data.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+
+      await tap('preview34-chart-more');
+      await tap('preview34-chart-paper-local');
+      final panel = find.byType(PaperOrderSheet);
+      expect(panel, findsOneWidget);
+      Finder vectorIn(Finder parent, IconData icon) => find.descendant(
+            of: parent,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is PreviewGlyph &&
+                  w.glyph == icon &&
+                  PreviewGlyph.supported.contains(icon),
+            ),
+          );
+      for (final icon in [Icons.refresh, Icons.check, Icons.show_chart]) {
+        expect(vectorIn(panel, icon), findsOneWidget);
+        expect(
+            find.descendant(
+                of: vectorIn(panel, icon), matching: find.byType(CustomPaint)),
+            findsOneWidget);
+      }
+      await capture('order-controls');
+      await tester.enterText(find.byType(TextField), '2');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tap('paper-open-local-position');
+      expect(
+          find.textContaining(ar ? 'سعر 101.0' : 'at 101.0'), findsOneWidget);
+      await capture('confirm-local');
+      await tester.tap(find.text(ar ? 'فتح تجريبي' : 'Record simulation'));
+      await tester.pumpAndSettle();
+      expect(store.rows.single.entryPrice, 101);
+      expect(store.rows.single.quantity, 2);
+      await tap('preview34-chart-more');
+      await tap('preview34-chart-paper-journal');
+      expect(find.byType(Preview34PaperJournal), findsOneWidget);
+      expect(find.textContaining('2.0 @ 101.0'), findsOneWidget);
+      quotes.quote = spot(105, 106);
+      await tap('preview34-paper-position-1');
+      await tap('preview34-paper-confirm-close');
+      expect(store.rows.single.kind, LedgerKind.closedTrade);
+      expect(store.rows.single.realizedPnl, 8);
+      expect(find.textContaining('8.0'), findsOneWidget);
+      final paperJournal = find.byType(Preview34PaperJournal);
+      expect(vectorIn(paperJournal, Icons.expand_more), findsOneWidget);
+      await tester.tap(find.text(ar ? 'مراجعة الدفتر' : 'Reconcile journal'));
+      await tester.pumpAndSettle();
+      expect(vectorIn(paperJournal, Icons.content_copy), findsOneWidget);
+      expect(
+          tester
+              .widget<AnimatedRotation>(find.ancestor(
+                  of: vectorIn(paperJournal, Icons.expand_more),
+                  matching: find.byType(AnimatedRotation)))
+              .turns,
+          .5);
+      await capture('closed-local-journal');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  test('isolated production SQLite restores one simulated open and close',
+      () async {
+    sqfliteFfiInit();
+    final factory = createDatabaseFactoryFfi(noIsolate: true);
+    final scope =
+        await Directory.systemTemp.createTemp('tradelab-paper-proof-');
+    addTearDown(() async {
+      await scope.delete(recursive: true);
+    });
+    await factory.setDatabasesPath(scope.path);
+    final spot =
+        tradeSymbols.firstWhere((instrument) => instrument.code == 'BTCUSDT');
+    var now = time;
+    MarketQuote market(double bid, double ask) => MarketQuote(
+          symbol: spot.code,
+          source: TradeSource.binance,
+          bid: bid,
+          ask: ask,
+          timestampMs: now,
+        );
+    final feed = _QuoteProvider(market(100, 101));
+    Future<T> start<T>(Future<T> Function(PaperTradeService) work) async {
+      final db = SqlitePaperJournalStore(factory: factory);
+      final journal = PaperJournalController(store: db);
+      try {
+        await journal.refresh();
+        expect(journal.error, isNull);
+        return await work(PaperTradeService(
+            quotes: feed, journal: journal, nowMs: () => now));
+      } finally {
+        await db.close();
+        journal.dispose();
+      }
+    }
+
+    final openedId = await start((service) async {
+      final expired = await service.prepare(spot);
+      now += 61000;
+      await expectLater(
+        service.open(
+            symbol: spot, side: PaperSide.buy, units: 2, prepared: expired),
+        throwsStateError,
+      );
+      expect(service.journal.entries, isEmpty);
+      feed.quote = market(100, 101);
+      final live = await service.prepare(spot);
+      await service.open(
+          symbol: spot, side: PaperSide.buy, units: 2, prepared: live);
+      await expectLater(
+        service.open(
+            symbol: spot, side: PaperSide.buy, units: 2, prepared: live),
+        throwsStateError,
+      );
+      return service.journal.entries.single.id;
+    });
+    now += 85000;
+    feed.quote = market(104, 105);
+    await start((service) async {
+      final open = service.journal.entries.single;
+      expect(open.id, openedId);
+      expect(open.kind, LedgerKind.openTrade);
+      expect(open.entryPrice, 101);
+      await service.journal.useAccount('separate-test-account');
+      expect(service.journal.entries, isEmpty);
+      await service.journal.useAccount(null);
+      await service.close(
+          position: service.journal.entries.single,
+          prepared: await service.prepare(spot));
+    });
+    await start((service) async {
+      final closed = service.journal.entries.single;
+      expect(closed.id, openedId);
+      expect(closed.kind, LedgerKind.closedTrade);
+      expect(closed.exitPrice, 104);
+      expect(closed.realizedPnl, 6);
+      expect(closed.timestampMs, now);
+    });
   });
 
   test('a closed position cannot be closed twice', () async {

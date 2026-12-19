@@ -6,6 +6,7 @@ import '../paper/paper_ledger.dart';
 import '../paper/paper_journal_audit.dart';
 import '../paper/paper_trade_service.dart';
 import 'preview34_ui.dart';
+import 'preview34_glyph.dart';
 
 /// Readback and close for one price-eligible Binance symbol in the device journal.
 class Preview34PaperJournal extends StatefulWidget {
@@ -25,6 +26,7 @@ class Preview34PaperJournal extends StatefulWidget {
 class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
   bool _working = false;
   bool _failed = false;
+  bool _auditExpanded = false;
 
   String l(String ar, String en) => previewLabel(context, ar, en);
 
@@ -305,6 +307,17 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
                             widget.symbol.code,
                           )),
                           title: Text(l('مراجعة الدفتر', 'Reconcile journal')),
+                          initiallyExpanded: _auditExpanded,
+                          onExpansionChanged: (expanded) =>
+                              setState(() => _auditExpanded = expanded),
+                          trailing: AnimatedRotation(
+                            turns: _auditExpanded ? .5 : 0,
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 180),
+                            child: PreviewGlyph(Icons.expand_more,
+                              color: PreviewPalette.of(context).muted),
+                          ),
                           children: [
                             Padding(
                               padding: const EdgeInsets.all(12),
@@ -318,7 +331,11 @@ class _Preview34PaperJournalState extends State<Preview34PaperJournal> {
                                       journal.error != null
                                   ? null
                                   : () => _copyAudit(generation, symbol),
-                              icon: const Icon(Icons.copy_outlined),
+                              icon: PreviewGlyph(Icons.content_copy,
+                                color: journal.busy || _working ||
+                                        journal.error != null
+                                    ? Theme.of(context).disabledColor
+                                    : PreviewPalette.of(context).accent),
                               label: Text(
                                 l(
                                   'انسخ ملخص المحاكاة',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/tradelab_data.dart';
+import '../engineering_preview/preview34_glyph.dart';
 import 'paper_ledger.dart';
 import 'paper_trade_service.dart';
 
@@ -29,6 +30,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
   PaperSide _side = PaperSide.buy;
   bool _saving = false;
   bool _confirming = false;
+  bool _quoteRetired = false;
   String? _error;
 
   bool _sameQuoteScope(PaperTradeService service, TradeSymbol symbol) =>
@@ -40,6 +42,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
     setState(() {
       _quote = widget.service.prepare(widget.symbol);
       _error = null;
+      _quoteRetired = false;
     });
   }
 
@@ -49,6 +52,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
     if (!_sameQuoteScope(oldWidget.service, oldWidget.symbol)) {
       _quote = widget.service.prepare(widget.symbol);
       _error = null;
+      _quoteRetired = false;
     }
   }
 
@@ -59,7 +63,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
   }
 
   Future<void> _submit(PreparedPaperQuote prepared) async {
-    if (_saving || _confirming) return;
+    if (_saving || _confirming || _quoteRetired) return;
     final raw = String.fromCharCodes(
       _units.text.trim().runes.map((c) {
         if (c >= 0x660 && c <= 0x669) return c - 0x660 + 0x30;
@@ -129,11 +133,25 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
       final messenger = ScaffoldMessenger.of(context);
       Navigator.pop(context);
       messenger.showSnackBar(
-        const SnackBar(content: Text('حُفظ المركز التجريبي في دفتر الهاتف.')),
+        SnackBar(
+          // Keep the chart's bottom actions accessible after a saved order.
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 60),
+          content: Text(_label(
+            'حُفظ المركز التجريبي في دفتر الهاتف.',
+            'The simulated position was saved to your local journal.',
+          )),
+        ),
       );
     } on Object {
       if (mounted && _sameQuoteScope(service, symbol)) {
-        setState(() => _error = _label('لم تُسجّل الصفقة. أعد فتح المحاكاة أو حدّث السعر.', 'Nothing was recorded. Reopen the simulator or refresh the quote.'));
+        setState(() {
+          _quoteRetired = true;
+          _error = _label(
+            'تعذّر تأكيد الحفظ. راجع الدفتر المحلي ثم حدّث السعر قبل المحاولة مجددًا.',
+            'Could not confirm the save. Check the local journal, then refresh the quote before retrying.',
+          );
+        });
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -187,8 +205,13 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                         ),
                       ),
                       TextButton.icon(
-                        onPressed: _refreshQuote,
-                        icon: const Icon(Icons.refresh),
+                        onPressed: _saving || _confirming ? null : _refreshQuote,
+                        icon: PreviewGlyph(
+                          Icons.refresh,
+                          color: _saving || _confirming
+                              ? Theme.of(context).disabledColor
+                              : Theme.of(context).colorScheme.primary,
+                        ),
                         label: Text(_label('إعادة المحاولة', 'Retry')),
                       ),
                     ],
@@ -223,7 +246,12 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                         onPressed: _saving || _confirming
                             ? null
                             : _refreshQuote,
-                        icon: const Icon(Icons.refresh),
+                        icon: PreviewGlyph(
+                          Icons.refresh,
+                          color: _saving || _confirming
+                              ? Theme.of(context).disabledColor
+                              : Theme.of(context).colorScheme.primary,
+                        ),
                         label: Text(_label('تحديث عرض السعر', 'Refresh quote')),
                       ),
                     ),
@@ -234,20 +262,33 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                         ChoiceChip(
                           label: Text(_label('شراء', 'Buy')),
                           selected: _side == PaperSide.buy,
-                          onSelected: (_) =>
-                              setState(() => _side = PaperSide.buy),
+                          showCheckmark: false,
+                          avatar: _side == PaperSide.buy
+                              ? PreviewGlyph(Icons.check, size: 16,
+                                  color: Theme.of(context).colorScheme.onSecondaryContainer)
+                              : null,
+                          onSelected: _saving || _confirming
+                              ? null
+                              : (_) => setState(() => _side = PaperSide.buy),
                         ),
                         ChoiceChip(
                           label: Text(_label('بيع', 'Sell')),
                           selected: _side == PaperSide.sell,
-                          onSelected: (_) =>
-                              setState(() => _side = PaperSide.sell),
+                          showCheckmark: false,
+                          avatar: _side == PaperSide.sell
+                              ? PreviewGlyph(Icons.check, size: 16,
+                                  color: Theme.of(context).colorScheme.onSecondaryContainer)
+                              : null,
+                          onSelected: _saving || _confirming
+                              ? null
+                              : (_) => setState(() => _side = PaperSide.sell),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
                     TextField(
                       controller: _units,
+                      readOnly: _saving || _confirming,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
@@ -261,17 +302,25 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                     if (_error != null)
                       Text(
                         _error!,
+                        key: const Key('paper-local-order-feedback'),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
                         ),
                       ),
                     FilledButton.icon(
                       key: const Key('paper-open-local-position'),
-                      onPressed: _saving || _confirming
+                      onPressed: _saving || _confirming || _quoteRetired
                           ? null
                           : () => _submit(prepared),
-                      icon: const Icon(Icons.add_chart),
-                      label: Text(_label('فتح صفقة تجريبية', 'Open simulated position')),
+                      icon: PreviewGlyph(
+                        Icons.show_chart,
+                        color: _saving || _confirming || _quoteRetired
+                            ? Theme.of(context).disabledColor
+                            : Theme.of(context).colorScheme.onPrimary,
+                      ),
+                      label: Text(_saving
+                          ? _label('جارٍ الحفظ محليًا…', 'Saving locally…')
+                          : _label('فتح صفقة تجريبية', 'Open simulated position')),
                     ),
                   ],
                 );
