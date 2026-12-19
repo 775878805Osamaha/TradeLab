@@ -143,6 +143,16 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
           )),
         ),
       );
+    } on PaperEmergencyStop {
+      if (mounted && _sameQuoteScope(service, symbol)) {
+        setState(() {
+          _quoteRetired = true;
+          _error = _label(
+            'الإيقاف العام مفعّل. لا يمكن فتح مركز جديد؛ الإغلاق ما زال متاحًا.',
+            'The global emergency stop blocks new positions. Closing remains available.',
+          );
+        });
+      }
     } on Object {
       if (mounted && _sameQuoteScope(service, symbol)) {
         setState(() {

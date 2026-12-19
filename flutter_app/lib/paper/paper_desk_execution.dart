@@ -64,6 +64,7 @@ final class DeskPaperDecision {
 }
 
 typedef DeskPaperAuditEvent = ({
+  int sequence,
   String? ticketId,
   String event,
   String reason,
@@ -83,7 +84,7 @@ typedef DeskPaperObservation = ({
 
 typedef DeskPaperReview = ({DeskPaperDecision decision, int revision});
 
-const deskPaperPolicyVersion = 1;
+const deskPaperPolicyVersion = 2;
 const deskPaperFeeRate = .001;
 const deskPaperAccount = 'local:guest';
 const deskPaperSymbols = {'BTCUSDT', 'ETHUSDT'};
@@ -207,4 +208,39 @@ DeskPaperReason deskPaperRisk(
   if (!atRisk.isFinite || atRisk > .01 * balance)
     return DeskPaperReason.tradeRisk;
   return DeskPaperReason.admitted;
+}
+
+final class DeskHistoryCursor {
+  const DeskHistoryCursor(this.createdAtMs, this.id);
+  final int createdAtMs;
+  final String id;
+}
+
+final class PaperMarkedPosition {
+  const PaperMarkedPosition({
+    required this.id, required this.symbol, required this.side,
+    required this.quantity, required this.entry,
+    required this.mark, required this.unrealized,
+  });
+  final int id;
+  final String symbol;
+  final PaperSide side;
+  final double quantity, entry;
+  final double? mark, unrealized;
+}
+
+/// Cash is the ledger's realized balance, not free collateral. Equity,
+/// exposure and drawdown are unavailable if any held symbol lacks a fresh mark.
+final class PaperPortfolioSnapshot {
+  const PaperPortfolioSnapshot({
+    required this.cash, required this.realized, required this.dailyRealized,
+    required this.unrealized, required this.equity, required this.grossExposure,
+    required this.drawdown, required this.positions, required this.missingSymbols,
+    required this.asOfMs,
+  });
+  final double cash, realized, dailyRealized;
+  final double? unrealized, equity, grossExposure, drawdown;
+  final List<PaperMarkedPosition> positions;
+  final List<String> missingSymbols;
+  final int asOfMs;
 }

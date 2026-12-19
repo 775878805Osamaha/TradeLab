@@ -21,6 +21,7 @@ const plan =
 class TestFeed implements PaperQuoteProvider {
   int now = 1797707100000;
   int offset = 0;
+  final offsets = <String, int>{};
   bool failed = false;
   double bid = 99.95, ask = 100, top = 30;
   Future<void>? pending;
@@ -33,7 +34,7 @@ class TestFeed implements PaperQuoteProvider {
         source: TradeSource.binance,
         bid: bid,
         ask: ask,
-        timestampMs: now + offset,
+        timestampMs: now + (offsets[symbol.code] ?? offset),
         bidUnits: top,
         askUnits: top);
   }
@@ -145,7 +146,7 @@ void main() {
       expect(
           audit.where((line) => line.ticketId == ticket).map((e) => e.reason),
           ['stop', 'admitted', 'admitted']);
-      expect(audit.every((line) => line.policyVersion == 1), isTrue);
+      expect(audit.every((line) => line.policyVersion == 2), isTrue);
     });
   });
 
@@ -272,6 +273,13 @@ void main() {
           entryPrice: 130,
           exitPrice: 100));
       expect(await reason(), DeskPaperReason.dailyLoss);
+      expect(await service.deskHalted(), isTrue);
+      expect(
+          (await service.deskAudit()).any(
+              (e) => e.event == 'circuit_breaker' && e.reason == 'dailyLoss'),
+          isTrue);
+      expect(await reason(), DeskPaperReason.halted);
+      await service.setDeskHalted(false);
       feed.now += const Duration(days: 1).inMilliseconds;
       await service.journal.add(LedgerEntry(
           id: 0,
@@ -389,6 +397,178 @@ void main() {
     await expectLater(api.binanceDeskQuote(btc.code, clock: () => feed.now),
         throwsA(isA<MarketDataException>()));
   });
+  test(
+      'global switch fences manual, Desk and typed/untyped ledger paths across sessions',
+      () async {
+    await session((service) async {
+      await deposit(service);
+      await service.setDeskHalted(false);
+      final opened =
+          await service.commitDesk(await service.reviewDesk(btc, plan));
+      final entry =
+          service.journal.entries.singleWhere((e) => e.id == opened.positionId);
+      final prepared = await service.prepare(eth);
+      await session((peer) => peer.setDeskHalted(true));
+      await expectLater(
+        service.open(
+            symbol: eth, side: PaperSide.buy, units: 1, prepared: prepared),
+        throwsA(isA<PaperEmergencyStop>()),
+      );
+      await expectLater(
+          service.open(
+              symbol: eth,
+              side: PaperSide.buy,
+              units: 1,
+              prepared: await service.prepare(eth)),
+          throwsA(isA<PaperEmergencyStop>()));
+      expect((await service.reviewDesk(eth, plan)).decision.reason,
+          DeskPaperReason.halted);
+      await expectLater(
+          service.journal.deskStore!.add(LedgerEntry(
+            id: 0,
+            kind: LedgerKind.openTrade,
+            accountKey: service.journal.accountKey,
+            timestampMs: feed.now,
+            symbol: eth.code,
+            side: PaperSide.buy,
+            quantity: 1,
+            entryPrice: 100,
+          )),
+          throwsStateError);
+      // The same switch applies to the distinct, purely local read-only-linked paper book.
+      await service.journal.useAccount('fixture-read-only-account');
+      await expectLater(
+          service.open(
+              symbol: eth,
+              side: PaperSide.buy,
+              units: 1,
+              prepared: await service.prepare(eth)),
+          throwsA(isA<PaperEmergencyStop>()));
+      await service.journal.useAccount(null);
+      await service.close(
+          position: entry, prepared: await service.prepare(btc));
+      expect(
+          service.journal.entries.where((e) => e.kind == LedgerKind.openTrade),
+          isEmpty);
+      expect(
+          service.journal.entries
+              .where((e) => e.kind == LedgerKind.closedTrade),
+          hasLength(1));
+    });
+    await session((service) async {
+      expect(await service.deskHalted(), isTrue);
+      expect(
+          service.journal.entries
+              .where((e) => e.kind == LedgerKind.closedTrade),
+          hasLength(1));
+    });
+  });
+
+  test(
+      'fresh bid marks, costs, persisted cashflow-neutral high water, stale-mark veto',
+      () async {
+    await session((service) async {
+      await deposit(service);
+      await service.setDeskHalted(false);
+      final opened =
+          await service.commitDesk(await service.reviewDesk(btc, plan));
+      expect(opened.state, DeskPaperState.opened);
+      feed.now += 1000;
+      feed.bid = 120;
+      feed.ask = 120.05;
+      final peak = await service.paperPortfolio();
+      expect(peak.realized, 0);
+      expect(peak.unrealized, closeTo(19.9, .0001));
+      expect(peak.equity, closeTo(5019.9, .0001));
+      expect(peak.grossExposure, 120);
+      expect(peak.drawdown, 0);
+    });
+    await session((service) async {
+      feed.now += 1000;
+      feed.bid = 100;
+      feed.ask = 100.05;
+      await deposit(service, cash: 200);
+      final down = await service.paperPortfolio();
+      expect(down.equity, closeTo(5199.9, .0001));
+      expect(down.drawdown, closeTo(20, .0001));
+      feed.offset = -31000;
+      final stale = await service.paperPortfolio();
+      expect(stale.positions.single.mark, isNull);
+      expect(stale.missingSymbols, [btc.code]);
+      expect(stale.equity, isNull);
+      expect(stale.drawdown, isNull);
+      expect(stale.grossExposure, isNull);
+    });
+  });
+
+  test(
+      'fresh candidate is rejected if a separate held market lost its valid mark',
+      () async {
+    await session((service) async {
+      await deposit(service);
+      await service.setDeskHalted(false);
+      expect(
+          (await service.commitDesk(await service.reviewDesk(btc, plan))).state,
+          DeskPaperState.opened);
+      feed.now += 1000;
+      final prior = await service.reviewDesk(eth, plan);
+      expect(prior.decision.state, DeskPaperState.reviewed);
+      feed.offsets[btc.code] = -31000;
+      expect((await service.commitDesk(prior)).reason,
+          DeskPaperReason.unavailable);
+      expect((await service.reviewDesk(eth, plan)).decision.reason,
+          DeskPaperReason.unavailable);
+      expect(
+          service.journal.entries.where((e) => e.kind == LedgerKind.openTrade),
+          hasLength(1));
+    });
+  });
+
+  test('model and report values are not an app-issued entry capability',
+      () async {
+    await session((service) async {
+      await deposit(service);
+      await service.setDeskHalted(false);
+      final planned = await service.reviewDesk(btc, plan);
+      expect(planned.decision.state, DeskPaperState.reviewed);
+      final dynamic publicReport = <String, Object>{
+        'id': planned.decision.id,
+        'state': 'reviewed',
+        'approved': true,
+      };
+      await expectLater(() => (service as dynamic).commitDesk(publicReport),
+          throwsA(isA<TypeError>()));
+      expect(
+          service.journal.entries.where((e) => e.kind == LedgerKind.openTrade),
+          isEmpty);
+    });
+  });
+
+  test('paged tickets and immutable audit scan ties without dropping rows',
+      () async {
+    await session((service) async {
+      for (var i = 0; i < 53; i++) {
+        await service.reviewDesk(btc, plan);
+      }
+      final tickets = <DeskPaperDecision>[];
+      DeskHistoryCursor? cursor;
+      for (;;) {
+        final page = await service.deskHistory(before: cursor, limit: 20);
+        if (page.isEmpty) break;
+        tickets.addAll(page);
+        cursor = DeskHistoryCursor(page.last.createdAtMs, page.last.id);
+      }
+      expect(tickets, hasLength(53));
+      expect(tickets.map((row) => row.id).toSet(), hasLength(53));
+      expect(tickets.every((d) => d.state == DeskPaperState.rejected), isTrue);
+      final a = await service.deskAudit(limit: 40);
+      final b =
+          await service.deskAudit(limit: 40, beforeSequence: a.last.sequence);
+      expect(a.length + b.length, 53);
+      expect(a.last.sequence, greaterThan(b.first.sequence));
+    });
+  });
+
   test('optional Linux proof queries official public BTC and ETH books only',
       () async {
     final api = MarketApi();

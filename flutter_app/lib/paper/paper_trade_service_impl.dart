@@ -160,7 +160,22 @@ class PaperTradeService {
     record.validate();
     // Consume before crossing the storage await; retries require a new quote.
     prepared._used = true;
-    await journal.add(record);
+    final store = journal.deskStore;
+    if (store == null) {
+      // Existing injected test stores never attach to a production account.
+      await journal.add(record);
+      return;
+    }
+    bool current() => contextCurrent?.call() != false &&
+        journal.hasAccountScope(prepared.accountKey, prepared._generation);
+    await store._openManualWithQuote(record, current, () {
+      final now = _nowMs();
+      if (now < prepared.receivedAtMs || now - prepared.receivedAtMs > 60000) {
+        throw StateError('The paper quote expired before the write');
+      }
+      prepared.quote.assertFresh(nowMs: now);
+    });
+    if (current()) await journal.refresh();
   }
 
   bool _deskCurrent(int generation) =>
@@ -180,6 +195,30 @@ class PaperTradeService {
         .join();
   }
 
+  Future<Map<String, MarketQuote>> _deskMarks(SqlitePaperJournalStore store,
+      int generation, {MarketQuote? supplied}) async {
+    final markets = await store._openDeskMarketSymbols(() => _deskCurrent(generation));
+    final results = await Future.wait(markets.map((symbol) async {
+      if (supplied?.symbol == symbol.code) return supplied;
+      try {
+        return await quotes.fetch(symbol);
+      } on Object {
+        return null; // No artificial or cached substitute when a source fails.
+      }
+    }));
+    _deskScope(() => _deskCurrent(generation));
+    return Map.unmodifiable({
+      for (final quote in results) if (quote != null) quote.symbol: quote,
+    });
+  }
+
+  Future<PaperPortfolioSnapshot> paperPortfolio() async {
+    final g = journal.accountGeneration;
+    final store = _requireDesk(g);
+    final marks = await _deskMarks(store, g);
+    return store._readPaperPortfolio(marks, _nowMs, () => _deskCurrent(g));
+  }
+
   Future<DeskPreparedTrade> reviewDesk(
       TradeSymbol symbol, DeskPaperPlan plan) async {
     final g = journal.accountGeneration;
@@ -196,7 +235,8 @@ class PaperTradeService {
       }
     }
     final result = await store._reviewDeskTicket(
-        _newDeskId(), symbol, observation, _nowMs, () => _deskCurrent(g));
+        _newDeskId(), symbol, observation,
+        await _deskMarks(store, g, supplied: observation?.quote), _nowMs, () => _deskCurrent(g));
     return DeskPreparedTrade._(
         result.decision, this, observation, g, result.revision);
   }
@@ -221,6 +261,7 @@ class PaperTradeService {
     }
     final decision = await store._commitDeskTicket(
         reviewed.decision.id, observation,
+        marks: await _deskMarks(store, g, supplied: observation?.quote),
         original: first,
         revision: reviewed._revision,
         clock: _nowMs,
@@ -231,14 +272,15 @@ class PaperTradeService {
     return decision;
   }
 
-  Future<List<DeskPaperDecision>> deskHistory() {
+  Future<List<DeskPaperDecision>> deskHistory({DeskHistoryCursor? before, int limit = 100}) {
     final g = journal.accountGeneration;
-    return _requireDesk(g)._deskHistory(() => _deskCurrent(g));
+    return _requireDesk(g)._deskHistory(() => _deskCurrent(g), before: before, limit: limit);
   }
 
-  Future<List<DeskPaperAuditEvent>> deskAudit() {
+  Future<List<DeskPaperAuditEvent>> deskAudit({int? beforeSequence, int limit = 200}) {
     final g = journal.accountGeneration;
-    return _requireDesk(g)._deskAudit(() => _deskCurrent(g));
+    return _requireDesk(g)._deskAudit(() => _deskCurrent(g),
+      beforeSequence: beforeSequence, limit: limit);
   }
 
   Future<bool> deskHalted() {

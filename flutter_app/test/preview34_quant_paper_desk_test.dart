@@ -20,6 +20,7 @@ import 'package:tradelab_flutter/paper/paper_trade_service.dart';
 
 class _QuoteFixture implements PaperQuoteProvider {
   int calls = 0;
+  bool unavailable = false;
   double bid = 99.90;
   double ask = 100;
   int now = DateTime.now().millisecondsSinceEpoch + 60000;
@@ -29,6 +30,7 @@ class _QuoteFixture implements PaperQuoteProvider {
     expect(symbol.source, TradeSource.binance);
     expect(symbol.code, 'BTCUSDT');
     calls++;
+    if (unavailable) throw StateError('injected offline fixture');
     return MarketQuote(
       symbol: symbol.code,
       source: symbol.source,
@@ -47,7 +49,7 @@ void main() {
   final motion = Platform.environment['TRADELAB_DESK_PAPER_MOTION'];
   for (final locale in ['ar', 'en']) {
     testWidgets(
-        '$locale Quant Desk → fund → reject → review → confirm → halt → exit → reopen',
+        '$locale Quant Desk → fund → reject → review → confirm → mark → halt → reduce → exit → reopen',
         (tester) async {
       final folder = Directory.systemTemp.createTempSync('tradelab-desk-ui-');
       final factory = databaseFactoryFfi;
@@ -129,7 +131,10 @@ void main() {
             of: by('quant-paper-desk'), matching: find.byType(Scrollable));
         if (target.evaluate().isEmpty && list.evaluate().isNotEmpty) {
           await tester.scrollUntilVisible(
-              target, key == 'quant-paper-toggle-halt' ? -150 : 150,
+              target,
+              key == 'quant-paper-toggle-halt' || key == 'quant-paper-portfolio'
+                  ? -150
+                  : 150,
               scrollable: list.first);
         }
         await tester.ensureVisible(target);
@@ -150,6 +155,15 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      Future<void> closePanel() async {
+        final close = find.byTooltip(locale == 'ar' ? 'إغلاق' : 'Close').last;
+        await tester.ensureVisible(close);
+        await tester.pumpAndSettle();
+        await tester.tap(close);
+        await motionFrames(10);
+        await tester.pumpAndSettle();
+      }
+
       Future<void> capture(String label, String anchor) async {
         if (evidence == null && motion == null) return;
         if (by(anchor).evaluate().isNotEmpty)
@@ -167,11 +181,15 @@ void main() {
             locale: Locale(locale),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
-            theme: evidence == null && motion == null
-                ? null
-                : ThemeData(
-                    fontFamily: locale == 'ar' ? 'DeskUiArabic' : 'DeskUiLatin',
-                    fontFamilyFallback: const ['DeskUiLatin', 'DeskUiArabic']),
+            theme: ThemeData(
+              brightness: locale == 'ar' ? Brightness.light : Brightness.dark,
+              fontFamily: evidence == null && motion == null
+                  ? null
+                  : locale == 'ar' ? 'DeskUiArabic' : 'DeskUiLatin',
+              fontFamilyFallback: evidence == null && motion == null
+                  ? null
+                  : const ['DeskUiLatin', 'DeskUiArabic'],
+            ),
             home: Builder(
                 builder: (context) => Preview34QuantWorkspaceScreen(
                       workspace: workspace,
@@ -237,38 +255,72 @@ void main() {
           enabled('quant-paper-review'));
       final service = PaperTradeService(
           quotes: fixture, journal: journal, nowMs: () => fixture.now);
-      final history = (await tester.runAsync(service.deskHistory))!;
+      final history = (await tester.runAsync(() => service.deskHistory()))!;
       final position =
           history.singleWhere((row) => row.state == DeskPaperState.opened);
       expect(position.entryPrice, 100);
+      fixture.ask = 105.1;
+      fixture.bid = 105.0;
+      await tap('quant-paper-portfolio');
+      await until(
+        () => by('quant-portfolio-unrealized').evaluate().isNotEmpty,
+      );
+      expect(by('quant-paper-portfolio-dashboard'), findsOneWidget);
+      expect(
+        tester.widget<Text>(by('quant-portfolio-unrealized')).data,
+        '+2.45 USD',
+      );
+      expect(by('quant-portfolio-position-${position.positionId}'), findsOneWidget);
+      await capture('portfolio-open', 'quant-portfolio-equity');
+      fixture.unavailable = true;
+      await tap('quant-portfolio-refresh');
+      await until(() => by('quant-portfolio-missing').evaluate().isNotEmpty);
+      expect(tester.widget<Text>(by('quant-portfolio-equity')).data, '—');
+      expect(tester.widget<Text>(by('quant-portfolio-unrealized')).data, '—');
+      expect(tester.widget<Text>(by('quant-portfolio-exposure')).data, '—');
+      await capture('portfolio-missing', 'quant-portfolio-missing');
+      fixture.unavailable = false;
+      await closePanel();
       await tap('quant-paper-toggle-halt');
       await until(() =>
           enabled('quant-paper-toggle-halt') &&
           find
               .text(locale == 'ar'
-                  ? 'إيقاف طوارئ المكتب: مفعّل'
-                  : 'Desk emergency stop: active')
+                  ? 'إيقاف الطوارئ العام: مفعّل'
+                  : 'Global emergency stop: active')
               .evaluate()
               .isNotEmpty);
+      fixture.now += 1000;
+      fixture.ask = 106.1;
+      fixture.bid = 106.0;
+      await tap('quant-paper-reduce-${position.id}');
+      await fill('quant-paper-reduce-amount', locale == 'ar' ? '٠٫٢' : '0.2');
+      await tap('quant-paper-reduce-confirm');
+      await until(() => by('quant-paper-reduction-receipt').evaluate().isNotEmpty);
+      final remaining = journal.entries.singleWhere(
+          (row) => row.kind == LedgerKind.openTrade);
+      expect(remaining.quantity, closeTo(.3, 1e-10));
+      final partial = journal.entries.singleWhere(
+          (row) => row.kind == LedgerKind.closedTrade);
+      expect(partial.quantity, closeTo(.2, 1e-10));
+      expect(partial.exitPrice, 106);
+      await capture('partial', 'quant-paper-reduction-receipt');
+      fixture.now += 1000;
       fixture.ask = 111.1;
       fixture.bid = 111.0;
       await tap('quant-paper-exit-${position.id}');
       await until(() =>
-          journal.entries.any((row) => row.kind == LedgerKind.closedTrade) &&
+          journal.entries.where((row) => row.kind == LedgerKind.closedTrade).length == 2 &&
           enabled('quant-paper-refresh'));
       await capture('closed', 'quant-paper-history-${position.id}');
-      expect(journal.entries.last.exitPrice, 111);
+      expect(journal.entries.singleWhere((row) => row.id == remaining.id).exitPrice,
+          111);
       await tap('quant-paper-audit');
       final auditExit = find.text(locale == 'ar' ? 'فحص الخروج' : 'Exit check');
       await until(() => auditExit.evaluate().isNotEmpty);
       await tester.pumpAndSettle();
       await capture('audit', 'quant-paper-audit');
-      final close = find.byTooltip(locale == 'ar' ? 'إغلاق' : 'Close').last;
-      await tester.ensureVisible(close);
-      await tester.pumpAndSettle();
-      await tester.tap(close);
-      await motionFrames(10);
-      await tester.pumpAndSettle();
+      await closePanel();
 
       await tap('quant-paper-back');
       await tap('quant-open-paper-desk');
@@ -277,9 +329,18 @@ void main() {
       expect(enabled('quant-paper-review'), false);
       expect((await tester.runAsync(service.deskHalted)), true);
       expect(
-          (await tester.runAsync(service.deskHistory))!.any((row) =>
+          (await tester.runAsync(() => service.deskHistory()))!.any((row) =>
               row.id == position.id && row.state == DeskPaperState.closed),
           true);
+      await tap('quant-paper-portfolio');
+      await until(() => by('quant-portfolio-realized').evaluate().isNotEmpty);
+      expect(
+        tester.widget<Text>(by('quant-portfolio-realized')).data,
+        '+4.40 USD',
+      );
+      expect(by('quant-portfolio-position-${position.positionId}'), findsNothing);
+      await capture('portfolio-recovered', 'quant-portfolio-realized');
+      await closePanel();
       await motionFrames(12);
       expect(tester.takeException(), isNull);
     });

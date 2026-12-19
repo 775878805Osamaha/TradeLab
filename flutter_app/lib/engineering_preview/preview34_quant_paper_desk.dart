@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:flutter/material.dart';
 
@@ -36,6 +37,9 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   final _target = TextEditingController();
   late TradeSymbol _symbol = _symbols.first;
   bool _busy = false, _fundingOpen = false, _halting = false;
+  bool _portfolioOpen = false, _reductionOpen = false;
+  final _pendingReductions = <String, ({String id, double amount})>{};
+  DeskPartialExit? _lastReduction;
   int _haltRevision = 0;
   double? _funded;
   bool? _halted;
@@ -43,7 +47,9 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   bool _unavailable = false;
   DeskPreparedTrade? _prepared;
   DeskPaperDecision? _last;
+  static const _historyPageSize = 50;
   List<DeskPaperDecision>? _history;
+  bool _historyHasOlder = false, _historyIsLatest = true;
 
   bool get _current => mounted && widget.current();
   bool get _canPlan => !_busy && !_halting && _halted == false && _current;
@@ -75,15 +81,20 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     super.dispose();
   }
 
-  Future<void> _read() async {
+  Future<void> _read({DeskHistoryCursor? before}) async {
     final scope = _haltRevision;
     final halted = await widget.service.deskHalted();
     if (!_current) return;
-    final history = await widget.service.deskHistory();
+    final rows = await widget.service.deskHistory(
+      before: before,
+      limit: _historyPageSize + 1,
+    );
     if (!_current) return;
     setState(() {
       if (scope == _haltRevision && !_halting) _halted = halted;
-      _history = List.unmodifiable(history);
+      _history = List.unmodifiable(rows.take(_historyPageSize));
+      _historyHasOlder = rows.length > _historyPageSize;
+      _historyIsLatest = before == null;
       if (halted || scope != _haltRevision) _prepared = null;
     });
   }
@@ -108,7 +119,14 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     }
   }
 
-  Future<void> _refresh() => _run(_read);
+  Future<void> _refresh() => _run(() => _read());
+
+  Future<void> _olderHistory() async {
+    final history = _history;
+    if (history == null || history.isEmpty || !_historyHasOlder) return;
+    final last = history.last;
+    await _run(() => _read(before: DeskHistoryCursor(last.createdAtMs, last.id)));
+  }
 
   void _changed() {
     _prepared = null;
@@ -198,6 +216,63 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     }
   }
 
+  Future<void> _reducePosition(DeskPaperDecision row) async {
+    if (!_current || _busy || _reductionOpen || _unavailable) return;
+    _reductionOpen = true;
+    try {
+      final prior = _pendingReductions[row.id];
+      final amount = await showPreviewPanel<double>(
+        context,
+        _l('إغلاق جزئي افتراضي', 'Simulated partial close'),
+        _PaperFundingForm(
+          parse: _decimal,
+          reductionSymbol: row.symbol,
+          retryAmount: prior?.amount,
+        ),
+        fitContent: true,
+        waitForDismissal: true,
+      );
+      if (!_current || _busy || amount == null) return;
+      final random = Random.secure();
+      final id = prior?.id ??
+          List.generate(16, (_) => random.nextInt(256)
+              .toRadixString(16).padLeft(2, '0')).join();
+      _pendingReductions[row.id] = (id: id, amount: amount);
+      await _run(() async {
+        final receipt = await widget.service.reduceDeskPosition(
+          ticketId: row.id,
+          operationId: id,
+          quantity: amount,
+        );
+        if (!_current) return;
+        _pendingReductions.remove(row.id);
+        setState(() => _lastReduction = receipt);
+        await _read();
+      });
+    } finally {
+      _reductionOpen = false;
+    }
+  }
+
+  Future<void> _showPortfolio() async {
+    if (!_current || _portfolioOpen) return;
+    _portfolioOpen = true;
+    try {
+      await showPreviewPanel<void>(
+        context,
+        _l('المحفظة الافتراضية', 'Paper portfolio'),
+        _PaperPortfolioDashboard(
+          load: widget.service.paperPortfolio,
+          current: () => _current,
+        ),
+        fitContent: true,
+        waitForDismissal: true,
+      );
+    } finally {
+      _portfolioOpen = false;
+    }
+  }
+
   Future<void> _fundPaper() async {
     if (!_current || _busy || _halting || _fundingOpen) return;
     _fundingOpen = true;
@@ -270,10 +345,10 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                                   'commit' => _l('تأكيد التنفيذ الافتراضي',
                                       'Paper execution confirmation'),
                                   'exit' => _l('فحص الخروج', 'Exit check'),
-                                  'kill_enabled' => _l('تفعيل إيقاف المكتب',
-                                      'Desk stop enabled'),
-                                  'kill_disabled' => _l('تعطيل إيقاف المكتب',
-                                      'Desk stop disabled'),
+                                  'kill_enabled' => _l('تفعيل الإيقاف العام',
+                                      'Global stop enabled'),
+                                  'kill_disabled' => _l('تعطيل الإيقاف العام',
+                                      'Global stop disabled'),
                                   _ => _l('حدث محلي', 'Local event'),
                                 },
                                 style: const TextStyle(
@@ -436,6 +511,16 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
             onPressed:
                 _busy || !_current ? null : () => unawaited(_checkExit(row.id)),
           ),
+        if (history && row.state == DeskPaperState.opened)
+          PreviewAction(
+            key: ValueKey('quant-paper-reduce-${row.id}'),
+            label: _l('إغلاق جزء من المركز', 'Close part of position'),
+            icon: Icons.remove_circle_outline,
+            showLabel: true,
+            onPressed: _busy || !_current || _unavailable
+                ? null
+                : () => unawaited(_reducePosition(row)),
+          ),
       ],
     );
   }
@@ -504,12 +589,12 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                           child: Text(
                               switch (stop) {
                                 true => _l(
-                                    'إيقاف طوارئ المكتب: مفعّل',
-                                    'Desk emergency stop: active',
+                                    'إيقاف الطوارئ العام: مفعّل',
+                                    'Global emergency stop: active',
                                   ),
                                 false => _l(
-                                    'إيقاف طوارئ المكتب: غير مفعّل',
-                                    'Desk emergency stop: inactive',
+                                    'إيقاف الطوارئ العام: غير مفعّل',
+                                    'Global emergency stop: inactive',
                                   ),
                                 null => _l(
                                     'حالة إيقاف الطوارئ غير مؤكدة',
@@ -527,7 +612,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                           label: stop == false
                               ? _l(
                                   'أوقف الصفقات الجديدة في المكتب',
-                                  'Stop new Desk trades',
+                                  'Stop all new paper positions',
                                 )
                               : _l(
                                   'اسمح بمحاكاة الصفقات',
@@ -539,6 +624,25 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                                   !_current
                               ? null
                               : () => unawaited(_setHalted(!stop)),
+                        ),
+                        Text(
+                          _l(
+                            'يشمل المراكز الجديدة من الشارت والمكتب، ويظل الإغلاق مسموحًا. لا يغيّر الاختبارات التاريخية المعزولة.',
+                            'Applies to new positions from the chart and desk. Closures and isolated historical tests are unaffected.',
+                          ),
+                          style: TextStyle(color: p.muted, fontSize: 12),
+                        ),
+                        PreviewAction(
+                          key: const Key('quant-paper-portfolio'),
+                          icon: Icons.account_balance_wallet_outlined,
+                          label: _l(
+                            'افتح لوحة المحفظة',
+                            'Open portfolio dashboard',
+                          ),
+                          showLabel: true,
+                          onPressed: _current
+                              ? () => unawaited(_showPortfolio())
+                              : null,
                         ),
                       ],
                     ),
@@ -668,6 +772,17 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                         _title(
                           _l('سجل التذاكر المحلية', 'Local ticket journal'),
                         ),
+                        if (_lastReduction case final reduction?)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              key: const Key('quant-paper-reduction-receipt'),
+                              _l(
+                                'أُغلق جزئيًا: ${reduction.quantity}. المتبقي: ${reduction.remainingQuantity.toStringAsPrecision(8)}.',
+                                'Partially closed: ${reduction.quantity}. Remaining: ${reduction.remainingQuantity.toStringAsPrecision(8)}.',
+                              ),
+                            ),
+                          ),
                         Text(
                           _l(
                             'يُفحص الوقف والهدف عند الطلب فقط، ولا يوجد تنفيذ في الخلفية.',
@@ -707,6 +822,26 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                         else
                           for (final row in history)
                             _decision(row, history: true),
+                        if (_historyHasOlder)
+                          PreviewAction(
+                            key: const Key('quant-paper-history-older'),
+                            label: _l('التذاكر الأقدم', 'Older tickets'),
+                            icon: Icons.history,
+                            showLabel: true,
+                            onPressed: _busy || !_current
+                                ? null
+                                : () => unawaited(_olderHistory()),
+                          ),
+                        if (!_historyIsLatest)
+                          PreviewAction(
+                            key: const Key('quant-paper-history-latest'),
+                            label: _l('أحدث التذاكر', 'Latest tickets'),
+                            icon: Icons.vertical_align_top,
+                            showLabel: true,
+                            onPressed: _busy || !_current
+                                ? null
+                                : () => unawaited(_refresh()),
+                          ),
                       ],
                     ),
                   ),
@@ -720,16 +855,299 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   }
 }
 
+/// Read-only risk context: all numbers and mark availability come from the
+/// portfolio engine. Rendering never backfills an unavailable price with zero.
+class _PaperPortfolioDashboard extends StatefulWidget {
+  const _PaperPortfolioDashboard({required this.load, required this.current});
+
+  final Future<PaperPortfolioSnapshot> Function() load;
+  final bool Function() current;
+
+  @override
+  State<_PaperPortfolioDashboard> createState() =>
+      _PaperPortfolioDashboardState();
+}
+
+class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
+  PaperPortfolioSnapshot? _snapshot;
+  bool _loading = false;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    if (!mounted || _loading || !widget.current()) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+      // Don't present an old mark as newly checked while awaiting data.
+      _snapshot = null;
+    });
+    try {
+      final snapshot = await widget.load();
+      if (mounted && widget.current()) setState(() => _snapshot = snapshot);
+    } on Object {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _l(String ar, String en) => previewLabel(context, ar, en);
+
+  String _number(num? value, {int places = 2, bool signed = false}) {
+    if (value == null || !value.isFinite) return '—';
+    return '${signed && value > 0 ? '+' : ''}${value.toStringAsFixed(places)}';
+  }
+
+  // Isolate numeric spans embedded in Arabic labels, especially signed P&L.
+  String _ltr(String text) => '\u2066$text\u2069';
+
+  Widget _metric(String key, String label, num? raw, {bool signed = false}) {
+    final money = _number(raw, signed: signed);
+    final styles = Theme.of(context).textTheme;
+    final hasValue = raw != null && raw.isFinite;
+    return WorkbenchSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: styles.labelMedium),
+          const SizedBox(height: 4),
+          Semantics(
+            label: hasValue ? null : _l('غير متاح', 'Unavailable'),
+            child: Text(
+              hasValue ? '$money USD' : money,
+              key: ValueKey('quant-portfolio-$key'),
+              textDirection: TextDirection.ltr,
+              style: styles.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _position(PaperMarkedPosition pos) {
+    final unavailable = pos.mark == null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: WorkbenchSurface(
+        child: Column(
+          key: ValueKey('quant-portfolio-position-${pos.id}'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              pos.symbol,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            Wrap(
+              spacing: 16,
+              runSpacing: 6,
+              children: [
+                Text(
+                  pos.side == PaperSide.buy
+                      ? _l('شراء', 'Long')
+                      : _l('بيع', 'Short'),
+                ),
+                Text(
+                  '${_l('الكمية', 'Quantity')}: ${_ltr(_number(pos.quantity, places: 6))}',
+                ),
+                Text(
+                  '${_l('الدخول', 'Entry')}: ${_ltr(_number(pos.entry, places: 6))}',
+                ),
+                Text(
+                  '${_l('التقييم', 'Mark')}: ${_ltr(_number(pos.mark, places: 6))}',
+                ),
+                Text(
+                  '${_l('غير المحقق', 'Unrealized')}: ${_ltr(_number(pos.unrealized, signed: true))}',
+                ),
+              ],
+            ),
+            if (unavailable)
+              Text(
+                _l(
+                  'لا يتوفر سعر مؤهّل لهذا المركز.',
+                  'No eligible quote for this position.',
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final snapshot = widget.current() ? _snapshot : null;
+    return Padding(
+      key: const Key('quant-paper-portfolio-dashboard'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _l(
+              'قيمة المراكز بالأسعار المؤهّلة فقط. لا تُحتسب الأسعار المفقودة بصفر.',
+              'Positions use eligible quotes only. Missing prices are not treated as zero.',
+            ),
+          ),
+          PreviewAction(
+            key: const Key('quant-portfolio-refresh'),
+            label: _l('حدّث تقييم المحفظة', 'Refresh portfolio marks'),
+            icon: Icons.refresh,
+            showLabel: true,
+            onPressed: _loading || !widget.current()
+                ? null
+                : () => unawaited(_refresh()),
+          ),
+          if (_loading)
+            Semantics(
+              liveRegion: true,
+              child: Text(_l('جارٍ احتساب المحفظة…', 'Valuing portfolio…')),
+            )
+          else if (snapshot == null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _failed
+                    ? _l(
+                        'تعذر جلب تقييم المحفظة. جرّب التحديث.',
+                        'Portfolio valuation unavailable. Try refreshing.',
+                      )
+                    : _l(
+                        'هذه الجلسة غير متاحة.',
+                        'This session is unavailable.',
+                      ),
+              ),
+            )
+          else ...[
+            WorkbenchUtcStamp(
+              DateTime.fromMillisecondsSinceEpoch(
+                snapshot.asOfMs,
+                isUtc: true,
+              ).toIso8601String(),
+            ),
+            const SizedBox(height: 8),
+            LayoutBuilder(
+              builder: (context, size) {
+                final two = size.maxWidth >= 300 &&
+                    MediaQuery.textScalerOf(context).scale(12) < 19;
+                final width = two ? (size.maxWidth - 8) / 2 : size.maxWidth;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final metric in <(String, String, num?, bool)>[
+                      (
+                        'equity',
+                        _l('حقوق المحفظة', 'Total equity'),
+                        snapshot.equity,
+                        false,
+                      ),
+                      (
+                        'cash',
+                        _l('رصيد الدفتر', 'Journal cash'),
+                        snapshot.cash,
+                        false,
+                      ),
+                      (
+                        'realized',
+                        _l('الربح/الخسارة المحققة', 'Realized P&L'),
+                        snapshot.realized,
+                        true,
+                      ),
+                      (
+                        'unrealized',
+                        _l('الربح/الخسارة غير المحققة', 'Unrealized P&L'),
+                        snapshot.unrealized,
+                        true,
+                      ),
+                      (
+                        'daily',
+                        _l('ربح/خسارة اليوم (UTC)', 'Daily realized P&L (UTC)'),
+                        snapshot.dailyRealized,
+                        true,
+                      ),
+                      (
+                        'exposure',
+                        _l('إجمالي التعرض', 'Gross exposure'),
+                        snapshot.grossExposure,
+                        false,
+                      ),
+                    ])
+                      SizedBox(
+                        width: width,
+                        child: _metric(
+                          metric.$1,
+                          metric.$2,
+                          metric.$3,
+                          signed: metric.$4,
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _l('التراجع عن أعلى قيمة مرصودة', 'Drawdown from observed peak') +
+                  ': ' +
+                  (snapshot.drawdown == null
+                      ? '—'
+                      : _ltr('${_number(snapshot.drawdown)} USD')),
+            ),
+            if (snapshot.missingSymbols.isNotEmpty || snapshot.equity == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    key: const Key('quant-portfolio-missing'),
+                    _l('التقييم غير مكتمل', 'Valuation incomplete') +
+                        (snapshot.missingSymbols.isEmpty
+                            ? '.'
+                            : ': ${snapshot.missingSymbols.join(', ')}'),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 12),
+            Text(
+              _l('المراكز الافتراضية المفتوحة', 'Open paper positions'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (snapshot.positions.isEmpty)
+              Text(_l('لا توجد مراكز مفتوحة.', 'No open positions.'))
+            else
+              for (final position in snapshot.positions) _position(position),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _PaperFundingForm extends StatefulWidget {
-  const _PaperFundingForm({required this.parse});
+  const _PaperFundingForm({
+    required this.parse,
+    this.reductionSymbol,
+    this.retryAmount,
+  });
   final double? Function(String) parse;
+  final String? reductionSymbol;
+  final double? retryAmount;
 
   @override
   State<_PaperFundingForm> createState() => _PaperFundingFormState();
 }
 
 class _PaperFundingFormState extends State<_PaperFundingForm> {
-  final _amount = TextEditingController();
+  late final _amount = TextEditingController(
+      text: widget.retryAmount?.toString());
   bool _invalid = false;
 
   @override
@@ -741,14 +1159,23 @@ class _PaperFundingFormState extends State<_PaperFundingForm> {
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
+    final reduction = widget.reductionSymbol != null;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(l('رصيد محاكاة محلي فقط؛ لا تُحوَّل أموال ولا يُربط حساب.',
-            'Local simulation credit only. No money moves and no account is connected.')),
+        if (widget.reductionSymbol case final symbol?)
+          Text(widget.retryAmount != null
+              ? l('تحقق من الطلب السابق للرمز $symbol بالكمية نفسها دون تكراره.',
+                  'Check the previous request for $symbol with the same quantity without duplicating it.')
+              : l('سيُحاكى إغلاق جزء فقط من مركز $symbol بالسعر المؤهّل وقت التنفيذ.',
+                  'Simulate closing only part of the $symbol position at the eligible execution price.'))
+        else
+          Text(l('رصيد محاكاة محلي فقط؛ لا تُحوَّل أموال ولا يُربط حساب.',
+              'Local simulation credit only. No money moves and no account is connected.')),
         const SizedBox(height: 8),
         TextField(
-          key: const Key('quant-paper-fund-amount'),
+          key: Key(reduction ? 'quant-paper-reduce-amount' : 'quant-paper-fund-amount'),
+          readOnly: widget.retryAmount != null,
           controller: _amount,
           maxLength: 14,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -757,25 +1184,30 @@ class _PaperFundingFormState extends State<_PaperFundingForm> {
             if (_invalid) setState(() => _invalid = false);
           },
           decoration: previewFieldDecoration(context,
-                  label:
-                      l('المبلغ الافتراضي بالدولار', 'Virtual amount in USD'))
+                  label: reduction
+                      ? l('الكمية المراد إغلاقها', 'Quantity to close')
+                      : l('المبلغ الافتراضي بالدولار', 'Virtual amount in USD'))
               .copyWith(
             counterText: '',
             errorText: _invalid
-                ? l('أدخل مبلغًا بين 0.01 و1,000,000.',
-                    'Enter 0.01–1,000,000 USD.')
+                ? reduction
+                    ? l('أدخل كمية موجبة.', 'Enter a positive quantity.')
+                    : l('أدخل مبلغًا بين 0.01 و1,000,000.',
+                        'Enter 0.01–1,000,000 USD.')
                 : null,
           ),
         ),
         PreviewAction(
-          key: const Key('quant-paper-fund-confirm'),
+          key: Key(reduction ? 'quant-paper-reduce-confirm' : 'quant-paper-fund-confirm'),
           icon: Icons.check,
-          label: l('سجّل الإيداع الافتراضي', 'Record virtual deposit'),
+          label: reduction
+              ? l('أكّد الإغلاق الجزئي الافتراضي', 'Confirm simulated partial close')
+              : l('سجّل الإيداع الافتراضي', 'Record virtual deposit'),
           showLabel: true,
           selected: true,
           onPressed: () {
-            final value = widget.parse(_amount.text);
-            if (value == null || value < .01 || value > 1000000) {
+            final value = widget.retryAmount ?? widget.parse(_amount.text);
+            if (value == null || (!reduction && (value < .01 || value > 1000000))) {
               setState(() => _invalid = true);
             } else if (ModalRoute.of(context)?.isCurrent == true) {
               Navigator.pop(context, value);

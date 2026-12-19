@@ -12,6 +12,31 @@ import '../data/tradelab_data.dart';
 
 part 'paper_desk_db.dart';
 part 'paper_trade_service_impl.dart';
+part 'paper_desk_position_ops.dart';
+part 'paper_portfolio_db.dart';
+
+/// Blocks position creation only; existing positions can still be reduced.
+final class PaperEmergencyStop implements Exception {
+  const PaperEmergencyStop();
+}
+
+Future<void> _installSharedPaperPolicy(Database db) async {
+  await db.execute("""
+    CREATE TRIGGER paper_global_stop_before_open
+    BEFORE INSERT ON ledger_entries
+    WHEN NEW.kind = 'openTrade'
+      AND COALESCE((SELECT halted FROM desk_paper_state WHERE id = 1), 1) = 1
+    BEGIN SELECT RAISE(ABORT, 'paper emergency stop'); END
+  """);
+  await db.execute("""
+    CREATE TABLE paper_equity_high_water (
+      account_key TEXT PRIMARY KEY, trading_peak REAL NOT NULL,
+      observed_at INTEGER NOT NULL
+    )
+  """);
+  await db.execute('CREATE INDEX paper_ticket_page ON desk_paper_tickets(created_at DESC, id DESC)');
+  await _installDeskPositionSchema(db);
+}
 
 abstract class PaperJournalStore {
   Future<List<LedgerEntry>> list(String accountKey);
@@ -45,8 +70,9 @@ class SqlitePaperJournalStore implements PaperJournalStore {
     final directory = await factory.getDatabasesPath();
     return factory.openDatabase(
       path.join(directory, 'tradelab_flutter_paper_v1.db'),
-      options: OpenDatabaseOptions(version: 2, singleInstance: false, onUpgrade: (db, old, version) async {
+      options: OpenDatabaseOptions(version: 3, singleInstance: false, onUpgrade: (db, old, version) async {
         if (old < 2) await _installDeskSchema(db);
+        if (old < 3) await _installSharedPaperPolicy(db);
       }, onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE ledger_entries (
@@ -67,6 +93,7 @@ class SqlitePaperJournalStore implements PaperJournalStore {
         await db.execute('CREATE INDEX ledger_account_time '
             'ON ledger_entries(account_key, timestamp_ms, id)');
         await _installDeskSchema(db);
+        await _installSharedPaperPolicy(db);
       }),
     );
   }
@@ -78,7 +105,26 @@ class SqlitePaperJournalStore implements PaperJournalStore {
   @override
   Future<void> add(LedgerEntry entry) async {
     entry.validate();
+    if (entry.kind == LedgerKind.openTrade) {
+      throw StateError('An owner-reviewed quote is required for a new position');
+    }
     await (await _database).insert('ledger_entries', _ledgerWire(entry));
+  }
+
+  Future<void> _openManualWithQuote(LedgerEntry entry,
+      bool Function() current, void Function() assertFresh) async {
+    entry.validate();
+    if (entry.kind != LedgerKind.openTrade) throw StateError('Invalid manual paper entry');
+    final db = await _database;
+    await db.transaction((txn) async {
+      _deskScope(current);
+      final state = await _deskState(txn);
+      if (state.halted) throw const PaperEmergencyStop();
+      _deskScope(current);
+      assertFresh();
+      await txn.insert('ledger_entries', _ledgerWire(entry));
+      _deskScope(current);
+    });
   }
 
   @override

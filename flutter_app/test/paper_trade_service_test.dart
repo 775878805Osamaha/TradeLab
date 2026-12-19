@@ -675,6 +675,8 @@ void main() {
     }
 
     final openedId = await start((service) async {
+      expect(await service.deskHalted(), isTrue);
+      await service.setDeskHalted(false);
       final expired = await service.prepare(spot);
       now += 61000;
       await expectLater(

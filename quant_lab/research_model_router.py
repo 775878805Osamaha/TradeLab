@@ -111,7 +111,7 @@ def route_hypothesis(request, providers, budget, *, timeout_seconds, clock=monot
     Adapters are trusted local code, not model output. No new attempts begin after
     the deadline; late output cannot be accepted. No automatic same-provider retry.
     """
-    if (type(request) is not ResearchRequest or type(budget) is not TokenBudget
+    if (type(request) is not ResearchRequest or not isinstance(budget, TokenBudget)
             or type(timeout_seconds) not in (int, float) or not 0 < timeout_seconds <= 60
             or not math.isfinite(timeout_seconds)
             or type(providers) is not tuple or len(providers) > 8):

@@ -123,6 +123,18 @@ Future<void> _deskEvent(
       'policy': deskPaperPolicyVersion,
     });
 
+Future<void> _latchPaperCircuit(DatabaseExecutor db, DeskPaperReason reason,
+    String ticket, int now) async {
+  if (reason != DeskPaperReason.dailyLoss && reason != DeskPaperReason.drawdown) return;
+  final state = await _deskState(db);
+  if (state.halted) return;
+  await db.update('desk_paper_state', {
+    'halted': 1, 'revision': state.revision + 1,
+  }, where: 'id = 1');
+  await _deskEvent(db, ticket: ticket, event: 'circuit_breaker',
+    reason: reason, now: now, revision: state.revision + 1);
+}
+
 void _deskScope(bool Function() current) {
   if (!current()) throw StateError('Retired local paper desk scope');
 }
@@ -159,21 +171,34 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
     });
   }
 
-  Future<List<DeskPaperDecision>> _deskHistory(bool Function() current) async {
+  Future<List<DeskPaperDecision>> _deskHistory(bool Function() current,
+      {required DeskHistoryCursor? before, required int limit}) async {
     _deskScope(current);
     final db = await _database;
+    if (limit < 1 || limit > 100) throw const FormatException('Invalid ticket page size');
     final rows = await db.query('desk_paper_tickets',
-        orderBy: 'created_at DESC, rowid DESC', limit: 100);
+      where: before == null ? null : '(created_at < ? OR (created_at = ? AND rowid < '
+          '(SELECT rowid FROM desk_paper_tickets WHERE id = ? AND created_at = ?)))',
+      whereArgs: before == null ? null :
+          [before.createdAtMs, before.createdAtMs, before.id, before.createdAtMs],
+      orderBy: 'created_at DESC, rowid DESC', limit: limit);
     _deskScope(current);
     return List.unmodifiable(rows.map(_deskDecision));
   }
 
-  Future<List<DeskPaperAuditEvent>> _deskAudit(bool Function() current) async {
+  Future<List<DeskPaperAuditEvent>> _deskAudit(bool Function() current,
+      {required int? beforeSequence, required int limit}) async {
     _deskScope(current);
-    final rows = await (await _database)
-        .query('desk_paper_events', orderBy: 'seq DESC', limit: 200);
+    if (limit < 1 || limit > 200 || (beforeSequence != null && beforeSequence < 1)) {
+      throw const FormatException('Invalid paper audit page');
+    }
+    final rows = await (await _database).query('desk_paper_events',
+      where: beforeSequence == null ? null : 'seq < ?',
+      whereArgs: beforeSequence == null ? null : [beforeSequence],
+      orderBy: 'seq DESC', limit: limit);
     _deskScope(current);
     return List.unmodifiable(rows.map((row) => (
+          sequence: row['seq'] as int,
           ticketId: row['ticket_id'] as String?,
           event: row['event'] as String,
           reason: row['reason'] as String,
@@ -187,6 +212,7 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
       String id,
       TradeSymbol symbol,
       DeskPaperObservation? observation,
+      Map<String, MarketQuote> marks,
       int Function() clock,
       bool Function() current) async {
     final db = await _database;
@@ -203,8 +229,7 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
           ? DeskPaperReason.halted
           : observation == null || observation.symbol.code != symbol.code
               ? DeskPaperReason.unavailable
-              : deskPaperRisk(observation,
-                  entries: ledger, now: now, halted: false);
+              : await _riskWithVerifiedMarks(txn, observation, ledger, marks, now);
       final accepted = reason == DeskPaperReason.admitted;
       final row = <String, Object?>{
         'id': id,
@@ -229,6 +254,7 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
         },
       };
       await txn.insert('desk_paper_tickets', row);
+      await _latchPaperCircuit(txn, reason, id, now);
       await _deskEvent(txn,
           ticket: id,
           event: 'review',
@@ -244,6 +270,7 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
     String id,
     DeskPaperObservation? order, {
     required DeskPaperObservation original,
+    required Map<String, MarketQuote> marks,
     required int revision,
     required int Function() clock,
     required bool Function() current,
@@ -296,8 +323,7 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
           (order.quote.bid - (saved['bid'] as num)).abs() / firstAsk > .002) {
         reason = DeskPaperReason.marketChanged;
       } else {
-        reason =
-            deskPaperRisk(order, entries: entries, now: now, halted: false);
+        reason = await _riskWithVerifiedMarks(txn, order, entries, marks, now);
       }
       final accepted = reason == DeskPaperReason.admitted;
       final update = <String, Object?>{
@@ -329,6 +355,7 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
       }
       await txn.update('desk_paper_tickets', update,
           where: 'id = ?', whereArgs: [id]);
+      await _latchPaperCircuit(txn, reason, id, now);
       await _deskEvent(txn,
           ticket: id,
           event: 'commit',
