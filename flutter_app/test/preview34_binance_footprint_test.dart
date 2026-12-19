@@ -99,6 +99,161 @@ void main() {
     expect(() => _admit([_fixture.first, _fixture[2]]), throwsFormatException);
   });
 
+  test(
+      'fixed profile sums exact independent witnessed prints, never future or gaps',
+      () {
+    final view = BinanceTradeFootprint.fromSnapshot(_admit(_fixture),
+        intervalMs: 1000, ticksPerLevel: 1);
+    final a = view.tape.addressAt(0, revealedSourceCount: 9)!;
+    final b = view.tape.addressAt(1, revealedSourceCount: 9)!;
+    expect(view.volumeProfile(a, b, revealedSourceCount: 8), isNull);
+    final profile = view.volumeProfile(b, a, revealedSourceCount: 9)!;
+    expect((profile.startUtcMs, profile.endUtcMs, profile.trades),
+        (_base + 1000, _base + 3000, 6));
+    expect(qty(profile.buy), '99999999999999999.57345602');
+    expect(qty(profile.sell), '1.0000000100000000000001');
+    expect(profile.pointOfControl.priceFloor, view.tape.source[5].priceUnits);
+    expect(profile.levels.length, 5);
+    final gapped = BinanceTradeFootprint.fromSnapshot(
+        _admit([
+          for (var i = 0; i < 4; i++)
+            _trade(i, [0, 1000, 3000, 4000][i], 10001, '1', false),
+        ]),
+        intervalMs: 1000,
+        ticksPerLevel: 1);
+    expect(
+        gapped.volumeProfile(gapped.tape.addressAt(0, revealedSourceCount: 4)!,
+            gapped.tape.addressAt(1, revealedSourceCount: 4)!,
+            revealedSourceCount: 4),
+        isNull);
+  });
+
+  testWidgets('Footprint opens exact marked Volume Profile from chart data',
+      (t) async {
+    await t.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final snapshot = _admit([
+      _trade(0, 0, 10001, '99', false),
+      _trade(1, 1000, 10001, '2', false),
+      _trade(2, 1100, 10041, '3', true),
+      _trade(3, 2000, 10001, '4', false),
+      _trade(4, 2100, 10041, '5', true),
+      _trade(5, 3000, 10001, '999', false),
+    ]);
+    const root = Key('footprint-profile-evidence');
+    await t.pumpWidget(RepaintBoundary(
+      key: root,
+      child: MaterialApp(home: Preview34BinanceFootprint(snapshot: snapshot)),
+    ));
+    await t.pumpAndSettle();
+    Future<void> tap(String name) async {
+      final target = find.byKey(Key(name));
+      await t.ensureVisible(target);
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    await tap('footprint-profile-start');
+    await tap('preview34-binance-footprint-interval-0');
+    await tap('footprint-profile-open');
+    expect(find.byKey(const Key('footprint-profile-title')), findsOneWidget);
+    expect(find.text('Buy 6 · Sell 8'), findsOneWidget);
+    expect(find.textContaining('· POC'), findsOneWidget);
+    final output = Platform.environment['TRADELAB_PROFILE_EVIDENCE'];
+    if (output != null) {
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      final bytes = await t.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        image.dispose();
+        return bytes!.buffer.asUint8List();
+      });
+      File(output).writeAsBytesSync(bytes!);
+    }
+  });
+
+  final profilePublic = Platform.environment['TRADELAB_PROFILE_PUBLIC'];
+  testWidgets(
+      'fixed-range Profile matches independent actual public trade totals',
+      (t) async {
+    final trades =
+        jsonDecode(File('$profilePublic/trades.json').readAsStringSync())
+            as List;
+    final receipt = jsonDecode(
+        File('$profilePublic/profile-oracle.json').readAsStringSync()) as Map;
+    final snapshot = BinanceTradeRange.admit(
+      symbol: 'BTCUSDT',
+      exchangeInfo:
+          jsonDecode(File('$profilePublic/exchange.json').readAsStringSync()),
+      individualTrades: trades,
+      cutoffUtcMs: trades.last['time'] as int,
+    );
+    const root = Key('public-footprint-profile');
+    final font = Platform.environment['QUANT_EN_FONT'];
+    if (font != null) {
+      final bytes = File(font).readAsBytesSync();
+      await (FontLoader('FootprintProfileEvidence')
+            ..addFont(Future.value(ByteData.sublistView(bytes))))
+          .load();
+    }
+    await t.binding.setSurfaceSize(const Size(430, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+          theme: preview34Theme(Brightness.dark,
+              fontFamily: font == null ? null : 'FootprintProfileEvidence'),
+          home: Preview34BinanceFootprint(snapshot: snapshot),
+        )));
+    await t.pumpAndSettle();
+    Future<void> tap(String name) async {
+      final target = find.byKey(Key(name));
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+    }
+
+    for (var i = 0; i < (receipt['fromLatest'] as int); i++) {
+      await tap('preview34-binance-footprint-previous');
+    }
+    await tap('footprint-profile-start');
+    for (var i = 0; i < (receipt['steps'] as int); i++) {
+      await tap('preview34-binance-footprint-previous');
+    }
+    await tap('footprint-profile-open');
+    expect(find.byKey(const Key('footprint-profile-title')), findsOneWidget);
+    expect(find.text('Buy ${receipt['buy']} · Sell ${receipt['sell']}'),
+        findsOneWidget);
+    expect(find.text("BINANCE:BTCUSDT · ${receipt['count']} prints"),
+        findsOneWidget);
+    final poc =
+        t.widget<Text>(find.byKey(const Key('footprint-profile-poc-summary')));
+    expect(poc.data, startsWith('POC: ${receipt['poc']} · '));
+    final start = DateTime.fromMillisecondsSinceEpoch(receipt['start'] as int,
+        isUtc: true);
+    final end =
+        DateTime.fromMillisecondsSinceEpoch(receipt['end'] as int, isUtc: true);
+    expect(find.text('${start.toIso8601String()}\n${end.toIso8601String()}'),
+        findsOneWidget);
+    final output = Platform.environment['TRADELAB_PROFILE_EVIDENCE'];
+    if (output != null) {
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      final bytes = await t.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final data =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          return data.buffer
+              .asUint8List(data.offsetInBytes, data.lengthInBytes);
+        } finally {
+          image.dispose();
+        }
+      });
+      File(output).writeAsBytesSync(bytes!);
+    }
+  }, skip: profilePublic == null);
+
   test('closed cumulative delta is exact, projection-scoped and causal', () {
     final snapshot = _admit(_fixture);
     for (final ticks in [1, 20, 1000]) {
@@ -108,8 +263,17 @@ void main() {
       final last = view.tape.addressAt(1, revealedSourceCount: 9)!;
       expect(view.cumulativeDelta(last, revealedSourceCount: 8), isNull);
       final full = view.cumulativeDelta(last, revealedSourceCount: 9)!;
-      expect((full.intervals, full.firstTradeOrdinal, full.lastTradeOrdinal,
-          full.boundaryWitnessOrdinal), (2, 2, 7, 8));
+      expect((
+        full.intervals,
+        full.firstTradeOrdinal,
+        full.lastTradeOrdinal,
+        full.boundaryWitnessOrdinal
+      ), (
+        2,
+        2,
+        7,
+        8
+      ));
       expect(qty(full.delta), '99999999999999998.5734560099999999999999');
       expect(qty(full.buy), '99999999999999999.57345602');
       expect(qty(full.sell), '1.0000000100000000000001');
@@ -399,11 +563,12 @@ void main() {
         if (actual == null) {
           t.view.physicalSize = Size(originalSize.width, 1050);
           await t.pumpAndSettle();
-          final readout = find.byKey(
-              const Key('preview34-binance-footprint-cumulative'));
+          final readout =
+              find.byKey(const Key('preview34-binance-footprint-cumulative'));
           await t.ensureVisible(readout);
           await t.pumpAndSettle();
-          expect(t.getRect(find.byKey(root)).contains(t.getCenter(readout)), isTrue);
+          expect(t.getRect(find.byKey(root)).contains(t.getCenter(readout)),
+              isTrue);
         }
         final boundary =
             t.renderObject<RenderRepaintBoundary>(find.byKey(root));
@@ -431,10 +596,11 @@ void main() {
       Finder key(String suffix) =>
           find.byKey(Key('preview34-binance-footprint-$suffix'));
       for (final duration in [250, 500, 1000]) {
-        final label = find.descendant(of: key('duration-$duration'),
-            matching: find.byType(RichText));
+        final label = find.descendant(
+            of: key('duration-$duration'), matching: find.byType(RichText));
         expect(t.renderObject<RenderParagraph>(label.first).didExceedMaxLines,
-            isFalse, reason: 'Duration must remain readable at 320 dp ($code)');
+            isFalse,
+            reason: 'Duration must remain readable at 320 dp ($code)');
       }
       final timeline = key('timeline');
       final view = t.widget<ListView>(timeline);
@@ -488,8 +654,8 @@ void main() {
       _trade(3, 4000, 10001, '0.7', false),
       _trade(4, 5000, 10001, '888', false),
     ]);
-    await t.pumpWidget(MaterialApp(
-        home: Preview34BinanceFootprint(snapshot: snapshot)));
+    await t.pumpWidget(
+        MaterialApp(home: Preview34BinanceFootprint(snapshot: snapshot)));
     await t.pumpAndSettle();
     final cumulative =
         find.byKey(const Key('preview34-binance-footprint-cumulative'));
@@ -499,7 +665,8 @@ void main() {
         'Contiguous cumulative Δ: 0.5 · intervals: 2 · from #1002');
     expect(t.widget<Text>(reset).data,
         'Restarted after a gap in witnessed intervals.');
-    final first = find.byKey(const Key('preview34-binance-footprint-interval-0'));
+    final first =
+        find.byKey(const Key('preview34-binance-footprint-interval-0'));
     await t.tap(first);
     await t.pumpAndSettle();
     expect(t.widget<Text>(cumulative).data,
@@ -522,12 +689,13 @@ void main() {
       await t.tap(target);
       await t.pumpAndSettle();
     }
+
     String witness() => t.widget<Text>(footprint('witness')).data!;
     await tap('duration-250');
     final narrow = BinanceTradeFootprint.fromSnapshot(snapshot,
         intervalMs: 250, ticksPerLevel: 20);
-    final target = narrow.tape.events
-        .indexWhere((bar) => bar.startUtcMs == _base + 1750);
+    final target =
+        narrow.tape.events.indexWhere((bar) => bar.startUtcMs == _base + 1750);
     expect(target, greaterThanOrEqualTo(0));
     await tap('interval-$target');
     expect(witness(), contains('#1004–1005'));
@@ -636,8 +804,9 @@ void main() {
       }
       final sdk = Platform.environment['FLUTTER_ROOT'];
       final icons = Platform.environment['EVIDENCE_ICONS'] ??
-          (sdk == null ? null :
-            '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+          (sdk == null
+              ? null
+              : '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
       if (icons != null) {
         final bytes = File(icons).readAsBytesSync();
         await (FontLoader('MaterialIcons')
@@ -740,7 +909,10 @@ void main() {
       expect(surfaceRect.contains(witnessRect.center), isTrue);
       final scroll = Scrollable.maybeOf(t.element(witness));
       if (scroll != null) {
-        expect(t.getRect(find.byWidget(scroll.widget)).contains(witnessRect.center),
+        expect(
+            t
+                .getRect(find.byWidget(scroll.widget))
+                .contains(witnessRect.center),
             isTrue);
       }
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
@@ -758,7 +930,8 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    if (intervalEvidence != null) expect(events.length, greaterThanOrEqualTo(2));
+    if (intervalEvidence != null)
+      expect(events.length, greaterThanOrEqualTo(2));
     await captureInterval('latest');
     if (events.length >= 2) {
       final previous = find.byKey(
@@ -785,7 +958,9 @@ void main() {
     if (intervalEvidence != null) {
       File('$intervalEvidence/evidence.json').writeAsStringSync(jsonEncode({
         'renderer': 'Flutter widget on Linux',
-        'trades': public == null ? 'synthetic_test_fixture' : 'offline_public_snapshot',
+        'trades': public == null
+            ? 'synthetic_test_fixture'
+            : 'offline_public_snapshot',
         'android_verified': false,
         'device_or_reference_parity': false,
         'route': 'actual_inline_volume_footprint',
@@ -793,7 +968,8 @@ void main() {
         'interval_ms': 1000,
         'right_witness_ids': {
           'latest': snapshot.trades[latest.boundaryWitnessOrdinal].id,
-          'previous': snapshot.trades[events[events.length - 2].boundaryWitnessOrdinal].id,
+          'previous': snapshot
+              .trades[events[events.length - 2].boundaryWitnessOrdinal].id,
         },
       }));
     }
@@ -926,16 +1102,23 @@ void main() {
       expect(t.widget<Text>(count).data,
           startsWith('${selectedPrints.length} actual trades'));
       expect(
-          t.widget<Text>(find.byKey(
-              const Key('preview34-footprint-band-side-volume'))).data,
+          t
+              .widget<Text>(
+                  find.byKey(const Key('preview34-footprint-band-side-volume')))
+              .data,
           startsWith('Base volume: ${qty(amount)}'));
-      final notional = find.byKey(const Key('preview34-footprint-band-side-notional'));
+      final notional =
+          find.byKey(const Key('preview34-footprint-band-side-notional'));
       if (selectedPrints.isNotEmpty && snapshot.assets?.quote != null) {
-        final sum = selectedPrints.fold(BigInt.zero, (acc, trade) =>
-          acc + BigInt.from(trade.priceUnits) *
-            BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity));
+        final sum = selectedPrints.fold(
+            BigInt.zero,
+            (acc, trade) =>
+                acc +
+                BigInt.from(trade.priceUnits) *
+                    BinanceSpotBaseQuantity.fromAdmittedDecimal(
+                        trade.quantity));
         expect(t.widget<Text>(notional).data,
-          'Observed traded notional: ${BinanceSpotQuoteNotional.label(sum)} ${snapshot.assets!.quote}');
+            'Observed traded notional: ${BinanceSpotQuoteNotional.label(sum)} ${snapshot.assets!.quote}');
       } else {
         expect(notional, findsNothing);
       }
@@ -943,12 +1126,13 @@ void main() {
         expect(find.byKey(const Key('preview34-footprint-band-side-empty')),
             findsOneWidget);
       } else {
-        expect(find.byKey(Key(
-            'preview34-footprint-band-trade-${selectedPrints.first.id}')),
+        expect(
+            find.byKey(Key(
+                'preview34-footprint-band-trade-${selectedPrints.first.id}')),
             findsOneWidget);
       }
-      for (final opposite in prints.where(
-          (trade) => trade.buyerMaker != expectedSide)) {
+      for (final opposite
+          in prints.where((trade) => trade.buyerMaker != expectedSide)) {
         expect(find.byKey(Key('preview34-footprint-band-trade-${opposite.id}')),
             findsNothing);
       }

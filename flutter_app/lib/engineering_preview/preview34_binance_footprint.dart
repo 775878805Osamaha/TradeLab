@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/binance_trade_footprint.dart';
 import '../data/binance_trade_range.dart';
 import '../data/binance_witnessed_trade_intervals.dart';
+import '../data/causal_market_event_tape.dart';
 import 'preview34_ui.dart';
 
 class Preview34BinanceFootprint extends StatefulWidget {
@@ -33,6 +34,9 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   final _awayFromLatest = ValueNotifier(false);
   int _width = 20, _duration = 1000, _selected = -1;
   int? _anchorTrade;
+  MarketEventAddress? _profileStart;
+  int? _profileStartUtc;
+  bool _profileGap = false;
   FootprintInterval? get _selection =>
       _selected < 0 ? null : _model.tape.events.elementAtOrNull(_selected);
   bool _invalid = false;
@@ -92,19 +96,22 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   void _selectWitnessedInterval(int index, {bool center = false}) {
     final data = _model;
     final events = data.tape.events;
-    if (index < 0 || index >= events.length ||
+    if (index < 0 ||
+        index >= events.length ||
         data.tape.addressAt(index,
-            revealedSourceCount: data.tape.source.length) == null) return;
+                revealedSourceCount: data.tape.source.length) ==
+            null) return;
     setState(() {
       _selected = index;
+      _profileGap = false;
       _anchorTrade = events[index].lastTradeOrdinal;
     });
     if (_rows.hasClients) _rows.jumpTo(0);
     if (center && _times.hasClients) {
       final viewport = _times.position;
       final unit = _duration < 1000 ? 99.0 : 80.0;
-      final offset = (events.length - index - .5) * unit -
-          viewport.viewportDimension / 2;
+      final offset =
+          (events.length - index - .5) * unit - viewport.viewportDimension / 2;
       _times.jumpTo(offset.clamp(0.0, viewport.maxScrollExtent));
     }
   }
@@ -114,6 +121,9 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
       final data = BinanceTradeFootprint.fromSnapshot(widget.snapshot,
           intervalMs: interval, ticksPerLevel: ticks);
       _model = data;
+      _profileStart = null;
+      _profileStartUtc = null;
+      _profileGap = false;
       final anchor = _anchorTrade;
       final events = data.tape.events;
       final index = anchor == null
@@ -127,7 +137,9 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
       _width = ticks;
       _invalid = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !identical(_model, data) || _selected != index ||
+        if (!mounted ||
+            !identical(_model, data) ||
+            _selected != index ||
             !_times.hasClients) {
           return;
         }
@@ -163,8 +175,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   String _v(BigInt amount) => BinanceTradeFootprint.quantityLabel(amount);
 
   void _focusPointOfControl(FootprintInterval interval) {
-    if (!_rows.hasClients ||
-        !identical(_selection, interval)) {
+    if (!_rows.hasClients || !identical(_selection, interval)) {
       return;
     }
     final poc = interval.pointOfControl;
@@ -222,6 +233,133 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     }
   }
 
+  void _openVolumeProfile(MarketEventAddress end) {
+    final start = _profileStart;
+    if (start == null) return;
+    final profile = _model.volumeProfile(start, end,
+        revealedSourceCount: _model.tape.source.length);
+    if (profile == null) {
+      setState(() => _profileGap = true);
+      return;
+    }
+    final snapshot = widget.snapshot;
+    String quantity(BigInt value) => BinanceTradeFootprint.quantityLabel(value);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        final palette = PreviewPalette.of(context);
+        String l(String ar, String en) => previewLabel(context, ar, en);
+        final maximum =
+            profile.pointOfControl.buy + profile.pointOfControl.sell;
+        double width(BigInt units) =>
+            (units * BigInt.from(10000) ~/ maximum).toDouble() / 10000;
+        final start =
+            DateTime.fromMillisecondsSinceEpoch(profile.startUtcMs, isUtc: true)
+                .toIso8601String();
+        final end =
+            DateTime.fromMillisecondsSinceEpoch(profile.endUtcMs, isUtc: true)
+                .toIso8601String();
+        return FractionallySizedBox(
+          heightFactor: .78,
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                      l('بروفايل الحجم لنطاق ثابت',
+                          'Fixed-range Volume Profile'),
+                      key: const Key('footprint-profile-title'),
+                      style: TextStyle(
+                          color: palette.ink,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700)),
+                  Text(
+                      'BINANCE:${snapshot.symbol} · ${profile.trades} '
+                      '${l('صفقة', 'prints')}',
+                      textDirection: TextDirection.ltr),
+                  Text('$start\n$end',
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(color: palette.muted, fontSize: 12)),
+                  Text(
+                      l('شراء ${quantity(profile.buy)} · بيع ${quantity(profile.sell)}',
+                          'Buy ${quantity(profile.buy)} · Sell ${quantity(profile.sell)}'),
+                      key: const Key('footprint-profile-totals')),
+                  Text(
+                    '${l('نقطة التحكم', 'POC')}: ${snapshot.formatPrice(profile.pointOfControl.priceFloor)}'
+                    ' · ${quantity(maximum)}',
+                    key: const Key('footprint-profile-poc-summary'),
+                    style: TextStyle(color: palette.accent, fontWeight: FontWeight.w600),
+                  ),
+                  Text(
+                      l('الكميات الفعلية للأصل · لا تقدير من الشموع',
+                          'Actual base-asset volume · no candle estimates'),
+                      style: TextStyle(color: palette.muted, fontSize: 12)),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: profile.levels.length,
+                      itemBuilder: (context, index) {
+                        final level = profile.levels[index];
+                        final low = snapshot.formatPrice(level.priceFloor);
+                        final high = snapshot.formatPrice(level.priceCeiling);
+                        final poc = level == profile.pointOfControl;
+                        return Padding(
+                          key: Key(
+                              'footprint-profile-level-${level.priceFloor}'),
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                  '${low == high ? low : '$low–$high'}'
+                                  '${poc ? ' · POC' : ''}',
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                      color: palette.ink,
+                                      fontWeight:
+                                          poc ? FontWeight.w700 : null)),
+                              LayoutBuilder(builder: (context, constraints) {
+                                return Row(
+                                  textDirection: TextDirection.ltr,
+                                  children: [
+                                    SizedBox(
+                                        width: constraints.maxWidth *
+                                            width(level.sell),
+                                        height: 7,
+                                        child: const ColoredBox(
+                                            color: Color(0xfff23645))),
+                                    SizedBox(
+                                        width: constraints.maxWidth *
+                                            width(level.buy),
+                                        height: 7,
+                                        child: const ColoredBox(
+                                            color: Color(0xff089981))),
+                                  ],
+                                );
+                              }),
+                              Text(
+                                  l('شراء ${quantity(level.buy)} · بيع ${quantity(level.sell)}',
+                                      'Buy ${quantity(level.buy)} · Sell ${quantity(level.sell)}'),
+                                  style: TextStyle(
+                                      color: palette.muted, fontSize: 12)),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -235,7 +373,8 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
         tape.addressAt(_selected, revealedSourceCount: revealed);
     final cumulative = selectedAddress == null
         ? null
-        : _model.cumulativeDelta(selectedAddress, revealedSourceCount: revealed);
+        : _model.cumulativeDelta(selectedAddress,
+            revealedSourceCount: revealed);
     final levels = selected?.levels ?? const <FootprintLevel>[];
     final control = selected?.pointOfControl;
     final imbalances = _showImbalances && selected != null
@@ -305,17 +444,16 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
               for (final duration in BinanceTradeFootprint.supportedIntervals)
                 IntrinsicWidth(
                     child: PreviewAction(
-                      key:
-                          Key('preview34-binance-footprint-duration-$duration'),
-                      label: duration < 1000
-                          ? l('$duration ملث', '${duration}ms')
-                          : l('${duration ~/ 1000} ث', '${duration ~/ 1000}s'),
-                      showLabel: true,
-                      horizontalPadding: 3,
-                      selected: _duration == duration,
-                      onPressed: () =>
-                          setState(() => _selectProjection(duration, _width)),
-                    )),
+                  key: Key('preview34-binance-footprint-duration-$duration'),
+                  label: duration < 1000
+                      ? l('$duration ملث', '${duration}ms')
+                      : l('${duration ~/ 1000} ث', '${duration ~/ 1000}s'),
+                  showLabel: true,
+                  horizontalPadding: 3,
+                  selected: _duration == duration,
+                  onPressed: () =>
+                      setState(() => _selectProjection(duration, _width)),
+                )),
             ]),
             Row(children: [
               Expanded(
@@ -357,6 +495,39 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                     '${events.length} witnessed intervals · ${snapshot.trades.length} snapshot trades'),
                 key: const Key('preview34-binance-footprint-coverage'),
                 style: TextStyle(color: palette.muted, fontSize: 12)),
+            if (selectedAddress != null) ...[
+              Wrap(spacing: 8, children: [
+                PreviewAction(
+                  key: const Key('footprint-profile-start'),
+                  label: l('تثبيت بداية النطاق', 'Mark range start'),
+                  icon: Icons.flag_outlined,
+                  showLabel: true,
+                  onPressed: () => setState(() {
+                    _profileStart = selectedAddress;
+                    _profileStartUtc = selected!.startUtcMs;
+                    _profileGap = false;
+                  }),
+                ),
+                if (_profileStart != null)
+                  PreviewAction(
+                    key: const Key('footprint-profile-open'),
+                    label: l('عرض بروفايل الحجم', 'Open Volume Profile'),
+                    icon: Icons.bar_chart,
+                    showLabel: true,
+                    onPressed: () => _openVolumeProfile(selectedAddress),
+                  ),
+              ]),
+              if (_profileStartUtc case final utc?)
+                Text(
+                    l('بداية النطاق: ${_time(utc)} · اختر الطرف الآخر',
+                        'Marked: ${_time(utc)} · select the other endpoint'),
+                    style: TextStyle(color: palette.muted, fontSize: 12)),
+              if (_profileGap)
+                Text(
+                    l('النطاق غير متصل؛ لم تُحتسب فترات مفقودة.',
+                        'The range is not contiguous; missing intervals are not estimated.'),
+                    key: const Key('footprint-profile-gap')),
+            ],
             if (events.isEmpty)
               Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),
@@ -391,7 +562,8 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                                     visibleLabel: _time(event.startUtcMs),
                                     showLabel: true,
                                     selected: i == _selected,
-                                    onPressed: () => _selectWitnessedInterval(i),
+                                    onPressed: () =>
+                                        _selectWitnessedInterval(i),
                                   ));
                             },
                           ))),
@@ -413,16 +585,19 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
               Text(
                 l('الصفقة المحددة خارج الفترات المثبتة لهذه المدة.',
                     'The selected trade is outside witnessed intervals at this duration.'),
-                key: const Key('preview34-binance-footprint-anchor-unavailable'),
+                key:
+                    const Key('preview34-binance-footprint-anchor-unavailable'),
               ),
             if (selected != null) ...[
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                 PreviewAction(
                   key: const Key('preview34-binance-footprint-previous'),
-                  label: l('الفترة المثبتة السابقة', 'Previous witnessed interval'),
+                  label: l(
+                      'الفترة المثبتة السابقة', 'Previous witnessed interval'),
                   icon: Icons.skip_previous,
                   onPressed: _selected > 0
-                      ? () => _selectWitnessedInterval(_selected - 1, center: true)
+                      ? () =>
+                          _selectWitnessedInterval(_selected - 1, center: true)
                       : null,
                 ),
                 PreviewAction(
@@ -430,7 +605,8 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                   label: l('الفترة المثبتة التالية', 'Next witnessed interval'),
                   icon: Icons.skip_next,
                   onPressed: _selected + 1 < events.length
-                      ? () => _selectWitnessedInterval(_selected + 1, center: true)
+                      ? () =>
+                          _selectWitnessedInterval(_selected + 1, center: true)
                       : null,
                 ),
               ]),
@@ -726,7 +902,8 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                 Text(
                     l('بداية جديدة بعد فجوة في الفترات المرصودة.',
                         'Restarted after a gap in witnessed intervals.'),
-                    key: const Key('preview34-binance-footprint-cumulative-reset'),
+                    key: const Key(
+                        'preview34-binance-footprint-cumulative-reset'),
                     style: TextStyle(color: palette.muted, fontSize: 11)),
               Text(
                   l('صفقات #${snapshot.trades[selected.firstTradeOrdinal].id}–${snapshot.trades[selected.lastTradeOrdinal].id} · شاهد الإغلاق #${snapshot.trades[selected.boundaryWitnessOrdinal].id}',
@@ -841,7 +1018,8 @@ class _FootprintBandRouteState extends State<_FootprintBandRoute> {
                   key: const Key('preview34-footprint-band-back'),
                   label: l('عودة لبصمة الحجم', 'Back to footprint'),
                   icon: Icons.arrow_back,
-                  onPressed: widget.inlineExit ?? () => Navigator.of(context).pop(),
+                  onPressed:
+                      widget.inlineExit ?? () => Navigator.of(context).pop(),
                 ),
               ]),
           Padding(
@@ -868,7 +1046,8 @@ class _FootprintBandRouteState extends State<_FootprintBandRoute> {
                     ])
                       Expanded(
                         child: PreviewAction(
-                          key: Key('preview34-footprint-band-side-${side.name}'),
+                          key:
+                              Key('preview34-footprint-band-side-${side.name}'),
                           label: l(ar, en),
                           showLabel: true,
                           tabIndicator: true,
@@ -889,50 +1068,54 @@ class _FootprintBandRouteState extends State<_FootprintBandRoute> {
               )),
           Expanded(
               child: trades.isEmpty
-                  ? Center(child: Text(
-                      l('لا توجد صفقات لهذه الجهة في النطاق المثبت.',
-                          'No trades on this side in the witnessed band.'),
-                      key: const Key('preview34-footprint-band-side-empty')))
+                  ? Center(
+                      child: Text(
+                          l('لا توجد صفقات لهذه الجهة في النطاق المثبت.',
+                              'No trades on this side in the witnessed band.'),
+                          key:
+                              const Key('preview34-footprint-band-side-empty')))
                   : ListView.builder(
-            controller: _list,
-            key: const Key('preview34-footprint-band-prints'),
-            itemCount: trades.length,
-            itemBuilder: (context, i) {
-              final trade = trades[i];
-              return DecoratedBox(
-                key: Key('preview34-footprint-band-trade-${trade.id}'),
-                decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: palette.line))),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text('#${trade.id} · ${trade.price}',
-                            textDirection: TextDirection.ltr,
-                            style: TextStyle(
-                                color: palette.ink,
-                                fontWeight: FontWeight.w700)),
-                        Text(
-                            l('كمية الأصل: ${trade.quantity}',
-                                'Base quantity: ${trade.quantity}'),
-                            style: TextStyle(color: palette.ink)),
-                        Text(_utc(trade.utcMs),
-                            textDirection: TextDirection.ltr,
-                            style:
-                                TextStyle(color: palette.muted, fontSize: 11)),
-                        Text(
-                            trade.buyerMaker
-                                ? l('بيع مبادر', 'Aggressor sell')
-                                : l('شراء مبادر', 'Aggressor buy'),
-                            style:
-                                TextStyle(color: palette.muted, fontSize: 12)),
-                      ]),
-                ),
-              );
-            },
-          )),
+                      controller: _list,
+                      key: const Key('preview34-footprint-band-prints'),
+                      itemCount: trades.length,
+                      itemBuilder: (context, i) {
+                        final trade = trades[i];
+                        return DecoratedBox(
+                          key:
+                              Key('preview34-footprint-band-trade-${trade.id}'),
+                          decoration: BoxDecoration(
+                              border: Border(
+                                  bottom: BorderSide(color: palette.line))),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text('#${trade.id} · ${trade.price}',
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                          color: palette.ink,
+                                          fontWeight: FontWeight.w700)),
+                                  Text(
+                                      l('كمية الأصل: ${trade.quantity}',
+                                          'Base quantity: ${trade.quantity}'),
+                                      style: TextStyle(color: palette.ink)),
+                                  Text(_utc(trade.utcMs),
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                          color: palette.muted, fontSize: 11)),
+                                  Text(
+                                      trade.buyerMaker
+                                          ? l('بيع مبادر', 'Aggressor sell')
+                                          : l('شراء مبادر', 'Aggressor buy'),
+                                      style: TextStyle(
+                                          color: palette.muted, fontSize: 12)),
+                                ]),
+                          ),
+                        );
+                      },
+                    )),
         ],
       )),
     );

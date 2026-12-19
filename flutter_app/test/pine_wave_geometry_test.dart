@@ -61,6 +61,38 @@ void main() {
     }
   });
 
+  test('offscreen wave corner cannot steal hit; clipped legs remain selectable',
+      () {
+    const tape = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    const view = ChartViewport(barWidth: 25, rightMarginBars: 0);
+    const pane = Size(100, 100);
+    const priceScale = ChartPriceScale(0, 100, 100);
+    const hidden = PineWitnessTrend(
+      (openUtcMs: 6, price: 92.0),
+      (openUtcMs: 8, price: 142.0),
+      kind: PineWitnessDrawingKind.elliottCorrection,
+      extraPathAnchors: [
+        (openUtcMs: 9, price: 146.0),
+        (openUtcMs: 10, price: 147.0)
+      ],
+    );
+    PineWaveGeometry project(PineWitnessTrend drawing) =>
+        PineWaveGeometry.project(drawing, tape, view, priceScale, pane)!;
+
+    final offscreen = project(hidden);
+    expect(offscreen.legs, hasLength(3)); // original controls are preserved
+    expect(offscreen.visible, isFalse);
+    expect(offscreen.hit(const Offset(1, 1), 2), isFalse);
+
+    final crossing =
+        project(hidden.copyWith(first: (openUtcMs: 6, price: 50.0)));
+    expect(crossing.visibleLegs, hasLength(1));
+    final (start, end) = crossing.visibleLegs.single;
+    expect(start.dx, closeTo(0, 1e-9));
+    expect(end.dy, closeTo(0, 1e-9));
+    expect(crossing.hit(Offset.lerp(start, end, .5)!, 2), isTrue);
+  });
+
   test(
       'v1 persists exact manual anchors and labels, rejects missing, reordered or future controls',
       () {

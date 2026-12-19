@@ -11,6 +11,8 @@ class TradeSymbol {
     this.brokerCategory,
     this.brokerAssetClass,
     this.spotCatalogAdmitted = false,
+    this.spotPriceDigits,
+    this.spotQuantityDigits,
   });
 
   final String code;
@@ -20,6 +22,8 @@ class TradeSymbol {
   final String? brokerCategory;
   final String? brokerAssetClass;
   final bool spotCatalogAdmitted;
+  // Optional display-only metadata from this public market's exchangeInfo.
+  final int? spotPriceDigits, spotQuantityDigits;
 
   bool get admittedPublicSpotFeed => source == TradeSource.binance &&
       kind == InstrumentKind.crypto &&

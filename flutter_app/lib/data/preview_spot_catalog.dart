@@ -74,6 +74,28 @@ final class PreviewSpotCatalog {
     return List.unmodifiable(sorted);
   }
 
+  static final _decimal = RegExp(r'^[0-9]{1,16}(?:\.[0-9]{1,16})?$');
+
+  // PRICE_FILTER and LOT_SIZE describe increments, not binary doubles
+  // or the provider's often padded asset-precision counters.
+  static int? _incrementDigits(Object? raw, String type, String step) {
+    if (raw is! List || raw.length > 64) return null;
+    final matches = raw.whereType<Map<String, dynamic>>()
+        .where((row) => row['filterType'] == type);
+    if (matches.length != 1) return null;
+    final token = matches.single[step];
+    if (token is! String || !_decimal.hasMatch(token) ||
+        token.codeUnits.every((c) => c == 46 || c == 48)) return null;
+    final point = token.indexOf('.');
+    if (point < 0) return 0;
+    var last = token.length - 1;
+    while (last > point && token.codeUnitAt(last) == 48) {
+      last--;
+    }
+    final digits = last - point;
+    return digits <= 12 ? digits : null;
+  }
+
   static TradeSymbol? _admit(Object? row) {
     if (row is! Map<String, dynamic> ||
         row['status'] != 'TRADING' ||
@@ -98,6 +120,8 @@ final class PreviewSpotCatalog {
       InstrumentKind.crypto,
       TradeSource.binance,
       spotCatalogAdmitted: true,
+      spotPriceDigits: _incrementDigits(row['filters'], 'PRICE_FILTER', 'tickSize'),
+      spotQuantityDigits: _incrementDigits(row['filters'], 'LOT_SIZE', 'stepSize'),
     );
   }
 

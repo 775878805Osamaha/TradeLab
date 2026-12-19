@@ -4,10 +4,11 @@ typedef PineGannPath = ({String label, List<PinePriceChannelStroke> strokes});
 
 /// Calibrated price per revealed candle, independent of pan, zoom or log y.
 final class PineGannGeometry {
-  const PineGannGeometry(this.pricePerBar, this.paths, this.bands);
+  const PineGannGeometry._(this.pricePerBar, this.paths, this.bands, this.clip);
   final double pricePerBar;
   final List<PineGannPath> paths;
   final List<List<Offset>> bands;
+  final Rect clip;
 
   static const boxLevels = [0.0, .25, .382, .5, .618, .75, 1.0];
   static const fanAngles = [
@@ -41,9 +42,17 @@ final class PineGannGeometry {
   bool get visible =>
       paths.any((p) => p.strokes.isNotEmpty) || bands.isNotEmpty;
   bool hit(Offset point) {
-    if (!point.isFinite) return false;
+    if (!point.isFinite ||
+        clip.isEmpty ||
+        point.dx < clip.left ||
+        point.dx > clip.right ||
+        point.dy < clip.top ||
+        point.dy > clip.bottom) {
+      return false;
+    }
     if (paths.any((p) => p.strokes.any((segment) =>
-        PineWitnessTrend.distanceToSegment(point, segment.$1, segment.$2) <= 6))) {
+        PineWitnessTrend.distanceToSegment(point, segment.$1, segment.$2) <=
+        6))) {
       return true;
     }
     // Bands are present only when fill is enabled. Test the same clipped
@@ -137,6 +146,7 @@ final class PineGannGeometry {
       }
     }
 
+    var hitClip = clip;
     final mask = drawing.gannMask;
     if (drawing.kind == PineWitnessDrawingKind.gannBox) {
       for (final r in boxLevels) {
@@ -192,6 +202,14 @@ final class PineGannGeometry {
           index: dx > 0 ? times.length - 1 : 0,
           candleCount: times.length,
           plotWidth: plot.width);
+      final origin = viewport.chartX(
+          index: dx > 0 ? 0 : times.length - 1,
+          candleCount: times.length,
+          plotWidth: plot.width);
+      // Paint stops at the last revealed candle center. The selection halo
+      // must not extend into unpainted space beyond either end of the tape.
+      hitClip = clip.intersect(Rect.fromLTRB(
+          math.min(origin, edge), 0, math.max(origin, edge), plot.height));
       final baseSlope = (end - start) / dx;
       final active = <double>[];
       for (final (slot, (price, time)) in fanAngles.indexed) {
@@ -229,7 +247,7 @@ final class PineGannGeometry {
         }
       }
     }
-    return PineGannGeometry(
-        slope, List.unmodifiable(paths), List.unmodifiable(bands));
+    return PineGannGeometry._(
+        slope, List.unmodifiable(paths), List.unmodifiable(bands), hitClip);
   }
 }

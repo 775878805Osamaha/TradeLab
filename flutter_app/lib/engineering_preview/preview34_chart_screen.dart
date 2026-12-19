@@ -37,6 +37,7 @@ import 'preview34_session.dart';
 import 'preview34_closed_candles.dart' show Preview34ClosedCandles, preview34Timeframes;
 import 'preview34_closed_bar_replay.dart';
 import 'preview34_timeframe_favorites.dart';
+import 'preview34_chart_style_memory.dart';
 import 'preview34_chart_interval_memory.dart';
 import 'preview34_history_window.dart';
 import 'preview34_history_jump.dart';
@@ -353,7 +354,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           _marketIssue == null && !_loading && !_fullSynthetic &&
           _deepReplay == null && _replay == null && _privatePreview == null &&
           _canKeepRawSpot(_fixture);
-      if (!sameSpot) unawaited(_selectSymbol(requested));
+      if (!sameSpot) {
+        unawaited(_selectSymbol(requested));
+      } else if (requested.spotCatalogAdmitted &&
+          (_symbol.spotPriceDigits != requested.spotPriceDigits ||
+          _symbol.spotQuantityDigits != requested.spotQuantityDigits)) {
+        // A newly admitted catalogue row may refine labels for this same
+        // source. Do not refetch candles or reset the viewport just for that.
+        setState(() => _symbol = requested);
+      }
     });
     // The parent clears its notifier after each intent. Do not re-read the
     // value here, and don't dispatch multiple choices from the same frame.
@@ -1091,9 +1100,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final changed = await showPreviewPanel<Preview34IndicatorChanges>(
       context,
       previewLabel(context, 'إدارة المؤشرات', 'Manage indicators'),
-      Preview34ActiveIndicators(workspace: workspace, height: _studyHeight),
+      Preview34ActiveIndicators(workspace: workspace, height: _studyHeight,
+          pinnedActions: true),
+      fitContent: true,
+      bodyOwnsScroll: true,
     );
     if (changed == null ||
+        !widget.active ||
         !_current(stamp) ||
         _saving ||
         !identical(_workspace, workspace) ||
@@ -1817,13 +1830,6 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     await _market(requested: symbol, selectedInterval: result, rememberInterval: remember);
   }
 
-  static const _priceStyles = [
-    ChartKind.bars, ChartKind.candles, ChartKind.hollowCandles,
-    ChartKind.line, ChartKind.markedLine, ChartKind.steppedLine,
-    ChartKind.area, ChartKind.hlcArea, ChartKind.baseline,
-    ChartKind.columns, ChartKind.highLow, ChartKind.heikinAshi,
-  ];
-
   String _priceStyleLabel(BuildContext context, ChartKind kind) => previewLabel(
     context,
     switch (kind) {
@@ -1867,7 +1873,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             final columns = bounds.maxWidth >= (scaled > 17 ? 360 : 284) ? 3 : 2;
             final width = (bounds.maxWidth - 6 * (columns - 1)) / columns;
             return Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final style in _priceStyles)
+              for (final style in preview34PriceStyles)
                 SizedBox(width: width, child: _PriceStyleTile(
                   key: Key('preview34-type-${style.name}'),
                   kind: style,
@@ -1877,90 +1883,74 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 )),
             ]);
           }),
-          if (_rangeAvailable) ...[
-            const SizedBox(height: 8),
-            _PriceStyleTile(
-              key: const Key('preview34-type-range'),
-              kind: ChartKind.range,
-              label: previewLabel(panel, 'المدى · جلب صفقات Binance',
-                  'Range · load Binance trades'),
-              selected: false,
-              onTap: () => Navigator.pop(panel, ChartKind.range),
-            ),
-            const SizedBox(height: 6),
-            _PriceStyleTile(
-              key: const Key('preview34-type-renko'),
-              kind: ChartKind.renko,
-              label: previewLabel(panel, 'رينكو التقليدي · جلب صفقات Binance',
-                  'Traditional Renko · load Binance trades'),
-              selected: false,
-              onTap: () => Navigator.pop(panel, ChartKind.renko),
-            ),
-            const SizedBox(height: 6),
-            _PriceStyleTile(
-              key: const Key('preview34-type-volumeFootprint'),
-              kind: ChartKind.volumeFootprint,
-              label: previewLabel(panel, 'بصمة الحجم · جلب صفقات Binance',
-                  'Volume Footprint · load Binance trades'),
-              selected: false,
-              onTap: () => Navigator.pop(panel, ChartKind.volumeFootprint),
-            ),
-            const SizedBox(height: 6),
-            _PriceStyleTile(
-              key: const Key('preview34-type-volumeCandles'),
-              kind: ChartKind.volumeCandles,
-              label: previewLabel(panel, 'شموع الحجم · جلب صفقات Binance',
-                  'Volume Candles · load Binance trades'),
-              selected: false,
-              onTap: () => Navigator.pop(panel, ChartKind.volumeCandles),
-            ),
-          ],
-          if (_tpoAvailable) ...[
-            const SizedBox(height: 6),
+          const SizedBox(height: 12),
+          _ChartActionsSection(
+            label: previewLabel(panel, 'عرض مشتق من الصفقات', 'Trade-derived charts'),
+          ),
+          if (_rangeAvailable)
+            for (final (kind, ar, en) in const [
+              (ChartKind.range, 'المدى', 'Range'),
+              (ChartKind.renko, 'رينكو التقليدي', 'Traditional Renko'),
+              (ChartKind.volumeFootprint, 'بصمة الحجم والبروفايل', 'Volume Footprint & Profile'),
+              (ChartKind.volumeCandles, 'شموع الحجم', 'Volume Candles'),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _PriceStyleTile(
+                  key: Key('preview34-type-${kind.name}'),
+                  kind: kind,
+                  label: previewLabel(panel, ar, en),
+                  detail: previewLabel(panel, 'يتطلب صفقات Binance الموثّقة',
+                      'Requires witnessed Binance trades'),
+                  selected: false,
+                  onTap: () => Navigator.pop(panel, kind),
+                ),
+              )
+          else
+            _chartTypeSourceNote(panel,
+                'هذه الأنواع تحتاج صفقات Binance المؤهلة في الشارت الحالي، ولا تُحسب من OHLC وحدها.',
+                'These views require eligible Binance trades in the current chart, not OHLC alone.'),
+          if (_tpoAvailable)
             _PriceStyleTile(
               key: const Key('preview34-type-timePriceOpportunity'),
               kind: ChartKind.timePriceOpportunity,
-              label: previewLabel(panel, 'فرصة السعر الزمني · اختبار ETHUSDT',
-                  'Time Price Opportunity · ETHUSDT pilot'),
+              label: previewLabel(panel, 'فرصة السعر الزمني', 'Time Price Opportunity'),
+              detail: previewLabel(panel, 'اختبار ETHUSDT', 'ETHUSDT pilot'),
               selected: false,
               onTap: () => Navigator.pop(panel, ChartKind.timePriceOpportunity),
             ),
-          ],
-          if (_lineBreakAvailable) ...[
-            const SizedBox(height: 8),
-            _PriceStyleTile(
-              key: const Key('preview34-type-lineBreak'),
-              kind: ChartKind.lineBreak,
-              label: previewLabel(panel, 'كسر الخط · للعرض فقط',
-                  'Line Break · read-only'),
-              selected: false,
-              onTap: () => Navigator.pop(panel, ChartKind.lineBreak),
-            ),
-            const SizedBox(height: 6),
-            _PriceStyleTile(
-              key: const Key('preview34-type-kagi'),
-              kind: ChartKind.kagi,
-              label: previewLabel(panel, 'كاغي التقليدي · للعرض فقط',
-                  'Traditional Kagi · read-only'),
-              selected: false,
-              onTap: () => Navigator.pop(panel, ChartKind.kagi),
-            ),
-            const SizedBox(height: 6),
-            _PriceStyleTile(
-              key: const Key('preview34-type-pointAndFigure'),
-              kind: ChartKind.pointAndFigure,
-              label: previewLabel(panel, 'النقطة والشكل · للعرض فقط',
-                  'Point & Figure · read-only'),
-              selected: false,
-              onTap: () => Navigator.pop(panel, ChartKind.pointAndFigure),
-            ),
-          ],
+          const SizedBox(height: 12),
+          _ChartActionsSection(
+            label: previewLabel(panel, 'بُنى السعر التاريخية', 'Historical price structures'),
+          ),
+          if (_lineBreakAvailable)
+            for (final (kind, ar, en) in const [
+              (ChartKind.lineBreak, 'كسر الخط', 'Line Break'),
+              (ChartKind.kagi, 'كاغي التقليدي', 'Traditional Kagi'),
+              (ChartKind.pointAndFigure, 'النقطة والشكل', 'Point & Figure'),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _PriceStyleTile(
+                  key: Key('preview34-type-${kind.name}'),
+                  kind: kind,
+                  label: previewLabel(panel, ar, en),
+                  detail: previewLabel(panel, 'إغلاقات مؤكدة · للعرض فقط',
+                      'Confirmed closes · read-only'),
+                  selected: false,
+                  onTap: () => Navigator.pop(panel, kind),
+                ),
+              )
+          else
+            _chartTypeSourceNote(panel,
+                'تظهر بُنى السعر عندما يتوفر نطاق مؤهل من الإغلاقات المؤكدة.',
+                'Price structures appear when a qualified closed-candle range is available.'),
         ]),
       )),
       fitContent: true,
     );
     if (kind == ChartKind.timePriceOpportunity) {
-      if (mounted && _current(scope)) await _showTpoPilot();
+      if (mounted && widget.active && _current(scope)) await _showTpoPilot();
       return;
     }
     final tradeKind = switch (kind) {
@@ -1971,7 +1961,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       _ => null,
     };
     if (tradeKind != null) {
-      if (mounted && _current(scope)) {
+      if (mounted && widget.active && _current(scope)) {
         await _showBinanceTradeChart(tradeKind);
       }
       return;
@@ -1988,11 +1978,19 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       }
       return;
     }
-    if (mounted && widget.active && kind != null) {
+    if (mounted && widget.active && _current(scope) && kind != null) {
       // Presentation changes retain context, source, fills, viewport and Replay.
       setState(() => _priceStyle = kind);
     }
   }
+
+  Widget _chartTypeSourceNote(BuildContext context, String ar, String en) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
+        child: Text(previewLabel(context, ar, en),
+          style: TextStyle(fontSize: 12, height: 1.35,
+            color: PreviewPalette.of(context).muted)),
+      );
 
   String _priceInputLabel(BuildContext context, ChartPriceInput input) => switch (input) {
     ChartPriceInput.close => previewLabel(context, 'الإغلاق', 'Close'),
@@ -2747,6 +2745,59 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     await route.completed;
   }
 
+  bool get _mayUseSavedStyle =>
+      widget.active && _symbol.admittedPublicSpotFeed &&
+      _fixture?.symbol == 'BINANCE:${_symbol.code}' && _fixture?.script == null &&
+      preview34Timeframes.containsKey(_interval) && !_loading && _marketIssue == null &&
+      _replay == null && _deepReplay == null && _privatePreview == null && !_fullSynthetic;
+
+  Preview34SavedStyle get _currentStyle => (
+    kind: _priceStyle,
+    baselinePercent: (_baselineLevel * 100).round(),
+    input: ChartSeriesRenderer.allowsPriceInput(_priceStyle)
+        ? _priceInput : ChartPriceInput.close,
+  );
+
+  Future<void> _savedStyleAction({required bool save}) async {
+    if (!_mayUseSavedStyle) return;
+    final stamp = _context;
+    final symbol = _symbol.code;
+    final interval = _interval;
+    final before = _currentStyle;
+    bool owns() => _current(stamp) && _mayUseSavedStyle && _symbol.code == symbol &&
+        _interval == interval && _currentStyle == before;
+    const store = Preview34ChartStyleStore();
+    void status(String ar, String en) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(previewLabel(context, ar, en))),
+      );
+    }
+    try {
+      if (save) {
+        if (await store.save(symbol, interval, before, owns) && owns()) {
+          status('حُفظ المظهر لهذا الرمز والفريم.', 'Appearance saved for this symbol and timeframe.');
+        }
+        return;
+      }
+      final stored = await store.read(symbol, interval);
+      if (!owns()) return;
+      if (stored == null) {
+        status('لا يوجد مظهر محفوظ لهذا الرمز والفريم.', 'No appearance saved for this symbol and timeframe.');
+        return;
+      }
+      setState(() {
+        _priceStyle = stored.kind;
+        _baselineLevel = stored.baselinePercent / 100;
+        _priceInputs[stored.kind] = stored.input;
+      });
+      status('استُعيد مظهر الشارت.', 'Chart appearance restored.');
+    } on Object {
+      if (owns()) status('تعذّر استخدام المظهر المحفوظ؛ بقي الشارت كما هو.',
+          'Saved appearance unavailable; the chart was not changed.');
+    }
+  }
+
   Future<void> _chartActions({bool appearanceOnly = false}) async {
     final stamp = _context;
     final action = await showPreviewPanel<String>(
@@ -2821,6 +2872,21 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 subtitle: _priceInputLabel(panel, _priceInput),
                 onTap: () => Navigator.pop(panel, 'price_input'),
               ),
+            if (_mayUseSavedStyle) ...[
+              PreviewRow(
+                key: const Key('preview34-chart-save-style'),
+                title: previewLabel(panel, 'حفظ المظهر الحالي', 'Save current appearance'),
+                subtitle: '${_symbol.code} · $_interval',
+                onTap: () => Navigator.pop(panel, 'save_style'),
+              ),
+              PreviewRow(
+                key: const Key('preview34-chart-restore-style'),
+                title: previewLabel(panel, 'استعادة المظهر المحفوظ', 'Restore saved appearance'),
+                subtitle: previewLabel(panel, 'نوع الشارت ومصدر السعر وخط الأساس',
+                    'Chart type, price source and baseline'),
+                onTap: () => Navigator.pop(panel, 'restore_style'),
+              ),
+            ],
             if (_priceStyle == ChartKind.baseline)
               PreviewRow(
                 key: const Key('preview34-baseline-settings'),
@@ -2964,6 +3030,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (action == 'line_break' && _current(stamp)) await _showHistoricalEvents();
     if (action == 'baseline_settings') await _baselineSettings();
     if (action == 'price_input') await _priceInputSettings();
+    if (action == 'save_style' || action == 'restore_style') {
+      await _savedStyleAction(save: action == 'save_style');
+    }
     if (action == 'refresh') await _selectSymbol(_symbol);
     if (action == 'advanced') await _advanced();
     if (action == 'deep_replay' && _current(stamp)) _openDeepReplay();
@@ -3223,6 +3292,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _symbol.source == TradeSource.binance &&
         fixture.timeframe == (_interval == '1D' ? '1D' : '${preview34Timeframes[_interval]}');
     final verifiedSpotVolume = verifiedSpotSeries && widget.loadOlderMarket == null;
+    final useSpotDigits = !_fullSynthetic && fixture.script == null &&
+        _symbol.source == TradeSource.binance &&
+        fixture.symbol == 'BINANCE:${_symbol.code}';
 
     final managed = <String, Preview34Indicator>{};
     for (final script
@@ -3258,6 +3330,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           navigationWitness: true,
           drawingWitness: true,
           verifiedTradedVolume: verifiedSpotVolume,
+          adaptSpotPriceDigits: useSpotDigits,
+          spotPriceDigits: useSpotDigits ? _symbol.spotPriceDigits : null,
+          spotQuantityDigits: useSpotDigits ? _symbol.spotQuantityDigits : null,
           fullWitnessLabel: label,
           chartKind: _priceStyle, baselineLevel: _baselineLevel, priceInput: _priceInput,
         );
@@ -3270,6 +3345,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         navigationWitness: true,
         drawingWitness: true,
         verifiedTradedVolume: verifiedSpotVolume,
+          adaptSpotPriceDigits: useSpotDigits,
+          spotPriceDigits: useSpotDigits ? _symbol.spotPriceDigits : null,
+          spotQuantityDigits: useSpotDigits ? _symbol.spotQuantityDigits : null,
         fullWitnessLabel: label,
         chartKind: _priceStyle, baselineLevel: _baselineLevel, priceInput: _priceInput,
         hiddenReplayPlotKeys: managed.keys.toSet(),
@@ -3290,6 +3368,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           ? ValueKey(('raw-spot-chart', fixture.symbol, _interval))
           : ValueKey(('chart', _context)),
       verifiedTradedVolume: verifiedSpotVolume,
+          adaptSpotPriceDigits: useSpotDigits,
+          spotPriceDigits: useSpotDigits ? _symbol.spotPriceDigits : null,
+          spotQuantityDigits: useSpotDigits ? _symbol.spotQuantityDigits : null,
       drawingShelfScope: verifiedSpotSeries
           ? (symbol: _symbol.code, timeframe: _interval)
           : null,
@@ -3825,9 +3906,10 @@ class _ChartActionsSection extends StatelessWidget {
 
 class _PriceStyleTile extends StatelessWidget {
   const _PriceStyleTile({super.key, required this.kind, required this.label,
-    required this.selected, required this.onTap});
+    required this.selected, required this.onTap, this.detail});
   final ChartKind kind;
   final String label;
+  final String? detail;
   final bool selected;
   final VoidCallback onTap;
 
@@ -3835,7 +3917,7 @@ class _PriceStyleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
     final color = selected ? p.accent : p.ink;
-    return Semantics(button: true, selected: selected, label: label, onTap: onTap,
+    return Semantics(button: true, selected: selected, label: label, hint: detail, onTap: onTap,
       child: FocusableActionDetector(
         shortcuts: const {
           SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -3861,6 +3943,12 @@ class _PriceStyleTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, height: 1.14, color: color,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                  if (detail case final description?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(description, textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11, color: p.muted)),
+                    ),
                 ]),
               ),
             ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 
 import '../chart/chart_viewport.dart';
+import '../chart/chart_price_text_formatter.dart';
 import '../data/tradelab_data.dart';
 
 /// Metadata from the same already-revealed candle prefix. Missing or malformed
@@ -15,6 +16,8 @@ final class PineViewportWitnessChrome {
     required this.volumeUnit,
     List<double>? revealedVolumes,
     this.priceDigits = 2,
+    this.volumeDigits,
+    this.useQuantityFormatting = false,
     this.axisFontFamily = 'Liberation Sans',
   }) : revealedVolumes =
            revealedVolumes == null ||
@@ -23,6 +26,8 @@ final class PineViewportWitnessChrome {
            : List<double>.unmodifiable(revealedVolumes);
   final String title, volumeUnit, axisFontFamily;
   final int priceDigits;
+  final int? volumeDigits;
+  final bool useQuantityFormatting;
   final List<double>? revealedVolumes;
 
   List<double>? volumesFor(int count) =>
@@ -31,6 +36,11 @@ final class PineViewportWitnessChrome {
   static const up = Color(0xff089981), down = Color(0xfff23645);
 
   int get digits => priceDigits.clamp(0, 12);
+
+  String volumeText(double value, {int? legacyDigits}) =>
+      useQuantityFormatting
+          ? ChartPriceTextFormatter.quantity(value, volumeDigits)
+          : legacyDigits == null ? value.toString() : value.toStringAsFixed(legacyDigits);
 
   TextPainter text(
     String label,
@@ -292,7 +302,7 @@ final class PineWitnessLegendPainter extends CustomPainter {
     if (volume case final v? when band > 51) {
       final units = chrome.volumeUnit.isEmpty ? '' : ' ${chrome.volumeUnit}';
       paintText(
-        'Vol $v$units',
+        'Vol ${chrome.volumeText(v)}$units',
         colors.onSurfaceVariant,
         8,
         50,
@@ -351,7 +361,7 @@ final class PineWitnessLegendPainter extends CustomPainter {
     if (volume case final v?) {
       line(
         'Vol · ' + chrome.volumeUnit + '  ',
-        v.toStringAsFixed(2),
+        chrome.volumeText(v, legacyDigits: 2),
         twoLines ? 40 : 23,
       );
     }

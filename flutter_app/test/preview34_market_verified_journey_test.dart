@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/preview_spot_catalog.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
@@ -23,6 +24,7 @@ Finder id(String value) => find.byKey(Key(value));
 void main() {
   final path = Platform.environment['TRADELAB_VERIFIED_MARKET_CAPTURE'];
   final render = Platform.environment['TRADELAB_VERIFIED_MARKET_RENDER'];
+  final motion = Platform.environment['TRADELAB_VERIFIED_CHART_MOTION'] == '1';
 
   for (final language in ['ar', 'en']) {
     testWidgets(
@@ -194,6 +196,149 @@ void main() {
       expect(deliveredCandles, preview34ClosedCandleLimit);
       expect(t.takeException(), isNull);
       await capture('chart');
+      if (motion) {
+        await tap(id('preview34-chart-appearance'));
+        await capture('chart-appearance');
+        await tap(id('preview34-chart-type-row'));
+        await capture('chart-type-picker');
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+        final cursor = id('chart-crosshair-keyboard');
+        final ruler = id('pine-witness-rulers');
+        dynamic rulerDrawing() => t.widget<CustomPaint>(ruler).painter;
+        ChartViewport viewport() => rulerDrawing().viewport as ChartViewport;
+        ChartPriceScale scale() => rulerDrawing().scale as ChartPriceScale;
+        final bounds = t.getRect(cursor);
+        var number = 0;
+        Future<void> frame() async {
+          await t.pump(const Duration(milliseconds: 16));
+          await capture('motion-${(number++).toString().padLeft(3, '0')}');
+        }
+
+        final start = viewport();
+        for (var i = 0; i < 5; i++) {
+          await frame();
+        }
+        final pan = await t.startGesture(bounds.center);
+        for (var i = 0; i < 18; i++) {
+          await pan.moveBy(const Offset(7, 0),
+              timeStamp: Duration(milliseconds: 16 * (i + 1)));
+          await frame();
+        }
+        await pan.up(timeStamp: const Duration(milliseconds: 302));
+        for (var i = 0; i < 24; i++) {
+          await frame();
+        }
+        final scroll = viewport().scrollBars;
+        expect(scroll, greaterThan(start.scrollBars + 4));
+
+        final first = await t.startGesture(bounds.center - const Offset(40, 0));
+        final second =
+            await t.startGesture(bounds.center + const Offset(40, 0));
+        final width = viewport().barWidth;
+        for (var i = 0; i < 20; i++) {
+          await first.moveBy(const Offset(-2.5, 0));
+          await second.moveBy(const Offset(2.5, 0));
+          await frame();
+        }
+        await second.up();
+        await first.up();
+        for (var i = 0; i < 8; i++) {
+          await frame();
+        }
+        final zoom = viewport().barWidth;
+        expect(zoom, greaterThan(width));
+
+        final y = bounds.top + bounds.height * .36;
+        final oldSpan = scale().maximum - scale().minimum;
+        final price = await t.startGesture(Offset(bounds.right + 12, y));
+        for (var i = 0; i < 14; i++) {
+          await price.moveBy(const Offset(0, 5));
+          await frame();
+        }
+        await price.up();
+        await frame();
+        final newSpan = scale().maximum - scale().minimum;
+        expect(newSpan, greaterThan(oldSpan));
+        final time =
+            await t.startGesture(Offset(bounds.center.dx, bounds.bottom + 8));
+        for (var i = 0; i < 12; i++) {
+          await time.moveBy(const Offset(-5, 0));
+          await frame();
+        }
+        await time.up();
+        await frame();
+        final timeWidth = viewport().barWidth;
+        expect(timeWidth, lessThan(zoom));
+
+        final chartCrosshair = id('pine-witness-crosshair');
+        int? inspection() {
+          final dynamic painter = t.widget<CustomPaint>(chartCrosshair).painter;
+          final dynamic selection = painter.inspection.value;
+          if (selection == null) return null;
+          final ({int index, double price}) point =
+              selection as ({int index, double price});
+          return point.index;
+        }
+
+        final touch = await t.startGesture(bounds.center);
+        await t.pump(const Duration(milliseconds: 520));
+        final original = inspection();
+        expect(original, isNotNull);
+        for (var i = 0; i < 13; i++) {
+          await touch.moveBy(const Offset(6, 1));
+          await frame();
+        }
+        await touch.up();
+        expect(inspection(), greaterThan(original!));
+        for (var i = 0; i < 10; i++) {
+          await frame();
+        }
+
+        final moved = inspection()!;
+        final semantics = t.ensureSemantics();
+        try {
+          final semanticsCursor = find.bySemanticsLabel(
+              ar ? 'مؤشر الشارت المتقاطع' : 'Chart crosshair');
+          expect(semanticsCursor, findsOneWidget);
+          final node = t.getSemantics(semanticsCursor);
+
+          expect(node.getSemanticsData().hasAction(ui.SemanticsAction.decrease),
+              isTrue);
+          final focusChild =
+              find.descendant(of: cursor, matching: find.byType(SizedBox));
+          Focus.of(t.element(focusChild)).requestFocus();
+          await t.pump();
+          await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+          await t.pump();
+          expect(inspection(), moved - 1);
+          await t.sendKeyEvent(LogicalKeyboardKey.escape);
+          await t.pump();
+          expect(inspection(), isNull);
+        } finally {
+          semantics.dispose();
+        }
+        expect(deliveredCandles, preview34ClosedCandleLimit);
+        expect(t.takeException(), isNull);
+        if (render != null) {
+          File('$render/$language-motion.json').writeAsStringSync(jsonEncode({
+            'environment':
+                'Linux Flutter test; simulated pointer events; not Android',
+            'source': 'Unmodified Binance public SOLUSDT data',
+            'steps': ['pan', 'pinch', 'price axis', 'time axis', 'crosshair'],
+            'frames': number,
+            'scrollBarsBefore': start.scrollBars,
+            'scrollBarsAfter': scroll,
+            'barWidthBeforePinch': width,
+            'barWidthAfterPinch': zoom,
+            'priceSpanBefore': oldSpan,
+            'priceSpanAfter': newSpan,
+            'barWidthAfterTimeAxis': timeWidth,
+            'inspectedIndexBefore': original,
+            'inspectedIndexAfter': moved,
+          }));
+        }
+      }
       await t.pumpWidget(const SizedBox.shrink());
     }, skip: path == null);
   }

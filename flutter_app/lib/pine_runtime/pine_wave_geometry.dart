@@ -3,10 +3,12 @@ part of 'pine_viewport_gesture_pane.dart';
 /// Manual labels on user-picked candle opens. No wave detection, forecast, or
 /// insertion of missing bars. The start marker "0" is a Preview convention.
 final class PineWaveGeometry {
-  const PineWaveGeometry._(this.points, this.labels, this.clip);
+  const PineWaveGeometry._(
+      this.points, this.labels, this.clip, this.visibleLegs);
   final List<Offset> points;
   final String labels;
   final Rect clip;
+  final List<(Offset, Offset)> visibleLegs;
 
   static List<PineWitnessAnchor> anchors(PineWitnessTrend line) =>
       [line.first, line.last, ...line.extraPathAnchors];
@@ -46,11 +48,22 @@ final class PineWaveGeometry {
         index: times.length - 1,
         candleCount: times.length,
         plotWidth: plot.width);
+    final clip = (Offset.zero & plot).intersect(Rect.fromLTRB(
+      first - view.barWidth / 2,
+      0,
+      last + view.barWidth / 2,
+      plot.height,
+    ));
     return PineWaveGeometry._(
         List.unmodifiable(points),
         line.kind.waveLabels,
-        (Offset.zero & plot).intersect(Rect.fromLTRB(first - view.barWidth / 2,
-            0, last + view.barWidth / 2, plot.height)));
+        clip,
+        List.unmodifiable([
+          for (var i = 1; i < points.length; i++)
+            if (_clipPineDrawingLine(points[i - 1], points[i], clip)
+                case final leg?)
+              leg,
+        ]));
   }
 
   Iterable<(Offset, Offset)> get legs sync* {
@@ -59,14 +72,11 @@ final class PineWaveGeometry {
     }
   }
 
-  bool get visible =>
-      !clip.isEmpty &&
-      legs.any(
-          (leg) => clip.overlaps(Rect.fromPoints(leg.$1, leg.$2).inflate(.5)));
+  bool get visible => visibleLegs.isNotEmpty;
 
   bool hit(Offset at, double width) =>
       clip.contains(at) &&
-      legs.any((leg) =>
+      visibleLegs.any((leg) =>
           PineWitnessTrend.distanceToSegment(at, leg.$1, leg.$2) <=
           math.max(width + 3, 7));
 

@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
@@ -290,6 +291,37 @@ void main() {
       expect((changedPainter.lines as List<PineWitnessTrend>).single,
           same(lines.single));
       expect(view().barWidth, saved.spacing);
+      expect(axis(), manualBounds);
+
+      // The public secure-storage route rejects an invalid replacement
+      // before it can overwrite the currently saved record.
+      FlutterSecureStorage.setMockInitialValues({key: storage[key]!});
+      const secure = PineViewportBookmarkStore();
+      const otherScope =
+          (provider: 'BINANCE_SPOT', symbol: 'ETHUSDT', timeframe: '5m');
+      await expectLater(secure.write(_scope, '{"version":2}'),
+          throwsFormatException);
+      await expectLater(secure.write(otherScope, storage[key]!),
+          throwsFormatException);
+      expect(await secure.read(_scope), storage[key]);
+      expect(await secure.read(otherScope), isNull);
+
+      // Corruption discovered while restoring never changes the rendered
+      // viewport, axis, drawings, or the stored bytes. A later valid restore
+      // and scoped deletion remain available.
+      final validRaw = storage[key]!;
+      final beforeCorrupt = view();
+      storage[key] = '{"version":2}';
+      await storageAction('restore');
+      expect(view(), beforeCorrupt);
+      expect(axis(), manualBounds);
+      expect(storage[key], '{"version":2}');
+      final dynamic corruptPainter =
+          tester.widget<CustomPaint>(overlay).painter;
+      expect((corruptPainter.lines as List<PineWitnessTrend>).single,
+          same(lines.single));
+      storage[key] = validRaw;
+      await storageAction('restore');
       expect(axis(), manualBounds);
 
       // An absent saved UTC anchor cannot partially restore the price axis.

@@ -6,7 +6,7 @@ import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show FontLoader;
+import 'package:flutter/services.dart' show FontLoader, LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
@@ -43,6 +43,56 @@ class _CandleFrame extends CustomPainter {
 }
 
 void main() {
+  testWidgets('crosshair keyboard traverses only revealed and visible candles',
+      (tester) async {
+    final rows = List.generate(80,
+        (i) => TradeCandle(100 + i / 10, 102 + i / 10, 99 + i / 10, 101 + i / 10));
+    final times = List.generate(rows.length, (i) => 1710000000000 + 60000 * i);
+    const cursor = ValueKey('chart-crosshair-keyboard');
+    const crosshair = ValueKey('pine-witness-crosshair');
+    await tester.pumpWidget(MaterialApp(
+      home: Center(child: SizedBox(width: 350, height: 410,
+        child: PineViewportGesturePane(
+          candles: rows, revealedOpenUtcMs: times,
+          initialViewport: const ChartViewport(barWidth: 10, scrollBars: 15),
+          witnessStyle: const PineViewportWitnessStyle(
+            calendarGrid: true, reserveCompactLegend: true),
+          plot: (_, __, ___) => const SizedBox.expand(),
+        ),
+      )),
+    ));
+    final cursorTarget = find.descendant(
+        of: find.byKey(cursor), matching: find.byType(SizedBox));
+    Focus.of(tester.element(cursorTarget)).requestFocus();
+    await tester.pump();
+    int? inspected() {
+      final dynamic painter =
+          tester.widget<CustomPaint>(find.byKey(crosshair)).painter;
+      final point =
+          painter.inspection.value as ({int index, double price})?;
+      return point?.index;
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    final start = inspected();
+    expect(start, isNotNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(inspected(), start! + 1);
+    for (var i = 0; i < 82; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    }
+    await tester.pump();
+    final right = inspected();
+    expect(right, lessThan(rows.length - 1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(inspected(), right);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(inspected(), isNull);
+  });
+
   final source = Platform.environment['GESTURE_BARS'];
   final geometry = Platform.environment['GESTURE_GEOMETRY'];
   final output = Platform.environment['GESTURE_OUT'];

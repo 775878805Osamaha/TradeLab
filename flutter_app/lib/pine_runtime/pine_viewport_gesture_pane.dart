@@ -1532,6 +1532,37 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         index != null && price.isFinite ? (index: index, price: price) : null;
   }
 
+  void _stepCrosshair(int? direction, Size plot, ChartPriceScale scale) {
+    if (!_canUseRulerAction || _horizontalScale._positions.isNotEmpty ||
+        _kind != null || _drawingEditStart != null) return;
+    if (direction == null) {
+      _inspection.value = null;
+      return;
+    }
+    final count = widget.candles.length;
+    final (first, end) = _viewport.visibleIndices(
+      plotWidth: plot.width, candleCount: count, overdraw: 0,
+    );
+    if (first >= end) return;
+    _stopFling();
+    double x(int index) => _viewport.chartX(
+        index: index, candleCount: count, plotWidth: plot.width);
+    var left = first;
+    var right = end - 1;
+    while (left <= right && x(left) < 0) { left++; }
+    while (right >= left && x(right) >= plot.width) { right--; }
+    if (right < left) return;
+    final inspected = _inspection.value?.index;
+    final index = inspected != null && inspected >= left && inspected <= right
+        ? (inspected + direction).clamp(left, right)
+        : (_viewport.indexAt(x: plot.width / 2, plotWidth: plot.width,
+            candleCount: count) ?? right).clamp(left, right);
+    final close = widget.candles[index].close;
+    if (close.isFinite && scale.y(close).isFinite) {
+      _inspection.value = (index: index, price: close);
+    }
+  }
+
   Future<void> _openVisibleCandleInspector() async {
     final plot = _previewGestureGeometry;
     if (!mounted || !_tickerVisible || !_appInteractive || plot == null) return;
@@ -3792,6 +3823,30 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     );
   }
 
+  static final _priceProbeDigit = RegExp(r'[0-9]');
+  (TradeCandle, int, String)? _priceProbeKey;
+  double _priceProbeWidth = 0;
+
+  double _measurePriceGutter(TradeCandle last, PineViewportWitnessChrome chrome) {
+    // Panning changes the visible viewport, not this source candle/font.
+    // Avoid allocating a paragraph and laying it out with every touch frame.
+    final key = (last, chrome.digits, chrome.axisFontFamily);
+    if (_priceProbeKey != key) {
+      final formatted = [last.high, last.low, last.close]
+          .map((value) => ChartPriceTextFormatter.price(value, chrome.digits))
+          .reduce((a, b) => a.length >= b.length ? a : b);
+      final probe = chrome.text(
+        formatted.replaceAll(_priceProbeDigit, '8'),
+        const Color(0xff000000),
+        strong: true,
+      );
+      _priceProbeWidth = (probe.width + 17).ceilToDouble();
+      probe.dispose();
+      _priceProbeKey = key;
+    }
+    return _priceProbeWidth;
+  }
+
   Widget _buildPane(BuildContext context) => LayoutBuilder(
         builder: (context, box) {
           final witness = widget.witnessStyle;
@@ -3804,25 +3859,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           if (witness?.fitPriceLabels == true &&
               chrome != null &&
               widget.candles.isNotEmpty) {
-            final last = widget.candles.last;
-            final formatted = [last.high, last.low, last.close]
-                .map((value) =>
-                    ChartPriceTextFormatter.price(value, chrome.digits))
-                .reduce((a, b) => a.length >= b.length ? a : b);
-            // Tabular or proportional numerals must all fit, including signage.
-            final probe = chrome.text(
-              formatted.replaceAll(RegExp(r'[0-9]'), '8'),
-              const Color(0xff000000),
-              strong: true,
-            );
             priceWidth = math.max(
               baseWidth,
-              math.min(
-                math.min(160, box.maxWidth * .37),
-                (probe.width + 17).ceilToDouble(),
-              ),
+              math.min(math.min(160, box.maxWidth * .37),
+                  _measurePriceGutter(widget.candles.last, chrome)),
             );
-            probe.dispose();
           } else {
             priceWidth = baseWidth;
           }
@@ -4456,6 +4497,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     ),
                   ),
                   if (_retainLeadingHistory && !_drawing)
+                    Positioned(
+                      left: 0, top: 0, width: plotSize.width,
+                      height: plotSize.height,
+                      child: _ChartCrosshairActions(
+                        step: (direction) =>
+                            _stepCrosshair(direction, plotSize, scale),
+                      ),
+                    ),
+                  if (_retainLeadingHistory && !_drawing)
                     for (final (target, rect) in [
                       (
                         _GestureKind.price,
@@ -4560,6 +4610,46 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           );
         },
       );
+}
+
+/// Focus and screen reader actions use the same inspection state, geometry
+/// and revealed prefix as touch. No extra hit target or touch recognizer.
+final class _ChartCrosshairActions extends StatelessWidget {
+  const _ChartCrosshairActions({required this.step});
+  final ValueChanged<int?> step;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      label: previewLabel(context, 'مؤشر الشارت المتقاطع', 'Chart crosshair'),
+      hint: previewLabel(context, 'انتقل بين الشموع الظاهرة',
+          'Move between visible candles'),
+      onIncrease: () => step(1),
+      onDecrease: () => step(-1),
+      onTap: () => step(0),
+      child: IgnorePointer(child: FocusableActionDetector(
+        key: const ValueKey('chart-crosshair-keyboard'),
+        shortcuts: const <ShortcutActivator, Intent>{
+          SingleActivator(LogicalKeyboardKey.arrowLeft): _InspectCandleIntent(-1),
+          SingleActivator(LogicalKeyboardKey.arrowRight): _InspectCandleIntent(1),
+          SingleActivator(LogicalKeyboardKey.enter): _InspectCandleIntent(0),
+          SingleActivator(LogicalKeyboardKey.escape): _InspectCandleIntent(null),
+        },
+        actions: <Type, Action<Intent>>{
+          _InspectCandleIntent: CallbackAction<_InspectCandleIntent>(
+            onInvoke: (intent) { step(intent.direction); return null; },
+          ),
+        },
+        child: const SizedBox.expand(),
+      )),
+    );
+  }
+}
+
+final class _InspectCandleIntent extends Intent {
+  const _InspectCandleIntent(this.direction);
+  final int? direction;
 }
 
 // Action-only layer: it exposes separately focusable rulers without adding a
@@ -5254,7 +5344,7 @@ final class _Rulers extends CustomPainter {
         style.chip(
           canvas,
           Rect.fromLTWH(left, slot.y - 8, size.width - left - 4, 16),
-          '${slot.inGutter ? 'V ' : ''}${volume.volumes.last.toStringAsFixed(0)}',
+          '${slot.inGutter ? 'V ' : ''}${style.volumeText(volume.volumes.last, legacyDigits: 0)}',
           ink,
           colors.surfaceContainer,
         );
@@ -5309,7 +5399,7 @@ final class _Crosshair extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final target = inspection.value;
-    if (target == null || target.index >= count) return;
+    if (target == null || target.index < 0 || target.index >= count) return;
     final x = viewport.chartX(
       index: target.index,
       candleCount: count,
@@ -5317,31 +5407,35 @@ final class _Crosshair extends CustomPainter {
     );
     final y = scale.y(target.price);
     final bounds = Offset.zero & plot;
-    if (!bounds.contains(Offset(x, y))) return;
+    if (!x.isFinite || x < 0 || x >= plot.width) return;
+    final priceInView = bounds.contains(Offset(x, y));
+    // When a manual/log axis hides the price, keep the time cursor usable.
+    // Do not clamp to a fictitious in-view price or draw a misleading badge.
+    if (!priceInView && !fitTimeRuler) return;
     final focus = Paint()
       ..color = color
       ..strokeWidth = 1;
     canvas.save();
     canvas.clipRect(bounds);
     canvas.drawLine(Offset(x, 0), Offset(x, plot.height), focus);
-    canvas.drawLine(Offset(0, y), Offset(plot.width, y), focus);
+    if (priceInView) {
+      canvas.drawLine(Offset(0, y), Offset(plot.width, y), focus);
+    }
     canvas.restore();
     final style = chrome;
     if (style != null) {
-      final px = plot.width - 1;
-      style.chip(
-        canvas,
-        Rect.fromLTWH(
-          px,
-          y.clamp(8, plot.height - 8) - 8,
-          size.width - px - 4,
-          16,
-        ),
-        scale.axisLabel(target.price, scale.usesRelativeScale ? 2 : style.digits),
-        colors.onSurface,
-        colors.surface,
-        outline: false,
-      );
+      if (priceInView) {
+        final px = plot.width - 1;
+        style.chip(
+          canvas,
+          Rect.fromLTWH(px, y.clamp(8, plot.height - 8) - 8,
+              size.width - px - 4, 16),
+          scale.axisLabel(target.price, scale.usesRelativeScale ? 2 : style.digits),
+          colors.onSurface,
+          colors.surface,
+          outline: false,
+        );
+      }
       if (target.index < axisTimes.length) {
         final half = math.min(plot.width / 2, 25.0);
         final center = x.clamp(half, plot.width - half);

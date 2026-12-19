@@ -151,6 +151,11 @@ jobs:
           retention-days: 14
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
+      - name: Verify advanced chart gestures and scoped appearance without APK
+        run: >-
+          flutter test --concurrency=1
+          test/pine_viewport_gesture_pane_test.dart
+          test/preview34_chart_style_memory_test.dart
       - name: Verify market discovery, scoped quotes, favorites and public history
         run: >-
           flutter test --concurrency=1

@@ -9,6 +9,32 @@ typedef PineResistanceStroke = ({
   double ratio,
 });
 
+/// Shared segment/ray clipping for projected drawing geometry. Only visible
+/// centerlines are returned; callers retain their original drawing anchors.
+(Offset, Offset)? _clipPineDrawingLine(Offset start, Offset end, Rect clip,
+    {bool ray = false}) {
+  if (clip.isEmpty || !clip.isFinite || !start.isFinite || !end.isFinite) {
+    return null;
+  }
+  final delta = end - start;
+  if (!delta.isFinite || delta == Offset.zero) return null;
+  var from = 0.0, to = ray ? double.infinity : 1.0;
+  bool axis(double origin, double step, double low, double high) {
+    if (step == 0) return origin >= low && origin <= high;
+    final lo = (low - origin) / step, hi = (high - origin) / step;
+    from = math.max(from, math.min(lo, hi));
+    to = math.min(to, math.max(lo, hi));
+    return to > from;
+  }
+
+  if (!axis(start.dx, delta.dx, clip.left, clip.right) ||
+      !axis(start.dy, delta.dy, clip.top, clip.bottom)) {
+    return null;
+  }
+  final p = start + delta * from, q = start + delta * to;
+  return p.isFinite && q.isFinite && p != q ? (p, q) : null;
+}
+
 /// Drawing-only percentage geometry. The fan's price legs interpolate in raw
 /// prices, time legs in original revealed bar ordinals (not invented UTCs).
 /// The arc radius is explicitly a fraction of the chart-space chord.
@@ -69,21 +95,8 @@ final class PineFibResistanceGeometry {
 
     void add(Offset start, Offset end, PineResistanceBand band, double ratio,
         {bool ray = false}) {
-      final delta = end - start;
-      if (!delta.isFinite || delta == Offset.zero) return;
-      var from = 0.0, to = ray ? double.infinity : 1.0;
-      bool axis(double origin, double step, double low, double high) {
-        if (step == 0) return origin >= low && origin <= high;
-        final lo = (low - origin) / step, hi = (high - origin) / step;
-        from = math.max(from, math.min(lo, hi));
-        to = math.min(to, math.max(lo, hi));
-        return to > from;
-      }
-
-      if (!axis(start.dx, delta.dx, clip.left, clip.right) ||
-          !axis(start.dy, delta.dy, clip.top, clip.bottom)) return;
-      final p = start + delta * from, q = start + delta * to;
-      if (p.isFinite && q.isFinite && p != q) {
+      if (_clipPineDrawingLine(start, end, clip, ray: ray)
+          case (final p, final q)) {
         strokes.add((start: p, end: q, band: band, ratio: ratio));
       }
     }

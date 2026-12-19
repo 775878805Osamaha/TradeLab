@@ -127,25 +127,92 @@ void main() {
     final cancel = keyed('preview34-cancel-indicator-changes');
     await tester.tap(open);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(keyed('preview34-indicator-delete-ema'));
+    await tester.pumpAndSettle();
     await tester.tap(keyed('preview34-indicator-delete-ema'));
     await tester.ensureVisible(cancel);
+    await tester.pumpAndSettle();
     await tester.tap(cancel);
     await tester.pumpAndSettle();
     expect(result, isNull);
     expect(initial.enabled.map((item) => item.id), ['ema', 'rsi']);
     await tester.tap(open);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(keyed('preview34-indicator-earlier-rsi'));
+    await tester.pumpAndSettle();
     await tester.tap(keyed('preview34-indicator-earlier-rsi'));
     await tester.pump();
+    await tester.ensureVisible(keyed('preview34-indicator-hide-ema'));
+    await tester.pumpAndSettle();
     await tester.tap(keyed('preview34-indicator-hide-ema'));
     await tester.pump();
+    await tester.ensureVisible(keyed('preview34-study-height-expanded'));
+    await tester.pumpAndSettle();
     await tester.tap(keyed('preview34-study-height-expanded'));
     await tester.ensureVisible(apply);
+    await tester.pumpAndSettle();
     await tester.tap(apply);
     await tester.pumpAndSettle();
     expect(result?.height, Preview34StudyHeight.expanded);
     expect(result?.workspace.scripts.map((item) => item.id), ['rsi', 'ema']);
     expect(result?.workspace.enabled.single.id, 'rsi');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('active settings stage owned inputs without enabling a hidden study',
+      (tester) async {
+    tester.view.physicalSize = const Size(240, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ema = preview34Indicators.first;
+    final enabled = ema.bind({'Length': 20});
+    final initial = changePreview34Indicator(PineWorkspaceSnapshot([
+      enabled,
+      script('custom'),
+    ]), enabled.id, Preview34IndicatorAction.hide);
+    Preview34IndicatorChanges? outcome;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        key: const Key('open-active-settings'),
+        onPressed: () async {
+          outcome = await showPreviewPanel<Preview34IndicatorChanges>(
+            context, 'Manager', Preview34ActiveIndicators(
+              workspace: initial, height: Preview34StudyHeight.balanced,
+            ),
+          );
+        },
+        child: const Text('Open'),
+      ),
+    ))));
+    Future<void> tap(String key) async {
+      final findKey = keyed(key);
+      await tester.ensureVisible(findKey);
+      await tester.pumpAndSettle();
+      await tester.tap(findKey);
+      await tester.pumpAndSettle();
+    }
+    for (final commit in [false, true]) {
+      await tap('open-active-settings');
+      expect(keyed('preview34-indicator-settings-custom'), findsNothing);
+      await tap('preview34-indicator-settings-${enabled.id}');
+      final input = keyed('preview34-indicator-input-Length');
+      await tester.enterText(input, '٢٥١');
+      await tap('preview34-indicator-add');
+      expect(find.text('Out of range'), findsOneWidget);
+      await tester.enterText(input, '١٣');
+      await tap('preview34-indicator-add');
+      expect(find.text('Hidden · Length: 13'), findsOneWidget);
+      expect(initial.scripts.first.inputs['Length'], 20);
+      await tap(commit
+          ? 'preview34-apply-indicator-changes'
+          : 'preview34-cancel-indicator-changes');
+      if (!commit) expect(outcome, isNull);
+    }
+    expect(outcome?.workspace.scripts.first.inputs['Length'], 13);
+    expect(outcome?.workspace.scripts.first.enabled, false);
+    expect(outcome?.workspace.scripts.first.source, enabled.source);
+    expect(outcome?.workspace.scripts.last.id, 'custom');
     expect(tester.takeException(), isNull);
   });
 

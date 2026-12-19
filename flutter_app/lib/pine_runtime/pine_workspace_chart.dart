@@ -29,6 +29,9 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.verifiedTradedVolume = false,
+    this.spotPriceDigits,
+    this.spotQuantityDigits,
+    this.adaptSpotPriceDigits = false,
     this.fullWitnessLabel,
     this.chartKind = ChartKind.candles,
     this.baselineLevel = .5,
@@ -53,6 +56,9 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.verifiedTradedVolume = false,
+    this.spotPriceDigits,
+    this.spotQuantityDigits,
+    this.adaptSpotPriceDigits = false,
     this.fullWitnessLabel,
     this.chartKind = ChartKind.candles,
     this.baselineLevel = .5,
@@ -77,6 +83,8 @@ final class PineWorkspaceChart extends StatefulWidget {
   final bool navigationWitness;
   final bool drawingWitness;
   final bool verifiedTradedVolume;
+  final int? spotPriceDigits, spotQuantityDigits;
+  final bool adaptSpotPriceDigits;
   final PineDrawingShelfScope? drawingShelfScope;
   final PineViewportBookmarkStore viewportBookmarkStore;
   final PineDrawingRailStore drawingRailStore;
@@ -200,6 +208,12 @@ final class PineWorkspaceChart extends StatefulWidget {
                   : fullWitnessLabel!,
               volumeUnit: '',
               revealedVolumes: volumes,
+              priceDigits: adaptSpotPriceDigits
+                  ? ChartPriceTextFormatter.displayDigits(candles.last.close,
+                      verified: spotPriceDigits)
+                  : 2,
+              volumeDigits: spotQuantityDigits,
+              useQuantityFormatting: adaptSpotPriceDigits,
               // The runtime does not claim quote precision for imported matches.
               // Let Android's installed system font perform Latin/Arabic fallback.
               axisFontFamily: 'sans-serif',

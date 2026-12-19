@@ -22,8 +22,11 @@ class PineViewportBookmarkStore {
 
   Future<String?> read(PineViewportBookmarkScope scope) =>
       _storage.read(key: key(scope));
-  Future<void> write(PineViewportBookmarkScope scope, String raw) =>
-      _storage.write(key: key(scope), value: raw);
+  Future<void> write(PineViewportBookmarkScope scope, String raw) async {
+    // A malformed or cross-series value must not replace a recoverable view.
+    PineViewportBookmark.decode(scope, raw);
+    await _storage.write(key: key(scope), value: raw);
+  }
   Future<void> delete(PineViewportBookmarkScope scope) =>
       _storage.delete(key: key(scope));
 }

@@ -83,12 +83,24 @@ typedef FootprintCumulativeDelta = ({
   BigInt delta,
 });
 
+/// Fixed range of contiguous closed intervals from a single admitted tape.
+typedef FootprintVolumeProfile = ({
+  int startUtcMs,
+  int endUtcMs,
+  int trades,
+  BigInt buy,
+  BigInt sell,
+  List<FootprintLevel> levels,
+  FootprintLevel pointOfControl,
+});
+
 enum FootprintPrintSide { all, buy, sell }
 
 /// Subset of a verified price-band receipt. Binance Spot buyer-maker means
 /// the aggressor sold. Keep original order, parse exact base quantities, and
 /// make no synthetic prints for a side with no observations.
-({List<BinanceRangeTrade> trades, BigInt base, BigInt quote}) footprintPrintsBySide(
+({List<BinanceRangeTrade> trades, BigInt base, BigInt quote})
+    footprintPrintsBySide(
   Iterable<BinanceRangeTrade> trades,
   FootprintPrintSide side,
 ) {
@@ -188,8 +200,8 @@ final class BinanceTradeFootprint {
   /// Sum this and preceding contiguous witnessed intervals in this tape.
   /// An omitted time interval resets the run; do not imply a session total.
   /// No source following the exact selected right witness can contribute.
-  FootprintCumulativeDelta? cumulativeDelta(
-      MarketEventAddress address, {required int revealedSourceCount}) {
+  FootprintCumulativeDelta? cumulativeDelta(MarketEventAddress address,
+      {required int revealedSourceCount}) {
     final resolved =
         tape.resolve(address, revealedSourceCount: revealedSourceCount);
     if (resolved == null) return null;
@@ -219,6 +231,63 @@ final class BinanceTradeFootprint {
       buy: buy,
       sell: sell,
       delta: buy - sell,
+    );
+  }
+
+  /// Sum actual trade bands between two fully revealed interval addresses.
+  /// Both endpoints may be chosen in either order. A gap is not represented
+  /// as zero trading activity, and no candle-based estimator is used.
+  FootprintVolumeProfile? volumeProfile(
+    MarketEventAddress a,
+    MarketEventAddress b, {
+    required int revealedSourceCount,
+  }) {
+    final x = tape.resolve(a, revealedSourceCount: revealedSourceCount);
+    final y = tape.resolve(b, revealedSourceCount: revealedSourceCount);
+    if (x == null || y == null) return null;
+    final lower = math.min(x.eventIndex, y.eventIndex);
+    final upper = math.max(x.eventIndex, y.eventIndex);
+    final bins = <int, FootprintLevel>{};
+    var buy = BigInt.zero, sell = BigInt.zero, trades = 0;
+    for (var i = lower; i <= upper; i++) {
+      final event = tape.events[i];
+      if (i > lower) {
+        final previous = tape.events[i - 1];
+        if (previous.endUtcMs != event.startUtcMs ||
+            previous.lastTradeOrdinal + 1 != event.firstTradeOrdinal) {
+          return null;
+        }
+      }
+      buy += event.buy;
+      sell += event.sell;
+      trades += event.trades;
+      for (final level in event.levels) {
+        final old = bins[level.priceFloor];
+        bins[level.priceFloor] = old == null
+            ? level
+            : (
+                priceFloor: level.priceFloor,
+                priceCeiling: level.priceCeiling,
+                buy: level.buy + old.buy,
+                sell: level.sell + old.sell,
+                buyTrades: level.buyTrades + old.buyTrades,
+                sellTrades: level.sellTrades + old.sellTrades,
+              );
+      }
+    }
+    final sorted = bins.values.toList()
+      ..sort((a, b) => b.priceFloor.compareTo(a.priceFloor));
+    if (sorted.isEmpty) return null;
+    final poc = sorted.reduce(
+        (high, low) => high.buy + high.sell > low.buy + low.sell ? high : low);
+    return (
+      startUtcMs: tape.events[lower].startUtcMs,
+      endUtcMs: tape.events[upper].endUtcMs,
+      trades: trades,
+      buy: buy,
+      sell: sell,
+      levels: List.unmodifiable(sorted),
+      pointOfControl: poc,
     );
   }
 

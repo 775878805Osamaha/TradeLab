@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:tradelab_flutter/data/preview_spot_catalog.dart';
+import 'package:tradelab_flutter/chart/chart_price_text_formatter.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/data/watchlist_controller.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart';
@@ -48,6 +49,65 @@ http.StreamedResponse envelope(int status, Map<String, Object?> body) =>
     http.StreamedResponse(Stream.value(utf8.encode(jsonEncode(body))), status);
 
 void main() {
+  test('market precision comes from positive unambiguous exact increments', () {
+    Map<String, Object> price(String token) =>
+        {'filterType': 'PRICE_FILTER', 'tickSize': token};
+    final symbols = PreviewSpotCatalog.decode(encode([
+      {
+        ...row('SHIB'),
+        'filters': [
+          price('0.00000001'),
+          {'filterType': 'LOT_SIZE', 'stepSize': '100.00000000'}
+        ]
+      },
+      {
+        ...row('SOL'),
+        'filters': [
+          price('0.01000000'),
+          {'filterType': 'LOT_SIZE', 'stepSize': '0.00005'}
+        ]
+      },
+      {
+        ...row('ZERO'),
+        'filters': [price('0.000')]
+      },
+      {
+        ...row('AMBIGUOUS'),
+        'filters': [price('0.01'), price('0.02')]
+      },
+      {
+        ...row('SCIENTIFIC'),
+        'filters': [price('1e-7')]
+      },
+      {
+        ...row('TOOSMALL'),
+        'filters': [price('0.0000000000001')]
+      },
+    ]));
+    TradeSymbol of(String base) =>
+        symbols.singleWhere((s) => s.code == '${base}USDT');
+    expect(of('SHIB').spotPriceDigits, 8);
+    expect(of('SHIB').spotQuantityDigits, 0);
+    expect(of('SOL').spotPriceDigits, 2);
+    expect(of('SOL').spotQuantityDigits, 5);
+    for (final base in ['ZERO', 'AMBIGUOUS', 'SCIENTIFIC', 'TOOSMALL']) {
+      expect(of(base).spotPriceDigits, isNull);
+    }
+    final tiny = ChartPriceTextFormatter.displayDigits(.00001234,
+        verified: of('SHIB').spotPriceDigits);
+    expect(ChartPriceTextFormatter.price(.00001234, tiny), '0.00001234');
+    final fallback = ChartPriceTextFormatter.displayDigits(.00001234);
+    expect(ChartPriceTextFormatter.price(.00001234, fallback), '0.00001');
+    expect(
+        ChartPriceTextFormatter.quantity(
+            1293.12345, of('SOL').spotQuantityDigits),
+        '1,293.12345');
+    expect(
+        ChartPriceTextFormatter.quantity(1000, of('SHIB').spotQuantityDigits),
+        '1,000');
+    expect(ChartPriceTextFormatter.quantity(double.nan, 2), '—');
+  });
+
   test('exact lookup admits only the provider-matched active Spot pair',
       () async {
     var sent = 0;

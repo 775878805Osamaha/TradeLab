@@ -452,10 +452,8 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
     _opening = true;
     FocusManager.instance.primaryFocus?.unfocus();
     try {
-      final result = await showPreviewPanel<PineWorkspaceScript>(
-        context,
-        item.name,
-        _IndicatorSettings(item: item, existing: existing),
+      final result = await showPreview34IndicatorSettings(
+        context, item, existing: existing,
       );
       if (mounted &&
           result != null &&
@@ -818,10 +816,29 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
   }
 }
 
+/// Both catalog and active-indicator management use the same numeric binding
+/// form. Customized source is never silently replaced by a catalog revision.
+Future<PineWorkspaceScript?> showPreview34IndicatorSettings(
+  BuildContext context,
+  Preview34Indicator item, {
+  PineWorkspaceScript? existing,
+  bool draft = false,
+}) async {
+  if (!item.attachable ||
+      (existing != null && !item.owns(existing)) ||
+      ModalRoute.of(context)?.isCurrent != true) return null;
+  return showPreviewPanel<PineWorkspaceScript>(
+    context,
+    previewLabel(context, item.arabic, item.name),
+    _IndicatorSettings(item: item, existing: existing, draft: draft),
+  );
+}
+
 class _IndicatorSettings extends StatefulWidget {
-  const _IndicatorSettings({required this.item, required this.existing});
+  const _IndicatorSettings({required this.item, required this.existing, required this.draft});
   final Preview34Indicator item;
   final PineWorkspaceScript? existing;
+  final bool draft;
 
   @override
   State<_IndicatorSettings> createState() => _IndicatorSettingsState();
@@ -932,7 +949,7 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
             alignment: AlignmentDirectional.centerEnd,
             child: PreviewAction(
               key: const Key('preview34-indicator-add'),
-              label: switch (widget.existing?.enabled) {
+              label: widget.draft ? l('حفظ في المسودة', 'Save to draft') : switch (widget.existing?.enabled) {
                 true => l('تطبيق على الشارت', 'Apply to chart'),
                 false => l('حفظ الإعدادات', 'Save settings'),
                 null => l('أضف للشارت', 'Add to chart'),
