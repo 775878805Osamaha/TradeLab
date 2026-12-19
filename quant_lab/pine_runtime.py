@@ -2610,10 +2610,20 @@ class PineRuntime:
                     return inferred_expression(e.args[0], requested)
                 if e.value == "nz" and any(inferred_expression(a, requested) == "color" for a in e.args):
                     return "color"
-                if (e.value == "ta.change" and len(e.args) in (1, 2)
-                        and "ta" not in current and ("function", e.value) not in self.functions):
-                    dtype = inferred_expression(ta_source(e, 0), requested)
-                    return dtype if dtype in ("int", "float", "bool") else None
+                if "ta" not in current and ("function", e.value) not in self.functions:
+                    if e.value == "ta.change" and len(e.args) in (1, 2):
+                        dtype = inferred_expression(ta_source(e, 0), requested)
+                        return dtype if dtype in ("int", "float", "bool") else None
+                    if requested and e.value == "ta.mom" and len(e.args) == 2:
+                        # Match the admitted kernel: an integer source loses no
+                        # precision; chart prices are floats. Keep the shape
+                        # before any requested candle supplies a numeric sample.
+                        dtype = inferred_expression(ta_source(e, 0), requested)
+                        return dtype if dtype in ("int", "float") else None
+                    if requested and (
+                            (e.value in {"ta.roc", "ta.wma"} and len(e.args) == 2) or
+                            (e.value == "ta.kcw" and len(e.args) in (3, 4))):
+                        return "float"
                 if (e.value=="ta.valuewhen" and len(e.args)==3 and "ta" not in current
                         and ("function",e.value) not in self.functions):
                     return inferred_expression(ta_source(e,1),requested)

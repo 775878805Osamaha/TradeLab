@@ -197,7 +197,44 @@ List<PreviewDeepEquityPoint> _equityCurve(
   return List.unmodifiable(points);
 }
 
-PineMonthlyRisk _monthlyRisk(Object? raw, {
+/// Admit only the exact bounded suffix emitted by the historical worker.
+List<PreviewDeepClosedTrade> decodePreviewDeepClosedTrades(Object? raw, {
+  required int processed, required int totalClosed,
+}) {
+  if (raw is! List || raw.length != (totalClosed < 24 ? totalClosed : 24)) {
+    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+  }
+  const fields = {'entry_bar', 'exit_bar', 'side', 'quantity',
+    'entry_price', 'exit_price', 'net'};
+  var lastExit = -1;
+  final trades = <PreviewDeepClosedTrade>[];
+  for (final row in raw) {
+    if (row is! Map<String, Object?> || !_exact(row, fields)) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+    }
+    final entry = row['entry_bar'], exit = row['exit_bar'], side = row['side'];
+    if (entry is! int || exit is! int || entry < 0 || entry > exit ||
+        exit < lastExit || exit >= processed || (side != 'long' && side != 'short')) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+    }
+    String finite(String name, {bool positive = false}) {
+      final text = _metric(row[name]);
+      final value = double.tryParse(text);
+      if (value == null || !value.isFinite || (positive && value <= 0)) {
+        throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+      }
+      return text;
+    }
+    trades.add((entryBar: entry, exitBar: exit, direction: side as String,
+      quantity: finite('quantity', positive: true),
+      entryPrice: finite('entry_price', positive: true),
+      exitPrice: finite('exit_price', positive: true), net: finite('net')));
+    lastExit = exit;
+  }
+  return List.unmodifiable(trades);
+}
+
+PineMonthlyRisk decodePreviewDeepMonthlyRisk(Object? raw, {
   required int start,
   required int end,
   required int timeframe,
@@ -623,6 +660,7 @@ final class Preview34DeepBacktestDriver
             'max_drawdown',
             if (result.containsKey('equity_curve')) 'equity_curve',
             if (result.containsKey('monthly_risk')) 'monthly_risk',
+            if (result.containsKey('recent_closed')) 'recent_closed',
           }) ||
           result['timeframe_ms'] is! int ||
           result['start_ms'] is! int ||
@@ -657,6 +695,10 @@ final class Preview34DeepBacktestDriver
         broker: PreviewDeepBrokerSummary(
           fills: fills,
           closedTrades: closed,
+          recentClosed: result.containsKey('recent_closed')
+              ? decodePreviewDeepClosedTrades(result['recent_closed'],
+                  processed: count, totalClosed: closed)
+              : null,
           equity: equity,
           equityCurve: result.containsKey('equity_curve')
               ? _equityCurve(
@@ -669,7 +711,7 @@ final class Preview34DeepBacktestDriver
                 )
               : const [],
           monthlyRisk: result.containsKey('monthly_risk')
-              ? _monthlyRisk(
+              ? decodePreviewDeepMonthlyRisk(
                   result['monthly_risk'],
                   start: window.start.millisecondsSinceEpoch,
                   end: window.end.millisecondsSinceEpoch,

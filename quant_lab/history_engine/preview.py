@@ -160,11 +160,12 @@ class PreviewHistory:
                                                   "max_run_bars": MAX_ROWS, "archive_sha256": self.archive_sha256}}
             else:
                 require(first <= start < end <= last, "requested range not covered by committed history")
-                equity, drawdown, monthly = [], [], []
+                equity, drawdown, monthly, recent = [], [], [], []
                 with _owned_history_iterator(iter(lease.iter_rows(start, end))) as rows:
                     receipt = run_backtest(source, bound, bounded_history_pages(rows, WRITE_BATCH),
                                            inputs=inputs, cancelled=interrupted, collect_equity=equity,
                                            collect_drawdown=drawdown, collect_monthly_risk=monthly,
+                                           collect_closed_trades=recent,
                                            compact_ledger=True, processed=processed,
                                            pause_requested=pause_requested)
                 summary = asdict(receipt)
@@ -173,6 +174,14 @@ class PreviewHistory:
                 summary["equity_curve"] = [
                     {"open_ms": opened, "equity": value, "drawdown": loss}
                     for (opened, value), loss in zip(equity, drawdown, strict=True)
+                ]
+                # Small causal suffix, not a second execution or a full ledger.
+                summary["recent_closed"] = [
+                    {"entry_bar": trade.entry_bar, "exit_bar": trade.exit_bar,
+                     "side": trade.direction, "quantity": trade.quantity,
+                     "entry_price": trade.entry_price, "exit_price": trade.exit_price,
+                     "net": trade.net_profit}
+                    for trade in recent
                 ]
                 if monthly:
                     summary["monthly_risk"] = asdict(monthly[0])

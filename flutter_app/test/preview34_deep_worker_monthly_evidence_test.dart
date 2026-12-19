@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_native_report_store.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_deep_backtest_driver.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
@@ -63,6 +65,10 @@ void main() {
       kind: PineLaneKind.strategy,
       source: wire['source'] as String,
     );
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = QuantNativeReportStore();
+    const day = Duration.millisecondsPerDay;
+    PreviewDeepReceipt? live;
     final driver = await Preview34DeepBacktestDriver.discover(
       spotSymbol: 'BTCUSDT',
       timeframeMs: Duration.millisecondsPerDay,
@@ -83,7 +89,8 @@ void main() {
         debugShowCheckedModeBanner: false,
         theme: preview34Theme(Brightness.light,
             fontFamily: font == null ? null : 'DeepMonthWitness'),
-        home: PreviewDeepBacktest(driver: driver, strategyTitle: script.title),
+        home: PreviewDeepBacktest(driver: driver, strategyTitle: script.title,
+          onVerified: (receipt) => live = receipt),
       ),
     ));
     await tester.pumpAndSettle();
@@ -106,6 +113,15 @@ void main() {
     expect(find.text('-0.0167'), findsOneWidget);
     expect(find.text('-0.0232'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    expect(live!.broker!.monthlyRisk?.count, 2);
+    final restored = await tester.runAsync(() async {
+      await store.save(symbol: 'BTCUSDT', timeframeMs: day,
+        script: script, receipt: live!);
+      return store.read(symbol: 'BTCUSDT', timeframeMs: day, script: script);
+    });
+    expect(restored!.broker!.monthlyRisk, live!.broker!.monthlyRisk);
+    expect(restored.broker!.recentClosed, isEmpty);
 
     if (picture != null) {
       final render =

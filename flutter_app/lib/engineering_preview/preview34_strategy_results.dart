@@ -33,6 +33,7 @@ Future<Preview34TradeCandleFocus?> showPreview34StrategyResults(
   )?
   discoverDeepDriverFor,
   ValueChanged<PreviewDeepReceipt>? onDeepVerified,
+  PreviewDeepReportAccess? Function(PineWorkspaceScript)? reportAccessFor,
   bool Function(Preview34TradeCandleFocus)? canLocateTradeCandle,
 }) => showModalBottomSheet<Preview34TradeCandleFocus>(
   context: context,
@@ -48,6 +49,7 @@ Future<Preview34TradeCandleFocus?> showPreview34StrategyResults(
       deepDriverFor: deepDriverFor,
       discoverDeepDriverFor: discoverDeepDriverFor,
       onDeepVerified: onDeepVerified,
+      reportAccessFor: reportAccessFor,
       onLocateTradeCandle: canLocateTradeCandle == null
           ? null
           : (focus) {
@@ -69,6 +71,7 @@ class Preview34StrategyResults extends StatefulWidget {
     this.deepDriverFor,
     this.discoverDeepDriverFor,
     this.onDeepVerified,
+    this.reportAccessFor,
     this.onLocateTradeCandle,
   });
   final List<PineWorkspaceLane> lanes;
@@ -80,6 +83,7 @@ class Preview34StrategyResults extends StatefulWidget {
   )?
   discoverDeepDriverFor;
   final ValueChanged<PreviewDeepReceipt>? onDeepVerified;
+  final PreviewDeepReportAccess? Function(PineWorkspaceScript)? reportAccessFor;
   final bool Function(Preview34TradeCandleFocus)? onLocateTradeCandle;
 
   @override
@@ -299,6 +303,8 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                               ),
                         strategyTitle: selected?.script.title,
                         onVerified: widget.onDeepVerified,
+                        reportAccess: selected == null ? null :
+                            widget.reportAccessFor?.call(selected.script),
                       ),
                     ),
                     if (widget.onDismiss case final dismiss?)

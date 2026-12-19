@@ -4,6 +4,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../pine_runtime/pine_workspace.dart';
+import '../pine_runtime/pine_strategy_report.dart' show PineMonthlyRisk;
+import 'preview34_deep_backtest_driver.dart' show decodePreviewDeepMonthlyRisk, decodePreviewDeepClosedTrades;
 import 'preview34_quant_launcher.dart' show PreviewQuantResearchScope;
 import 'preview_deep_backtest.dart';
 
@@ -137,11 +139,17 @@ final class QuantNativeReportStore {
 
   static ({String scope, int frame, PreviewDeepReceipt receipt}) _decode(
       Map body) {
-    if (!_keys(body, {
+    final version = body['version'];
+    final hasRisk = body.containsKey('monthly_risk');
+    final hasClosed = body.containsKey('recent_closed');
+    if (version is! int || version != (hasRisk || hasClosed ? 2 : 1) ||
+        !_keys(body, {
+      if (hasRisk) 'monthly_risk',
+      if (hasClosed) 'recent_closed',
       'version', 'scope', 'frame', 'start', 'end', 'bars', 'receipt',
       'archive', 'market', 'fills', 'closed', 'equity', 'net', 'open',
       'drawdown', 'points',
-    }) || body['version'] is! int || body['version'] != 1) {
+    })) {
       throw const FormatException('Native research storage schema');
     }
     final scope = _hash(body['scope']);
@@ -183,6 +191,23 @@ final class QuantNativeReportStore {
             curve.last.equity != double.parse(equity))) {
       throw const FormatException('Native research curve endpoint');
     }
+    final totalClosed = _uint(body['closed']);
+    PineMonthlyRisk? risk;
+    List<PreviewDeepClosedTrade>? recent;
+    if (hasRisk || hasClosed) {
+      try {
+        if (hasRisk) {
+          risk = decodePreviewDeepMonthlyRisk(body['monthly_risk'],
+            start: start, end: end, timeframe: frame);
+        }
+        if (hasClosed) {
+          recent = decodePreviewDeepClosedTrades(body['recent_closed'],
+            processed: bars, totalClosed: totalClosed);
+        }
+      } on PreviewDeepFailure {
+        throw const FormatException('Native research result details');
+      }
+    }
     return (
       scope: scope,
       frame: frame,
@@ -199,12 +224,14 @@ final class QuantNativeReportStore {
         ),
         broker: PreviewDeepBrokerSummary(
           fills: _uint(body['fills']),
-          closedTrades: _uint(body['closed']),
+          closedTrades: totalClosed,
+          recentClosed: recent,
           equity: equity,
           netProfit: _decimal(body['net']),
           openProfit: _decimal(body['open']),
           maxDrawdown: maxDrawdown,
           equityCurve: List.unmodifiable(curve),
+          monthlyRisk: risk,
         ),
       ),
     );
@@ -215,6 +242,7 @@ final class QuantNativeReportStore {
     required int timeframeMs,
     required PineWorkspaceScript script,
     required PreviewDeepReceipt receipt,
+    bool Function()? current,
   }) async {
     final scope = _scope(symbol, timeframeMs, script);
     final broker = receipt.broker;
@@ -226,8 +254,21 @@ final class QuantNativeReportStore {
         broker.equityCurve.length > _maxPoints) {
       throw const FormatException('Native research receipt required');
     }
+    final risk = broker.monthlyRisk;
     final body = <String, Object?>{
-      'version': 1, 'scope': scope, 'frame': timeframeMs,
+      'version': risk == null && broker.recentClosed == null ? 1 : 2,
+      if (broker.recentClosed case final recent?) 'recent_closed': [
+        for (final trade in recent) {
+          'entry_bar': trade.entryBar, 'exit_bar': trade.exitBar,
+          'side': trade.direction, 'quantity': trade.quantity,
+          'entry_price': trade.entryPrice, 'exit_price': trade.exitPrice, 'net': trade.net,
+        },
+      ],
+      if (risk != null) 'monthly_risk': {
+        'months': risk.count, 'start_ms': risk.firstUtcMs, 'end_ms': risk.endUtcMs,
+        'sharpe': risk.sharpe?.toString(), 'sortino': risk.sortino?.toString(),
+      },
+      'scope': scope, 'frame': timeframeMs,
       'start': receipt.window.start.millisecondsSinceEpoch,
       'end': receipt.window.end.millisecondsSinceEpoch,
       'bars': receipt.processed, 'receipt': receipt.sha256,
@@ -240,6 +281,9 @@ final class QuantNativeReportStore {
     };
     _decode(body);
     final pending = _writes.then((_) async {
+      if (current?.call() == false) {
+        throw StateError('Native research write scope retired');
+      }
       final prior = await _storage.read(key: storageKey);
       final reports = <String, Map>{};
       for (final row in _open(prior)) {
@@ -255,6 +299,9 @@ final class QuantNativeReportStore {
       final raw = _wrap({'version': 2, 'reports': reports.values.toList()});
       if (reports.length > maxScopes || raw.length > _maxWire) {
         throw const QuantNativeReportCapacity();
+      }
+      if (current?.call() == false) {
+        throw StateError('Native research write scope retired');
       }
       await _storage.write(key: storageKey, value: raw);
     });

@@ -198,6 +198,11 @@ final class PreviewDeepMarketProvenance {
       _summaryHash.hasMatch(archiveSha256) && _summaryHash.hasMatch(marketSha256);
 }
 
+typedef PreviewDeepClosedTrade = ({
+  int entryBar, int exitBar, String direction, String quantity,
+  String entryPrice, String exitPrice, String net,
+});
+
 final class PreviewDeepBrokerSummary {
   const PreviewDeepBrokerSummary({
     required this.fills,
@@ -208,12 +213,15 @@ final class PreviewDeepBrokerSummary {
     required this.maxDrawdown,
     this.equityCurve = const [],
     this.monthlyRisk,
+    this.recentClosed,
   });
 
   final int fills, closedTrades;
   final String equity, netProfit, openProfit, maxDrawdown;
   final List<PreviewDeepEquityPoint> equityCurve;
   final PineMonthlyRisk? monthlyRisk;
+  // null is a legacy receipt that did not retain a ledger.
+  final List<PreviewDeepClosedTrade>? recentClosed;
 }
 
 /// Display only the data fingerprints supplied by the same engine receipt.
@@ -413,12 +421,26 @@ typedef PreviewDeepDriverDiscovery = Future<PreviewDeepDriver?> Function(
   PreviewDeepCancellation cancellation,
 );
 
+/// A capability bound to one admitted symbol, interval and Pine revision.
+final class PreviewDeepReportAccess {
+  const PreviewDeepReportAccess({
+    required this.save,
+    required this.read,
+    required this.current,
+  });
+
+  final Future<void> Function(PreviewDeepReceipt) save;
+  final Future<PreviewDeepReceipt?> Function() read;
+  final bool Function() current;
+}
+
 Future<void> showPreviewDeepBacktest(
   BuildContext context, {
   PreviewDeepDriver? driver,
   PreviewDeepDriverDiscovery? discoverDriver,
   String? strategyTitle,
   ValueChanged<PreviewDeepReceipt>? onVerified,
+  PreviewDeepReportAccess? reportAccess,
   ValueNotifier<bool>? retirement,
 }) => Navigator.of(context).push<void>(
   PageRouteBuilder<void>(
@@ -430,6 +452,7 @@ Future<void> showPreviewDeepBacktest(
       discoverDriver: discoverDriver,
       strategyTitle: strategyTitle,
       onVerified: onVerified,
+      reportAccess: reportAccess,
       retirement: retirement,
     ),
   ),
@@ -442,6 +465,7 @@ class PreviewDeepBacktest extends StatefulWidget {
     this.discoverDriver,
     this.strategyTitle,
     this.onVerified,
+    this.reportAccess,
     this.retirement,
   });
 
@@ -449,6 +473,7 @@ class PreviewDeepBacktest extends StatefulWidget {
   final PreviewDeepDriverDiscovery? discoverDriver;
   final String? strategyTitle;
   final ValueChanged<PreviewDeepReceipt>? onVerified;
+  final PreviewDeepReportAccess? reportAccess;
   final ValueNotifier<bool>? retirement;
 
   @override
@@ -480,7 +505,185 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   PreviewDeepCancellation? _cancellation;
   PreviewDeepCancellation? _mount;
   PreviewDeepDriver? _mountedDriver;
-  PreviewDeepReceipt? _receipt;
+  PreviewDeepReceipt? _receipt, _savedReceipt;
+  bool _reportBusy = false;
+  String? _reportNotice;
+
+  bool _reportCurrent(PreviewDeepReportAccess access) =>
+      mounted && !_busy && widget.retirement?.value != true &&
+      identical(widget.reportAccess, access) && access.current();
+
+  void _openReplay(PreviewDeepArchiveReplaySource source, {int? initialClose}) {
+    if (_busy || !identical(_driver, source) ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    final driver = source.createSealedReplay();
+    if (driver == null) return;
+    Navigator.of(context).push<void>(PageRouteBuilder<void>(
+      pageBuilder: (page, _, __) => Scaffold(body: SafeArea(
+        child: Preview34DeepReplayPane(
+          driver: driver,
+          initialCloseUtcMs: initialClose,
+          onExit: () => Navigator.of(page).pop(),
+        ),
+      )),
+    ));
+  }
+
+  Future<void> _saveReport(PreviewDeepReportAccess access,
+      PreviewDeepReceipt receipt) async {
+    if (!_reportCurrent(access) || _reportBusy ||
+        !identical(_receipt, receipt) || _state != _Run.complete ||
+        receipt.broker == null || receipt.marketProvenance?.valid != true) return;
+    setState(() { _reportBusy = true; _reportNotice = null; });
+    try {
+      await access.save(receipt);
+      if (_reportCurrent(access) && identical(_receipt, receipt)) {
+        setState(() { _savedReceipt = receipt; _reportNotice = 'saved'; });
+      }
+    } on Object {
+      if (_reportCurrent(access)) setState(() => _reportNotice = 'saveFailed');
+    } finally {
+      if (mounted) setState(() => _reportBusy = false);
+    }
+  }
+
+  Future<void> _openSavedReport(PreviewDeepReportAccess access) async {
+    if (!_reportCurrent(access) || _reportBusy ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    setState(() { _reportBusy = true; _reportNotice = null; });
+    try {
+      final saved = await access.read();
+      if (!mounted || !_reportCurrent(access) || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (saved == null) {
+        setState(() => _reportNotice = 'missing');
+        return;
+      }
+      if (saved.broker == null || saved.marketProvenance?.valid != true) {
+        throw const FormatException('Saved report is missing its result binding');
+      }
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (page) {
+          String l(String ar, String en) => previewLabel(page, ar, en);
+          return Scaffold(
+            key: const Key('deep-saved-report'),
+            backgroundColor: PreviewPalette.of(page).surface,
+            body: SafeArea(child: Column(children: [
+              PreviewChromeBar(
+                title: l('تقرير المحاكاة المحفوظ', 'Saved simulation report'),
+                allowTwoTitleLines: true,
+                actions: [PreviewAction(
+                  key: const Key('deep-saved-report-back'),
+                  label: l('رجوع', 'Back'), icon: Icons.arrow_back,
+                  onPressed: () => Navigator.of(page).pop(),
+                )],
+              ),
+              if (_reportCurrent(access)) Expanded(child: ListView(
+                padding: const EdgeInsets.all(14),
+                children: [
+                  if (widget.strategyTitle case final title?) PreviewHeading(title: title),
+                  Text(l('استُعيد من هذا الجهاز دون إعادة تشغيل المحرك.',
+                    'Restored from this device without rerunning the engine.')),
+                  _DateRange(
+                    start: saved.window.start.toIso8601String(),
+                    end: saved.window.end.toIso8601String(),
+                    ink: PreviewPalette.of(page).muted,
+                  ),
+                  PreviewRow(title: l('الشموع المعالجة', 'Candles processed'),
+                    subtitle: '${saved.processed}'),
+                  ..._simulationResultWidgets(page, saved.broker!),
+                  _closedTradesRow(page, saved),
+                ],
+              )),
+            ])),
+          );
+        },
+      ));
+    } on Object {
+      if (_reportCurrent(access)) setState(() => _reportNotice = 'readFailed');
+    } finally {
+      if (mounted) setState(() => _reportBusy = false);
+    }
+  }
+
+  Widget _closedTradesRow(BuildContext context, PreviewDeepReceipt receipt,
+      {PreviewDeepArchiveReplaySource? replay}) {
+    final broker = receipt.broker!;
+    final rows = broker.recentClosed;
+    final start = receipt.window.start.millisecondsSinceEpoch;
+    final step = receipt.window.end.difference(receipt.window.start).inMilliseconds ~/
+        receipt.processed;
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    String utc(int bar) => _deepUtcMinuteText(
+      DateTime.fromMillisecondsSinceEpoch(start + step * bar, isUtc: true));
+    return PreviewRow(
+      key: const Key('deep-closed-trades'),
+      title: l('الصفقات المغلقة', 'Closed trades'),
+      subtitle: rows == null
+          ? l('لم تُحفظ تفاصيل الصفقات في هذا الإصدار', 'Trade details were not retained in this receipt')
+          : l('آخر ${rows.length} من ${broker.closedTrades}',
+              'Last ${rows.length} of ${broker.closedTrades}'),
+      onTap: rows == null || rows.isEmpty ? null : () async {
+        final chosen = await showPreviewPanel<int>(
+        context,
+        l('الصفقات المغلقة · محاكاة', 'Closed trades · simulation'),
+        Builder(builder: (panel) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, trade) in rows.reversed.indexed)
+              PreviewRow(
+                key: ValueKey('deep-closed-trade-$index'),
+                title: '${trade.direction == 'long' ? l('شراء', 'Long') : l('بيع', 'Short')} · ${trade.net}',
+                subtitleLines: 4,
+                subtitle: [
+                  '${l('شمعة الدخول UTC', 'Entry candle UTC')}: ${utc(trade.entryBar)} · ${trade.entryPrice}',
+                  '${l('شمعة الخروج UTC', 'Exit candle UTC')}: ${utc(trade.exitBar)} · ${trade.exitPrice}',
+                  '${l('الكمية', 'Qty')}: ${trade.quantity}',
+                  if (replay != null) l('افتح Replay عند إغلاق الخروج', 'Replay at the exit close'),
+                ].join('\n'),
+                onTap: replay == null ? null : () => Navigator.of(panel).pop(trade.exitBar),
+              ),
+          ],
+        )),
+        );
+        if (!mounted || chosen == null || replay == null ||
+            !identical(_receipt, receipt)) return;
+        _openReplay(replay, initialClose: start + step * (chosen + 1));
+      },
+    );
+  }
+
+  List<Widget> _simulationResultWidgets(BuildContext context,
+      PreviewDeepBrokerSummary broker) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return [
+      PreviewHeading(title: l('نتائج المحاكاة', 'Simulation results')),
+      if (broker.equityCurve.isNotEmpty)
+        PreviewDeepEquityCurve(key: ObjectKey(broker), points: broker.equityCurve),
+      PreviewRow(
+        key: const Key('deep-monthly-risk'),
+        title: l('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
+        subtitle: broker.monthlyRisk == null
+            ? l('لا توجد عينة شهرية مؤهلة', 'No qualified monthly sample')
+            : l('${broker.monthlyRisk!.count} أشهر UTC مكتملة',
+                '${broker.monthlyRisk!.count} complete UTC months'),
+        onTap: () => showPreviewPanel<void>(
+          context, l('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
+          PreviewMonthlyRiskDetails(broker.monthlyRisk), fitContent: true,
+        ),
+      ),
+      for (final (label, value) in [
+        (l('الصفقات المغلقة', 'Closed trades'), '${broker.closedTrades}'),
+        (l('التنفيذات', 'Fills'), '${broker.fills}'),
+        (l('حقوق الحساب', 'Equity'), broker.equity),
+        (l('صافي الربح', 'Net profit'), broker.netProfit),
+        (l('الربح المفتوح', 'Open profit'), broker.openProfit),
+        (l('أقصى تراجع عند الإغلاق', 'Max bar-close drawdown'), broker.maxDrawdown),
+      ]) PreviewRow(title: label, subtitle: value),
+    ];
+  }
+
   PreviewDeepCancellation? _preflighting;
   PreviewDeepVerifiedPreflight? _preflight;
   bool _preflightUnavailable = false;
@@ -643,7 +846,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     _state = _Run.idle;
     _processed = _target = 0;
     _observedProgress = false;
-    _receipt = null;
+    _receipt = _savedReceipt = null;
+    _reportNotice = null;
   }
 
   void _cancel() {
@@ -699,7 +903,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     final driver = _driver;
     if (driver == null ||
         _busy ||
-        _preflighting != null ||
+        _preflighting != null || _reportBusy ||
         driver.coverage.barsIn(window) != count ||
         count > driver.coverage.maxRunBars) {
       return;
@@ -708,7 +912,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     final cancellation = PreviewDeepCancellation();
     setState(() {
       _state = _Run.running;
-      _receipt = null;
+      _receipt = _savedReceipt = null;
+      _reportNotice = null;
       _cancellation = cancellation;
       _processed = 0;
       _observedProgress = false;
@@ -970,26 +1175,29 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                           'محاكاة من بداية الأرشيف أو نقطة موثّقة',
                           'Simulation from archive start or a verified checkpoint',
                         ),
-                        onTap: _busy
-                            ? null
-                            : () {
-                                final driver = replay.createSealedReplay();
-                                if (driver == null) return;
-                                Navigator.of(context).push<void>(
-                                  PageRouteBuilder<void>(
-                                    pageBuilder: (page, _, __) => Scaffold(
-                                      body: SafeArea(
-                                        child: Preview34DeepReplayPane(
-                                          driver: driver,
-                                          onExit: () =>
-                                              Navigator.of(page).pop(),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
+                        onTap: _busy ? null : () => _openReplay(replay),
                       ),
+                    if (widget.reportAccess case final reports?)
+                      PreviewRow(
+                        key: const Key('deep-open-saved-report'),
+                        title: l('فتح آخر تقرير محفوظ', 'Open last saved report'),
+                        subtitle: l('للرمز والفريم وإصدار Pine الحالي',
+                            'For this symbol, interval and Pine revision'),
+                        onTap: _reportBusy || !_reportCurrent(reports)
+                            ? null : () => unawaited(_openSavedReport(reports)),
+                      ),
+                    if (_reportNotice != null)
+                      Semantics(liveRegion: true, child: Text(
+                        key: const Key('deep-report-notice'),
+                        switch (_reportNotice) {
+                          'saved' => l('حُفظ التقرير على هذا الجهاز.', 'Report saved on this device.'),
+                          'missing' => l('لا يوجد تقرير محفوظ لهذا النطاق.', 'No saved report for this scope.'),
+                          'saveFailed' => l('تعذّر الحفظ. بقيت نتيجة التشغيل معروضة.',
+                              'Save failed. The current result was kept.'),
+                          _ => l('تعذّر فتح التقرير. بقيت نتيجة التشغيل دون تغيير.',
+                              'Could not open the report. The current result was unchanged.'),
+                        },
+                      )),
                     const SizedBox(height: 6),
                     PreviewHeading(title: l('الفترة', 'Period')),
                     const SizedBox(height: 4),
@@ -1203,38 +1411,33 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         subtitle: l('من الإيصال النهائي للمحرك', 'From the final engine receipt'),
                         onTap: () => showPreviewDeepMarketProvenance(context, provenance),
                       ),
-                    if (_receipt?.broker case final broker?) ...[
-                      PreviewHeading(
-                        title: l('نتائج المحاكاة', 'Simulation results'),
-                      ),
-                      if (broker.equityCurve.isNotEmpty)
-                        PreviewDeepEquityCurve(points: broker.equityCurve),
-                      PreviewRow(
-                        key: const Key('deep-monthly-risk'),
-                        title: l('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
-                        subtitle: broker.monthlyRisk == null
-                            ? l('لا توجد عينة شهرية مؤهلة', 'No qualified monthly sample')
-                            : l('${broker.monthlyRisk!.count} أشهر UTC مكتملة',
-                                '${broker.monthlyRisk!.count} complete UTC months'),
-                        onTap: () => showPreviewPanel<void>(
-                          context,
-                          l('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
-                          PreviewMonthlyRiskDetails(broker.monthlyRisk),
-                          fitContent: true,
+                    if (receipt?.broker case final broker?) ...[
+                      if (widget.reportAccess case final reports?)
+                        PreviewRow(
+                          key: const Key('deep-save-report'),
+                          title: identical(_savedReceipt, receipt)
+                              ? l('التقرير محفوظ', 'Report saved')
+                              : l('حفظ التقرير على هذا الجهاز', 'Save report on this device'),
+                          onTap: _reportBusy || identical(_savedReceipt, receipt) ||
+                              receipt!.marketProvenance?.valid != true || !_reportCurrent(reports)
+                              ? null : () => unawaited(_saveReport(reports, receipt)),
                         ),
-                      ),
-                      for (final (label, value) in [
-                        (
-                          l('الصفقات المغلقة', 'Closed trades'),
-                          '${broker.closedTrades}',
+                      if (_driver case final PreviewDeepArchiveReplaySource replay when coverage != null)
+                        PreviewRow(
+                          key: const Key('deep-replay-report-start'),
+                          title: l('Replay من أول إغلاق في فترة التقرير',
+                            'Replay from the first close in this report'),
+                          subtitle: l(
+                            'تعرض الإعادة الأرشيف حتى الإغلاق المختار. قد تختلف تهيئة الاستراتيجية عن الاختبار.',
+                            'Replay reveals the archive through the selected close. Strategy warm-up may differ from this backtest.'),
+                          onTap: _busy ? null : () => _openReplay(replay,
+                            initialClose: receipt!.window.start.millisecondsSinceEpoch +
+                                coverage.interval.inMilliseconds),
                         ),
-                        (l('التنفيذات', 'Fills'), '${broker.fills}'),
-                        (l('حقوق الحساب', 'Equity'), broker.equity),
-                        (l('صافي الربح', 'Net profit'), broker.netProfit),
-                        (l('الربح المفتوح', 'Open profit'), broker.openProfit),
-                        (l('أقصى تراجع عند الإغلاق', 'Max bar-close drawdown'), broker.maxDrawdown),
-                      ])
-                        PreviewRow(title: label, subtitle: value),
+                      ..._simulationResultWidgets(context, broker),
+                      _closedTradesRow(context, receipt!,
+                        replay: _driver is PreviewDeepArchiveReplaySource
+                          ? _driver as PreviewDeepArchiveReplaySource : null),
                     ],
                   ],
                 ),
@@ -1284,7 +1487,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                           labelLines: 2,
                           icon: Icons.play_arrow,
                           onPressed:
-                              _preflighting == null &&
+                              !_reportBusy && _preflighting == null &&
                                   (_preflight == null ||
                                       (!_preflight!.exceedsBarBudget &&
                                           _preflight!.uncoveredCandles == 0)) &&

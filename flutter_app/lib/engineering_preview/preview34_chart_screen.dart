@@ -62,6 +62,7 @@ import 'preview34_quant_workspace.dart';
 import 'preview34_quant_launcher.dart';
 import 'preview34_quant_native_entry.dart';
 import 'preview34_quant_native_report_store.dart';
+import 'preview_deep_backtest.dart' show PreviewDeepReportAccess;
 import 'preview34_quant_saved_runs.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
@@ -2999,6 +3000,30 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         context,
         reportLanes,
         canLocateTradeCandle: closedSpotReport ? ownsFocus : null,
+        reportAccessFor: available && requested.admittedPublicSpotFeed
+            ? (script) {
+                final store = QuantNativeReportStore();
+                bool current() => mounted && _current(stamp) &&
+                    identical(_symbol, requested) && _interval == reportInterval &&
+                    identical(_native, session) && !_fullSynthetic &&
+                    _replay == null && _deepReplay == null &&
+                    _workspace?.scripts.any((item) => identical(item, script)) == true;
+                return PreviewDeepReportAccess(
+                  current: current,
+                  save: (report) async {
+                    if (!current()) throw StateError('Pine result scope retired');
+                    await store.save(symbol: requested.code,
+                      timeframeMs: minutes * 60000, script: script, receipt: report, current: current);
+                  },
+                  read: () async {
+                    if (!current()) return null;
+                    final report = await store.read(symbol: requested.code,
+                      timeframeMs: minutes * 60000, script: script);
+                    return current() ? report : null;
+                  },
+                );
+              }
+            : null,
         discoverDeepDriverFor: available
             ? (script, cancellation) => session.discoverDeepBacktest(
                 spotSymbol: requested.code,

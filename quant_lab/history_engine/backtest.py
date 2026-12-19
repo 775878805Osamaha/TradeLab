@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from decimal import Decimal
@@ -19,6 +20,7 @@ from .monthly_risk import MonthlyRisk, MonthlyRiskReceipt
 
 MAX_PARTITION_ROWS = 4096
 MAX_EQUITY_SAMPLES = 256
+MAX_CLOSED_TRADE_SAMPLES = 24
 BACKTEST_PROGRESS_ROWS = 256
 _LEDGER_BLOCK = 64
 _LEDGER_SCALARS = frozenset((str, int, bool, Decimal, type(None)))
@@ -317,6 +319,7 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                  collect_equity: list[tuple[int, Decimal]] | None = None,
                  collect_drawdown: list[Decimal] | None = None,
                  collect_monthly_risk: list[MonthlyRiskReceipt] | None = None,
+                 collect_closed_trades: list[ClosedTrade] | None = None,
                  compact_ledger: bool = False,
                  processed: Callable[[int], None] | None = None,
                  pause_requested: Callable[[], bool] | None = None) -> BacktestReceipt:
@@ -351,6 +354,11 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
             or collect_monthly_risk or collect_monthly_risk is collect_equity
             or collect_monthly_risk is collect_drawdown):
         raise BacktestError("expected separate empty monthly risk output")
+    if collect_closed_trades is not None and (type(collect_closed_trades) is not list
+            or collect_closed_trades or any(collect_closed_trades is sink for sink in
+                (collect_equity, collect_drawdown, collect_monthly_risk))):
+        raise BacktestError("expected separate empty closed trade output")
+    recent = deque(maxlen=MAX_CLOSED_TRADE_SAMPLES) if collect_closed_trades is not None else None
     risk = MonthlyRisk() if collect_monthly_risk is not None else None
     samples = [] if collect_equity is not None else None
     drawdown_samples = [] if collect_drawdown is not None else None
@@ -434,6 +442,8 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                         if sample.hits < sample.misses:
                             parse_price = _price
                     fills += len(snapshot.fills)
+                    if recent is not None:
+                        recent.extend(snapshot.new_closed)
                     # Short windows have no periodic checkpoint. Give the
                     # controlled worker one nonterminal pause boundary after
                     # the first finalized bar, without changing progress ABI.
@@ -472,4 +482,6 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
         collect_drawdown.extend(drawdown_samples)
     if risk is not None and risk.latest is not None:
         collect_monthly_risk.append(risk.latest)
+    if recent is not None:
+        collect_closed_trades.extend(recent)
     return receipt

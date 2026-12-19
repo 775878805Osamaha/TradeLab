@@ -500,12 +500,14 @@ class PreviewRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.subtitleLines = 2,
     this.titleDirection,
     this.trailing,
     this.onTap,
   });
   final String title;
   final String? subtitle;
+  final int subtitleLines;
   final TextDirection? titleDirection;
   final Widget? trailing;
   final VoidCallback? onTap;
@@ -532,7 +534,7 @@ class PreviewRow extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               subtitle!,
-              maxLines: 2,
+              maxLines: subtitleLines,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: p.muted, fontSize: 12),
             ),

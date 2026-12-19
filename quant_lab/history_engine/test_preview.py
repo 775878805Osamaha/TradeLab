@@ -473,6 +473,33 @@ if bar_index == 0
         self.assertEqual(receipt["sha256"], expected.strategy_sha256)
         self.assertEqual(receipt["market_sha256"], expected.market_sha256)
         self.assertEqual(receipt["final_equity"], to_wire(expected.final_equity))
+        # An independent unpaged broker run is the oracle, not the UI export.
+        scope = BacktestScope("binance", "BTCUSDT", FRAME, 0, n*FRAME, n*FRAME, MAX_ROWS)
+        oracle = PineRuntime(SOURCE, inputs={}, chart_symbol="BINANCE:BTCUSDT",
+                             chart_timeframe="1", symbol_mintick=0.01, audit_strategy=True)
+        full = []
+        for i, raw in enumerate(candles(n)):
+            oracle.step(_bar(raw, i*FRAME, FRAME),
+                        dataset_last=i+1 == n, last_confirmed_history=i+1 == n)
+            full.extend(oracle.last_strategy_receipt.post_fill.new_closed)
+        expected_suffix = [
+            dict(entry_bar=t.entry_bar, exit_bar=t.exit_bar, side=t.direction,
+                 quantity=t.quantity, entry_price=t.entry_price,
+                 exit_price=t.exit_price, net=t.net_profit)
+            for t in full[-24:]
+        ]
+        self.assertEqual(len(full), expected.closed_trades)
+        self.assertEqual(receipt["recent_closed"], to_wire(expected_suffix))
+
+        out = []
+        with self.assertRaisesRegex(BacktestError, "incomplete"):
+            run_backtest(SOURCE, scope, (candles(75),), collect_closed_trades=out)
+        self.assertEqual(out, [])
+        same = []
+        with self.assertRaisesRegex(BacktestError, "separate empty closed"):
+            run_backtest(SOURCE, scope, (candles(n),),
+                         collect_closed_trades=same, collect_equity=same)
+        self.assertEqual(same, [])
 
     def test_copy_on_write_ledger_detaches_suffix_and_rejects_mutable_rows(self):
         fill = lambda i: Fill(str(i), "entry", i, i, "close", "long", Decimal(1), Decimal(10), Decimal(0))

@@ -107,7 +107,39 @@ final class StrategyDriver extends Driver
   }
 }
 
+final class BoundedDriver extends Driver implements Preview34BoundedDeepReplayDriver {
+  @override
+  int get firstOpenUtcMs => stop - 8 * step;
+}
+
 void main() {
+  testWidgets('report Replay selects one exact close and rejects future frames',
+      (tester) async {
+    final driver = BoundedDriver();
+    final target = stop - 2 * step;
+    Widget app(int close) => MaterialApp(home: Scaffold(body:
+      Preview34DeepReplayPane(
+        key: ValueKey(close), driver: driver, initialCloseUtcMs: close,
+        onExit: () {},
+      )));
+    await tester.pumpWidget(app(stop + step));
+    await tester.pumpAndSettle();
+    expect(driver.requests, isEmpty);
+    await tester.pumpWidget(app(target));
+    await tester.pumpAndSettle();
+    expect(driver.requests.single.$1, target);
+    driver.requests.single.$2.complete([bar(target), bar(target + step)]);
+    await tester.pumpAndSettle();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    final retry = find.byKey(const Key('preview34-deep-replay-retry'));
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(driver.requests.last.$1, target);
+    driver.requests.last.$2.complete([bar(target)]);
+    await tester.pumpAndSettle();
+    expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+        .historicalCandles.single.closeUtcMs, target);
+  });
   testWidgets('verified equity comparison leaves the visible Replay cursor unchanged',
       (tester) async {
     final driver = StrategyDriver()..canCompareCheckpoint = true;

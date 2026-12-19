@@ -1,0 +1,18 @@
+# Pine, archive research and Replay integration
+Baseline: `5a39fc67f7852705350d72d9327b63b9736c0031`. All four PR workflows passed before this change: Flutter 50527743885 (including the original compact-ruler test), chart 50527743973, Python 50527743931 and gateway 50527743870. The APK build step was skipped.
+
+## What is connected
+- Chart → Strategy Tester → Deep Backtesting retains the exact mounted Binance Spot symbol, timeframe and Pine script revision/inputs. On the existing native worker path it can save a successful report to the same scoped secure store as Quant Desk and reopen it without an engine run, clipboard or manually imported JSON. Save and read have explicit failure/empty states; previous reports and the current result are not replaced on failure. Storage keeps its existing four-scope and byte limits and reads legacy records.
+- The historical evaluator publishes a bounded suffix of up to 24 actual broker close records after an entire run succeeds. This does not change the strategy, market/result digests, broker or evaluation order. The Dart receipt contract checks chronology, in-window bar indexes, numeric fields and exact suffix count. Qualified monthly Sharpe/Sortino, closed-trade suffix, receipt identity and equity/drawdown points survive local storage. An old report without a ledger remains readable and cannot imply it had no trades.
+- The current report can open native archive Replay at the first candle close or at a selected exit candle. The driver requires an admitted aligned close and the frame verifier rejects candles beyond that cursor. This reviews the same archive timeline; it does not imply identical warm-up when the backtest begins later than the archive. A recovered local report does not authorize reopening arbitrary archive Replay or running a worker.
+- Pine editor has bilingual Move Lines commands, optional Alt shortcuts and atomic undo. Requested MTF expressions correctly retain the supported momentum/dispersion result types through empty windows without eager execution.
+
+## Remaining engineering register
+| Item | Remaining proof or work |
+| --- | --- |
+| Pine v5/v6 general parity | Coverage remains capability-based. Full language/namespace, all cross-symbol/timeframe combinations and all runtime and alert modes are not certified. Private AHV10 / Forever / Fractal evidence and protected Holdout not accessed in this batch. |
+| Strategy Tester | The ledger is a bounded closed-trade suffix. A paginated full fills/orders/open-position ledger for long jobs, edit/pin broker scenario comparison and a full saved report versus report workflow are not part of this implementation. QuantStats is not a new on-device backend here. |
+| Deep research above device limits | No changes to the 100,000-bar Android cap. No claim of million-bar mobile streaming, autonomous multi-symbol Walk-Forward/Out-of-Sample/Monte Carlo/parameter search, or new VectorBT/Freqtrade parity through this route. |
+| Deep Replay | The current change is a causal exact-close navigation handoff; it does not change the indexed persistence format, the 638 reference states or the 4,170 transitions. Factory time and p99 below 500 ms still need fresh physical Samsung testing. |
+| Advanced Chart | Fixed-range Volume Profile currently lives within qualified Footprint, not above the main chart. Overlay on the main chart needs rendering, touch, real-trade resolution and causality tests. Native Pine and Replay compatibility for advanced derivative charts remains a per-chart coverage matrix to verify; no blanket compatibility claim. |
+| Device evidence | Flutter Linux tests and test captures are distinct from Android evidence. No APK or Samsung certification. |

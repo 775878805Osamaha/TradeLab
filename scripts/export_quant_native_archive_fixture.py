@@ -52,9 +52,22 @@ def export(output):
             or coverage["coverage"]["archive_sha256"] != receipt["archive_sha256"]
         ):
             raise RuntimeError("native same-run evidence diverged")
+        exit_cursor = receipt["recent_closed"][-1]["exit_bar"] + 1
+        replay = {}
+        for cursor in (exit_cursor, exit_cursor + 1):
+            close = cursor * FRAME
+            frame = request("deep_replay_seek", {**IDENTITY, "close_ms": close},
+                            source=SOURCE, inputs={}, persist=False)
+            view = frame["sealed_frame"]
+            if (view["cursor"] != cursor or view["close_ms"] != close or
+                    view["rows"][-1][1] != close or
+                    view["archive_sha256"] != coverage["coverage"]["archive_sha256"]):
+                raise RuntimeError("signed Replay left the requested synthetic prefix")
+            replay[str(close)] = frame
         with output.open("x", encoding="utf-8") as target:
             json.dump({"fixture": "signed_synthetic_native_worker",
-                       "source": SOURCE, "coverage": coverage, "result": result}, target)
+                       "source": SOURCE, "coverage": coverage, "result": result,
+                       "replay": replay}, target)
 
 
 if __name__ == "__main__":

@@ -759,6 +759,74 @@ class PineSourceController extends TextEditingController {
     return edits.isNotEmpty && _applyLineEdits(edits);
   }
 
+  /// Reorder a complete physical selection as one undoable edit, without
+  /// rewriting indentation, internal line endings or Pine directives.
+  bool moveSelectedLines({required bool up}) {
+    final next = _movedLines(up);
+    if (next == null) return false;
+    value = next;
+    return true;
+  }
+
+  TextEditingValue? _movedLines(bool up) {
+    final range = _selectedLineRange();
+    if (range == null ||
+        (up ? range.first == 1 : range.last == _lineStarts.length)) {
+      return null;
+    }
+    final adjacent = up ? range.first - 1 : range.last + 1;
+    final lower = up ? adjacent : range.first;
+    final upper = up ? range.last : adjacent;
+    final protected = _pineMultilineLiteralLines(text).lines;
+    for (var line = lower; line <= upper; line++) {
+      final row = lineForOffset(_lineStarts[line - 1]);
+      if (protected.contains(line) ||
+          _lineDirective(text.substring(row.start, row.end))) {
+        return null;
+      }
+    }
+    final first = _lineStarts[range.first - 1];
+    final last = lineForOffset(_lineStarts[range.last - 1]).end;
+    final neighbor = lineForOffset(_lineStarts[adjacent - 1]);
+    final block = text.substring(first, last);
+    final other = text.substring(neighbor.start, neighbor.end);
+    final boundary = up
+        ? text.substring(neighbor.end, first)
+        : text.substring(last, neighbor.start);
+    final start = up ? neighbor.start : first;
+    final end = up ? last : neighbor.end;
+    final contents = up ? '$block$boundary$other' : '$other$boundary$block';
+    final reordered = text.replaceRange(start, end, contents);
+    if (reordered == text) return null;
+    final nextStart = up ? start : start + other.length + boundary.length;
+    final nextEnd = nextStart + block.length;
+    final terminalSeparator = up
+        ? boundary.length
+        : adjacent < _lineStarts.length
+            ? _lineStarts[adjacent] - neighbor.end
+            : 0;
+
+    // An exclusive selection end may include the moved block's original
+    // newline. Keep that intent even when its new neighbor has a different
+    // newline encoding, or when the block has moved to EOF.
+    int move(int offset) {
+      if (offset <= last) return nextStart + offset - first;
+      if (range.last < _lineStarts.length && offset == _lineStarts[range.last]) {
+        return nextEnd + terminalSeparator;
+      }
+      return nextEnd + math.min(offset - last, terminalSeparator);
+    }
+    return TextEditingValue(
+      text: reordered,
+      selection: TextSelection(
+        baseOffset: move(selection.baseOffset),
+        extentOffset: move(selection.extentOffset),
+        affinity: selection.affinity,
+        isDirectional: selection.isDirectional,
+      ),
+    );
+  }
+
   bool _applyLineEdits(List<({int start, int end, String value})> edits) {
     final out = StringBuffer();
     var cursor = 0;
@@ -1180,7 +1248,7 @@ class PineTypingFormatter extends TextInputFormatter {
 }
 
 enum _PineLineCommand {
-  comment, duplicate, indent, outdent, bracket, outline, definition, callSites, returnCall, undo, redo,
+  comment, duplicate, indent, outdent, moveUp, moveDown, bracket, outline, definition, callSites, returnCall, undo, redo,
 }
 
 typedef _PineCallSite = ({
@@ -1384,6 +1452,13 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     }
   }
 
+  void _moveLines(bool up, {bool focusedOnly = false}) {
+    if (!widget.enabled || (focusedOnly && !_focus.hasFocus)) return;
+    if (widget.controller.moveSelectedLines(up: up) && mounted) {
+      _focus.requestFocus();
+    }
+  }
+
   Future<void> _showLineCommands({
     required bool includeBracket,
     required bool includeHistory,
@@ -1428,6 +1503,28 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             trailing:const Padding(padding:EdgeInsetsDirectional.only(end:12),
               child:Text('Ctrl+[',textDirection:TextDirection.ltr)),
             onTap:()=>Navigator.pop(panel,_PineLineCommand.outdent)),
+          PreviewRow(
+            key: const ValueKey('pine-edit-move-up'),
+            title: localize(panel, 'انقل الأسطر لأعلى', 'Move selected lines up'),
+            trailing: const Padding(
+              padding: EdgeInsetsDirectional.only(end: 12),
+              child: Text('Alt+↑', textDirection: TextDirection.ltr),
+            ),
+            onTap: controller._movedLines(true) == null
+                ? null
+                : () => Navigator.pop(panel, _PineLineCommand.moveUp),
+          ),
+          PreviewRow(
+            key: const ValueKey('pine-edit-move-down'),
+            title: localize(panel, 'انقل الأسطر لأسفل', 'Move selected lines down'),
+            trailing: const Padding(
+              padding: EdgeInsetsDirectional.only(end: 12),
+              child: Text('Alt+↓', textDirection: TextDirection.ltr),
+            ),
+            onTap: controller._movedLines(false) == null
+                ? null
+                : () => Navigator.pop(panel, _PineLineCommand.moveDown),
+          ),
           if (includeBracket)
             PreviewRow(key:const ValueKey('pine-edit-bracket-menu'),
               title:localize(panel,'انتقل إلى القوس المطابق','Go to matching bracket'),
@@ -1483,6 +1580,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
       case _PineLineCommand.duplicate: _editLines(true);
       case _PineLineCommand.indent: _indentLines(false);
       case _PineLineCommand.outdent: _indentLines(true);
+      case _PineLineCommand.moveUp: _moveLines(true);
+      case _PineLineCommand.moveDown: _moveLines(false);
       case _PineLineCommand.bracket: revealBracket?.call();
       case _PineLineCommand.outline: revealOutline?.call();
       case _PineLineCommand.definition: revealDefinition?.call(site);
@@ -2431,6 +2530,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                                     },
                                                     const SingleActivator(LogicalKeyboardKey.slash, control: true): () => _editLines(false, focusedOnly: true),
                                                     const SingleActivator(LogicalKeyboardKey.slash, meta: true): () => _editLines(false, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () => _moveLines(true, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () => _moveLines(false, focusedOnly: true),
                                                     const SingleActivator(LogicalKeyboardKey.keyD, control: true): () => _editLines(true, focusedOnly: true),
                                                     const SingleActivator(LogicalKeyboardKey.keyD, meta: true): () => _editLines(true, focusedOnly: true),
                                                     const SingleActivator(LogicalKeyboardKey.bracketRight, control: true): () => _indentLines(false, focusedOnly: true),

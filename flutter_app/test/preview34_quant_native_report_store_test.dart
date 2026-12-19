@@ -19,6 +19,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_native_report_store.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_deep_backtest_driver.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
@@ -65,7 +67,7 @@ Future<PreviewDeepReceipt?> _read(QuantNativeReportStore store, {
 Future<void> _save(QuantNativeReportStore store, PreviewDeepReceipt result) =>
     store.save(symbol: 'BTCUSDT', timeframeMs: period, script: _script(), receipt: result);
 
-final class _SignedFixtureWorker implements PreviewDeepHistoryWorker {
+final class _SignedFixtureWorker implements PreviewDeepHistoryWorker, PreviewDeepReplayWorker {
   _SignedFixtureWorker(this.wire);
   final Map<String, dynamic> wire;
   var released = false;
@@ -81,6 +83,18 @@ final class _SignedFixtureWorker implements PreviewDeepHistoryWorker {
     expect(scope['start_ms'], 0);
     expect(scope['end_ms'], 400 * period);
     return Map<String, Object?>.from(wire['result'] as Map);
+  }
+
+  @override
+  Future<Map<String, Object?>> deepReplaySeek(Map<String, Object?> series, {
+    required String source, required Map<String, Object?> inputs,
+    required bool persist,
+  }) async {
+    expect(source, wire['source']);
+    expect(inputs, isEmpty);
+    expect(persist, isFalse);
+    return Map<String, Object?>.from(
+        (wire['replay'] as Map)['${series['close_ms']}'] as Map);
   }
 
   @override
@@ -117,15 +131,165 @@ void main() {
     expect(report.processed, 400);
     expect(report.broker!.fills, 48);
     expect(report.broker!.closedTrades, 24);
+    expect(report.broker!.recentClosed, hasLength(24));
+    expect(report.broker!.recentClosed!.last,
+      (entryBar: 392, exitBar: 397, direction: 'long', quantity: '1',
+       entryPrice: '122.00', exitPrice: '127.00', net: '5.00'));
     expect(report.broker!.equityCurve, hasLength(256));
     await QuantNativeReportStore().save(
       symbol: 'BTCUSDT', timeframeMs: period, script: strategy, receipt: report);
     final reopened = (await _read(QuantNativeReportStore(), script: strategy))!;
     expect(reopened.sha256, report.sha256);
     expect(reopened.broker!.equityCurve, report.broker!.equityCurve);
+    expect(reopened.broker!.recentClosed, report.broker!.recentClosed);
     expect(reopened.marketProvenance!.archiveSha256, report.marketProvenance!.archiveSha256);
     expect(await _read(QuantNativeReportStore(), script: _script()), isNull);
   }, skip: fixturePath.isEmpty ? 'Run with the real signed-worker synthetic fixture' : false);
+
+  final journeyFolder = Platform.environment['TRADELAB_RESEARCH_JOURNEY_RENDER'];
+  for (final lang in ['ar', 'en']) {
+    testWidgets('native Strategy Tester archive run → trades → save → reopen ($lang)',
+        (tester) async {
+      final wire = jsonDecode(File(fixturePath).readAsStringSync()) as Map<String, dynamic>;
+      final strategy = _script(code: wire['source'] as String, inputs: const {});
+      final store = QuantNativeReportStore();
+      final workers = <_SignedFixtureWorker>[];
+      var openings = 0;
+      Future<void>? pendingSave;
+      Future<PreviewDeepReceipt?>? pendingRead;
+      const canvas = Key('research-journey-witness');
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 960);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      if (journeyFolder != null) {
+        await tester.runAsync(() async {
+          for (final code in ['ar', 'en']) {
+            final path = Platform.environment['QUANT_${code.toUpperCase()}_FONT']!;
+            await (FontLoader('Research-$code')..addFont(Future.value(
+                ByteData.sublistView(File(path).readAsBytesSync()))))
+                .load().timeout(const Duration(seconds: 12));
+          }
+        });
+      }
+      Future<void> capture(String step) async {
+        if (journeyFolder == null) return;
+        final box = tester.renderObject<RenderRepaintBoundary>(find.byKey(canvas));
+        await tester.runAsync(() async {
+          final picture = await box.toImage(pixelRatio: 1);
+          try {
+            final data = (await picture.toByteData(format: ui.ImageByteFormat.png))!;
+            File('$journeyFolder/$lang-$step.png').writeAsBytesSync(
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+          } finally { picture.dispose(); }
+        });
+      }
+      final motion = Platform.environment['TRADELAB_RESEARCH_JOURNEY_MOTION'] == '1';
+      var frameNumber = 0;
+      Future<void> motionFrame() =>
+          capture('motion-${(frameNumber++).toString().padLeft(3, '0')}');
+      Future<void> tap(String key) async {
+        final target = find.byKey(Key(key));
+        if (target.evaluate().isEmpty) await tester.scrollUntilVisible(target, 180);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget);
+        if (motion) await motionFrame();
+        await tester.tap(target);
+        if (motion) {
+          for (var tick = 0; tick < 10; tick++) {
+            await tester.pump(const Duration(milliseconds: 32));
+            await motionFrame();
+          }
+        }
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpWidget(RepaintBoundary(key: canvas, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: Locale(lang), supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(lang == 'ar' ? Brightness.dark : Brightness.light,
+          fontFamily: journeyFolder == null ? null : 'Research-$lang',
+          fontFamilyFallback: const ['Research-en', 'Research-ar']),
+        home: Scaffold(body: Preview34StrategyResults(
+          lanes: [PineWorkspaceLane(strategy)],
+          discoverDeepDriverFor: (script, token) => Preview34DeepBacktestDriver.discover(
+            spotSymbol: 'BTCUSDT', timeframeMs: period, script: script,
+            cancellation: token, current: () => true,
+            worker: () async {
+              final w = _SignedFixtureWorker(wire);
+              workers.add(w);
+              return w;
+            },
+          ),
+          reportAccessFor: (script) => PreviewDeepReportAccess(
+            current: () => true,
+            save: (result) {
+              final future = Zone.root.run(() => store.save(symbol: 'BTCUSDT',
+                timeframeMs: period, script: script, receipt: result));
+              pendingSave = future;
+              return future;
+            },
+            read: () {
+              openings++;
+              final future = Zone.root.run(() => store.read(symbol: 'BTCUSDT',
+                timeframeMs: period, script: script));
+              pendingRead = future;
+              return future;
+            },
+          ),
+        )),
+      )));
+      await tester.pumpAndSettle();
+      await capture('01-tester');
+      await tap('strategy-deep-backtest');
+      await capture('02-scope');
+      await tap('deep-period-all');
+      await capture('03-period');
+      await tap('deep-run');
+      expect(workers, hasLength(2));
+      expect(workers.every((w) => w.released), isTrue);
+      await tap('deep-closed-trades');
+      expect(find.byKey(const Key('deep-closed-trade-0')), findsOneWidget);
+      expect(find.textContaining('127.00'), findsWidgets);
+      await capture('04-trades');
+      await tap('deep-closed-trade-0');
+      expect(workers, hasLength(3));
+      final chart = find.byType(PineWorkspaceChart);
+      expect(tester.widget<PineWorkspaceChart>(chart).historicalCandles.last.closeUtcMs,
+          398 * period);
+      await capture('045-replay-exit');
+      await tap('preview34-deep-replay-next');
+      expect(workers, hasLength(4));
+      expect(tester.widget<PineWorkspaceChart>(chart).historicalCandles.last.closeUtcMs,
+          399 * period);
+      await capture('046-replay-next');
+      await tap('preview34-deep-replay-exit');
+      final scroll = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.byKey(const Key('deep-save-report')), -180,
+          scrollable: scroll);
+      await tap('deep-save-report');
+      await tester.runAsync(() => pendingSave!.timeout(const Duration(seconds: 10)));
+      await tester.pumpAndSettle();
+      await capture('05-saved');
+      await tester.drag(scroll, const Offset(0, 550));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byKey(const Key('deep-open-saved-report')), -180,
+          scrollable: scroll);
+      await tap('deep-open-saved-report');
+      final loaded = await tester.runAsync(() =>
+          pendingRead!.timeout(const Duration(seconds: 10)));
+      expect(loaded!.processed, 400);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('deep-saved-report')), findsOneWidget);
+      expect(openings, 1);
+      expect(workers, hasLength(4), reason: 'reopen never reruns an archive worker');
+      await capture('06-reopened');
+      await tap('deep-closed-trades');
+      expect(find.textContaining('127.00'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    }, skip: fixturePath.isEmpty);
+  }
 
   final render = Platform.environment['QUANT_NATIVE_RENDER'];
   for (final code in ['ar', 'en']) {

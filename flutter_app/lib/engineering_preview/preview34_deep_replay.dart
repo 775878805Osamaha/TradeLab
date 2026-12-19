@@ -20,9 +20,11 @@ final class Preview34DeepReplayPane extends StatefulWidget {
     super.key,
     required this.driver,
     required this.onExit,
+    this.initialCloseUtcMs,
   });
   final Preview34DeepReplayDriver driver;
   final VoidCallback onExit;
+  final int? initialCloseUtcMs;
 
   @override
   State<Preview34DeepReplayPane> createState() =>
@@ -57,6 +59,23 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     final lifecycle = binding.lifecycleState;
     _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     binding.addObserver(this);
+    _openInitialClose();
+  }
+
+  void _openInitialClose() {
+    final close = widget.initialCloseUtcMs;
+    final driver = widget.driver;
+    if (close == null || driver is! Preview34BoundedDeepReplayDriver) return;
+    final step = driver.durationMs;
+    final difference = close - driver.firstOpenUtcMs;
+    if (step <= 0 || difference < step || difference % step != 0 ||
+        close > driver.sealedThroughMs) return;
+    final generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !identical(widget.driver, driver) ||
+          widget.initialCloseUtcMs != close || _generation != generation || _target != null) return;
+      if (_foreground) unawaited(_seek(close));
+    });
   }
 
   @override
@@ -369,6 +388,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           _reopenFailed = _reopening = _comparing = _compareFailed =
               _playbackSeek = false;
       _comparison = null;
+      _openInitialClose();
     }
   }
 
