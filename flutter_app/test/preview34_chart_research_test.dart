@@ -1,0 +1,206 @@
+import 'dart:io';
+import 'package:flutter/services.dart';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+
+Finder keyed(String key) => find.byKey(ValueKey(key));
+
+class _RecordingSession implements Preview34PineSession {
+  PineWorkspaceSnapshot saved = PineWorkspaceSnapshot([]);
+
+  @override
+  Future<PineWorkspaceSnapshot> load() async => saved;
+
+  @override
+  Future<void> save(PineWorkspaceSnapshot value) async => saved = value;
+
+  @override
+  Future<List<PineWorkspaceLane>> evaluate(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+  ) async => [];
+
+  @override
+  Future<PineReplayPlaybackWorker> openReplay(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+  ) => throw UnsupportedError('No replay in indicator navigation witness');
+
+  @override
+  void invalidate() {}
+
+  @override
+  Future<void> close() async {}
+}
+
+Future<void> _capture(WidgetTester tester, String file) async {
+  final directory = Platform.environment['TRADELAB_STAGE46_INDICATOR_RENDER'];
+  if (directory == null) return;
+  final boundary = tester.renderObject<RenderRepaintBoundary>(
+    keyed('evidence'),
+  );
+  final bytes = await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1);
+    try {
+      final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+    } finally {
+      image.dispose();
+    }
+  });
+  Directory(directory).createSync(recursive: true);
+  File('$directory/$file.png')..parent.createSync(recursive:true)..writeAsBytesSync(bytes!);
+}
+
+void main() {
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    testWidgets(
+      'Research snapshot and secure history (${locale.languageCode})',
+      (tester) async {
+        FlutterSecureStorage.setMockInitialValues({});
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(430, 900);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final inset = ValueNotifier<double>(0);
+        final symbols = ValueNotifier<TradeSymbol?>(null);
+        addTearDown(inset.dispose);
+        addTearDown(symbols.dispose);
+        final session = _RecordingSession();
+        final lang = locale.languageCode;
+        final evidence = Platform.environment['TRADELAB_STAGE46_INDICATOR_RENDER'];
+        final motion = Platform.environment['TRADELAB_DESK_PAPER_MOTION'];
+      if (evidence != null || motion != null) {
+        for (final (family, path) in [
+          ('DeskUiLatin', Platform.environment['TRADELAB_DESK_PAPER_LATIN']!),
+          ('DeskUiArabic', Platform.environment['TRADELAB_DESK_PAPER_ARABIC']!),
+          ('MaterialIcons', Platform.environment['TRADELAB_DESK_PAPER_ICONS']!),
+        ]) {
+          final raw = File(path).readAsBytesSync();
+          await (FontLoader(family)
+                ..addFont(Future.value(ByteData.sublistView(raw))))
+              .load();
+        }
+      }
+
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: const Key('evidence'),
+            child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              locale: locale,
+              supportedLocales: const [Locale('en'), Locale('ar')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              builder: (context, child) => ValueListenableBuilder<double>(
+                valueListenable: inset,
+                builder: (context, height, _) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    viewInsets: EdgeInsets.only(bottom: height),
+                    textScaler: const TextScaler.linear(1),
+                  ),
+                  child: child!,
+                ),
+              ),
+            theme: ThemeData(
+              brightness: lang == 'ar' ? Brightness.light : Brightness.dark,
+              fontFamily: evidence == null && motion == null
+                  ? null
+                  : lang == 'ar' ? 'DeskUiArabic' : 'DeskUiLatin',
+              fontFamilyFallback: evidence == null && motion == null
+                  ? null
+                  : const ['DeskUiLatin', 'DeskUiArabic'],
+            ),
+              home: Scaffold(
+                body: Preview34ChartScreen(
+                  active: true,
+                  symbols: symbols,
+                  onAccount: () {},
+                  onImmersive: (_) {},
+                  openPine: () async => session,
+                  loadMarket: (symbol, interval) async => PreviewFixture(
+                    'Synthetic · no provider request',
+                    'BINANCE:${symbol.code}',
+                    interval,
+                    [
+                      for (var i = 0; i < 24; i++)
+                        PineChartCandle(
+                          TradeCandle(
+                            21 + i.toDouble(),
+                            24 + i.toDouble(),
+                            20 + i.toDouble(),
+                            22 + i.toDouble(),
+                            sourceVolume: 1,
+                          ),
+                          1700000000000 + i * 300000,
+                          1700000000000 + (i + 1) * 300000,
+                        ),
+                    ],
+                    const [],
+                    null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(keyed('preview34-pine'));
+        await tester.pumpAndSettle();
+        var frame = 0;
+        Future<void> record(int count) async {
+          for (int i=0;i<count;i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+            await _capture(tester,'frames-$lang/frame-${(frame++).toString().padLeft(5,"0")}');
+          }
+        }
+        final link = keyed('preview34-research-assistant');
+        await tester.ensureVisible(link);
+        await record(6);
+        await tester.tap(link);
+        await record(18);
+        await tester.pumpAndSettle();
+        expect(find.text('45.0'), findsOneWidget);
+        await tester.tap(find.text('10'));
+        await record(8);
+        final topic = lang=='ar' ? 'الاتجاه' : 'Trend';
+        await tester.ensureVisible(keyed('ask-$topic'));
+        await tester.tap(keyed('ask-$topic'));
+        await record(14);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('25.000%'),findsNWidgets(2));
+        await _capture(tester,'assistant-$lang');
+        await tester.ensureVisible(keyed('archived-risk'));
+        await tester.tap(keyed('archived-risk'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('GJR-GARCH'),200,
+          scrollable: find.byType(Scrollable).first);
+        await tester.drag(find.text('GJR-GARCH'),const Offset(0,-300));
+        await record(16);
+        await tester.pumpAndSettle();
+        expect(find.text('nonconverged'),findsNWidgets(2));
+        await _capture(tester,'models-$lang');
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.tap(keyed('preview34-pine'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(link);
+        await tester.tap(link);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('25.000%'),findsOneWidget);
+        expect(tester.takeException(),isNull);
+      },
+    );
+  }
+}

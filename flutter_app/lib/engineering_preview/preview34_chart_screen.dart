@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'preview34_chart_research.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -333,6 +334,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   /// Only a currently admitted, read-only public candle workspace may survive
   /// tab navigation. Request epochs still retire every asynchronous operation.
+  bool get _researchAvailable => _canKeepRawSpot(_fixture) &&
+      !_loading && _marketIssue == null && !_fullSynthetic &&
+      _deepReplay == null && _privatePreview == null &&
+      (_replay == null || (_replay?.frame != null &&
+        _replay?.frame?.cursor == _replay?.requestedCursor));
+
   bool _canKeepRawSpot(PreviewFixture? fixture) {
     if (fixture == null || _symbol.source != TradeSource.binance ||
         fixture.symbol != 'BINANCE:${_symbol.code}' || fixture.script != null ||
@@ -1173,6 +1180,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 ),
                 onTap: () => Navigator.pop(sheet, 'manage-indicators'),
               ),
+            if (_researchAvailable)
+              PreviewRow(
+                key: const Key('preview34-research-assistant'),
+                title: previewLabel(sheet, 'مساعد الشارت', 'Chart assistant'),
+                onTap: () => Navigator.pop(sheet, 'chart-research'),
+              ),
             PreviewRow(
               key: const Key('preview34-add-pine'),
               title: previewLabel(sheet, 'سكربت جديد', 'New script'),
@@ -1224,7 +1237,27 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       ),
     );
     if (!mounted || !widget.active) return;
-    if (action == 'built-in-indicators') {
+    if (action == 'chart-research' && _researchAvailable) {
+      final fixture = _fixture!;
+      final frame = _replay?.frame;
+      final bars = frame == null ? fixture.previewCandles :
+          fixture.candles.take(frame.cursor).toList(growable: false);
+      final studies = [
+        if (frame == null)
+          for (final lane in _lanes)
+            if (preview34ManagedStudy(lane.script) case final item?)
+              Preview34Study.historical(item, lane, bars),
+        if (frame != null)
+          for (final script in _activeWorkspace?.enabled ?? const <PineWorkspaceScript>[])
+            if (preview34ManagedStudy(script) case final item?)
+              Preview34Study.replay(item, frame, fixture.candles),
+      ];
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => ChartResearch(symbol: fixture.symbol, source: fixture.label,
+          interval: _interval, step: preview34Timeframes[_interval]! * 60000,
+          replay: frame != null, bars: bars, studies: studies),
+      ));
+    } else if (action == 'built-in-indicators') {
       await _openBuiltInIndicators();
     } else if (action == 'manage-indicators') {
       await _manageIndicators();

@@ -29,13 +29,13 @@ def volatility(train):
             fit = arch_model(values, mean="Zero", vol=vol, p=1, o=o, q=q,
                              rescale=False).fit(disp="off", update_freq=0, show_warning=False)
             if fit.convergence_flag != 0 or not np.isfinite(fit.params).all():
-                results[name] = {"status":"nonconverged"}
+                results[name] = {"status":"nonconverged", "optimizer_code":int(fit.convergence_flag)}
                 continue
             coeff = fit.params.to_dict()
             persistence = (abs(coeff["beta[1]"]) if name == "EGARCH" else
                 coeff["alpha[1]"] + coeff.get("beta[1]", 0) + .5 * coeff.get("gamma[1]", 0))
             if not 0 <= persistence < 1:
-                results[name] = {"status":"unstable", "persistence":persistence}
+                results[name] = {"status":"unstable", "persistence":persistence, "parameters":coeff}
                 continue
             variance = float(fit.forecast(horizon=1, reindex=False).variance.iloc[-1, 0])
             if not isfinite(variance) or variance <= 0:
@@ -87,8 +87,14 @@ def regimes(train, *, seed=61):
                         random_state=seed, tol=1e-4)
     model.fit(x[:,None])
     history = list(model.monitor_.history)
-    if len(history) < 2 or not 0 <= history[-1] - history[-2] < model.tol:
-        return dict(status="nonconverged")
+    delta = float(history[-1]-history[-2]) if len(history)>1 else None
+    if delta is None or not isfinite(delta) or not 0 <= delta < model.tol:
+        return dict(status="nonconverged", iterations=len(history),
+                    delta=delta if delta is not None and isfinite(delta) else None)
+    score = float(model.score(x[:,None]))
+    if not isfinite(score):
+        return dict(status="invalid_score")
+    iterations = len(history)
     means = model.means_.ravel()
     var = model.covars_.ravel()
     # Economically interpretable labels depend on training parameters only.
@@ -100,7 +106,8 @@ def regimes(train, *, seed=61):
     history, state = filtered(initial, train)
     if not np.allclose(history[-1], model.predict_proba(x[:,None])[-1], atol=1e-8, rtol=0):
         raise ValueError("endpoint mismatch")
-    return dict(status="ok", labels=labels, checkpoint=state, seed=seed,
+    return dict(status="ok", labels=labels, checkpoint=state, score=score,
+                iterations=iterations, delta=delta, seed=seed,
                 hmmlearn=version("hmmlearn"), observations=len(train))
 
 
@@ -119,7 +126,7 @@ def evaluate_development(bars, *, planned_bars, embargo=0):
             raise ValueError("invalid grid or observation")
     returns = [b.close/a.close-1 for a,b in zip(bars,bars[1:])]
     train = returns[:end-1]
-    model = regimes(train)
+    model = training_consensus(train)
     out = dict(training_bars=end, validation_bars=len(bars)-end-embargo, embargo=embargo,
                first_forecast=volatility(train), regime=model, role="research_only")
     if model["status"] == "ok":
@@ -145,3 +152,27 @@ def warehouse_risk(warehouse, dataset_id, receipt_hash, *, embargo=0):
                 symbol=source["symbol"], provider=source["provider"], frame=source["timeframe"],
                 validation_from=bars[result["training_bars"]+embargo].time.isoformat(),
                 through=bars[-1].close_time.isoformat())
+
+
+def training_consensus(train, seeds=(61, 73, 97)):
+    """Select by training likelihood only. Report instability even on success."""
+    import numpy as np
+    diagnostics, candidates = [], []
+    for seed in seeds:
+        try:
+            fit = regimes(train, seed=seed)
+        except (ArithmeticError, ValueError, np.linalg.LinAlgError, RuntimeError):
+            fit = dict(status="estimation_failed")
+        diagnostics.append(dict(seed=seed, **{k: fit[k] for k in
+            ("status", "iterations", "delta", "score", "labels") if k in fit}))
+        if fit["status"] == "ok":
+            candidates.append(fit)
+    if not candidates:
+        return dict(status="no_qualified_fit", diagnostics=diagnostics)
+    def ordered(fit):
+        return [fit["labels"][i] for i in np.argsort(fit["checkpoint"]["variances"])]
+    best = max(candidates, key=lambda fit: fit["score"])
+    return dict(best, diagnostics=diagnostics,
+                qualified=len(candidates), selection="training_log_likelihood",
+                labels_agree_by_variance=(all(ordered(fit) == ordered(best) for fit in candidates)
+                                          if len(candidates) > 1 else None))

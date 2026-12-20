@@ -290,6 +290,29 @@ const preview34Indicators = [
       'volume', 'Volume', 'الحجم', Preview34IndicatorCategory.volume,
       panelPlots: ['Volume'], body: 'plot(volume, "Volume")\n'),
   Preview34Indicator(
+      'donchian', 'Donchian Channels', 'قنوات دونشيان', Preview34IndicatorCategory.volatility,
+      inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'hi = ta.highest(high, n)\nlo = ta.lowest(low, n)\n'
+          'plot(hi, "Upper", color=color.red)\nplot((hi + lo) / 2.0, "Middle", color=color.blue)\n'
+          'plot(lo, "Lower", color=color.green)\n'),
+  Preview34Indicator(
+      'hma', 'HMA', 'متوسط هال', Preview34IndicatorCategory.trend,
+      inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'plot(ta.hma(close, n), "HMA", color=color.blue)\n'),
+  Preview34Indicator(
+      'rvol', 'Relative Volume', 'الحجم النسبي', Preview34IndicatorCategory.volume,
+      panelPlots: ['RVOL'], inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'basis = ta.sma(volume, n)\nplot(basis > 0 ? volume / basis : na, "RVOL")\n'),
+  Preview34Indicator(
+      'stoch-rsi', 'Stochastic RSI', 'القوة النسبية العشوائية', Preview34IndicatorCategory.momentum,
+      panelPlots: ['Stoch RSI'], inputs: [_length14],
+      body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
+          'r = ta.rsi(close, n)\nlo = ta.lowest(r, n)\nhi = ta.highest(r, n)\n'
+          'plot(hi == lo ? na : 100.0 * (r - lo) / (hi - lo), "Stoch RSI")\n'),
+  Preview34Indicator(
       'vwap', 'VWAP', 'متوسط مرجح بالحجم', Preview34IndicatorCategory.volume),
 ];
 

@@ -64,14 +64,19 @@ jobs:
           export TRADELAB_DESK_PAPER_MOTION="$RUNNER_TEMP/frames"
           mkdir -p "$TRADELAB_DESK_PAPER_RENDER"
           flutter test --no-pub --reporter expanded test/preview34_quant_paper_desk_test.dart
+          export TRADELAB_STAGE46_INDICATOR_RENDER="$TRADELAB_DESK_PAPER_RENDER"
+          flutter test --no-pub --reporter expanded test/preview34_chart_research_test.dart
           for lang in ar en; do
+            ffmpeg -nostdin -loglevel error -framerate 20 -i "$TRADELAB_DESK_PAPER_RENDER/frames-$lang/frame-%05d.png" -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$TRADELAB_DESK_PAPER_RENDER/assistant-$lang.mp4"
             test -s "$TRADELAB_DESK_PAPER_RENDER/$lang-portfolio-assistant.png"
             ffmpeg -nostdin -loglevel error -framerate 25 -i "$TRADELAB_DESK_PAPER_MOTION/$lang/frame-%05d.png" -an -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$TRADELAB_DESK_PAPER_RENDER/paper-$lang.mp4"
           done
       - uses: actions/upload-artifact@v4
         with:
           name: phase06-paper-Linux-fixture
-          path: ${{ runner.temp }}/desk
+          path: |
+            ${{ runner.temp }}/desk/*.png
+            ${{ runner.temp }}/desk/*.mp4
           if-no-files-found: error
   conditional-risk:
     runs-on: ubuntu-latest

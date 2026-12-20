@@ -1,0 +1,185 @@
+{
+  "training_bars": 8928,
+  "validation_bars": 2973,
+  "embargo": 3,
+  "first_forecast": {
+    "models": {
+      "ARCH": {
+        "status": "ok",
+        "next_sigma": 0.0010262313751399682,
+        "persistence": 0.40069209840223596,
+        "parameters": {
+          "omega": 0.007734922821718035,
+          "alpha[1]": 0.40069209840223596
+        }
+      },
+      "GARCH": {
+        "status": "ok",
+        "next_sigma": 0.0009189381138952842,
+        "persistence": 0.98,
+        "parameters": {
+          "omega": 0.00024173105324314017,
+          "alpha[1]": 0.1,
+          "beta[1]": 0.88
+        }
+      },
+      "EGARCH": {
+        "status": "ok",
+        "next_sigma": 0.0010025656350533157,
+        "persistence": 0.979694650355057,
+        "parameters": {
+          "omega": -0.08250923388913897,
+          "alpha[1]": 0.20649953219242698,
+          "beta[1]": 0.979694650355057
+        }
+      },
+      "GJR-GARCH": {
+        "status": "ok",
+        "next_sigma": 0.0009120304735206019,
+        "persistence": 0.9800267147517859,
+        "parameters": {
+          "omega": 0.00024143346802231818,
+          "alpha[1]": 0.09987794695320416,
+          "gamma[1]": 0.012449808899552228,
+          "beta[1]": 0.8739238633488057
+        }
+      }
+    },
+    "observations": 8927,
+    "arch": "9.0.0",
+    "baseline_sigma": 0.001099388587450179,
+    "unit": "decimal_return"
+  },
+  "regime": {
+    "status": "ok",
+    "labels": [
+      {
+        "direction": "sideways",
+        "volatility": "low"
+      },
+      {
+        "direction": "sideways",
+        "volatility": "low"
+      },
+      {
+        "direction": "sideways",
+        "volatility": "high"
+      }
+    ],
+    "checkpoint": {
+      "means": [
+        0.000208107835346068,
+        0.0014248466331292955,
+        0.004974478094698699
+      ],
+      "variances": [
+        0.0028384157047328462,
+        0.010538614141757423,
+        0.049055076915302524
+      ],
+      "transition": [
+        [
+          0.9844947798907874,
+          0.013279700612318666,
+          0.0022255194968940246
+        ],
+        [
+          0.016985668099887427,
+          0.9660211425396695,
+          0.016993189360443136
+        ],
+        [
+          2.0676517062670633e-19,
+          0.06163034224149977,
+          0.9383696577585003
+        ]
+      ],
+      "prior": [
+        0.1939795921048794,
+        0.7748546863671786,
+        0.03116572152794206
+      ]
+    },
+    "score": 8926.812925926566,
+    "iterations": 79,
+    "delta": 8.980260281532537e-05,
+    "seed": 97,
+    "hmmlearn": "0.3.3",
+    "observations": 8927,
+    "diagnostics": [
+      {
+        "seed": 61,
+        "status": "nonconverged",
+        "iterations": 250,
+        "delta": 0.008825681949019781
+      },
+      {
+        "seed": 73,
+        "status": "nonconverged",
+        "iterations": 250,
+        "delta": 0.21172431525337743
+      },
+      {
+        "seed": 97,
+        "status": "ok",
+        "iterations": 79,
+        "delta": 8.980260281532537e-05,
+        "score": 8926.812925926566,
+        "labels": [
+          {
+            "direction": "sideways",
+            "volatility": "low"
+          },
+          {
+            "direction": "sideways",
+            "volatility": "low"
+          },
+          {
+            "direction": "sideways",
+            "volatility": "high"
+          }
+        ]
+      }
+    ],
+    "qualified": 1,
+    "selection": "training_log_likelihood",
+    "labels_agree_by_variance": null
+  },
+  "role": "research_only",
+  "validation": {
+    "filtered_counts": [
+      556,
+      1533,
+      884
+    ],
+    "observed_transitions": [
+      [
+        500,
+        53,
+        3
+      ],
+      [
+        56,
+        1388,
+        88
+      ],
+      [
+        0,
+        92,
+        792
+      ]
+    ],
+    "last_posterior": [
+      0.48325014552161816,
+      0.5028161031637435,
+      0.01393375131463843
+    ],
+    "mean_max_posterior": 0.8127533386351952
+  },
+  "archive_sha256": "ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3",
+  "instrument": "BINANCE:BTCUSDT spot 3m",
+  "through_exclusive": "2025-01-25T19:12:00+00:00",
+  "platform": "Linux",
+  "seconds": 9.496693709999818,
+  "peak_kib": 167188
+}
