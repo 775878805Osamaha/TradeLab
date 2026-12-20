@@ -338,8 +338,21 @@ void main() {
         closeTo(delta / basis, 1e-12));
 
     final expected = preview34Indicators.where((item) => item.panelOnly);
-    expect(expected, hasLength(11));
+    expect(expected.map((item) => item.id), unorderedEquals([
+      'kcw', 'rsi', 'cci', 'wpr', 'tsi', 'macd', 'adx', 'dmi', 'atr',
+      'stochastic', 'volume', 'rvol', 'stoch-rsi', 'mfi',
+    ]));
     for (final item in expected) {
+      // A linear rise gives a zero RSI range. The last downtick makes
+      // Stochastic RSI defined only on the final candle.
+      final sample = item.id != 'stoch-rsi' ? bars : [
+        ...bars.take(79),
+        PineChartCandle(
+          TradeCandle(179, 181, 178, 178, sourceVolume: 89),
+          bars.last.openUtcMs,
+          bars.last.closeUtcMs,
+        ),
+      ];
       final script = item.bind({
         for (final field in item.inputs) field.name: field.initial,
       });
@@ -347,16 +360,23 @@ void main() {
         workspace: PineWorkspaceSnapshot([script]),
         symbol: 'TEST:PAIR',
         timeframe: '1',
-        candles: bars,
+        candles: sample,
       );
       final lane = evaluated.single;
       expect(lane.error, isNull, reason: item.id);
-      final result = Preview34Study.historical(item, lane, bars);
+      final result = Preview34Study.historical(item, lane, sample);
       expect(result.rows, hasLength(80), reason: item.id);
       expect(result.rows.last.values.first, isNotNull, reason: item.id);
       final last = result.rows.last.values.first;
       // Same admitted linear OHLC sequence used for unrelated studies.
       switch (item.id) {
+        case 'stoch-rsi':
+          expect(result.rows[78].values.single, isNull);
+          expect(last, closeTo(0, 1e-10));
+        case 'mfi':
+          expect(last, closeTo(100, 1e-10));
+        case 'rvol':
+          expect(last, closeTo(89 / 79.5, 1e-10));
         case 'cci':
           expect(last, closeTo(126.6666666667, 1e-7));
         case 'wpr':
@@ -376,10 +396,10 @@ void main() {
             workspace: PineWorkspaceSnapshot([entry]),
             symbol: 'TEST:PAIR',
             timeframe: '1',
-            candles: bars,
+            candles: sample,
           );
           expect(lanes.single.error, isNull, reason: item.id);
-          return Preview34Study.historical(item, lanes.single, bars).rows;
+          return Preview34Study.historical(item, lanes.single, sample).rows;
         }
 
         final original = await rows(legacy);
@@ -400,7 +420,7 @@ void main() {
         );
       }
       final errored = PineWorkspaceLane(script, run: lane.run, error: 'failed');
-      expect(Preview34Study.historical(item, errored, bars).rows, isEmpty);
+      expect(Preview34Study.historical(item, errored, sample).rows, isEmpty);
       final otherScript = PineWorkspaceScript(
         id: 'not_the_catalog_script',
         title: script.title,
@@ -408,7 +428,7 @@ void main() {
         source: script.source,
       );
       final stale = PineWorkspaceLane(otherScript, run: lane.run);
-      expect(Preview34Study.historical(item, stale, bars).rows, isEmpty);
+      expect(Preview34Study.historical(item, stale, sample).rows, isEmpty);
     }
   }, skip: !hasNative);
 }

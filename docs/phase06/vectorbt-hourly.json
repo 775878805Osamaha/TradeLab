@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "stage": "offline_training_screen_only",
+  "vectorbt_version": "1.2.2",
+  "data_receipt": {
+    "schema": "tradelab.market-data.audit.v1",
+    "provenance": "caller_attributed_not_authenticated",
+    "sha256": "0f5836f30164b475e79b972d3a0b2d1b1ac64af34544f26650abf8b209f98dac",
+    "manifest_sha256": "d6c91a9b3e35af0a3d540ed0a81e51181501c842d3a885a33883b6e12245503d",
+    "bytes": 99483,
+    "provider": "binance",
+    "symbol": "BTCUSDT",
+    "timeframe": "1h",
+    "format": "binance_klines_csv",
+    "source_uri": null,
+    "extracted_at": "2026-12-20T19:02:04.041900Z",
+    "first_open": "2025-01-01T00:00:00Z",
+    "last_close_exclusive": "2025-01-25T19:00:00Z",
+    "bar_count": 595,
+    "tick_size": "0.01",
+    "price_basis": "last_trade",
+    "spread_available": false,
+    "gaps_filled": 0,
+    "scope": {
+      "market": "spot",
+      "volume_basis": "base_asset",
+      "timestamp_unit": "us"
+    }
+  },
+  "development_bars": 595,
+  "train_bars": 446,
+  "train_start": "2025-01-01T00:00:00+00:00",
+  "train_end_exclusive": "2025-01-19T14:00:00+00:00",
+  "screened_configurations": 800,
+  "independent_strategy_families": 1,
+  "model": {
+    "fees_plus_slippage_fraction_per_side": 0.0015,
+    "buy_allocation": 0.1,
+    "daily_halt_simulated": true,
+    "next_open": true,
+    "daily_halt_fraction": 0.04,
+    "daily_boundary": "UTC",
+    "operational_risk_gate": false,
+    "terminal_mark": "sell at final close if still signaled else sell at final open",
+    "long_only": true,
+    "fills_modeled": true
+  },
+  "fixed_candidate_audit": {
+    "candidate": {
+      "fast": 2,
+      "slow": 5,
+      "edge": 0
+    },
+    "status": "matched_fixed_candidate_only",
+    "events": 108,
+    "equity_bars": 446,
+    "daily_halts": 0,
+    "relative_tolerance": 1e-09,
+    "absolute_tolerance": 1e-12
+  },
+  "comparison": {
+    "status_counts": {
+      "matched": 800
+    },
+    "family_status_counts": {
+      "sma_cross": {
+        "matched": 800
+      }
+    },
+    "matched_order_events": 22994,
+    "matched_equity_observations": 356800,
+    "profile": "prior_close_next_open_utc_daily_halt_offline_model",
+    "matched_daily_halts": 0,
+    "all_configurations_match": true
+  },
+  "elapsed_s_excluding_imports": 25.139410361000046,
+  "validation_ran": false,
+  "final_holdout_opened": false,
+  "routing_allowed": false,
+  "production_ready": false,
+  "archive_sha256": "e7f2aaa5396a8062a57ab29ce9fab2d76b2c84ec58815d4ab7b3fe16f78c7118",
+  "peak_rss_kib": 467832
+}
