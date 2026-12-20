@@ -15,7 +15,6 @@ void main() {
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({});
-    final defaultFactory = sqlite.databaseFactory;
     final directory = Directory.systemTemp.createTempSync('paper-shell-');
     final fixtureFactory = createDatabaseFactoryFfi(noIsolate: true);
     await tester.runAsync(
@@ -23,7 +22,6 @@ void main() {
     );
     sqlite.databaseFactory = fixtureFactory;
     addTearDown(() {
-      sqlite.databaseFactory = defaultFactory;
       directory.deleteSync(recursive: true);
     });
     await tester.pumpWidget(
