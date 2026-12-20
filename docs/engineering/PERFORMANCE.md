@@ -13,3 +13,10 @@ GitHub [8f2feca5 Python job](https://github.com/775878805Osamaha/TradeLab/action
 [Linux push worker](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682284/job/156417020929) cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a · 4170 indexed requests, 638 anchors, p50 0.948 ms, p95 1.222 ms, p99 1.465 ms, max 3.580 ms, zero at least one second. Cold 159.099 ms. Worker VmHWM 65992 KiB. Same fixture, different host scheduling, no device or speedup claim.
 
 [Final PR Linux IPC](https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404604/job/156422444061) · 4170 projections, 638 anchors. p50 1.454 ms, p95 1.883 ms, p99 2.003 ms, maximum 2.646 ms, cold 203.264 ms, worker peak 65916 KiB. Zero indexed requests ≥1 s. Synthetic process, no handset measurement.
+
+
+## 2026-12-21 · Phase 06
+
+[2dd2452d](https://github.com/775878805Osamaha/TradeLab/actions/runs/50693829838/job/156426959303) → [aad482b7](https://github.com/775878805Osamaha/TradeLab/actions/runs/50695563629/job/156432414591) · Linux synthetic process IPC, 638 anchors and 4170 projections each. p50 1.810 → 1.818 ms, p95 2.323 → 2.337 ms, p99 2.389 → 2.403 ms (+0.014 ms), max 2.968 → 2.959 ms, cold 344.753 → 345.215 ms, worker peak 66004 → 66144 KiB, zero ≥1s. Same CI method, physical runner equivalence unknown. No end-to-end or Samsung inference.
+
+[Six local controls](evidence/ipc-controls.json) using TRADELAB_TEST_FULL_SYNTHETIC_IPC=1 and FullContextIpcTests.test_full_index_4170_projections_corruption_and_repair on unchanged IPC code. Three initial p99 values 5.329, 5.245, 5.420 ms, later 4.124, 3.815, 3.796 ms. Host variance prevents attributing a speedup.

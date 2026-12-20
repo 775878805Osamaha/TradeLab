@@ -209,6 +209,14 @@ void main() {
         await tester.ensureVisible(formula);
         await tester.pumpAndSettle();
         expect(tester.widget<Text>(formula).data, 'HLC3 = (H + L + C) / 3');
+        final label = keyed('selected-indicator-price');
+        final paragraph = tester.renderObject<RenderParagraph>(label);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(tester.widget<Text>(label).data,
+            locale.languageCode == 'ar' ? 'السعر النموذجي' : 'HLC3');
+        expect(tester.getSize(price).height, greaterThanOrEqualTo(48));
+        expect(tester.widget<TextField>(length).decoration!.helperText,
+            '\u20661 – 250\u2069');
         await _capture(tester, '$prefix-settings');
         await tester.ensureVisible(apply);
         await tester.tap(apply);

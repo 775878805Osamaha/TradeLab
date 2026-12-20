@@ -1053,7 +1053,7 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
                       ? l('خارج النطاق', 'Out of range')
                       : null,
                   counterText: '',
-                  helperText: '${spec.min} – ${spec.max}',
+                  helperText: '\u2066${spec.min} – ${spec.max}\u2069',
                 ),
               ),
             ),
@@ -1084,12 +1084,13 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
                           child: Text(l(price.arabic, price.name.toUpperCase())),
                         ),
                     ],
-                    child: SizedBox(
-                      height: 44,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
                       child: Row(children: [
                         Expanded(child: Text(
                           l(_price.arabic, _price.name.toUpperCase()),
-                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          key: const Key('selected-indicator-price'),
+                          softWrap: true,
                         )),
                         const Icon(Icons.arrow_drop_down),
                       ]),

@@ -1,0 +1,114 @@
+[
+  {
+    "p": ".github/workflows/build-engineering-preview-33.yml",
+    "uses": 5,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/build-engineering-preview-34.yml",
+    "uses": 8,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/build-engineering-preview-35.yml",
+    "uses": 5,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/build-engineering-preview-36.yml",
+    "uses": 5,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/build-engineering-preview-37.yml",
+    "uses": 6,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/build-tradelab-integrated-preview.yml",
+    "uses": 5,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/chart-render-evidence.yml",
+    "uses": 9,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/qualify-research-infrastructure.yml",
+    "uses": 2,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/quant-lab-tests.yml",
+    "uses": 6,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/verify-android-quant-native.yml",
+    "uses": 3,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/verify-flutter-range.yml",
+    "uses": 23,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/verify-phase05-ep38-journeys.yml",
+    "uses": 6,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/verify-phase05b.yml",
+    "uses": 8,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/verify-phase05c.yml",
+    "uses": 8,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/verify-phase05d.yml",
+    "uses": 7,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  },
+  {
+    "p": ".github/workflows/verify-phase06.yml",
+    "uses": 9,
+    "sha": 0,
+    "explicitPermissions": true,
+    "pullRequestTarget": false
+  }
+]

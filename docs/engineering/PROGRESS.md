@@ -9,3 +9,8 @@ Recovered seven commits and 20 files since b89a5b33. Last test fixed ROC schema.
 cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a · 9 of 10 runs successful. Flutter range cancelled at step 42. 84 synthetic settings with prefix checks, bilingual chart settings, stale quote rejection, fixed Android code floor. No device signoff.
 
 f2a7e308c8a726d8c087371c2af3a2d5c03ea844 closed the prior cancellation, with the same product and tests. The first comparison still shows the historical cancellation. Next P06-17. Compact Arabic source picker truncates the selected label on the 320×440 test surface, although the formula is visible. Track full label accessibility on device.
+
+
+## 2026-12-21 · Phase 06
+
+P06-17 simulated reduction across suspend and explicit retry exercised on Linux in both locales. Device lifecycle still open.

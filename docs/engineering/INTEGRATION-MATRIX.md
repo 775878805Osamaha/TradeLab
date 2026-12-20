@@ -20,7 +20,7 @@ Assistant|local archive and gap evidence|conversation restore, model budgets
 Quant Lab|historical reports|full configuration roundtrip
 Agent desk|synthetic veto|seven and ten agent evidence freshness
 Portfolio|paper levels|exposure and correlation
-Paper|simulated receipts|partial fills and reconnection
+Paper|SQLite partial close, late confirmation rejected, retry and offline resume in both locales|device restart and partial fills on reconnect
 Risk|veto tests|daily and kill switch lifecycle
 Analytics|historical comparison|export and reopen
 History manager|public history tests|resume interrupted import

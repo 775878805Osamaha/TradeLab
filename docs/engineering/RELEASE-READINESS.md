@@ -9,3 +9,8 @@ Source checks: flutter_app/tool/engineering_preview/preview_ctrader_android.py s
 Final request 2dd89f5b95b9b381bb607f68bd9d80b01e027ef0, [run 4](https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235) arm64-profile passed signing and packaging. Run 3 was delivery smoke only. [Workflow](https://github.com/775878805Osamaha/TradeLab/blob/2dd89f5b95b9b381bb607f68bd9d80b01e027ef0/.github/workflows/build-engineering-preview-38.yml) fixes Flutter 580001 plus ARM64 2000 = 582001, version 0.58.0. This supersedes preliminary EP37 assumptions. The actual device remains unobserved.
 
 The existing offline attest command now accepts --installed-apk alongside --apk. It checks two local reports against the same expected public signer and package, refuses non-ARM64, debug or ambiguous badging and requires candidate code > max(582001, installed code). Synthetic metadata tests only. Use owner-authorized copies after build approval. Never publish packages or signing inputs in this ledger. Still require device update and migration tests without uninstall.
+
+
+## 2026-12-21 · Phase 06
+
+Hold EP39. Bilingual Linux paper recovery covers logical suspension. Require an on-device process restart and a signed in-place update preserving balances, operation IDs, strategies, drawings, settings and reports. No package built.

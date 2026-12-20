@@ -1,0 +1,68 @@
+{
+  "after-1": {
+    "scope": "fixed synthetic process IPC on host",
+    "worker_peak_rss_kib": 58716,
+    "p50_indexed_ipc_ms": 1.904,
+    "p95_indexed_ipc_ms": 2.983,
+    "indexed_at_least_1s": 0,
+    "cold_unindexed_6000_ms": 349.451,
+    "indexed_request_count": 4170,
+    "p99_indexed_ipc_ms": 4.124,
+    "max_indexed_ipc_ms": 12.84
+  },
+  "after-2": {
+    "scope": "fixed synthetic process IPC on host",
+    "worker_peak_rss_kib": 58716,
+    "p50_indexed_ipc_ms": 1.986,
+    "p95_indexed_ipc_ms": 2.931,
+    "indexed_at_least_1s": 0,
+    "cold_unindexed_6000_ms": 337.941,
+    "indexed_request_count": 4170,
+    "p99_indexed_ipc_ms": 3.815,
+    "max_indexed_ipc_ms": 20.153
+  },
+  "after-3": {
+    "scope": "fixed synthetic process IPC on host",
+    "worker_peak_rss_kib": 58716,
+    "p50_indexed_ipc_ms": 1.786,
+    "p95_indexed_ipc_ms": 2.594,
+    "indexed_at_least_1s": 0,
+    "cold_unindexed_6000_ms": 327.34,
+    "indexed_request_count": 4170,
+    "p99_indexed_ipc_ms": 3.796,
+    "max_indexed_ipc_ms": 20.609
+  },
+  "before-1": {
+    "scope": "fixed synthetic process IPC on host",
+    "worker_peak_rss_kib": 58684,
+    "p50_indexed_ipc_ms": 1.931,
+    "p95_indexed_ipc_ms": 3.343,
+    "indexed_at_least_1s": 0,
+    "cold_unindexed_6000_ms": 427.846,
+    "indexed_request_count": 4170,
+    "p99_indexed_ipc_ms": 5.329,
+    "max_indexed_ipc_ms": 44.729
+  },
+  "before-2": {
+    "scope": "fixed synthetic process IPC on host",
+    "worker_peak_rss_kib": 58412,
+    "p50_indexed_ipc_ms": 1.919,
+    "p95_indexed_ipc_ms": 3.23,
+    "indexed_at_least_1s": 0,
+    "cold_unindexed_6000_ms": 387.953,
+    "indexed_request_count": 4170,
+    "p99_indexed_ipc_ms": 5.245,
+    "max_indexed_ipc_ms": 80.937
+  },
+  "before-3": {
+    "scope": "fixed synthetic process IPC on host",
+    "worker_peak_rss_kib": 58716,
+    "p50_indexed_ipc_ms": 2.003,
+    "p95_indexed_ipc_ms": 3.553,
+    "indexed_at_least_1s": 0,
+    "cold_unindexed_6000_ms": 404.127,
+    "indexed_request_count": 4170,
+    "p99_indexed_ipc_ms": 5.42,
+    "max_indexed_ipc_ms": 56.423
+  }
+}

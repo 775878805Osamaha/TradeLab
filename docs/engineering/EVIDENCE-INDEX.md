@@ -35,3 +35,10 @@ CRC and archive digest verified. Includes ar-portfolio-resumed-offline.png, risk
 
 - [preview-pine-editor-stage47](https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404623/artifacts/17393079420) · sha256:53d4beaa3b9b1848affadcc7648dba842002a82164a4883341d78f9ffedf6290 · expires 2027-01-03T23:18:06Z
 - [preview-indicators-stage46](https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404623/artifacts/17392584405) · sha256:cc2ac2e2583126acf82dd699614dedbdfc496cf836363c9e4a8f1d61c42ad4b5 · expires 2027-01-03T23:17:41Z
+
+
+## 2026-12-21 · Phase 06
+
+aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50695558769/artifacts/17394112142) · sha256:bd246450ba8e273da9c4f6462e566af97d87f3ded28a02d8dcb8fa51b13de256 · expires 2027-03-20T23:35:40Z
+
+[Inventory and scope](SECURITY.md) · [IPC controls](evidence/ipc-controls.json)

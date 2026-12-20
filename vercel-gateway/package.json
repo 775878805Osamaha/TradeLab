@@ -12,6 +12,6 @@
   },
   "dependencies": {
     "@simplewebauthn/server": "14.2.0",
-    "ws": "^8.18.0"
+    "ws": "8.23.0"
   }
 }

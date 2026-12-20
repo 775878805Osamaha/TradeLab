@@ -129,7 +129,7 @@
     "id": "P06-08",
     "system": "Indicator library",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_indicator_library.dart",
@@ -142,7 +142,8 @@
       "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a"
     ],
     "required": [
-      "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source"
+      "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source",
+      "320×440 price source layout, RTL bounds and min 48 logical pixels"
     ],
     "executed": [
       "Local 84 price routing and prefix cases",
@@ -322,7 +323,7 @@
     "id": "P06-17",
     "system": "Paper",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
@@ -331,21 +332,24 @@
       "flutter_app/lib/paper/paper_desk_position_ops.dart"
     ],
     "commits": [
-      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
+      "aad482b7cc376325c8b3538914686da08d8c9df6"
     ],
     "required": [
       "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
       "Retire in-flight exit across pause, pre-entry quote rejection, explicit retry and single receipt after restart"
     ],
     "executed": [
-      "SQLite suspend/resume, pending quote and offline marks in ar/en"
+      "SQLite suspend/resume, pending quote and offline marks in ar/en",
+      "SQLite partial close 0.2, suspend during bid, retry once, remaining 0.3, offline reopen, quote predating entry rejected"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50695558769"
     ],
     "acceptance": "partial fills and reconnection",
-    "remaining": "Check duplicate partial close across suspend/restart and stale receipts"
+    "remaining": "Device process death, partial fills under reconnect and exposure reconciliation."
   },
   {
     "id": "P06-18",
@@ -562,5 +566,38 @@
     ],
     "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
     "remaining": "No device or build approval"
+  },
+  {
+    "id": "P06-27",
+    "system": "Dependency audit",
+    "priority": 1,
+    "status": "TESTING",
+    "dependencies": [],
+    "files": [
+      "vercel-gateway/package.json",
+      "vercel-gateway/package-lock.json",
+      "vercel-gateway/protected-quote-probe/package.json",
+      "vercel-gateway/protected-quote-probe/package-lock.json",
+      "vercel-gateway/scripts/owner-ws-runtime.lock.json",
+      "docs/engineering/evidence/phase06-sbom.cdx.json",
+      "docs/engineering/evidence/licenses.csv",
+      "docs/engineering/evidence/security-audit.json"
+    ],
+    "commits": [],
+    "required": [
+      "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph"
+    ],
+    "executed": [
+      "OSV 179 before/after",
+      "PyPI release metadata 66",
+      "6 owner entry tests",
+      "18 runtime byte checks"
+    ],
+    "evidence": [
+      "SECURITY.md",
+      "evidence/security-audit.json"
+    ],
+    "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
+    "remaining": "Gateway CI, Gradle, native payload, optional profiles, license review and orjson remediation"
   }
 ]

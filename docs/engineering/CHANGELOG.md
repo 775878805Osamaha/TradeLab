@@ -17,3 +17,8 @@ Allow 25 minutes for verify-flutter-range to finish compact Pine evidence. Exist
 Verified compact Pine editor publication and logged PR completion. No production changes.
 
 P06-17 · Require a current partial reduction confirmation through the SQLite transaction. Reject bids predating entry. Refresh the journal for persisted retries. No schema change.
+
+
+## 2026-12-21 · Phase 06
+
+aad482b7 · P06-17 suspend and retry guards plus bilingual SQLite journeys. This batch · P06-08 flexible source label and isolated numeric range, P06-27 ws update and dependency inventory.
