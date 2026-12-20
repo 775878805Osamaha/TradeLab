@@ -114,6 +114,37 @@ Future<void> open(WidgetTester t, bool ar) async {
   await tap(t, key('drawing-toggle-mobile-rail'));
 }
 
+/// Place anchors on actual visible candle centres, not on the ruler or
+/// future-space portions of the enclosing widget.
+Future<void> placeVisibleDrawing(WidgetTester t, Finder tool) async {
+  await t.ensureVisible(tool);
+  await t.pumpAndSettle();
+  expect(tool.hitTestable(), findsOneWidget);
+  await t.tap(tool.hitTestable());
+  await t.pumpAndSettle();
+  expect(t.widget<PreviewAction>(tool).selected, isTrue);
+  final ruler = key('pine-witness-rulers');
+  final rulerPainter = t.widget<CustomPaint>(ruler).painter as dynamic;
+  final plot = rulerPainter.plot as Size;
+  final viewport = rulerPainter.viewport as dynamic;
+  final count = rulerPainter.count as int;
+  final visible = <double>[
+    for (var i = 0; i < count; i++)
+      viewport.chartX(index: i, plotWidth: plot.width, candleCount: count)
+          as double,
+  ].where((x) => x > 8 && x < plot.width - 8).toList();
+  expect(visible.length, greaterThan(4));
+  final origin = t.getTopLeft(ruler);
+  await t.tapAt(
+    origin + Offset(visible[visible.length ~/ 4], plot.height * .62),
+  );
+  await t.pumpAndSettle(const Duration(milliseconds: 350));
+  await t.tapAt(
+    origin + Offset(visible[visible.length ~/ 2], plot.height * .35),
+  );
+  await t.pumpAndSettle(const Duration(milliseconds: 350));
+}
+
 void mobile(WidgetTester t, Size size) {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -222,16 +253,7 @@ void main() {
         await t.pumpWidget(app(ar: ar));
         await t.pumpAndSettle();
         await open(t, ar);
-        await tap(t, visibleInRail('trendAngle'));
-        final bounds = t.getRect(key('pine-witness-rulers'));
-        await t.tapAt(
-          bounds.topLeft + Offset(bounds.width * .25, bounds.height * .6),
-        );
-        await t.pumpAndSettle(const Duration(milliseconds: 350));
-        await t.tapAt(
-          bounds.topLeft + Offset(bounds.width * .63, bounds.height * .28),
-        );
-        await t.pumpAndSettle(const Duration(milliseconds: 350));
+        await placeVisibleDrawing(t, visibleInRail('trendAngle'));
         final drawing = find.byWidgetPredicate(
           (worker) =>
               worker is CustomPaint &&
@@ -240,7 +262,9 @@ void main() {
         final rendered =
             (t.widget<CustomPaint>(drawing).painter as dynamic).lines
                 as List<PineWitnessTrend>;
-        expect(rendered.single.kind, PineWitnessDrawingKind.trendAngle);
+        expect(rendered.map((d) => d.kind), [
+          PineWitnessDrawingKind.trendAngle,
+        ]);
         await evidence(
           t,
           ar ? 'ar-favorites-drawing-linux' : 'en-favorites-drawing-linux',
@@ -287,16 +311,7 @@ void main() {
         PineDrawingRailFavorites.decode(raw!).last,
         PineWitnessDrawingKind.gannBox,
       );
-      await tap(t, key('drawing-rail-gannBox'));
-      final bounds = t.getRect(key('pine-witness-rulers'));
-      await t.tapAt(
-        bounds.topLeft + Offset(bounds.width * .25, bounds.height * .6),
-      );
-      await t.pumpAndSettle(const Duration(milliseconds: 350));
-      await t.tapAt(
-        bounds.topLeft + Offset(bounds.width * .63, bounds.height * .28),
-      );
-      await t.pumpAndSettle(const Duration(milliseconds: 350));
+      await placeVisibleDrawing(t, key('drawing-rail-gannBox'));
       final painted = t.widget<CustomPaint>(
         find.byWidgetPredicate(
           (widget) =>
@@ -306,7 +321,7 @@ void main() {
       );
       final drawings =
           (painted.painter as dynamic).lines as List<PineWitnessTrend>;
-      expect(drawings.single.kind, PineWitnessDrawingKind.gannBox);
+      expect(drawings.map((d) => d.kind), [PineWitnessDrawingKind.gannBox]);
       await evidence(t, ar ? 'ar-gann-rail-linux' : 'en-gann-rail-linux');
       expect(t.takeException(), isNull);
     });
