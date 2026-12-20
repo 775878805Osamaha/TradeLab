@@ -2,7 +2,7 @@
 
 2026-12-20 UTC · TradeLab base f6aee2927f249825a15b07b24456059b8f7cd759
 
-HEAD is the GitHub default branch observed via the connector. Release labels come from GitHub releases/latest, separately from HEAD. An absent release is not proof that none exists. Activity is the last commit date, not a guarantee of maintenance. Decisions limit admission and are not legal clearance. Direct means already used under the indicated profile. Isolated candidates are not installed by this change.
+HEAD is the GitHub default branch observed via the connector. Release labels come from GitHub releases/latest, separately from HEAD. An absent release is not proof that none exists. Activity is the last commit date, not a guarantee of maintenance. Decisions limit admission and are not legal clearance. Direct means already used under the indicated profile. ARCH and hmmlearn were tested in an isolated Linux profile. HEAD references are distinct from wheels.
 
 |Source and pinned snapshot|Last change|Release or tag|License text|Manifest / runtime|Decision|TradeLab scope and constraints|
 |---|---|---|---|---|---|---|
@@ -28,7 +28,7 @@ HEAD is the GitHub default branch observed via the connector. Release labels com
 ## Boundaries and findings
 
 - Candidate snapshots are excluded from the delivered runtime. No external scripts, MCP tools, credentials or new production packages. RAM, Linux operability and Android ARM64 compatibility remain unmeasured per candidate unless a separate benchmark is linked. No ARM64 redistribution approved.
-- SBOM scope is the 18 source references plus 37 distinct exact Python pins from seven research profiles. It is not a resolver lock, an Android inventory or a complete transitive audit. PyPI JSON version advisories were checked for these pins only. External HEAD vulnerability coverage is unknown.
+- SBOM scope is the 18 source references plus 50 distinct exact Python pins from eight research profiles. It is not a resolver lock, an Android inventory or a complete transitive audit. PyPI JSON version advisories were checked for these pins only. External HEAD vulnerability coverage is unknown.
 - [orjson 3.13.0](https://pypi.org/pypi/orjson/3.13.0/json) reported PYSEC-2026-4404, PYSEC-2026-4405, PYSEC-2026-4403, PYSEC-2026-4406. No fixed version listed in this response. The CCXT 4.5.96 wheel profile requires orjson on CPython 3.12 x86_64. Do not deploy this profile to new environments pending review. Existing offline test coverage is not mitigation.
 - Keep the VectorBT numpy 2.5.5 profile separate from TA-Lib, skfolio and QuantStats numpy 2.2.6. Preserve the independent CCXT profile. No changes to environment pins.
 - Current product map: Flutter preview34_quant_paper_desk.dart calls reduceDeskPosition, raiseDeskStopToBreakEven and armDeskTrailingStop in the Dart paper subsystem. Python paper.py is a separate existing simulation ledger. paper_reconcile.py reviews the Python snapshot only. No automatic cross-ledger writes.

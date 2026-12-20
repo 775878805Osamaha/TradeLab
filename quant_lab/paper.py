@@ -76,6 +76,8 @@ class Quote:
     bid: str
     ask: str
     observed_at: datetime
+    visible_ask_qty: str | None = None
+    depth_sequence: int | None = None
 
 
 @dataclass(frozen=True)
@@ -148,6 +150,8 @@ class PaperBroker:
                 """CREATE TABLE IF NOT EXISTS quotes (
                     symbol TEXT PRIMARY KEY, stamp TEXT NOT NULL,
                     bid TEXT NOT NULL, ask TEXT NOT NULL)""",
+                """CREATE TABLE IF NOT EXISTS consumed_asks (
+                    symbol TEXT PRIMARY KEY, sequence INTEGER NOT NULL)""",
                 """CREATE TABLE IF NOT EXISTS audit (
                     seq INTEGER PRIMARY KEY, at TEXT NOT NULL,
                     type TEXT NOT NULL, payload TEXT NOT NULL)""",
@@ -253,6 +257,20 @@ class PaperBroker:
             self._halt(db, now, "daily_loss")
         return cash, equity
 
+    def submit_spot_depth(self, request, gate):
+        """Owner-controlled simulation only. Cap an IOC entry at observed best ask size."""
+        from spot_feed import SpotDepthGate
+        if not isinstance(gate, SpotDepthGate):
+            raise PaperError("spot depth observer required")
+        now = _utc(self._clock())
+        book = gate.depth(now_ms=int(now.timestamp()*1000), levels=1)
+        if book is None:
+            raise PaperError("unavailable depth")
+        q = book["quote"]
+        stamp = datetime(1970,1,1,tzinfo=timezone.utc) + timedelta(milliseconds=q.event_at_ms)
+        quote = Quote(q.symbol, _s(q.bid), _s(q.ask), stamp, _s(book["asks"][0][1]), q.sequence)
+        return self.submit(request, quote)
+
     def submit(self, request, quote):
         """Atomic independent risk evaluation + simulated fill. No caller approval flag."""
         if not isinstance(request, OpenRequest) or not _valid(request.request_id, _ID):
@@ -326,13 +344,33 @@ class PaperBroker:
         unit_loss = basis - stop_exit
         qty = (min(cash / basis, equity * self._risk / unit_loss) / step
                ).to_integral_value(rounding=ROUND_FLOOR) * step
+        cap = {}
+        if quote.visible_ask_qty is not None or quote.depth_sequence is not None:
+            seq = quote.depth_sequence
+            if type(seq) is not int or not 0 <= seq < 2**63 or now - _utc(quote.observed_at) > timedelta(seconds=5):
+                return reject("invalid_or_stale_depth")
+            previous = db.execute("SELECT sequence FROM consumed_asks WHERE symbol=?",
+                                  (req.symbol,)).fetchone()
+            if previous and previous[0] >= seq:
+                return reject("depth_already_consumed")
+            visible = _decimal(quote.visible_ask_qty, zero=True)
+            desired = qty
+            qty = min(qty, (visible / step).to_integral_value(rounding=ROUND_FLOOR) * step)
+            if qty == 0:
+                return reject("no_fillable_ask")
+            cap = dict(fill_model="visible_best_ask_ioc", depth_sequence=seq,
+                       visible_ask_qty=_s(visible), requested_qty=_s(desired),
+                       cancelled_qty=_s(desired - qty), partial=qty < desired)
         # In addition to conservative decimal floors, compare the actual
         # debit/risk products before writing either side of the ledger.
         debit, risk_at_stop = basis * qty, unit_loss * qty
         if qty <= 0 or debit > cash or risk_at_stop > equity * self._risk:
             return reject("insufficient_cash_or_risk_budget")
+        if cap:
+            db.execute("INSERT OR REPLACE INTO consumed_asks VALUES (?,?)",
+                       (req.symbol, quote.depth_sequence))
         new_cash = cash - debit
-        outcome = {"status": "filled", "order_id": req.request_id,
+        outcome = {**cap, "status": "filled", "order_id": req.request_id,
                    "symbol": req.symbol, "qty": _s(qty), "entry": _s(entry),
                    "fee": _s(qty * entry * self._fee),
                    "basis": _s(debit), "risk_at_stop": _s(risk_at_stop),

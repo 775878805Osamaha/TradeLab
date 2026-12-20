@@ -1100,15 +1100,15 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
           ? _l('يتطلب القياس أسعارًا مكتملة وحقوق ملكية موجبة.',
               'Exposure needs complete marks and positive equity.')
           : _l(
-              'إجمالي التعرض ${_number(gross)} USD، أي ${_number(ratio)}% من حقوق الملكية. هذا قياس لحجم المراكز ولا يقدّر احتمال الخسارة.',
-              'Gross exposure is ${_number(gross)} USD, or ${_number(ratio)}% of equity. This measures position size, not loss probability.'),
+              'إجمالي التعرض ${_ltr('${_number(gross)} USD')}، أي ${_ltr('${_number(ratio)}%')} من حقوق الملكية. هذا قياس لحجم المراكز ولا يقدّر احتمال الخسارة.',
+              'Gross exposure is ${_ltr('${_number(gross)} USD')}, or ${_ltr('${_number(ratio)}%')} of equity. This measures position size, not loss probability.'),
       'pnl' => _l(
-          'المحقق اليوم ${_number(book.dailyRealized, signed: true)} USD. المحقق الكلي ${_number(book.realized, signed: true)} USD.',
-          'Realized today ${_number(book.dailyRealized, signed: true)} USD. Total realized ${_number(book.realized, signed: true)} USD.') +
+          'المحقق اليوم ${_ltr('${_number(book.dailyRealized, signed: true)} USD')}. المحقق الكلي ${_ltr('${_number(book.realized, signed: true)} USD')}.',
+          'Realized today ${_ltr('${_number(book.dailyRealized, signed: true)} USD')}. Total realized ${_ltr('${_number(book.realized, signed: true)} USD')}.') +
           (money == null
               ? _l(' الربح غير المحقق غير متاح.', ' Unrealized P&L unavailable.')
-              : _l(' غير المحقق ${_number(money, signed: true)} USD.',
-                  ' Unrealized ${_number(money, signed: true)} USD.')) +
+              : _l(' غير المحقق ${_ltr('${_number(money, signed: true)} USD')}.',
+                  ' Unrealized ${_ltr('${_number(money, signed: true)} USD')}.')) +
           (conflict ? _l(' المحقق الكلي وغير المحقق باتجاهين متعاكسين.',
               ' Total realized and open P&L have opposite signs.') : ''),
       'marks' => complete

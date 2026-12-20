@@ -891,7 +891,7 @@
       "properties": [
         {
           "name": "tradelab:profiles",
-          "value": "quant_lab/requirements-indicators.txt,quant_lab/requirements-performance.txt,quant_lab/requirements-portfolio.txt"
+          "value": "quant_lab/requirements-indicators.txt,quant_lab/requirements-performance.txt,quant_lab/requirements-portfolio.txt,quant_lab/requirements-regimes.txt"
         },
         {
           "name": "tradelab:pypi-advisories",
@@ -942,7 +942,7 @@
       "properties": [
         {
           "name": "tradelab:profiles",
-          "value": "quant_lab/requirements-performance.txt"
+          "value": "quant_lab/requirements-performance.txt,quant_lab/requirements-regimes.txt"
         },
         {
           "name": "tradelab:pypi-advisories",
@@ -1147,6 +1147,227 @@
         {
           "name": "tradelab:profiles",
           "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "arch",
+      "version": "9.0.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/arch@9.0.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cloudpickle",
+      "version": "3.1.3",
+      "scope": "optional",
+      "purl": "pkg:pypi/cloudpickle@3.1.3",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "hmmlearn",
+      "version": "0.3.3",
+      "scope": "optional",
+      "purl": "pkg:pypi/hmmlearn@0.3.3",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "joblib",
+      "version": "1.6.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/joblib@1.6.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "packaging",
+      "version": "26.4",
+      "scope": "optional",
+      "purl": "pkg:pypi/packaging@26.4",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "patsy",
+      "version": "1.0.3",
+      "scope": "optional",
+      "purl": "pkg:pypi/patsy@1.0.3",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "python-dateutil",
+      "version": "4.0.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/python-dateutil@4.0.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pytz",
+      "version": "2026.6",
+      "scope": "optional",
+      "purl": "pkg:pypi/pytz@2026.6",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scikit-learn",
+      "version": "1.8.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/scikit-learn@1.8.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scipy",
+      "version": "1.17.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/scipy@1.17.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "statsmodels",
+      "version": "0.14.6",
+      "scope": "optional",
+      "purl": "pkg:pypi/statsmodels@0.14.6",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "threadpoolctl",
+      "version": "3.8.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/threadpoolctl@3.8.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tzdata",
+      "version": "2026.6",
+      "scope": "optional",
+      "purl": "pkg:pypi/tzdata@2026.6",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
         },
         {
           "name": "tradelab:pypi-advisories",

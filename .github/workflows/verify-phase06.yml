@@ -73,3 +73,38 @@ jobs:
           name: phase06-paper-Linux-fixture
           path: ${{ runner.temp }}/desk
           if-no-files-found: error
+  conditional-risk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - working-directory: quant_lab
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-regimes.txt -r requirements-warehouse.txt
+          python -m pip check
+          python - <<'PY'
+          import unittest
+          suites = [unittest.defaultTestLoader.loadTestsFromName(name)
+                    for name in ('qualify_conditional', 'test_public_intelligence',
+                                 'test_paper_management', 'qualify_paper',
+                                 'test_spot_feed.MarketDepthTests.test_depth_ladder_sequence_freshness_and_imbalance')]
+          if not all(s.countTestCases() for s in suites):
+              raise SystemExit("empty suite")
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(suites))
+          if result.skipped or not result.wasSuccessful():
+              raise SystemExit(1)
+          PY
+          python qualify_conditional.py > ../models.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase06-risk-fixture
+          path: models.json
+          if-no-files-found: error

@@ -219,6 +219,22 @@ class SpotDepthGate:
         self._publication_blocked = False
         return True
 
+    def depth(self, *, now_ms, levels=10):
+        """Bounded immutable ladder of observed spot levels, never inferred trades."""
+        from heapq import nlargest, nsmallest
+        if type(levels) is not int or not 1 <= levels <= 100:
+            raise ValueError("expected 1..100 levels")
+        quote = self.quote(now_ms=now_ms)
+        if quote is None:
+            return None
+        bids = tuple((p, self._bids[p]) for p in nlargest(levels, self._bids))
+        asks = tuple((p, self._asks[p]) for p in nsmallest(levels, self._asks))
+        buy = sum(q for _, q in bids)
+        sell = sum(q for _, q in asks)
+        return dict(quote=quote, bids=bids, asks=asks, spread=quote.ask - quote.bid,
+                    visible_imbalance=(buy - sell) / (buy + sell),
+                    source="binance_spot_diff_depth", requested_levels=levels)
+
     def quote(self, *, now_ms):
         now=_integer(now_ms)
         if self._publication_blocked or self.reason!="ready":

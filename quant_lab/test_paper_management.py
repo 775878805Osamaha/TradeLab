@@ -78,3 +78,27 @@ class ManagementTests(unittest.TestCase):
             with self.assertRaises(PaperError):
                 self.broker.manage("cut","intent-1",0,q,reduce_by=amount)
         self.assertEqual(before,self.broker.status())
+
+    def test_depth_fill_dust_freshness_and_consumption(self):
+        from spot_feed import SpotDepthGate
+        gate = SpotDepthGate("ETHUSDT")
+        gen = gate.begin()
+        now = int(self.now.timestamp()*1000)
+        self.assertTrue(gate.snapshot(gen, {"lastUpdateId":2, "bids":[["99","1"]],
+            "asks":[["100","0.3079"]]}, received_at_ms=now))
+        with self.assertRaisesRegex(PaperError, "unavailable"):
+            self.broker.submit_spot_depth(self.order, gate)
+        event = dict(e="depthUpdate",s="ETHUSDT",U=3,u=3,E=now,b=[["99","2"]],a=[])
+        self.assertEqual(gate.update(gen,event,received_at_ms=now), "applied")
+        fill = self.broker.submit_spot_depth(self.order, gate)
+        self.assertEqual(fill["qty"], "0.307")
+        self.assertTrue(fill["partial"])
+        self.assertEqual(D(fill["qty"])+D(fill["cancelled_qty"]),D(fill["requested_qty"]))
+        self.broker = self.reopen()
+        self.assertEqual(self.broker.submit_spot_depth(self.order, gate),fill)
+        self.broker.manage("flat","intent-1",0,self.quote(),reduce_by="0.307")
+        other = replace(self.order,request_id="intent-2")
+        self.assertEqual(self.broker.submit_spot_depth(other, gate)["reason"],"depth_already_consumed")
+        self.now += timedelta(seconds=6)
+        with self.assertRaisesRegex(PaperError,"unavailable"):
+            self.broker.submit_spot_depth(other, gate)

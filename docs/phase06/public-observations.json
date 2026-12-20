@@ -1,0 +1,55 @@
+[
+  {
+    "product": "prediction_contract",
+    "query": "events",
+    "source": "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=5",
+    "received_ms": 1797790282126,
+    "sha256": "ff4f1b1cc843325cd99ac02a115f8399e37903ebcb6b564774d4fe60eee53967",
+    "use": "offline_research_only",
+    "live_qualified": false,
+    "observations": 5,
+    "received_utc": "2026-12-20T18:11:22.126000+00:00",
+    "outcome_count": 10,
+    "markets": [
+      "559651",
+      "559652",
+      "559653",
+      "559654",
+      "559655"
+    ]
+  },
+  {
+    "product": "perpetual",
+    "query": "perpetuals",
+    "source": "https://api.hyperliquid.xyz/info",
+    "received_ms": 1797790285410,
+    "sha256": "f335cd128f8a34ce1d762bf2be5b46be4e9f0cd2593db08450d0ae8865bf117c",
+    "use": "offline_research_only",
+    "live_qualified": false,
+    "observations": 178,
+    "received_utc": "2026-12-20T18:11:25.410000+00:00"
+  },
+  {
+    "product": "perpetual",
+    "query": "btc_depth",
+    "source": "https://api.hyperliquid.xyz/info",
+    "received_ms": 1797790288548,
+    "sha256": "1e6d3e24fe52cd34ce2bcac850fb3bb5fa541dc3afe07461675d6f0c3b643e8b",
+    "use": "offline_research_only",
+    "live_qualified": false,
+    "observations": 1,
+    "received_utc": "2026-12-20T18:11:28.548000+00:00",
+    "event_ms": 1797790287836,
+    "age_at_receive_ms": 712,
+    "bid_levels": 20,
+    "ask_levels": 20,
+    "spread": "1.0"
+  },
+  {
+    "query": "outcome_depth",
+    "status": "BLOCKED",
+    "http_status": 403,
+    "source": "https://clob.polymarket.com/book",
+    "market": "559651"
+  }
+]

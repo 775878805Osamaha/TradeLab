@@ -33,6 +33,22 @@ class MarketDepthTests(unittest.TestCase):
         q=self.gate.quote(now_ms=10003)
         self.assertEqual((q.sequence,q.bid,q.ask),(22,Decimal(100),Decimal(101)))
 
+    def test_depth_ladder_sequence_freshness_and_imbalance(self):
+        self.snap()
+        self.assertIsNone(self.gate.depth(now_ms=10000))
+        self.put()
+        before = self.gate.depth(now_ms=10003, levels=2)
+        self.assertEqual(before["visible_imbalance"], Decimal(-4)/12)
+        self.assertEqual([p for p, _ in before["bids"]], [100, 99])
+        self.assertEqual(before["spread"], 1)
+        self.put(self.event(U=23, u=23, b=[["100","0"]]))
+        self.assertEqual(self.gate.depth(now_ms=10003)["spread"], 2)
+        self.assertEqual(before["bids"][0][0], 100)
+        self.put(self.event(U=25,u=25))
+        self.assertIsNone(self.gate.depth(now_ms=10003))
+        with self.assertRaises(ValueError):
+            self.gate.depth(now_ms=10003, levels=True)
+
     def test_gap_revokes_previous_quote_until_new_generation_snapshot_and_diff(self):
         self.snap()
         self.put()
