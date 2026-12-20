@@ -223,12 +223,14 @@ final class PaperMarkedPosition {
     required this.id, required this.symbol, required this.side,
     required this.quantity, required this.entry,
     required this.mark, required this.unrealized,
+    this.remainingEntryFee, this.stop, this.target, this.trailingFraction,
   });
   final int id;
   final String symbol;
   final PaperSide side;
   final double quantity, entry;
   final double? mark, unrealized;
+  final double? remainingEntryFee, stop, target, trailingFraction;
 }
 
 /// Cash is the ledger's realized balance, not free collateral. Equity,

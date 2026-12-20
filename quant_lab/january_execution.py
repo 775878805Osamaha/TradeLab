@@ -77,19 +77,59 @@ def first_difference(left,right):
     for k in ("archive_sha256","bars_sha256","signals","start_ms"):
         if left[k]!=right[k]:
             raise ValueError("incompatible control")
+    # A late fee mismatch must not obscure an earlier mark divergence.
+    def number(x):
+        value = D(str(x))
+        if not value.is_finite():
+            raise ValueError("non-finite execution evidence")
+        return value
+
+    def differs(a,b):
+        return abs(number(a)-number(b)) > D("1e-8")
+
+    events = []
+    for report in (left,right):
+        previous = -1
+        if not report["reconstructed_equity"]:
+            raise ValueError("empty equity")
+        for bar,side,size,price,fee in report["fills"]:
+            if (type(bar) is not int or not 0 <= bar < len(report["reconstructed_equity"])
+                    or bar < previous or side not in ("buy","sell")
+                    or number(size) <= 0 or number(price) <= 0 or number(fee) < 0):
+                raise ValueError("invalid execution history")
+            previous = bar
+        for key in ("reconstructed_equity","engine_equity"):
+            if report[key] is not None:
+                if len(report[key]) != len(report["reconstructed_equity"]):
+                    raise ValueError("incomplete equity")
+                for v in report[key]:
+                    number(v)
     for i,(a,b) in enumerate(zip(left["fills"],right["fills"])):
         for j,name in enumerate(("bar","side","size","price","fee")):
-            if a[j]!=b[j] and (j<2 or abs(D(a[j])-D(b[j]))>D("1e-8")):
-                return dict(fill=i,field=name,left=a[j],right=b[j])
-    if len(left["fills"])!=len(right["fills"]):
-        return dict(field="fill_count")
-    for k in ("reconstructed_equity","engine_equity"):
-        if left[k] is None or right[k] is None:
+            if (a[j] != b[j] if j < 2 else differs(a[j],b[j])):
+                events.append(dict(bar=min(a[0],b[0]),fill=i,field=name,left=a[j],right=b[j]))
+                break
+    n,m = len(left["fills"]),len(right["fills"])
+    if n != m:
+        bar = (left if n > m else right)["fills"][min(n,m)][0]
+        events.append(dict(bar=bar,field="fill_count",left=n,right=m))
+    for key in ("reconstructed_equity","engine_equity"):
+        if left[key] is None or right[key] is None:
             continue
-        for i,(a,b) in enumerate(zip(left[k],right[k],strict=True)):
-            if abs(D(a)-D(b))>D("1e-8"):
-                return dict(bar=i,field=k,left=a,right=b)
-    return None
+        if len(left[key]) != len(right[key]):
+            raise ValueError("incompatible curve lengths")
+        for i,(a,b) in enumerate(zip(left[key],right[key])):
+            if differs(a,b):
+                events.append(dict(bar=i,field=key,left=a,right=b))
+                break
+    for key in ("cash","position","reconstructed_net","reconstructed_drawdown"):
+        if key in left or key in right:
+            if key not in left or key not in right:
+                raise ValueError("incomplete settlement")
+            if differs(left[key],right[key]):
+                events.append(dict(bar=len(left["reconstructed_equity"])-1,
+                                   field=key,left=left[key],right=right[key]))
+    return min(events,key=lambda e:e["bar"],default=None)
 
 
 def combine(paths):

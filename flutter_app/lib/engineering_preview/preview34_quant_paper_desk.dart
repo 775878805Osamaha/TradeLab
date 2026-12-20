@@ -1256,6 +1256,14 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
                 Text(
                   '${_l('غير المحقق', 'Unrealized')}: ${_ltr(_number(pos.unrealized, signed: true))}',
                 ),
+                for (final (key, label, value) in [
+                  ('fee', _l('رسوم دخول الكمية المتبقية', 'Remaining entry fee'), _number(pos.remainingEntryFee, places:6)),
+                  ('sl', _l('وقف الخسارة', 'Stop loss'), _number(pos.stop, places:6)),
+                  ('tp', _l('جني الربح', 'Take profit'), _number(pos.target, places:6)),
+                  ('trail', _l('المسافة المتحركة', 'Trailing distance'),
+                    pos.trailingFraction == null ? '—' : '${_number(pos.trailingFraction! * 100, places:4)}%'),
+                ])
+                  Text('$label · ${_ltr(value)}', key:ValueKey('position-$key-${pos.id}')),
               ],
             ),
             if (unavailable)

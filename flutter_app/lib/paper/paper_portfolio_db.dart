@@ -32,7 +32,7 @@ extension _PaperPortfolioDb on SqlitePaperJournalStore {
       final rows = await _readLedger(txn, deskPaperAccount,
           limit: deskPaperMaxLedgerRows + 1);
       _deskScope(current);
-      final result = await _markVerifiedPortfolio(txn, rows, marks, clock());
+      final result = await _markVerifiedPortfolio(txn, rows, marks, clock(), includeProtection: true);
       _deskScope(current);
       return result;
     });
@@ -40,7 +40,8 @@ extension _PaperPortfolioDb on SqlitePaperJournalStore {
 }
 
 Future<PaperPortfolioSnapshot> _markVerifiedPortfolio(DatabaseExecutor db,
-    List<LedgerEntry> entries, Map<String, MarketQuote> marks, int now) async {
+    List<LedgerEntry> entries, Map<String, MarketQuote> marks, int now,
+    {bool includeProtection = false}) async {
   if (entries.length > deskPaperMaxLedgerRows) {
     throw StateError(
         'Paper risk ledger capacity reached; exact valuation unavailable');
@@ -57,6 +58,19 @@ Future<PaperPortfolioSnapshot> _markVerifiedPortfolio(DatabaseExecutor db,
       !report.netProfit.isFinite ||
       !report.closingBalance.isFinite) {
     throw StateError('Invalid realized portfolio');
+  }
+  // Same transaction as the ledger. Never infer missing levels from marks.
+  // Keep this display-only query off the order admission path.
+  final tickets = <int, Map<String,Object?>>{};
+  if (includeProtection && entries.any((p)=>p.kind == LedgerKind.openTrade)) {
+    final records = await db.query('desk_paper_tickets',
+        columns:['position_id','symbol','stop','target','trailing_fraction'],
+        where:'state = ? AND position_id IS NOT NULL',
+        whereArgs:[DeskPaperState.opened.name], limit:deskPaperMaxLedgerRows+1);
+    if (records.length > deskPaperMaxLedgerRows) throw StateError('Ticket capacity');
+    for (final row in records) {
+      tickets[row['position_id'] as int] = row;
+    }
   }
   final holdings = <PaperMarkedPosition>[];
   final missing = <String>{};
@@ -87,7 +101,18 @@ Future<PaperPortfolioSnapshot> _markVerifiedPortfolio(DatabaseExecutor db,
       }
     }
     if (mark == null) missing.add(code);
+    final ticket = tickets[pos.id];
+    double? level(String key) {
+      if (ticket == null || ticket['symbol'] != code) return null;
+      final v = ticket[key];
+      return v is num && v.isFinite && v > 0 && (key != 'trailing_fraction' || v < 1)
+          ? v.toDouble() : null;
+    }
     holdings.add(PaperMarkedPosition(
+        remainingEntryFee: pos.fee,
+        stop: level('stop'),
+        target: level('target'),
+        trailingFraction: level('trailing_fraction'),
         id: pos.id,
         symbol: code,
         side: pos.side!,

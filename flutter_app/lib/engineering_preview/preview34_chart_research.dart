@@ -36,6 +36,50 @@ class _ResearchState extends State<ChartResearch> {
   final query = TextEditingController();
   final notes = <String>[];
   int length = 20;
+  int _engine = 0;
+
+  String _difference(Map row) {
+    final diff = row['first_vs_pine'];
+    if (diff == null) return t('توافق مع الوسيط ضمن 1e-8','Matches broker within 1e-8');
+    final field = diff['field'];
+    final cause = switch(field) {
+      'fee' => t('الرسوم','Fees'),
+      'bar' => t('توقيت التنفيذ','Execution timing'),
+      'price' => t('سعر التنفيذ','Fill price'),
+      'size' => t('كمية التنفيذ','Fill quantity'),
+      'side' => t('جهة التنفيذ','Side'),
+      'fill_count' => t('عدد التنفيذات','Fill count'),
+      'cash' => t('الرصيد النقدي','Cash'),
+      'reconstructed_drawdown' => t('التراجع','Drawdown'),
+      _ => '$field',
+    };
+    return '$cause · ${t("شمعة","Bar")} ${diff["bar"] ?? "—"} · '
+        '${diff["left"] ?? "—"} / ${diff["right"] ?? "—"}';
+  }
+
+  Widget _receipt(Map row) {
+    String metric(String key, int digits, [double factor=1]) {
+      final v = double.tryParse(row[key].toString());
+      return v != null && v.isFinite ? (v*factor).toStringAsFixed(digits) : '—';
+    }
+    return Column(key:ValueKey('receipt-${row["engine"]}'),children:[
+      Text('${row["engine"]} · ${t("سجل التنفيذ المحفوظ","Saved executions")}',
+        style:Theme.of(context).textTheme.titleMedium),
+      for(final f in row['fills'])
+        ListTile(dense:true,
+          title:Text('${f[1]=="buy" ? t("شراء","Buy") : t("بيع","Sell")} · ${f[2]} BTC × ${f[3]}'),
+          subtitle:Text('${DateTime.fromMillisecondsSinceEpoch(row["start_ms"]+(f[0]+1)*3600000,isUtc:true).toIso8601String().substring(0,16).replaceFirst("T"," ")} UTC',
+            textDirection:TextDirection.ltr),
+          trailing:Text('${t("رسوم","Fee")}\n${double.parse(f[4].toString()).toStringAsFixed(5)}')),
+      Wrap(spacing:16,runSpacing:8,children:[
+        Text('${t("النقد","Cash")} · ${metric("cash",5)} USDT'),
+        Text('${t("أقصى تراجع","Max drawdown")} · ${metric("reconstructed_drawdown",5,100)}%'),
+        Text('Linux · ${metric("elapsed_s_including_imports",4)} s · ${metric("linux_process_peak_kib",1,1/1024)} MiB'),
+      ]),
+      Text(t("الزمن يشمل تحميل المكتبات، والذاكرة ذروة العملية. لا تصلح الأرقام لترتيب المحركات.",
+          "Timing includes imports. Memory is process peak. These figures cannot rank the engines.")),
+    ]);
+  }
   bool failed = false, busy = true;
   String get scope => 'research.v1.${widget.symbol}.${widget.interval}';
   String t(String ar, String en) => previewLabel(context, ar, en);
@@ -112,7 +156,10 @@ class _ResearchState extends State<ChartResearch> {
                 Text('${t("أسعار غير متاحة","Missing quotes")} · ${book.missingSymbols.join(", ")}'),
               for (final pos in book.positions)
                 ListTile(title:Text('${pos.symbol} × ${pos.quantity}'),
-                  subtitle:Text('${pos.entry} → ${pos.mark ?? "—"}',textDirection:TextDirection.ltr),
+                  subtitle:Text('${pos.entry} → ${pos.mark ?? "—"}\n'
+                    'SL ${pos.stop ?? "—"} · TP ${pos.target ?? "—"}\n'
+                    '${t("رسوم الدخول المتبقية","Remaining entry fee")} · ${pos.remainingEntryFee ?? "—"}'),
+                  isThreeLine:true,
                   trailing:Text(amount(pos.unrealized))),
             ])),fitContent:true);
       } else {
@@ -296,15 +343,15 @@ class _ResearchState extends State<ChartResearch> {
                   '48 hours · 1 BTC · 0.1% per side · zero spread and slippage')),
                 Text(t('رصيد المحاكاة من عمليات التنفيذ · USDT','Reconstructed equity · USDT')),
                 ResearchSeries(key:const Key('execution-equity'),
-                  values: [for (final v in data['results'][0]['reconstructed_equity']) double.parse(v.toString())],
+                  values: [for (final v in data['results'][_engine]['reconstructed_equity']) double.parse(v.toString())],
                   labels: [for (int i=0;i<48;i++) DateTime.fromMillisecondsSinceEpoch(
-                    data['results'][0]['start_ms']+(i+1)*3600000,isUtc:true).toIso8601String().substring(5,16).replaceFirst('T',' ')]),
-                for (final r in data['results'])
-                  ListTile(title: Text(r['engine']),
-                    subtitle: Text(r['first_vs_pine']==null
-                      ? t('توافق مع الوسيط ضمن 1e-8','Matches broker within 1e-8')
-                      : '${r["first_vs_pine"]}'),
-                    trailing: Text('${double.parse(r["reconstructed_net"]).toStringAsFixed(5)} USDT')),
+                    data['results'][_engine]['start_ms']+(i+1)*3600000,isUtc:true).toIso8601String().substring(5,16).replaceFirst('T',' ')]),
+                for (final (i,r) in (data['results'] as List).indexed)
+                  ListTile(key:ValueKey('engine-${r["engine"]}'),
+                    selected:i==_engine, onTap:()=>setState(()=>_engine=i),
+                    title:Text(r['engine']),subtitle:Text(_difference(r)),
+                    trailing:Text('${double.parse(r["reconstructed_net"]).toStringAsFixed(5)} USDT')),
+                _receipt(data['results'][_engine]),
                 Text(t('الإشارات ثابتة. منحنى Nautilus معاد من التنفيذ. لم يُختبر Native أو Freqtrade هنا.',
                   'Fixed signals. Nautilus equity reconstructed. Native and Freqtrade excluded.')),
               ]);

@@ -243,6 +243,18 @@ void main() {
         expect(find.text('3414.11958 USDT'), findsNWidgets(3));
         await record(10);
         await _capture(tester,'comparison-$lang');
+        for (final name in ['vectorbt','nautilus','pine_broker']) {
+          await tester.ensureVisible(keyed('engine-$name'));
+          await tester.pumpAndSettle();
+          await tester.tap(keyed('engine-$name'));
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(keyed('receipt-$name'));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('93.60774'),findsOneWidget);
+          expect(find.textContaining('97.21268'),findsOneWidget);
+          await record(12);
+          await _capture(tester,'fills-$name-$lang');
+        }
         await tester.ensureVisible(keyed('execution-equity'));
         await tester.pumpAndSettle();
         final plot = keyed('execution-equity');

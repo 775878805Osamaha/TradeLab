@@ -283,6 +283,10 @@ void main() {
         '+2.45 USD',
       );
       expect(by('quant-portfolio-position-${position.positionId}'), findsOneWidget);
+      for (final (key,value) in [('fee','0.050000'),('sl','96.000000'),('tp','110.000000'),('trail','—')]) {
+        expect(tester.widget<Text>(by('position-$key-${position.positionId}')).data,contains(value));
+      }
+      await capture('position-protection', 'position-sl-${position.positionId}');
       await capture('portfolio-open', 'quant-portfolio-equity');
       await tap('portfolio-ask-risk');
       expect(tester.widget<Text>(by('portfolio-answer')).data, contains('%'));
