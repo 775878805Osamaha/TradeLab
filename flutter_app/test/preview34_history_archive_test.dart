@@ -147,6 +147,55 @@ void main() {
   );
 
   testWidgets(
+    'research route confirms import then returns for independent worker check',
+    (tester) async {
+      final calls = <String>[];
+      native((call) async {
+        calls.add(call.method);
+        return switch (call.method) {
+          'available' => true,
+          'installed' => false,
+          'import' => 'installed_relaunch',
+          _ => fail('unexpected method'),
+        };
+      });
+      final controller = PreviewArchiveController();
+      addTearDown(controller.dispose);
+      bool? recheck;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  recheck = await showPreviewResearchArchive(context, controller);
+                },
+                child: const Text('Open archive'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open archive'));
+      await tester.pumpAndSettle();
+      final choose = find.byKey(const ValueKey('preview34-owner-history-choose'));
+      final verify = find.byKey(
+        const ValueKey('preview34-owner-history-check-research'),
+      );
+      expect(verify, findsNothing);
+      await tester.tap(choose);
+      await tester.pumpAndSettle();
+      expect(recheck, isNull);
+      expect(find.textContaining('verify coverage'), findsOneWidget);
+      expect(choose, findsNothing);
+      await tester.tap(verify);
+      await tester.pumpAndSettle();
+      expect(recheck, isTrue);
+      expect(calls, ['available', 'installed', 'import']);
+    },
+  );
+
+  testWidgets(
     'RTL import shows indeterminate progress and redacts native details',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 680));

@@ -127,18 +127,25 @@ class SeriesCall:
         raise ValueError("unsupported series helper")
 
 
-def lagged_expression(expr):
+def lagged_expression(expr,scalar_names=frozenset()):
     """Proof for pure expressions whose every requested source leaf is lagged.
 
     Rebase by the common minimum offset. Conditional/dynamic unknown states,
     TA calls and user methods do not pass this proof.
     """
+    pending=[expr]
+    has_capture=False
+    while scalar_names and pending and not has_capture:
+        node=pending.pop()
+        has_capture=node.tag=="name" and node.value in scalar_names
+        pending.extend(node.args)
     def leaves(e):
-        if e.tag in {"lit","number"}:
+        if e.tag in {"lit","number"} or e.tag=="name" and e.value in scalar_names:
             return ()
         if e.tag=="history" and e.value[0] in CURRENT_FIELDS:
             return (e.value[1],)
-        if e.tag in {"binary","unary","choice"}:
+        if (e.tag in {"binary","unary","choice"} or
+                has_capture and e.tag=="call" and e.value in {"math.abs","math.min","math.max"}):
             parts=tuple(map(leaves,e.args))
             return None if any(x is None for x in parts) else sum(parts,())
         return None

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../pine_runtime/pine_workspace.dart';
 import '../widgets/trade_design_system.dart';
 import 'preview34_closed_candles.dart';
+import 'preview34_history_archive.dart';
 import 'preview34_quant_agent_run.dart';
 import 'preview34_quant_research_transport.dart';
 import 'preview34_ui.dart';
@@ -17,9 +18,14 @@ import 'preview_deep_backtest.dart';
 /// Quant Desk reuses the local editor and the host-admitted history catalog.
 /// Desktop qualification remains separately opt-in.
 class Preview34QuantLocalResearch extends StatefulWidget {
-  const Preview34QuantLocalResearch({super.key, required this.current});
+  const Preview34QuantLocalResearch({
+    super.key,
+    required this.current,
+    this.captureOperation,
+  });
 
   final bool Function() current;
+  final bool Function() Function()? captureOperation;
   static const _workspace = String.fromEnvironment(
     'TRADELAB_RESEARCH_PINE_WORKSPACE',
   );
@@ -31,8 +37,11 @@ class Preview34QuantLocalResearch extends StatefulWidget {
   State<Preview34QuantLocalResearch> createState() => _LocalResearchState();
 }
 
-class _LocalResearchState extends State<Preview34QuantLocalResearch> {
+class _LocalResearchState extends State<Preview34QuantLocalResearch>
+    with WidgetsBindingObserver {
   final _start = TextEditingController(), _end = TextEditingController();
+  final _archiveImporter = PreviewArchiveController();
+  bool _openingArchive = false;
   List<PineWorkspaceScript> _strategies = const [];
   PineWorkspaceScript? _strategy;
   _Archive? _archive;
@@ -41,14 +50,32 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
   String? _problem;
   bool get _active => mounted && widget.current();
 
+  bool Function() _captureOperation() {
+    final captured = widget.captureOperation?.call() ?? widget.current;
+    return () => _active && captured();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _archiveImporter.dispose();
     _start.dispose();
     _end.dispose();
     super.dispose();
@@ -56,17 +83,15 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
 
   Future<void> _load() async {
     if (!_active || _loading || !Preview34QuantLocalResearch.available) return;
-    setState(() {
-      _loading = true;
-      _problem = null;
-    });
+    final current = _captureOperation();
+    setState(() => _loading = true);
     try {
       final workspace = Platform.isAndroid
           ? await NativePreview34PineSession.loadResearchScripts()
           : await PineWorkspaceStore(
               File(Preview34QuantLocalResearch._workspace),
             ).load();
-      if (!_active) return;
+      if (!current()) return;
       final worker = await PreviewQuantResearchTransport.launch();
       try {
         final scripts = workspace.scripts
@@ -92,7 +117,7 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
         } on PreviewQuantResearchError catch (error) {
           issue = error.code;
         }
-        if (!_active) return;
+        if (!current()) return;
         setState(() {
           _strategy = null;
           _strategies = scripts;
@@ -111,13 +136,29 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
         await worker.close();
       }
     } on Object catch (error) {
-      if (_active)
+      if (current())
         setState(
           () => _problem =
               error is PreviewQuantResearchError ? error.code : 'unavailable',
         );
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          if (!current() && _archive == null) _problem ??= 'unavailable';
+        });
+      }
+    }
+  }
+
+  Future<void> _openArchive() async {
+    if (!_active || _loading || _openingArchive) return;
+    setState(() => _openingArchive = true);
+    try {
+      final recheck = await showPreviewResearchArchive(context, _archiveImporter);
+      if (recheck && _active) await _load();
+    } finally {
+      if (mounted) setState(() => _openingArchive = false);
     }
   }
 
@@ -194,6 +235,16 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
                           'Could not open the admitted archive or the local Pine library.',
                         ),
                     }),
+                    if (_problem == 'archive_not_admitted' && Platform.isAndroid)
+                      PreviewAction(
+                        label: l('استيراد أرشيف موقّع', 'Import signed archive'),
+                        icon: Icons.file_open_outlined,
+                        key: const ValueKey('quant-app-import-archive'),
+                        showLabel: true,
+                        onPressed: !_active || _loading || _openingArchive
+                            ? null
+                            : () => unawaited(_openArchive()),
+                      ),
                     PreviewAction(
                       label: l('أعد المحاولة', 'Retry'),
                       showLabel: true,
@@ -211,7 +262,10 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
                         trailing: const Icon(Icons.folder_open_outlined),
                         onTap: !_active || _loading
                             ? null
-                            : () => unawaited(Navigator.push<void>(
+                            : () {
+                                final current = _captureOperation();
+                                if (!current()) return;
+                                unawaited(Navigator.push<void>(
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => Preview34QuantAgentRun(
@@ -224,9 +278,10 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
                                     archiveHash: run.archive.hash,
                                     symbol: run.archive.symbol,
                                     interval: run.archive.interval,
-                                    current: () => _active,
+                                    current: current,
                                   ),
-                                ))),
+                                )));
+                              },
                       ),
                     const SizedBox(height: 12),
                   ],
@@ -305,8 +360,10 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
                       selected: true,
                       onPressed: strategy == null || range == null || !_active
                           ? null
-                          : () => unawaited(
-                                Navigator.push<void>(
+                          : () {
+                            final current = _captureOperation();
+                            if (!current()) return;
+                            unawaited(Navigator.push<void>(
                                   context,
                                   MaterialPageRoute(
                                     builder: (_) => Preview34QuantAgentRun(
@@ -315,11 +372,11 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch> {
                                       archiveHash: archive.hash,
                                       symbol: archive.symbol,
                                       interval: archive.interval,
-                                      current: () => _active,
+                                      current: current,
                                     ),
                                   ),
-                                ),
-                              ),
+                                ));
+                          },
                     ),
                   ],
                 ],

@@ -19,6 +19,7 @@ from pine_mtf import IncrementalFixedFeed, TimedValue
 from pine_replay_checkpoint_codec import CheckpointError, check_cancelled, decode_graph, encode_graph
 from pine_runtime import (PineRuntime, StrategyStepReceipt, TickOutput, requested_tuple_arity,
                           timeframe_seconds, valid_requested_tuple)
+from pine_runtime import requested_worker_program
 from pine_series_ops import lagged_expression
 from pine_session_feed import ObservedTimeframeFeed
 
@@ -133,7 +134,7 @@ def _locate_probe(program, coordinates):
                         offset, item = raw.value, raw.args[0]
                     possibilities = [(offset, item)]
                     if not offset and node.value == "request.security":
-                        possibilities.append(lagged_expression(item))
+                        possibilities.append(lagged_expression(item,frozenset(s.name for s in program.remote_scalars)))
                     for lag, expression in possibilities:
                         if (expression.token.line, expression.token.column, lag) == coordinates:
                             matches.append(expression)
@@ -211,8 +212,6 @@ def _apply(runtime, state, *, cursor, last_close, viewport=None, route=None):
 def _restore_calculated(runtime, items, *, context=None, cancelled=None):
     if type(items) is not list or len(items) > 40:
         raise CheckpointError("invalid calculated request checkpoint collection")
-    declarations = tuple(x for x in runtime.program.statements if x.mode in {"type", "function", "method"})
-    program = replace(runtime.program, statements=declarations)
     for item in items:
         check_cancelled(cancelled)
         if type(item) is not tuple or len(item) != 4:
@@ -225,6 +224,7 @@ def _restore_calculated(runtime, items, *, context=None, cancelled=None):
                 type(data[1]) is not list):
             raise CheckpointError("unsupported durable requested-context identity")
         expr = _locate_probe(runtime.program, key[-3:])
+        program = requested_worker_program(runtime.program,expr)
         source = runtime.feeds[key[:2]]
         mode, values = data
         count = len(values)

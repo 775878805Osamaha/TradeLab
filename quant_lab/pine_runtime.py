@@ -256,6 +256,23 @@ def valid_bar(bar):
     )
 
 
+
+def requested_worker_program(program,item):
+    """Rebuild precisely the immutable dependencies, with original input tokens."""
+    scalars={stmt.name:stmt for stmt in program.remote_scalars}
+    names=set()
+    pending=[item]
+    while pending:
+        expr=pending.pop()
+        if expr.tag=="name" and expr.value in scalars and expr.value not in names:
+            names.add(expr.value)
+            pending.append(scalars[expr.value].expr)
+        pending.extend(expr.args)
+    declarations=tuple(x for x in program.statements
+                       if x.mode in {"type","function","method"} or
+                       (x.name in names and x.mode in {"=", "const"}))
+    return replace(program,statements=declarations)
+
 def requested_tuple_arity(expr, functions):
     """Only uniquely resolved UDFs with a direct literal tuple result."""
     if expr.tag!="call":
@@ -327,6 +344,7 @@ class PineRuntime:
         self._committed_graph_stats=None
         self._committed_graph_roots=None
         self._probe=_probe
+        self._remote_scalar_names=frozenset(x.name for x in self.program.remote_scalars)
         self.probe_value=None
         if type(audit_requests) is not bool:
             raise PineError("audit_requests must be bool")
@@ -891,7 +909,7 @@ class PineRuntime:
                 offset=item.value
                 item=item.args[0]
             if not offset and security and lookahead=="on":
-                offset,item=lagged_expression(item)
+                offset,item=lagged_expression(item,self._remote_scalar_names)
             observed=isinstance(feed,ObservedTimeframeFeed)
             nominal=(self.nominal_chart_ms if observed else None) or bar.time_close-bar.time
             if (security and lookahead=="on" and feed.interval_ms>nominal
@@ -905,8 +923,7 @@ class PineRuntime:
                     raise ValueError("requested context budget exhausted")
                 # The child shares grammar/symbol definitions, not chart
                 # variables, intrabar state, broker, alerts, or drawing state.
-                declarations=tuple(x for x in self.program.statements if x.mode in {"type","function","method"})
-                program=replace(self.program,statements=declarations)
+                program=requested_worker_program(self.program,item)
                 child=PineRuntime("",inputs=self.inputs,chart_symbol=symbol,chart_timeframe=frame,
                                   compact_object_storage=self._compact_object_storage,
                                   chart_standard=self.chart_meta.get("chart.is_standard"),
@@ -1054,7 +1071,7 @@ class PineRuntime:
                             elif item.tag=="expr_history":
                                 offset=item.value if isinstance(item.value,int) else 0
                             else:
-                                offset,_=lagged_expression(item)
+                                offset,_=lagged_expression(item,self._remote_scalar_names)
                             if not offset:
                                 raise ValueError("unoffset higher-timeframe lookahead would expose future data")
                     if security:
@@ -2489,6 +2506,10 @@ class PineRuntime:
                     **dict.fromkeys(("syminfo.tickerid", "syminfo.main_tickerid", "syminfo.ticker", "syminfo.prefix"), "string"),
                     **dict.fromkeys(PRICE_AVERAGE_FIELDS, "float")} if requested else {}
             if e.tag=="name":
+                if requested and e.value in self._remote_scalar_names:
+                    # Already evaluated in lexical order on the caller and
+                    # stipulated immutable, so only its type is shared.
+                    return types.get(e.value) or infer(current.get(e.value))
                 if e.value in fields:
                     return fields[e.value]
                 if e.value in ("timeframe.period", "timeframe.main_period"):

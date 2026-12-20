@@ -244,6 +244,18 @@ void main() {
       expect(journal.entries.where((row) => row.kind == LedgerKind.openTrade),
           isEmpty);
       await capture('review', 'quant-paper-confirm');
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(by('quant-paper-confirm'), findsNothing);
+      expect(enabled('quant-paper-review'), false);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await until(() => enabled('quant-paper-review'));
+      expect(visits, 1, reason: 'Resume the current desk route, not a new visit');
+      expect(by('quant-paper-confirm'), findsNothing,
+          reason: 'An earlier confirmation must not resume with the desk');
+      await tap('quant-paper-review');
+      await until(() => enabled('quant-paper-confirm'));
       // Editing must retire the specific confirmation, not reuse its ticket.
       await fill('quant-paper-stop', '96');
       expect(by('quant-paper-confirm'), findsNothing);

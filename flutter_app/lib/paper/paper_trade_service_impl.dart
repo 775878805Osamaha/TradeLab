@@ -68,11 +68,12 @@ class PreparedPaperQuote {
 /// fingerprint. The ledger transaction independently re-evaluates risk.
 final class DeskPreparedTrade {
   DeskPreparedTrade._(this.decision, this._issuer, this._observation,
-      this._generation, this._revision);
+      this._revision, this._current);
   final DeskPaperDecision decision;
   final PaperTradeService _issuer;
   final DeskPaperObservation? _observation;
-  final int _generation, _revision;
+  final int _revision;
+  final bool Function() _current;
 }
 
 /// Executes locally only, at verified current bid/ask (not a broker fill).
@@ -83,12 +84,17 @@ class PaperTradeService {
     required this.journal,
     int Function()? nowMs,
     this.contextCurrent,
+    this.contextGeneration,
   }) : _nowMs = nowMs ?? _clock;
 
   final PaperQuoteProvider quotes;
   final PaperJournalController journal;
   final int Function() _nowMs;
   final bool Function()? contextCurrent;
+
+  /// A resumable UI increments this epoch when leaving the foreground.
+  /// A pending review/operation cannot regain authority when the route resumes.
+  final int Function()? contextGeneration;
 
   void _assertCurrent() {
     if (contextCurrent?.call() == false) {
@@ -178,12 +184,18 @@ class PaperTradeService {
     if (current()) await journal.refresh();
   }
 
-  bool _deskCurrent(int generation) =>
-      contextCurrent?.call() != false &&
-      journal.hasAccountScope(deskPaperAccount, generation);
+  bool Function() _captureDeskScope() {
+    final accountGeneration = journal.accountGeneration;
+    final uiGeneration = contextGeneration?.call();
+    final active = contextCurrent?.call() != false;
+    return () => active &&
+        contextCurrent?.call() != false &&
+        contextGeneration?.call() == uiGeneration &&
+        journal.hasAccountScope(deskPaperAccount, accountGeneration);
+  }
 
-  SqlitePaperJournalStore _requireDesk(int generation) {
-    _deskScope(() => _deskCurrent(generation));
+  SqlitePaperJournalStore _requireDesk(bool Function() current) {
+    _deskScope(current);
     return journal.deskStore ??
         (throw StateError('Local Desk SQLite unavailable'));
   }
@@ -196,8 +208,9 @@ class PaperTradeService {
   }
 
   Future<Map<String, MarketQuote>> _deskMarks(SqlitePaperJournalStore store,
-      int generation, {MarketQuote? supplied}) async {
-    final markets = await store._openDeskMarketSymbols(() => _deskCurrent(generation));
+      bool Function() current, {MarketQuote? supplied}) async {
+    final markets = await store._openDeskMarketSymbols(current);
+    _deskScope(current);
     final results = await Future.wait(markets.map((symbol) async {
       if (supplied?.symbol == symbol.code) return supplied;
       try {
@@ -206,23 +219,23 @@ class PaperTradeService {
         return null; // No artificial or cached substitute when a source fails.
       }
     }));
-    _deskScope(() => _deskCurrent(generation));
+    _deskScope(current);
     return Map.unmodifiable({
       for (final quote in results) if (quote != null) quote.symbol: quote,
     });
   }
 
   Future<PaperPortfolioSnapshot> paperPortfolio() async {
-    final g = journal.accountGeneration;
-    final store = _requireDesk(g);
-    final marks = await _deskMarks(store, g);
-    return store._readPaperPortfolio(marks, _nowMs, () => _deskCurrent(g));
+    final current = _captureDeskScope();
+    final store = _requireDesk(current);
+    final marks = await _deskMarks(store, current);
+    return store._readPaperPortfolio(marks, _nowMs, current);
   }
 
   Future<DeskPreparedTrade> reviewDesk(
       TradeSymbol symbol, DeskPaperPlan plan) async {
-    final g = journal.accountGeneration;
-    final store = _requireDesk(g);
+    final current = _captureDeskScope();
+    final store = _requireDesk(current);
     DeskPaperObservation? observation;
     if (symbol.source == TradeSource.binance &&
         deskPaperSymbols.contains(symbol.code)) {
@@ -236,16 +249,16 @@ class PaperTradeService {
     }
     final result = await store._reviewDeskTicket(
         _newDeskId(), symbol, observation,
-        await _deskMarks(store, g, supplied: observation?.quote), _nowMs, () => _deskCurrent(g));
+        await _deskMarks(store, current, supplied: observation?.quote), _nowMs, current);
     return DeskPreparedTrade._(
-        result.decision, this, observation, g, result.revision);
+        result.decision, this, observation, result.revision, current);
   }
 
   Future<DeskPaperDecision> commitDesk(DeskPreparedTrade reviewed) async {
     if (!identical(reviewed._issuer, this))
       throw StateError('Wrong Desk issuer');
-    final g = reviewed._generation;
-    final store = _requireDesk(g);
+    final current = reviewed._current;
+    final store = _requireDesk(current);
     if (reviewed.decision.state != DeskPaperState.reviewed)
       return reviewed.decision;
     final first = reviewed._observation!;
@@ -261,54 +274,55 @@ class PaperTradeService {
     }
     final decision = await store._commitDeskTicket(
         reviewed.decision.id, observation,
-        marks: await _deskMarks(store, g, supplied: observation?.quote),
+        marks: await _deskMarks(store, current, supplied: observation?.quote),
         original: first,
         revision: reviewed._revision,
         clock: _nowMs,
-        current: () => _deskCurrent(g));
-    if (decision.state == DeskPaperState.opened && _deskCurrent(g)) {
+        current: current);
+    if (decision.state == DeskPaperState.opened && current()) {
       await journal.refresh();
     }
     return decision;
   }
 
   Future<List<DeskPaperDecision>> deskHistory({DeskHistoryCursor? before, int limit = 100}) {
-    final g = journal.accountGeneration;
-    return _requireDesk(g)._deskHistory(() => _deskCurrent(g), before: before, limit: limit);
+    final current = _captureDeskScope();
+    return _requireDesk(current)._deskHistory(current, before: before, limit: limit);
   }
 
   Future<List<DeskPaperAuditEvent>> deskAudit({int? beforeSequence, int limit = 200}) {
-    final g = journal.accountGeneration;
-    return _requireDesk(g)._deskAudit(() => _deskCurrent(g),
+    final current = _captureDeskScope();
+    return _requireDesk(current)._deskAudit(current,
       beforeSequence: beforeSequence, limit: limit);
   }
 
   Future<bool> deskHalted() {
-    final g = journal.accountGeneration;
-    return _requireDesk(g)._deskHalted(() => _deskCurrent(g));
+    final current = _captureDeskScope();
+    return _requireDesk(current)._deskHalted(current);
   }
 
   Future<void> setDeskHalted(bool value) {
-    final g = journal.accountGeneration;
-    return _requireDesk(g)._setDeskHalted(value, _nowMs, () => _deskCurrent(g));
+    final current = _captureDeskScope();
+    return _requireDesk(current)._setDeskHalted(value, _nowMs, current);
   }
 
   Future<DeskPaperDecision> checkDeskExit(String ticketId) async {
-    final g = journal.accountGeneration;
-    final store = _requireDesk(g);
+    final current = _captureDeskScope();
+    final store = _requireDesk(current);
     final row = await _ticket(await store._database, ticketId);
     if (row == null) throw StateError('No matching local ticket');
     final prior = _deskDecision(row);
+    _deskScope(current);
     if (prior.state != DeskPaperState.opened) return prior;
     final symbol = tradeSymbols.firstWhere((s) =>
         s.code == prior.symbol &&
         s.source == TradeSource.binance &&
         deskPaperSymbols.contains(s.code));
-    _deskScope(() => _deskCurrent(g));
+    _deskScope(current);
     final quote = await quotes.fetch(symbol);
     final decision = await store._checkDeskExitTicket(
-        ticketId, quote, symbol, _nowMs, () => _deskCurrent(g));
-    if (decision.state == DeskPaperState.closed && _deskCurrent(g)) {
+        ticketId, quote, symbol, _nowMs, current);
+    if (decision.state == DeskPaperState.closed && current()) {
       await journal.refresh();
     }
     return decision;

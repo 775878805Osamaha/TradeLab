@@ -53,7 +53,7 @@ void main() {
   });
 
   Future<T> session<T>(Future<T> Function(PaperTradeService) actions,
-      {bool Function()? current}) async {
+      {bool Function()? current, int Function()? contextGeneration}) async {
     final db = SqlitePaperJournalStore(factory: factory);
     final journal = PaperJournalController(store: db);
     try {
@@ -62,7 +62,8 @@ void main() {
           quotes: feed,
           journal: journal,
           nowMs: () => feed.now,
-          contextCurrent: current));
+          contextCurrent: current,
+          contextGeneration: contextGeneration));
     } finally {
       await db.close();
       journal.dispose();
@@ -76,6 +77,44 @@ void main() {
           kind: LedgerKind.deposit,
           timestampMs: feed.now,
           amount: cash));
+
+  test('foreground recovery never revives old reviews or delayed writes',
+      () async {
+    var generation = 0;
+    var foreground = true;
+    void passThroughBackground() {
+      foreground = false;
+      generation++;
+      foreground = true;
+    }
+
+    await session((service) async {
+      await deposit(service);
+      await service.setDeskHalted(false);
+
+      final oldReview = await service.reviewDesk(btc, plan);
+      expect(oldReview.decision.state, DeskPaperState.reviewed);
+      passThroughBackground();
+      await expectLater(service.commitDesk(oldReview), throwsStateError);
+
+      final newReview = await service.reviewDesk(btc, plan);
+      final gate = Completer<void>();
+      feed.pending = gate.future;
+      final attempted = service.commitDesk(newReview);
+      final rejected = expectLater(attempted, throwsStateError);
+      passThroughBackground();
+      gate.complete();
+      await rejected;
+      feed.pending = null;
+      expect((await service.deskHistory())
+          .where((row) => row.state == DeskPaperState.opened), isEmpty);
+      expect(await service.deskHalted(), isFalse);
+      final fresh = await service.reviewDesk(btc, plan);
+      expect((await service.commitDesk(fresh)).state, DeskPaperState.opened);
+      expect(service.journal.entries
+          .where((row) => row.kind == LedgerKind.openTrade), hasLength(1));
+    }, current: () => foreground, contextGeneration: () => generation);
+  });
 
   test(
       'default halt, accepted/rejected audit, same store restore, no duplicate',

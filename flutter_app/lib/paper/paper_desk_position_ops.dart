@@ -84,9 +84,8 @@ extension PaperDeskPositionOps on PaperTradeService {
         quantity <= 0) {
       throw ArgumentError('Invalid partial exit operation');
     }
-    final generation = journal.accountGeneration;
-    bool current() => _deskCurrent(generation);
-    final store = _requireDesk(generation);
+    final current = _captureDeskScope();
+    final store = _requireDesk(current);
     final db = await store._database;
     final prior = await _lookupPartialExit(db, ticketId, operationId, quantity);
     _deskScope(current);
@@ -214,10 +213,9 @@ extension PaperDeskPositionOps on PaperTradeService {
     double? expectedStop,
     bool Function()? stillConfirmed,
   }) async {
-    final generation = journal.accountGeneration;
-    bool current() =>
-        _deskCurrent(generation) && (stillConfirmed?.call() ?? true);
-    final store = _requireDesk(generation);
+    final scope = _captureDeskScope();
+    bool current() => scope() && (stillConfirmed?.call() ?? true);
+    final store = _requireDesk(current);
     final db = await store._database;
     final baseline = await db.transaction((txn) async {
       _deskScope(current);

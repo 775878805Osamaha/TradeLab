@@ -42,6 +42,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   DeskPartialExit? _lastReduction;
   bool _breakEvenOpen = false;
   int _confirmationEpoch = 0;
+  bool _suspended = false, _refreshOnResume = false;
   double? _lastBreakEven;
   int _haltRevision = 0;
   double? _funded;
@@ -54,7 +55,8 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   List<DeskPaperDecision>? _history;
   bool _historyHasOlder = false, _historyIsLatest = true;
 
-  bool get _current => mounted && widget.current();
+  bool get _current => mounted && !_suspended && widget.current();
+  bool _currentAt(int epoch) => _current && epoch == _confirmationEpoch;
   bool get _canPlan => !_busy && !_halting && _halted == false && _current;
   String _l(String ar, String en) => previewLabel(context, ar, en);
 
@@ -69,11 +71,26 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!mounted) return;
     if (state != AppLifecycleState.resumed) {
+      if (_suspended) return;
       _confirmationEpoch++;
-      setState(() => _prepared = null);
-    } else if (!_current) {
-      setState(() => _prepared = null);
+      setState(() {
+        _suspended = true;
+        _refreshOnResume = true;
+        _prepared = null;
+        _halted = null; // Reload durable risk status before enabling entries.
+      });
+      return;
     }
+    if (!_suspended) return;
+    setState(() => _suspended = false);
+    // Let the owning shell observe resume before checking its route guard.
+    scheduleMicrotask(_resumeJournal);
+  }
+
+  void _resumeJournal() {
+    if (!_refreshOnResume || !_current || _busy || _halting) return;
+    _refreshOnResume = false;
+    unawaited(_refresh());
   }
 
   @override
@@ -87,13 +104,14 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
 
   Future<void> _read({DeskHistoryCursor? before}) async {
     final scope = _haltRevision;
+    final epoch = _confirmationEpoch;
     final halted = await widget.service.deskHalted();
-    if (!_current) return;
+    if (!_currentAt(epoch)) return;
     final rows = await widget.service.deskHistory(
       before: before,
       limit: _historyPageSize + 1,
     );
-    if (!_current) return;
+    if (!_currentAt(epoch)) return;
     setState(() {
       if (scope == _haltRevision && !_halting) _halted = halted;
       final activeDecision = _last;
@@ -111,6 +129,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
 
   Future<void> _run(Future<void> Function() job) async {
     if (!_current || _busy) return;
+    final epoch = _confirmationEpoch;
     setState(() {
       _busy = true;
       _unavailable = false;
@@ -118,7 +137,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     try {
       await job();
     } on Object {
-      if (mounted)
+      if (_currentAt(epoch))
         setState(() {
           _prepared = null;
           _halted = null; // Unknown status, not a license to trade.
@@ -126,6 +145,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
         });
     } finally {
       if (mounted) setState(() => _busy = false);
+      _resumeJournal();
     }
   }
 
@@ -176,9 +196,10 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
       target: target,
     );
     final haltRevision = _haltRevision;
+    final epoch = _confirmationEpoch;
     await _run(() async {
       final prepared = await widget.service.reviewDesk(symbol, plan);
-      if (!_current) return;
+      if (!_currentAt(epoch)) return;
       setState(() {
         _last = prepared.decision;
         _prepared = haltRevision == _haltRevision &&
@@ -194,10 +215,11 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   Future<void> _commit() async {
     final prepared = _prepared;
     if (!_canPlan || prepared == null) return;
+    final epoch = _confirmationEpoch;
     setState(() => _prepared = null); // No replay or late double submission.
     await _run(() async {
       final decision = await widget.service.commitDesk(prepared);
-      if (!_current) return;
+      if (!_currentAt(epoch)) return;
       setState(() => _last = decision);
       await _read();
     });
@@ -205,6 +227,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
 
   Future<void> _setHalted(bool stop) async {
     if (!_current || _halting || (!stop && _busy)) return;
+    final epoch = _confirmationEpoch;
     setState(() {
       _prepared = null;
       _halting = true;
@@ -214,20 +237,22 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     try {
       // A stop request does not wait for a network review to complete.
       await widget.service.setDeskHalted(stop);
-      if (_current) setState(() => _halted = stop);
+      if (_currentAt(epoch)) setState(() => _halted = stop);
     } on Object {
-      if (mounted)
+      if (_currentAt(epoch))
         setState(() {
           _halted = null;
           _unavailable = true;
         });
     } finally {
       if (mounted) setState(() => _halting = false);
+      _resumeJournal();
     }
   }
 
   Future<void> _reducePosition(DeskPaperDecision row) async {
     if (!_current || _busy || _reductionOpen || _unavailable) return;
+    final epoch = _confirmationEpoch;
     _reductionOpen = true;
     try {
       final prior = _pendingReductions[row.id];
@@ -242,7 +267,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
         fitContent: true,
         waitForDismissal: true,
       );
-      if (!_current || _busy || amount == null) return;
+      if (!_currentAt(epoch) || _busy || amount == null) return;
       final random = Random.secure();
       final id = prior?.id ??
           List.generate(16, (_) => random.nextInt(256)
@@ -254,7 +279,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
           operationId: id,
           quantity: amount,
         );
-        if (!_current) return;
+        if (!_currentAt(epoch)) return;
         _pendingReductions.remove(row.id);
         setState(() => _lastReduction = receipt);
         await _read();
@@ -271,7 +296,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
       return;
     }
     final epoch = _confirmationEpoch;
-    bool validVisit() => _current && epoch == _confirmationEpoch;
+    bool validVisit() => _currentAt(epoch);
     _breakEvenOpen = true;
     try {
       final confirmed = await showPreviewPanel<bool>(
@@ -326,6 +351,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
 
   Future<void> _showPortfolio() async {
     if (!_current || _portfolioOpen) return;
+    final epoch = _confirmationEpoch;
     _portfolioOpen = true;
     try {
       await showPreviewPanel<void>(
@@ -333,7 +359,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
         _l('المحفظة الافتراضية', 'Paper portfolio'),
         _PaperPortfolioDashboard(
           load: widget.service.paperPortfolio,
-          current: () => _current,
+          current: () => _currentAt(epoch),
         ),
         fitContent: true,
         waitForDismissal: true,
@@ -345,6 +371,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
 
   Future<void> _fundPaper() async {
     if (!_current || _busy || _halting || _fundingOpen) return;
+    final epoch = _confirmationEpoch;
     _fundingOpen = true;
     try {
       final amount = await showPreviewPanel<double>(
@@ -354,12 +381,12 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
         fitContent: true,
         waitForDismissal: true,
       );
-      if (!_current || amount == null) return;
+      if (!_currentAt(epoch) || amount == null) return;
       setState(_changed);
       await _run(() async {
         final journal = widget.service.journal;
         await journal.refresh();
-        if (!_current ||
+        if (!_currentAt(epoch) ||
             journal.error != null ||
             journal.accountKey != deskPaperAccount) {
           throw StateError('Paper journal unavailable');
@@ -371,7 +398,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
           amount: amount,
           timestampMs: DateTime.now().millisecondsSinceEpoch,
         ));
-        if (_current) {
+        if (_currentAt(epoch)) {
           setState(() => _funded = amount);
           await _read();
         }
@@ -381,12 +408,15 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     }
   }
 
-  Future<void> _checkExit(String ticket) => _run(() async {
-        final decision = await widget.service.checkDeskExit(ticket);
-        if (!_current) return;
-        setState(() => _last = decision);
-        await _read();
-      });
+  Future<void> _checkExit(String ticket) {
+    final epoch = _confirmationEpoch;
+    return _run(() async {
+      final decision = await widget.service.checkDeskExit(ticket);
+      if (!_currentAt(epoch)) return;
+      setState(() => _last = decision);
+      await _read();
+    });
+  }
 
   Future<void> _showAudit() => _run(() async {
         final events = await widget.service.deskAudit();
@@ -627,7 +657,10 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     final last = _last;
     final history = _history;
     final notices = [
-      if (!_current)
+      if (_suspended)
+        _l('أوقف المكتب مؤقتًا. ستُستعاد حالة السجل عند العودة.',
+            'The desk is paused. The journal will refresh when you return.')
+      else if (!_current)
         _l(
           'انتهت هذه الجلسة. افتح المكتب مجددًا.',
           'This visit expired. Reopen the desk.',

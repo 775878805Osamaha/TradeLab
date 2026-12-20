@@ -150,7 +150,10 @@ class MainActivity : FlutterActivity() {
                                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                     addCategory(Intent.CATEGORY_OPENABLE)
                                     putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                                    type = "application/octet-stream"
+                                    // Downloads/Files may assign different MIME types
+                                    // to .tlhistory. Admission validates actual bytes,
+                                    // never the provider MIME or display name.
+                                    type = "*/*"
                                 }, historyPicker)
                             } catch (_: Exception) {
                                 historyImport = null

@@ -87,19 +87,28 @@ class _Preview34ShellState extends State<Preview34Shell>
         _tab == _quantTab && _quantEpoch == epoch;
   }
   bool _paperDeskOpen = false;
+  int _quantRouteEpoch = 0;
+
+  bool Function() _captureResumableQuantRoute() {
+    final epoch = _quantRouteEpoch;
+    return () => mounted && _foreground && _tab == _quantTab &&
+        _quantRouteEpoch == epoch;
+  }
 
   Future<void> _openPaperDesk() async {
-    final quantVisit = _captureQuantVisit();
-    if (!quantVisit() || _paperDeskOpen) return;
+    if (!mounted || !_foreground || _tab != _quantTab || _paperDeskOpen) return;
     _paperDeskOpen = true;
+    final epoch = _quantRouteEpoch;
     final journal = PaperJournalController(store: SqlitePaperJournalStore());
     var retired = false;
     late MaterialPageRoute<void> route;
-    bool current() => !retired && quantVisit() && route.isActive;
+    bool current() => !retired && mounted && _foreground &&
+        _tab == _quantTab && _quantRouteEpoch == epoch && route.isActive;
     final service = PaperTradeService(
       journal: journal,
       quotes: const DeskBinancePaperQuoteProvider(),
       contextCurrent: current,
+      contextGeneration: () => _quantEpoch,
     );
     route = MaterialPageRoute<void>(builder: (_) =>
       Preview34QuantPaperDesk(service: service, current: current));
@@ -461,7 +470,10 @@ class _Preview34ShellState extends State<Preview34Shell>
   void _openSymbol(TradeSymbol symbol) {
     if (!mounted) return;
     if (widget.marketRefreshEnabled && _marketVisible) _stopQuoteCycle();
-    if (_tab == _quantTab) _quantEpoch++;
+    if (_tab == _quantTab) {
+      _quantEpoch++;
+      _quantRouteEpoch++;
+    }
     setState(() => _tab = 1);
     _symbol.value = symbol;
     _symbol.value = null;
@@ -644,6 +656,7 @@ class _Preview34ShellState extends State<Preview34Shell>
   void _select(int index) {
     final wasVisible = _marketVisible;
     final previousTab = _tab;
+    if (previousTab == _quantTab && index != _quantTab) _quantRouteEpoch++;
     if (previousTab != index && (index == _quantTab || previousTab == _quantTab)) {
       _quantEpoch++;
     }
@@ -768,6 +781,7 @@ class _Preview34ShellState extends State<Preview34Shell>
                 workspace: _research,
                 launcher: _quantLauncher,
                 researchCurrent: _captureQuantVisit,
+                researchRouteCurrent: _captureResumableQuantRoute,
                 openPaperDesk: () => unawaited(_openPaperDesk()),
                 embedded: true,
               ),

@@ -507,7 +507,7 @@ test('isolated .func imports its sealed SDK and real synthetic signature with no
   assert.equal(existsSync(join(fn,'node_modules/ws')),false);
   assert.deepEqual(readdirSync(join(fn,'scripts')),['owner-connect-fixture.mjs']);
   assert.deepEqual(readdirSync(join(fn,'preview-ctrader-host/read-data')).sort(),
-    ['owner-passkey-proof.mjs','owner-passkey-redis.mjs']);
+    ['owner-connect-transport.mjs','owner-passkey-proof.mjs','owner-passkey-redis.mjs']);
   assert.throws(()=>packagePrivateOwnerPasskeyFixture(out),{code:'EEXIST'});
   const {handler,runtime}=JSON.parse(readFileSync(join(fn,'.vc-config.json')));
   assert.equal(runtime,'nodejs22.x');

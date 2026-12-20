@@ -9,7 +9,7 @@ import {CTraderGateway} from '../../ctrader.mjs';
 const origin='https://tradelab-ctrader-preview-ro.vercel.app';
 const callback=origin+'/auth/ctrader/preview34/callback';
 const requiredKeyNames=['CALLBACK','MOBILE','HANDOFF','VAULT'];
-export function createOwnerDeploymentRuntime(env=process.env){
+export function createOwnerDeploymentRuntime(env=process.env,{configureOwnerConnect}={}){
   if(env.VERCEL_ENV!=='production'||env.PREVIEW_CTRADER_OWNER_DATA_ENABLED!=='true'||
      env.PREVIEW_CTRADER_ORIGIN!==origin||env.PREVIEW_CTRADER_REGISTERED_CALLBACK!==callback||
      env.PREVIEW_CTRADER_REGISTERED_APPLICATION_ID!=='46509'||
@@ -32,7 +32,14 @@ export function createOwnerDeploymentRuntime(env=process.env){
     demoOnlyGateway:{channel(live){if(live!==false)throw Error('demo_only');return gate.channel(false);}}});
   const invitation=createOwnerDataInvitations({store:createRedisOwnerInvitationStore(redis),
     authorizeIssuer:async()=>null});
+  // Only a separately reviewed host adapter can add browser admission.
+  // The shipped default cannot promote the staging path via env flags alone.
+  const connect=configureOwnerConnect?.({clientId,redis})??null;
+  if(configureOwnerConnect&&(!connect?.proof||typeof connect?.factory!=='function'))
+    throw Error('owner_connect_admission_required');
   return composeOwnerDataBrowser({enabled:true,expectedOrigin:origin,market,origin:redis.origin,
     redisToken:redis.token,mobileKey:keys.MOBILE,handoffKey:keys.HANDOFF,
-    browser:{clientId,key:keys.CALLBACK,consumeOwnerInvitation:invitation.consume}});
+    ...(connect?{ownerConnectFactory:connect.factory}:{}),
+    browser:{clientId,key:keys.CALLBACK,consumeOwnerInvitation:invitation.consume,
+      ...(connect?{passkeyAuthority:connect.proof}:{})}});
 }

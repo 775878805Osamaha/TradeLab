@@ -46,3 +46,37 @@ is not removed. The branded legacy invitation path remains unchanged.
 These local race tests do not enable any hosted route or constitute a
 distributed atomic guarantee after the final check. Existing sessions and
 their explicit retirement behavior are unchanged.
+
+## EP38 owner connection recovery candidate
+
+The installed EP38 enables the self-service client contract, but the fixed
+production alias serves a certificate/readiness deployment without the
+owner-connect routes. Observed: the fixed alias served valid signatures in
+`/.well-known/assetlinks.json`; the legacy readiness endpoint returned
+`enabled:false`; both the owner-connect page and its readiness endpoint
+returned Vercel NOT_FOUND. This explains the native app stopping before it
+opens its already-configured system browser. It does not prove device-side
+App Links dispatch or a successful broker account link.
+
+The candidate composes the exact existing browser routes and a same-origin
+passkey page with the same callback, durable code consumption, App Link
+handoff and mobile data runtime. It does not capture Spotware passwords and
+only gives the browser a checked `accounts` / `product=web` redirect after
+proof. Client ID is supplied from the existing server configuration, never
+from the registry number. It does not change which DEMO account is admitted.
+
+The default public package still has no owner-connect mounts. Do not publish
+the candidate or report the button fixed until all of the following are
+established:
+1. Qualified server-side browser admission and a privately enrolled owner
+   passkey scoped to the existing DEMO VIEW account. Origin, a proof-of-app
+   challenge, and Android signature alone do not identify the owner.
+2. Existing Spotware client identity and exact registered callback, independently
+   confirmed in the private consoles; unused/expired state and code are rejected.
+3. Production project configuration and hosted Redis, with the existing Android
+   signer and certificate-only App Links check preserved. The candidate factory
+   deliberately does not create a credential, browser admission, or switch an alias.
+4. Owner-driven consent with the existing signed APK on Samsung: browser shows
+   official Spotware, callback returns to the app, and verified DEMO broker
+   catalog, prices, history and renewal succeed. Multi-account switching and live
+   broker stream are not validated by the one-account candidate.

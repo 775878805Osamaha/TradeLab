@@ -216,3 +216,20 @@ The midpoint uses exact arithmetic prior to conversion to the matrix's
 numeric element type. TradeLab truncates fractional integer midpoints toward
 zero; this edge convention has not been compared in TradingView.
 See the [Pine function reference](https://www.tradingview.com/pine-script-reference/v6/#fun_matrix.median).
+
+### EP38 requested-context scalar inputs (v5 and v6)
+
+Calculated requests can reference previously declared, unshadowed, immutable
+scalar inputs and supported context-free scalar expressions derived from
+them. The requested worker reconstructs just the needed dependency chain
+from source and uses the original input IDs, defaults and overrides. It does
+not import chart values, mutable state, price-source inputs, or a caller's
+position state. Chart and requested bars/indicator histories remain separate.
+Confirmed-offset analysis can account for scalar captures alongside lagged
+requested fields. Unoffset HTF lookahead remains fail-closed. Durable Replay
+restores the request using the same source-derived dependencies.
+
+The private AHV10 candidate reproduced the missing identifier and now
+compiles without changing the strategy source. This is not full strategy
+runtime qualification. Its unoffset daily-open request is still blocked by
+the causal guard. No results or parity claims are made for that revision.

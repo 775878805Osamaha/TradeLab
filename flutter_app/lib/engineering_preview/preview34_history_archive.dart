@@ -181,9 +181,32 @@ Future<void> showPreviewArchive(
   );
 }
 
+/// Opens the same native, signature-checked importer, then lets Quant Desk
+/// ask a fresh research worker to admit the archive without an app restart.
+Future<bool> showPreviewResearchArchive(
+  BuildContext context,
+  PreviewArchiveController controller,
+) async {
+  if (!controller.importActive) unawaited(controller.refresh());
+  return await showPreviewPanel<bool>(
+        context,
+        previewLabel(context, 'أرشيف البحث', 'Research archive'),
+        PreviewArchivePane(controller: controller, research: true),
+        fitContent: true,
+        waitForDismissal: true,
+      ) ??
+      false;
+}
+
 class PreviewArchivePane extends StatelessWidget {
-  const PreviewArchivePane({super.key, required this.controller});
+  const PreviewArchivePane({
+    super.key,
+    required this.controller,
+    this.research = false,
+  });
+
   final PreviewArchiveController controller;
+  final bool research;
 
   @override
   Widget build(BuildContext context) {
@@ -224,6 +247,10 @@ class PreviewArchivePane extends StatelessWidget {
           PreviewArchiveNotice.cancelled => l(
             'أُلغي الاستيراد.',
             'Import cancelled.',
+          ),
+          PreviewArchiveNotice.relaunch when research => l(
+            'حُفظ الأرشيف. ارجع إلى مختبر البحث للتحقق من التغطية.',
+            'Archive saved. Return to Research Lab to verify coverage.',
           ),
           PreviewArchiveNotice.relaunch => l(
             'حُفظ الأرشيف. أعد تشغيل المعاينة قبل استخدامه في اختبار الاستراتيجية.',
@@ -283,7 +310,14 @@ class PreviewArchivePane extends StatelessWidget {
                 text: detail,
                 announce: true,
               ),
-            if (controller.canImport) ...[
+            if (research && state == PreviewArchiveState.installed)
+              PreviewRow(
+                key: const ValueKey('preview34-owner-history-check-research'),
+                title: l('تحقّق في مختبر البحث', 'Verify in Research Lab'),
+                onTap: () => Navigator.of(context).pop(true),
+              ),
+            if (controller.canImport &&
+                (!research || state != PreviewArchiveState.installed)) ...[
               PreviewRow(
                 key: const ValueKey('preview34-owner-history-choose'),
                 title: l('اختيار أرشيف محلي', 'Choose local archive'),

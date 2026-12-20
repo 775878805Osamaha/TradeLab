@@ -51,11 +51,13 @@ class Preview34QuantWorkspaceScreen extends StatefulWidget {
     required this.workspace,
     this.launcher,
     this.researchCurrent,
+    this.researchRouteCurrent,
     this.openPaperDesk,
     this.embedded = false,
   });
   final PreviewQuantNativeLauncher? launcher;
   final bool Function() Function()? researchCurrent;
+  final bool Function() Function()? researchRouteCurrent;
   final VoidCallback? openPaperDesk;
   final bool embedded;
   final PreviewQuantWorkspace workspace;
@@ -404,11 +406,16 @@ class _Preview34QuantWorkspaceScreenState
                       subtitle: l('اختر نطاقًا واستراتيجية Pine محفوظة.',
                           'Choose a range and saved Pine strategy.'),
                       onTap: () {
-                        final current = widget.researchCurrent?.call();
-                        if (current?.call() != true) return;
+                        final capture = widget.researchCurrent;
+                        final current =
+                            (widget.researchRouteCurrent ?? capture)?.call();
+                        if (current == null || !current()) return;
                         unawaited(Navigator.of(context).push<void>(
                           MaterialPageRoute(builder: (_) =>
-                            Preview34QuantLocalResearch(current: current!)),
+                            Preview34QuantLocalResearch(
+                              current: current,
+                              captureOperation: capture,
+                            )),
                         ));
                       },
                     ),

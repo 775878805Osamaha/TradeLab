@@ -66,6 +66,7 @@ class Program:
     entry_risk_direction: str = "all"
     entry_risk_max_qty: str | None = None
     dynamic_sma_sites: frozenset[tuple[int, int]] = frozenset()
+    remote_scalars: tuple[Stmt, ...] = ()
 
 
 MAX_BYTES = 131072
@@ -839,6 +840,28 @@ def compile_pine(source):
     rebound, may_shadow = set(), set()
     request_aliases = {}
     expanded_alias_uses = {}
+    remote_scalars = {}
+
+    def remote_scalar_initializer(expr, *, allow_input=True):
+        # This subset relocates only immutable scalar expressions into a
+        # requested worker. Never capture a materialized chart value.
+        if expr.tag in {"lit","number"}:
+            return True
+        if expr.tag == "name":
+            return expr.value in remote_scalars or expr.value in MATH_CONSTANTS
+        if expr.tag in {"binary","unary","choice","kw"}:
+            return all(remote_scalar_initializer(arg, allow_input=False) for arg in expr.args)
+        def input_argument(arg):
+            value=arg.args[0] if arg.tag=="kw" else arg
+            if value.tag=="tuple" and arg.tag=="kw" and arg.value=="options":
+                return all(remote_scalar_initializer(item,allow_input=False) for item in value.args)
+            return remote_scalar_initializer(value,allow_input=False)
+        if allow_input and expr.tag=="call" and expr.value in {
+                "input."+kind for kind in ("bool","int","float","string","symbol","timeframe","session")}:
+            return ("input" not in may_shadow and "input" not in qualified and
+                    all(input_argument(arg) for arg in expr.args))
+        return False
+
     pending = [(item, False) for item in statements]
     while pending:
         item, nested = pending.pop()
@@ -1086,6 +1109,7 @@ def compile_pine(source):
             remote_visible=set(REMOTE_FIELDS)|VOLUME_SERIES|TIMEFRAME_UNIT_FLAGS|set(WEEKDAY_CONSTANTS)|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid","syminfo.main_tickerid",
                             "syminfo.ticker","syminfo.prefix","timeframe.period","timeframe.main_period","timeframe.multiplier",
                             "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
+            remote_visible.update(name for name in remote_scalars if name in visible)
             remote_visible.difference_update(current_function_parameters)
             for item in items:
                 check(item,remote_visible,regular=True,requested_expression=True,
@@ -1112,6 +1136,8 @@ def compile_pine(source):
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value
             field = "." in name and name.split(".",1)[0] in visible
+            if requested_expression and name in remote_scalars and expr.tag!="name":
+                raise expr.token.error("requested scalar captures support current values only")
             if (version == 6 and field and name not in visible and expr.tag != "name"
                     and known_udt_receiver(name.rsplit(".",1)[0])):
                 raise expr.token.error("Pine v6 cannot history-reference UDT fields directly; assign the field to a variable first")
@@ -1360,6 +1386,12 @@ def compile_pine(source):
                         request_aliases[stmt.name]=source
                     elif source.tag=="name" and source.value in request_aliases:
                         request_aliases[stmt.name]=request_aliases[source.value]
+                if (not local and stmt.mode in {"=", "const"} and
+                        stmt.name not in rebound and stmt.name not in may_shadow and
+                        stmt.dtype in {None,"int","float","bool","string"} and
+                        qualified[stmt.name] <= 2 and
+                        remote_scalar_initializer(stmt.expr)):
+                    remote_scalars[stmt.name]=stmt
                 visible.add(stmt.name)
                 if local:
                     local_declared.add(stmt.name)
@@ -1424,4 +1456,4 @@ def compile_pine(source):
         statements=tuple(map(lower_stmt,statements))
         functions=[s for s in statements if s.mode in {"function","method"}]
     return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions),frozenset(dynamic_pivot_sites),frozenset(dynamic_momentum_sites),entry_risk_direction,entry_risk_max_qty,
-                   frozenset(dynamic_sma_sites))
+                   frozenset(dynamic_sma_sites),tuple(remote_scalars.values()))
