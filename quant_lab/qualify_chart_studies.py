@@ -12,11 +12,14 @@ from pine_runtime import Bar, PineRuntime
 from january_risk import development, PIN
 
 
-def run(key, bars):
+def run(key, bars, *, inputs=None, source="close"):
     catalog = Path(__file__).resolve().parents[1]/"flutter_app/lib/engineering_preview/preview34_indicator_library.dart"
     section = catalog.read_text().split("'"+key+"', '")[1].split("  Preview34Indicator(")[0].split("\n];")[0]
     body = "".join(ast.literal_eval(q) for q in re.findall(r"'[^']*'",section.split("body: ")[1]))
-    engine = PineRuntime('//@version=6\nindicator("Test", overlay=true)\n'+body)
+    if source not in ('close','open','high','low','hl2','hlc3'):
+        raise ValueError("invalid chart source")
+    body = re.sub(r"\bclose\b", source, body)
+    engine = PineRuntime('//@version=6\nindicator("Test", overlay=true)\n'+body, inputs=inputs)
     rows = []
     for i,b in enumerate(bars):
         if (i and b.time!=bars[i-1].close_time or b.volume is None or

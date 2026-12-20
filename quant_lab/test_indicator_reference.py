@@ -129,5 +129,44 @@ class TALibIntegrationTests(unittest.TestCase):
             talib.set_unstable_period("EMA", prev)
 
 
+@unittest.skipUnless(find_spec('talib') and find_spec('numpy'), 'indicator reference profile required')
+class ChartPriceStudies(unittest.TestCase):
+    def test_ohlc_period_prefix_and_warmup(self):
+        from dataclasses import replace
+        from math import sin
+        from time import perf_counter
+        import talib
+        import numpy as np
+        from qualify_chart_studies import run
+        bars = candles([100 + sin(i/7)*8 + (i%3)*.3 for i in range(800)])
+        bars = tuple(replace(b, open=b.close+.25, high=b.close+2) for b in bars)
+        for key in ('dema','tema','roc','kama'):
+            start = perf_counter()
+            for price, shift, period in [('close',0,14),('open',.25,2),('low',-1,20),
+                                         ('high',2,250),('hl2',.5,7),('hlc3',1/3,14)]:
+                raw = np.array([b.close+shift for b in bars])
+                expected = getattr(talib,key.upper())(raw, period)
+                opts = dict(inputs={'Length':period},source=price)
+                values = run(key,bars,**opts)[:,0]
+                np.testing.assert_allclose(values,expected,equal_nan=True,rtol=1e-12,atol=1e-9)
+                for n in [period-1,period+1,99]:
+                    np.testing.assert_equal(values[:n],run(key,bars[:n],**opts)[:,0])
+            print(key,'synthetic 6 x 800 bars plus 18 prefixes seconds',perf_counter()-start)
+
+    def test_flat_series_gap_and_missing_volume(self):
+        from dataclasses import replace
+        import talib
+        import numpy as np
+        from qualify_chart_studies import run
+        bars = candles([100.0]*80)
+        for key in ('dema','tema','roc','kama'):
+            values = run(key,bars)[:,0]
+            np.testing.assert_allclose(values,getattr(talib,key.upper())(np.full(80,100.),14),
+                                       equal_nan=True,rtol=1e-12,atol=1e-9)
+            for invalid in (bars[:2]+bars[3:6],[replace(bars[0],volume=None)]):
+                with self.assertRaises(ValueError):
+                    run(key,invalid)
+
+
 if __name__ == "__main__":
     unittest.main()

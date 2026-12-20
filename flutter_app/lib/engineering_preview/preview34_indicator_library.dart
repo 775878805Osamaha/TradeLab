@@ -356,10 +356,49 @@ const preview34Indicators = [
       'vwap', 'VWAP', 'متوسط مرجح بالحجم', Preview34IndicatorCategory.volume,
       body: 'anchor = timeframe.change("1D")\n'
           'plot(ta.vwap(hlc3, bar_index == 0 or anchor), "VWAP", color=color.blue)\n'),
+  // Price studies using the existing Pine runtime. Seed each EMA stage at its first full SMA.
+  Preview34Indicator(
+      'roc', 'ROC', 'معدل التغير', Preview34IndicatorCategory.momentum,
+      panelPlots: ['ROC'],
+      inputs: [Preview34IndicatorInput('Length', 'الطول', 14, 250, min: 2)],
+      body: 'n = input.int(14, "Length", minval=2, maxval=250)\n'
+          'plot(ta.roc(close, n), "ROC")\n'),
+  Preview34Indicator(
+      'dema', 'DEMA', 'المتوسط الأسي المزدوج', Preview34IndicatorCategory.trend,
+      inputs: [Preview34IndicatorInput('Length', 'الطول', 14, 250, min: 2)],
+      body: 'n = input.int(14, "Length", minval=2, maxval=250)\n'
+          'seed1 = ta.sma(close, n)\n'
+          'e1 = ta.ema(bar_index < 1 * (n - 1) ? na : bar_index == 1 * (n - 1) ? seed1 : close, n)\n'
+          'seed2 = ta.sma(e1, n)\n'
+          'e2 = ta.ema(bar_index < 2 * (n - 1) ? na : bar_index == 2 * (n - 1) ? seed2 : e1, n)\n'
+          'plot(2 * e1 - e2, "DEMA", color=color.blue)\n'),
+  Preview34Indicator(
+      'tema', 'TEMA', 'المتوسط الأسي الثلاثي', Preview34IndicatorCategory.trend,
+      inputs: [Preview34IndicatorInput('Length', 'الطول', 14, 250, min: 2)],
+      body: 'n = input.int(14, "Length", minval=2, maxval=250)\n'
+          'seed1 = ta.sma(close, n)\n'
+          'e1 = ta.ema(bar_index < 1 * (n - 1) ? na : bar_index == 1 * (n - 1) ? seed1 : close, n)\n'
+          'seed2 = ta.sma(e1, n)\n'
+          'e2 = ta.ema(bar_index < 2 * (n - 1) ? na : bar_index == 2 * (n - 1) ? seed2 : e1, n)\n'
+          'seed3 = ta.sma(e2, n)\n'
+          'e3 = ta.ema(bar_index < 3 * (n - 1) ? na : bar_index == 3 * (n - 1) ? seed3 : e2, n)\n'
+          'plot(3 * e1 - 3 * e2 + e3, "TEMA", color=color.blue)\n'),
+  Preview34Indicator(
+      'kama', 'KAMA', 'متوسط كوفمان التكيفي', Preview34IndicatorCategory.trend,
+      inputs: [Preview34IndicatorInput('Length', 'الطول', 14, 250, min: 2)],
+      body: 'n = input.int(14, "Length", minval=2, maxval=250)\n'
+          'distance = math.sum(math.abs(close - close[1]), n)\n'
+          'ratio = distance > 0.00000000000001 ? math.min(1.0, math.abs(close - close[n]) / distance) : 1.0\n'
+          'sc = 2.0 / 31.0 + ratio * (2.0 / 3.0 - 2.0 / 31.0)\n'
+          'var float value = na\n'
+          'float prev = nz(value[1], close[1])\n'
+          'value := bar_index < n ? na : prev + sc * sc * (close - prev)\n'
+          'plot(value, "KAMA", color=color.orange)\n'),
 ];
 
 const _pricedStudies = {
     'ema','sma','wma','hma','bb','rsi','macd','stoch-rsi','kc','kcw',
+    'dema','tema','kama','roc',
   };
 
 /// Apply library settings only to an unchanged owned script. A concurrent
@@ -666,8 +705,14 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
         onSubmitted: (text) {
           if (_searchable(text).isEmpty) return;
           final results = _results(text);
-          if (results.length != 1) return;
-          final item = results.single;
+          // EMA also matches DEMA and TEMA. Only resolve an unambiguous
+          // exact label or the sole result within the active filters.
+          final label = _searchable(text);
+          final matches = results.length == 1 ? results : results.where(
+            (item) => _searchable(item.name) == label ||
+                _searchable(item.arabic) == label).toList();
+          if (matches.length != 1) return;
+          final item = matches.single;
           final existing = current[item.workspaceId];
           if (item.attachable && !_customized(item, existing)) {
             unawaited(_open(item, existing));

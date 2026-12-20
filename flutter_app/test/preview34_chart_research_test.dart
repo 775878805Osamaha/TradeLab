@@ -256,6 +256,8 @@ void main() {
         final receipt = await reports.loadString('assets/research/january-risk.json');
         expect(receipt, contains('GJR-GARCH'));
         await tester.ensureVisible(keyed('archived-risk'));
+        await tester.pumpAndSettle();
+        expect(keyed('archived-risk').hitTestable(), findsOneWidget);
         await tester.tap(keyed('archived-risk'));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(find.text('GJR-GARCH'),200,
@@ -271,6 +273,8 @@ void main() {
         await tester.scrollUntilVisible(keyed('close-control'),160,
           scrollable: find.byType(Scrollable).first);
         await tester.ensureVisible(keyed('close-control'));
+        await tester.pumpAndSettle();
+        expect(keyed('close-control').hitTestable(), findsOneWidget);
         await tester.tap(keyed('close-control'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('vectorbt'));
@@ -328,10 +332,14 @@ void main() {
             expect(find.textContaining('Nautilus · triggered'), findsOneWidget);
           }
           await _capture(tester,'trace-$kind-$lang');
+          await tester.drag(keyed('event-2'), const Offset(0, -320));
+          await tester.pumpAndSettle();
           await tester.ensureVisible(keyed('trace-equity'));
           await tester.pumpAndSettle();
           expect(tester.widget<Table>(keyed('trace-equity')).children.length, 7);
           await _capture(tester,'equity-$kind-$lang');
+          await tester.drag(keyed('trace-equity'), const Offset(0, 450));
+          await tester.pumpAndSettle();
           await tester.ensureVisible(keyed('close-trace'));
           await tester.pumpAndSettle();
           await tester.tap(keyed('close-trace'));
@@ -370,6 +378,7 @@ void main() {
         await _capture(tester,'archive-answer-$lang');
         await tester.ensureVisible(keyed('ask-gaps'));
         await tester.pumpAndSettle();
+        expect(keyed('ask-gaps').hitTestable(), findsOneWidget);
         await tester.tap(keyed('ask-gaps'));
         await tester.pumpAndSettle();
         await tester.ensureVisible(keyed('answer-0'));

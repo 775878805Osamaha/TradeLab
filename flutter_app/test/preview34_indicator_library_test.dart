@@ -219,7 +219,10 @@ void main() {
   test('managed projections preserve bindings and reject source edits', () {
     final empty = PineWorkspaceSnapshot([]);
     final items = preview34Indicators.where((item)=>item.priceSelectable);
-    expect(items.length,10);
+    expect(items.map((item) => item.id), unorderedEquals([
+      'ema','sma','wma','hma','bb','rsi','macd','stoch-rsi','kc','kcw',
+      'roc','dema','tema','kama',
+    ]));
     for(final item in items) {
       final inputs = {for(final spec in item.inputs) spec.name:spec.initial};
       final sources = <String>{};
