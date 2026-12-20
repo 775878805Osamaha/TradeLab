@@ -4,6 +4,10 @@ on:
     branches: [integration/ai-quant-lab]
     paths:
       - 'quant_lab/**'
+      - 'flutter_app/lib/engineering_preview/preview34_chart_research.dart'
+      - 'flutter_app/lib/engineering_preview/preview34_indicator_library.dart'
+      - 'flutter_app/assets/research/**'
+      - 'flutter_app/test/preview34_chart_research_test.dart'
       - 'flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart'
       - 'flutter_app/test/preview34_quant_paper_desk_test.dart'
       - '.github/workflows/verify-phase06.yml'

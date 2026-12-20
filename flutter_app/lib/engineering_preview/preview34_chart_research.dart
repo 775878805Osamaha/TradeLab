@@ -79,7 +79,11 @@ class _ResearchState extends State<ChartResearch> {
   @override
   Widget build(BuildContext context) {
     final bars = widget.bars.skip(math.max(0, widget.bars.length-length)).toList();
-    final title = AppBar(title: Text(t('مساعد الشارت', 'Chart assistant')));
+    final title = AppBar(
+      leading: Navigator.canPop(context)
+          ? const BackButton(key: Key('research-back')) : null,
+      title: Text(t('مساعد الشارت', 'Chart assistant')),
+    );
     if (bars.length < 2 || bars.asMap().entries.any((entry) {
       final b = entry.value;
       final c = b.candle;

@@ -242,7 +242,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('3414.11958 USDT'), findsNWidgets(3));
         await _capture(tester,'comparison-$lang');
-        await tester.pageBack();
+        expect(keyed('research-back'), findsOneWidget);
+        await tester.tap(keyed('research-back'));
         await tester.pumpAndSettle();
         await tester.tap(keyed('preview34-pine'));
         await tester.pumpAndSettle();
