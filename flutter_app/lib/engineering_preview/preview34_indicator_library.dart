@@ -313,7 +313,19 @@ const preview34Indicators = [
           'r = ta.rsi(close, n)\nlo = ta.lowest(r, n)\nhi = ta.highest(r, n)\n'
           'plot(hi == lo ? na : 100.0 * (r - lo) / (hi - lo), "Stoch RSI")\n'),
   Preview34Indicator(
-      'vwap', 'VWAP', 'متوسط مرجح بالحجم', Preview34IndicatorCategory.volume),
+      'mfi', 'MFI', 'تدفق الأموال', Preview34IndicatorCategory.volume,
+      panelPlots: ['MFI'], inputs: [_length14],
+      body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
+          'plot(ta.mfi(hlc3, n), "MFI")\n'),
+  Preview34Indicator(
+      'avwap', 'Anchored VWAP', 'المتوسط المرجح من شمعة محددة', Preview34IndicatorCategory.volume,
+      inputs: [Preview34IndicatorInput('Anchor bar index', 'ترتيب شمعة البداية من الصفر', 0, 1000000, min: 0)],
+      body: 'n = input.int(0, "Anchor bar index", minval=0, maxval=1000000)\n'
+          'plot(ta.vwap(hlc3, bar_index == n), "Anchored VWAP", color=color.blue)\n'),
+  Preview34Indicator(
+      'vwap', 'VWAP', 'متوسط مرجح بالحجم', Preview34IndicatorCategory.volume,
+      body: 'anchor = timeframe.change("1D")\n'
+          'plot(ta.vwap(hlc3, bar_index == 0 or anchor), "VWAP", color=color.blue)\n'),
 ];
 
 /// Apply library settings only to an unchanged owned script. A concurrent

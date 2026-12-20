@@ -31,6 +31,27 @@ def development(archive):
     return bars
 
 
+def matrix(bars):
+    from closed_intelligence import confluence
+    from market_data import Dataset
+    datasets = []
+    for frame,width in (("3m",1),("15m",5),("30m",10),("1h",20)):
+        rows = []
+        for i in range(0,len(bars)-width+1,width):
+            chunk = bars[i:i+width]
+            if any(b.time!=chunk[0].time+timedelta(minutes=j*3) or
+                   b.close_time-b.time!=timedelta(minutes=3) for j,b in enumerate(chunk)):
+                raise ValueError("gap in source")
+            if int(chunk[0].time.timestamp())%(180*width):
+                raise ValueError("unaligned bucket")
+            rows.append(MarketBar(chunk[0].time,chunk[0].open,max(b.high for b in chunk),
+                min(b.low for b in chunk),chunk[-1].close,sum(b.volume for b in chunk),
+                chunk[-1].close_time))
+        datasets.append(Dataset(tuple(rows),dict(provider="binance",symbol="BTCUSDT",
+            timeframe=frame,price_basis="spot",provenance=PIN)))
+    return confluence(datasets,as_of=bars[-1].close_time)
+
+
 if __name__ == "__main__":
     start = perf_counter()
     bars = development(sys.argv[1])
@@ -44,7 +65,7 @@ if __name__ == "__main__":
         report["validation"] = dict(filtered_counts=np.bincount(states,minlength=3).tolist(),
             observed_transitions=changes.tolist(), last_posterior=rows[-1],
             mean_max_posterior=float(np.max(rows,axis=1).mean()))
-    print(json.dumps(dict(report, archive_sha256=PIN, instrument="BINANCE:BTCUSDT spot 3m",
+    print(json.dumps(dict(report, confluence=matrix(bars), archive_sha256=PIN, instrument="BINANCE:BTCUSDT spot 3m",
         through_exclusive=bars[-1].close_time.isoformat(), platform="Linux",
         seconds=perf_counter()-start, peak_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
         indent=2, allow_nan=False))

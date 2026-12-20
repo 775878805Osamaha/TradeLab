@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
@@ -26,8 +25,8 @@ class ChartResearch extends StatefulWidget {
 
 class _ResearchState extends State<ChartResearch> {
   static const storage = FlutterSecureStorage();
-  late final Future<String> archive = rootBundle.loadString('assets/research/january-risk.json');
-  late final Future<String> comparison = rootBundle.loadString('assets/research/close-control.json');
+  late final Future<String> archive = DefaultAssetBundle.of(context).loadString('assets/research/january-risk.json');
+  late final Future<String> comparison = DefaultAssetBundle.of(context).loadString('assets/research/close-control.json');
   final query = TextEditingController();
   final notes = <String>[];
   int length = 20;
@@ -169,6 +168,7 @@ class _ResearchState extends State<ChartResearch> {
               final forecast = data['first_forecast'];
               final models = forecast['models'] as Map;
               final regime = data['regime'];
+              final frames = data['confluence']['frames'] as Map;
               return Column(children: [
                 Text('${data["instrument"]}\n${data["through_exclusive"]}'),
                 Text('${t("تدريب","Training")} ${data["training_bars"]} · ${t("تحقق","Validation")} ${data["validation_bars"]}'),
@@ -183,6 +183,13 @@ class _ResearchState extends State<ChartResearch> {
                 Text(t('عدد الشموع حسب الحالة المرشحة','Filtered state counts')),
                 Text('${data["validation"]?["filtered_counts"] ?? "—"}'),
                 Text(t('لم تثبت استدامة التصنيفات عبر التهيئات','Cross-seed stability unproven')),
+                const Divider(),
+                Text(t('توافق الفريمات · مرشح كالمان','Frame alignment · Kalman')),
+                for (final frame in frames.keys)
+                  ListTile(
+                    title: Text('$frame · RSI ${frames[frame]["rsi"].toStringAsFixed(2)} · ${frames[frame]["trend"]}'),
+                    subtitle: Text('${frames[frame]["last_close"]}'),
+                    trailing: Text(frames[frame]['filtered_level'].toStringAsFixed(2))),
               ]);
             })]),
         if (!widget.replay) ExpansionTile(

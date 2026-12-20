@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_research.dart';
 import 'package:flutter/services.dart';
 import 'dart:ui' as ui;
 
@@ -14,6 +15,18 @@ import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+
+// Read the same published asset bytes synchronously inside the widget test clock.
+class _Reports extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    if (key == 'assets/research/january-risk.json' ||
+        key == 'assets/research/close-control.json') {
+      return ByteData.sublistView(File(key).readAsBytesSync());
+    }
+    return rootBundle.load(key);
+  }
+}
 
 Finder keyed(String key) => find.byKey(ValueKey(key));
 
@@ -65,6 +78,29 @@ Future<void> _capture(WidgetTester tester, String file) async {
 }
 
 void main() {
+  testWidgets('Replay excludes saved answers and rejects gaps or partial bars', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'research.v1.BINANCE:BTCUSDT.5m': '["future answer"]',
+    });
+    Future<void> open(int start, bool closed) async {
+      final c = TradeCandle(1, 3, 1, 2, sourceVolume: 1);
+      await tester.pumpWidget(MaterialApp(home: ChartResearch(
+        symbol: 'BINANCE:BTCUSDT', interval: '5m', source: 'Fixture',
+        step: 300000, replay: true, studies: const [],
+        bars: [PineChartCandle(c,0,300000),
+          PineChartCandle(c,start,start+300000,confirmed:closed)])));
+      await tester.pumpAndSettle();
+      expect(find.text('future answer'), findsNothing);
+      expect(keyed('archived-risk'), findsNothing);
+      expect(keyed('close-control'), findsNothing);
+    }
+    await open(300000,true);
+    expect(find.byType(TextField),findsOneWidget);
+    await open(600000,true);
+    expect(find.byType(TextField),findsNothing);
+    await open(300000,false);
+    expect(find.byType(TextField),findsNothing);
+  });
   for (final locale in const [Locale('en'), Locale('ar')]) {
     testWidgets(
       'Research snapshot and secure history (${locale.languageCode})',
@@ -78,6 +114,7 @@ void main() {
         final symbols = ValueNotifier<TradeSymbol?>(null);
         addTearDown(inset.dispose);
         addTearDown(symbols.dispose);
+        final reports = _Reports();
         final session = _RecordingSession();
         final lang = locale.languageCode;
         final evidence = Platform.environment['TRADELAB_STAGE46_INDICATOR_RENDER'];
@@ -110,7 +147,7 @@ void main() {
                     viewInsets: EdgeInsets.only(bottom: height),
                     textScaler: const TextScaler.linear(1),
                   ),
-                  child: child!,
+                  child: DefaultAssetBundle(bundle: reports, child: child!),
                 ),
               ),
             theme: ThemeData(
@@ -181,8 +218,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('25.000%'),findsNWidgets(2));
         await _capture(tester,'assistant-$lang');
-        final receipt = await tester.runAsync(() =>
-            rootBundle.loadString('assets/research/january-risk.json'));
+        final receipt = await reports.loadString('assets/research/january-risk.json');
         expect(receipt, contains('GJR-GARCH'));
         await tester.ensureVisible(keyed('archived-risk'));
         await tester.tap(keyed('archived-risk'));
@@ -194,9 +230,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('nonconverged'),findsNWidgets(2));
         await _capture(tester,'models-$lang');
-        final control = await tester.runAsync(() =>
-            rootBundle.loadString('assets/research/close-control.json'));
+        final control = await reports.loadString('assets/research/close-control.json');
         expect(control, contains('vectorbt'));
+        expect(find.textContaining('1h · RSI'), findsOneWidget);
+        await tester.scrollUntilVisible(keyed('close-control'),160,
+          scrollable: find.byType(Scrollable).first);
         await tester.ensureVisible(keyed('close-control'));
         await tester.tap(keyed('close-control'));
         await tester.pumpAndSettle();

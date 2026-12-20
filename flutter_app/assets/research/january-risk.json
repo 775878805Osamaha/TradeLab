@@ -176,10 +176,95 @@
     ],
     "mean_max_posterior": 0.8127533386351952
   },
+  "confluence": {
+    "as_of": "2025-01-25T19:12:00+00:00",
+    "market": [
+      "binance",
+      "BTCUSDT",
+      "spot"
+    ],
+    "frames": {
+      "3m": {
+        "status": "closed",
+        "bars": 11904,
+        "last_close": "2025-01-25T19:12:00+00:00",
+        "provenance": "ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3",
+        "trend": "up",
+        "momentum": "up",
+        "volatility": "down",
+        "rsi": 55.578862427782504,
+        "atr": 95.9168822586677,
+        "support": 104917.11,
+        "resistance": 105286.52,
+        "structure": "inside",
+        "relative_volume": 1.5126723234564272,
+        "filtered_level": 105078.50395783155,
+        "innovation": 1.8744215192418778,
+        "slope": 0.37837935078579693
+      },
+      "15m": {
+        "status": "closed",
+        "bars": 2380,
+        "last_close": "2025-01-25T19:00:00+00:00",
+        "provenance": "ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3",
+        "trend": "up",
+        "momentum": "up",
+        "volatility": "up",
+        "rsi": 58.63720253648205,
+        "atr": 221.04281307992747,
+        "support": 104449.75,
+        "resistance": 105286.52,
+        "structure": "inside",
+        "relative_volume": 0.4991138447681147,
+        "filtered_level": 104809.24262345226,
+        "innovation": 193.77654805663042,
+        "slope": 19.52917150888777
+      },
+      "30m": {
+        "status": "closed",
+        "bars": 1190,
+        "last_close": "2025-01-25T19:00:00+00:00",
+        "provenance": "ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3",
+        "trend": "up",
+        "momentum": "up",
+        "volatility": "up",
+        "rsi": 56.925497795450895,
+        "atr": 304.0646260012857,
+        "support": 104431.14,
+        "resistance": 105111.11,
+        "structure": "inside",
+        "relative_volume": 1.0573411663546333,
+        "filtered_level": 104727.26800327438,
+        "innovation": 275.63974656444043,
+        "slope": 19.417749838819198
+      },
+      "1h": {
+        "status": "closed",
+        "bars": 595,
+        "last_close": "2025-01-25T19:00:00+00:00",
+        "provenance": "ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3",
+        "trend": "up",
+        "momentum": "up",
+        "volatility": "down",
+        "rsi": 53.74266982656651,
+        "atr": 520.4539723080446,
+        "support": 104106.09,
+        "resistance": 105202.4,
+        "structure": "inside",
+        "relative_volume": 1.3356824179707425,
+        "filtered_level": 104544.35250260383,
+        "innovation": 460.9069117251347,
+        "slope": 21.769414328956955
+      }
+    },
+    "conflict": false,
+    "aligned": true,
+    "scope": "research_only"
+  },
   "archive_sha256": "ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3",
   "instrument": "BINANCE:BTCUSDT spot 3m",
   "through_exclusive": "2025-01-25T19:12:00+00:00",
   "platform": "Linux",
-  "seconds": 9.496693709999818,
-  "peak_kib": 167188
+  "seconds": 11.228241947001152,
+  "peak_kib": 173616
 }
