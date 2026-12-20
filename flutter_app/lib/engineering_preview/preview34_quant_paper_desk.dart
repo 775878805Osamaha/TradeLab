@@ -1559,3 +1559,18 @@ class _PaperFundingFormState extends State<_PaperFundingForm> {
     );
   }
 }
+
+/// Only registered levels from the requested symbol. No derived quote or fill.
+List<({String label, double price, Color color})> paperChartLevels(
+    PaperPortfolioSnapshot snapshot, String code, ColorScheme colors) {
+      final items = snapshot.positions.where((p) => p.symbol == code);
+      return [
+        for (final p in items) ...[
+          (label: 'SIM #${p.id} E', price: p.entry, color: colors.primary),
+          if (p.stop != null)
+            (label: 'SIM #${p.id} SL', price: p.stop!, color: colors.error),
+          if (p.target != null)
+            (label: 'SIM #${p.id} TP', price: p.target!, color: colors.tertiary),
+        ],
+      ];
+}

@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
 import 'preview34_execution_audit.dart';
+import 'preview34_model_evidence.dart';
 import 'preview34_indicator_studies.dart';
 import 'preview34_ui.dart';
 import '../paper/paper_desk_execution.dart' show PaperPortfolioSnapshot;
@@ -32,7 +33,7 @@ class ChartResearch extends StatefulWidget {
 
 class _ResearchState extends State<ChartResearch> {
   static const storage = FlutterSecureStorage();
-  late final Future<String> archive = DefaultAssetBundle.of(context).loadString('assets/research/january-risk.json');
+  late final Future<Map> archive = DefaultAssetBundle.of(context).loadString('assets/research/january-risk.json').then(validateModelArchive);
   late final Future<String> comparison = DefaultAssetBundle.of(context).loadString('assets/research/close-control.json');
   final query = TextEditingController();
   final notes = <String>[];
@@ -134,12 +135,12 @@ class _ResearchState extends State<ChartResearch> {
     if (widget.replay || busy || _reading) return;
     setState(()=>_reading=true);
     try {
-      final data = jsonDecode(await archive) as Map;
+      final data = await archive;
       if (!mounted || widget.replay) return;
       final models = data['first_forecast']['models'] as Map;
       final frames = data['confluence']['frames'] as Map;
       final fits = data['regime']['diagnostics'] as List;
-      final state = data['validation']?['last_posterior'] as List?;
+      final state = data['regime']['status']=='ok' ? data['validation']?['last_posterior'] as List? : null;
       final response = <String>[
         t('أرشيف مستقل عن الشارت الحالي · يناير 2025','Separate historical study · January 2025'),
         t('تذبذب أول شمعة بعد التدريب','First post-training volatility'),
@@ -347,12 +348,12 @@ class _ResearchState extends State<ChartResearch> {
           key: const Key('archived-risk'),
           title: Text(t('دراسة مستقلة · يناير 2025','Independent study · January 2025')),
           subtitle: const Text('BTCUSDT · Spot · 3m · ARCH / HMM'),
-          children: [FutureBuilder<String>(
+          children: [FutureBuilder<Map>(
             future: archive,
             builder: (_, snapshot) {
               if (snapshot.hasError) return Text(t('تعذر فتح التقرير','Report unavailable'));
               if (!snapshot.hasData) return const LinearProgressIndicator();
-              final data = jsonDecode(snapshot.data!) as Map;
+              final data = snapshot.requireData;
               final forecast = data['first_forecast'];
               final models = forecast['models'] as Map;
               final regime = data['regime'];
@@ -368,6 +369,9 @@ class _ResearchState extends State<ChartResearch> {
                 for (final fit in regime['diagnostics'])
                   ListTile(title: Text('HMM · ${fit["seed"]}'),subtitle: Text('Δ ${fit["delta"]}'),
                     trailing: Text(fit['status'])),
+                if (regime['status'] != 'ok')
+                  Text('HMM · ${regime["status"]}')
+                else ...[
                 Text(t('احتمالات آخر حالة مرشّحة','Last filtered state probabilities')),
                 for (final e in (data['validation']['last_posterior'] as List).asMap().entries)
                   ListTile(dense:true, title:Text('S${e.key} · ${(100*e.value).toStringAsFixed(2)}%'),
@@ -376,6 +380,7 @@ class _ResearchState extends State<ChartResearch> {
                 Text(t('عدد الشموع حسب الحالة المرشحة','Filtered state counts')),
                 Text('${data["validation"]?["filtered_counts"] ?? "—"}'),
                 Text(t('لم تثبت استدامة التصنيفات عبر التهيئات','Cross-seed stability unproven')),
+                ],
                 const Divider(),
                 Text(t('توافق الفريمات · مرشح كالمان','Frame alignment · Kalman')),
                 for (final frame in frames.keys)

@@ -38,30 +38,7 @@ class _ModelState extends State<_ModelPage> {
 
   Future<Map> _load() async {
     final raw = await widget.source.loadString('assets/research/january-risk.json', cache: false);
-    final data = jsonDecode(raw) as Map;
-    final forecast = data['first_forecast'];
-    final frames = data['confluence']['frames'] as Map;
-    final regime = data['regime'];
-    bool valid(dynamic x) => x is num && x.isFinite;
-    if (data['archive_sha256'] != 'ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3' ||
-        forecast['unit'] != 'decimal_return' || !valid(forecast['baseline_sigma']) ||
-        forecast['baseline_sigma'] <= 0 || frames.isEmpty ||
-        frames.values.any((f) => f['status'] != 'closed' || !valid(f['filtered_level']) ||
-            !valid(f['slope']) || DateTime.parse(f['last_close']).isAfter(DateTime.parse(data['through_exclusive']))) ||
-        (forecast['models'] as Map).values.any((m) => m['status'] == 'ok' &&
-            (!valid(m['next_sigma']) || m['next_sigma'] < 0)) ||
-        regime['diagnostics'] is! List) {
-      throw const FormatException('Incomplete risk archive');
-    }
-    if (regime['status'] == 'ok') {
-      final p = data['validation']['last_posterior'] as List;
-      if (p.isEmpty || p.any((x) => !valid(x) || x < 0 || x > 1) ||
-          (p.cast<num>().reduce((a,b) => a+b)-1).abs() > 1e-6 ||
-          !regime['diagnostics'].any((d) => d['seed'] == regime['seed'] && d['status'] == 'ok')) {
-        throw const FormatException('Unqualified posterior');
-      }
-    }
-    return data;
+    return validateModelArchive(raw);
   }
 
   Widget _bar(String label, num sigma, num maximum) => Padding(
@@ -136,3 +113,39 @@ class _ModelState extends State<_ModelPage> {
     })),
   );
 }
+
+/// Shared by the chart assistant and the read-only risk page.
+Map validateModelArchive(String raw) {
+    final data = jsonDecode(raw) as Map;
+    final forecast = data['first_forecast'];
+    final frames = data['confluence']['frames'] as Map;
+    final regime = data['regime'];
+    bool valid(dynamic x) => x is num && x.isFinite;
+    if (data['archive_sha256'] != 'ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3' ||
+        forecast['unit'] != 'decimal_return' || !valid(forecast['baseline_sigma']) ||
+        forecast['baseline_sigma'] <= 0 || frames.isEmpty ||
+        frames.values.any((f) => f['provenance'] != data['archive_sha256'] || f['status'] != 'closed' || !valid(f['filtered_level']) ||
+            !valid(f['slope']) || DateTime.parse(f['last_close']).isAfter(DateTime.parse(data['through_exclusive']))) ||
+        (forecast['models'] as Map).values.any((m) => m['status'] == 'ok' &&
+            (!valid(m['next_sigma']) || m['next_sigma'] < 0)) ||
+        regime['diagnostics'] is! List) {
+      throw const FormatException('Incomplete risk archive');
+    }
+    if (regime['status'] != 'ok') {
+      return data;
+    }
+    {
+      final p = data['validation']['last_posterior'] as List;
+      final rows = regime['checkpoint']['transition'] as List;
+      if (rows.length != p.length || rows.any((row) => row is! List ||
+          row.length != p.length || row.any((x) => !valid(x) || x < 0 || x > 1) ||
+          (row.cast<num>().reduce((a,b) => a+b)-1).abs() > 1e-6) ||
+          p.isEmpty || p.any((x) => !valid(x) || x < 0 || x > 1) ||
+          (p.cast<num>().reduce((a,b) => a+b)-1).abs() > 1e-6 ||
+          !regime['diagnostics'].any((d) => d['seed'] == regime['seed'] && d['status'] == 'ok')) {
+        throw const FormatException('Unqualified posterior');
+      }
+    }
+    return data;
+  }
+

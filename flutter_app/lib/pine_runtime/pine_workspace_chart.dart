@@ -24,6 +24,7 @@ final class PineWorkspaceChart extends StatefulWidget {
   const PineWorkspaceChart({
     super.key,
     required this.lanes,
+    this.paperLevels = const [],
     this.historicalCandles = const [],
     this.fillAvailableSpace = false,
     this.navigationWitness = false,
@@ -66,7 +67,8 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.baselineLevel = .5,
     this.priceInput = ChartPriceInput.close,
     this.confirmedBrokerFills = const [],
-  })  : drawingShelfScope = null,
+  })  : paperLevels = const [],
+        drawingShelfScope = null,
         viewportBookmarkStore = const PineViewportBookmarkStore(),
         drawingRailStore = const PineDrawingRailStore(),
         chartCandleFocus = null,
@@ -95,6 +97,7 @@ final class PineWorkspaceChart extends StatefulWidget {
   final ChartKind chartKind;
   final double baselineLevel;
   final ChartPriceInput priceInput;
+  final List<({String label, double price, Color color})> paperLevels;
   final List<PineConfirmedFill> confirmedBrokerFills;
   final ValueListenable<PineChartCandle?>? chartCandleFocus;
   final int? confirmedLiveIntervalMs;
@@ -293,6 +296,11 @@ final class PineWorkspaceChart extends StatefulWidget {
                   for (final run in runs)
                     PineChartOverlay(
                       frame: run.project(viewport, scale, plotSize.width),
+                    ),
+                  if (paperLevels.isNotEmpty)
+                    IgnorePointer(
+                      key: const Key('paper-level-overlay'),
+                      child: _PaperOverlay(paperLevels, scale, plotSize),
                     ),
                   if (brokerFills.isNotEmpty)
                     IgnorePointer(
@@ -771,4 +779,43 @@ final class PineWorkspaceCandlePainter extends CustomPainter {
       nativeRaster != oldDelegate.nativeRaster ||
       nativeLowerWickFloor != oldDelegate.nativeLowerWickFloor ||
       devicePixelRatio != oldDelegate.devicePixelRatio;
+}
+
+/// Read-only annotations. Never expand the market scale to fit an order.
+class _PaperOverlay extends StatelessWidget {
+  const _PaperOverlay(this.levels, this.scale, this.size);
+  final List<({String label, double price, Color color})> levels;
+  final ChartPriceScale scale;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final y = scale.prepareYForFrame();
+    final occupied = <double>[];
+    final children = <Widget>[];
+    for (final line in levels) {
+      if (!line.price.isFinite || line.price <= 0) continue;
+      final top = y(line.price);
+      if (!top.isFinite || top < 0 || top >= size.height) continue;
+      children.add(Positioned(
+        left: 0, right: 0, top: top, height: 1,
+        child: ColoredBox(color: line.color),
+      ));
+      if (occupied.any((value) => (value-top).abs() < 24)) continue;
+      occupied.add(top);
+      children.add(Positioned(
+        left: 4, top: top < 22 ? top : top - 20,
+        child: ColoredBox(
+          color: Theme.of(context).colorScheme.surface,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text('${line.label} · ${line.price}',
+              textDirection: TextDirection.ltr,
+              style: TextStyle(color: line.color, fontSize: 11, fontWeight: FontWeight.w600)),
+          ),
+        ),
+      ));
+    }
+    return Stack(children: children);
+  }
 }

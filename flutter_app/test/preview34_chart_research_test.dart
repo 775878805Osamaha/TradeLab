@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:convert';
+import 'package:tradelab_flutter/engineering_preview/preview34_model_evidence.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_research.dart';
 import 'package:flutter/services.dart';
 import 'dart:ui' as ui;
@@ -79,6 +81,22 @@ Future<void> _capture(WidgetTester tester, String file) async {
 }
 
 void main() {
+  test('Independent study rejects future frames, invalid transitions and failed seed', () {
+    final raw = File('assets/research/january-risk.json').readAsStringSync();
+    expect(validateModelArchive(raw)['regime']['seed'], 97);
+    for (final edit in <void Function(Map)>[
+      (d) => d['confluence']['frames']['1h']['last_close'] = '2026-01-01T00:00:00Z',
+      (d) => d['confluence']['frames']['1h']['provenance'] = 'other',
+      (d) => d['validation']['last_posterior'][0] = -1,
+      (d) => d['regime']['checkpoint']['transition'][0][0] = 0,
+      (d) => d['regime']['seed'] = 61,
+      (d) => d['first_forecast']['models']['ARCH']['next_sigma'] = -1,
+    ]) {
+      final data = jsonDecode(raw) as Map;
+      edit(data);
+      expect(() => validateModelArchive(jsonEncode(data)), throwsFormatException);
+    }
+  });
   testWidgets('Replay excludes saved answers and rejects gaps or partial bars', (tester) async {
     FlutterSecureStorage.setMockInitialValues({
       'research.v1.BINANCE:BTCUSDT.5m': '["future answer"]',

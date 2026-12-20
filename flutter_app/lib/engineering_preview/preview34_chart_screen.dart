@@ -406,6 +406,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   void _invalidate() {
+    _clearLevels();
     final comparison = _compareRetirement;
     _compareRetirement = null;
     if (comparison != null && !comparison.isCompleted) comparison.complete();
@@ -1669,6 +1670,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     _invalidate();
     if (_native case final native?) unawaited(native.close());
     _api.close();
+    _clearLevels();
     _paperJournal?.dispose();
     _strategyCandleFocus.dispose();
     super.dispose();
@@ -2592,6 +2594,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   Future<void> _openLocalPaper({bool showJournal = false}) async {
     if (_paperOpening || !_paperAvailable) return;
+    if (_levels.isNotEmpty) setState(_clearLevels);
     _paperOpening = true;
     final stamp = _context;
     final symbol = _symbol;
@@ -2858,6 +2861,62 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       ));
   }
 
+  Timer? _levelsExpiry;
+  int? _levelsContext;
+  List<({String label, double price, Color color})> _levels = const [];
+
+  void _clearLevels() {
+    _levelsExpiry?.cancel();
+    _levelsContext = null;
+    _levels = const [];
+  }
+
+  bool get _levelsEligible => _deskEligible && _replay == null &&
+      !_fullSynthetic && _fixture?.symbol == 'BINANCE:${_symbol.code}' &&
+      _fixture?.script == null && widget.loadMarket == null;
+
+  Future<void> _toggleLevels() async {
+    if (_paperOpening || !_levelsEligible) return;
+    if (_levelsContext == _context) {
+      setState(_clearLevels);
+      return;
+    }
+    final stamp = _context;
+    final code = _symbol.code;
+    bool current() => _current(stamp) && _levelsEligible && code == _symbol.code;
+    if (_levels.isNotEmpty) setState(_clearLevels);
+    _paperOpening = true;
+    final colors = Theme.of(context).colorScheme;
+    try {
+      final desk = await _deskService(current);
+      if (!current()) return;
+      final snapshot = await desk.paperPortfolio();
+      if (!current()) return;
+      final lines = paperChartLevels(snapshot, code, colors);
+      setState(() {
+        _clearLevels();
+        if (lines.isEmpty) return;
+        _levelsContext = stamp;
+        _levels = lines;
+        _levelsExpiry = Timer(const Duration(seconds: 30), () {
+          if (mounted) setState(_clearLevels);
+        });
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        lines.isEmpty
+          ? previewLabel(context,'لا يوجد مركز افتراضي لهذا الرمز','No paper position for this symbol')
+          : previewLabel(context,'لقطة محاكاة لمدة 30 ثانية ضمن نطاق السعر الظاهر',
+              '30-second paper snapshot · visible price range only'))));
+    } on Object {
+      if (current()) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          previewLabel(context,'تعذر قراءة المراكز','Positions unavailable'))));
+      }
+    } finally {
+      _paperOpening = false;
+    }
+  }
+
   bool get _deskEligible => _paperAvailable && deskPaperSymbols.contains(_symbol.code) &&
       (widget.paperJournalStore == null || widget.paperJournalStore is SqlitePaperJournalStore);
 
@@ -2877,6 +2936,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final stamp = _context;
     final code = _symbol.code;
     bool current() => _current(stamp) && _deskEligible && code == _symbol.code;
+    if (_levels.isNotEmpty) setState(_clearLevels);
     _paperOpening = true;
     try {
       final service = await _deskService(current);
@@ -2922,6 +2982,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           if (_tpoAvailable) item('tpo',Icons.view_week_outlined,'ملف الوقت','TPO'),
         ]),
         ('المحاكاة فقط','Simulation only',[
+          if (_levelsEligible) item('levels', Icons.horizontal_rule,
+              _levelsContext == _context ? 'إخفاء مستويات المحاكاة' : 'عرض مستويات المحاكاة',
+              _levelsContext == _context ? 'Hide paper levels' : 'Show paper levels'),
           if (_deskEligible) item('desk',Icons.account_balance_wallet_outlined,'المراكز والمخاطر','Positions & risk'),
           if (_paperAvailable) item('paper_journal',Icons.receipt_long_outlined,'سجل التنفيذ','Execution journal'),
         ]),
@@ -3097,6 +3160,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       action = await _workspaceDeck();
       if (!mounted || !_current(stamp)) return;
       if (action == 'assistant') await _chartResearch();
+      if (action == 'levels') await _toggleLevels();
       if (action == 'desk') await _openChartDesk();
       if (action == 'scripts') await _openScripts();
       if (action == 'library') {
@@ -3556,6 +3620,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
     final keepSpot = _canKeepRawSpot(fixture);
     final chart = PineWorkspaceChart(
+      paperLevels: verifiedSpotSeries && _levelsEligible && _levelsContext == _context
+          ? _levels : const [],
       key: keepSpot
           ? ValueKey(('raw-spot-chart', fixture.symbol, _interval))
           : ValueKey(('chart', _context)),

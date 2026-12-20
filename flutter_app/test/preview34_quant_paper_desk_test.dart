@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -289,6 +291,41 @@ void main() {
       expect(by('levels-${position.positionId}'), findsOneWidget);
       await capture('price-levels', 'levels-${position.positionId}');
       await capture('position-protection', 'position-sl-${position.positionId}');
+      // Use the actual SQLite receipt and the same selector and price plot as
+      // the chart. The route and single bar below are test fixtures.
+      final book = (await tester.runAsync(service.paperPortfolio))!;
+      final context = tester.element(by('quant-portfolio-equity'));
+      final colors = Theme.of(context).colorScheme;
+      final code = book.positions.single.symbol;
+      expect(paperChartLevels(book, 'OTHER', colors), isEmpty);
+      final lines = paperChartLevels(book, code, colors);
+      expect(lines.map((l) => l.price), [100, 96, 110]);
+      final nav = Navigator.of(context);
+      final route = nav.push<void>(MaterialPageRoute(builder: (_) =>
+        Scaffold(
+          appBar: AppBar(title: Text('SIM · $code · Fixture')),
+          body: PineWorkspaceChart(
+            lanes: const [],
+            fillAvailableSpace: true,
+            historicalCandles: [
+              PineChartCandle(TradeCandle(100, 112, 92, 105), 0, 60000),
+            ],
+            paperLevels: [
+              ...lines,
+              (label: 'OUT', price: 999999.0, color: colors.error),
+            ],
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(by('paper-level-overlay'), findsOneWidget);
+      expect(find.textContaining('SL · 96'), findsOneWidget);
+      expect(find.textContaining('TP · 110'), findsOneWidget);
+      expect(find.textContaining('OUT ·'), findsNothing);
+      await capture('chart-levels', 'paper-level-overlay');
+      nav.pop();
+      await tester.pumpAndSettle();
+      await route;
       await capture('portfolio-open', 'quant-portfolio-equity');
       await tap('portfolio-ask-risk');
       expect(tester.widget<Text>(by('portfolio-answer')).data, contains('%'));
