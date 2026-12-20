@@ -431,7 +431,8 @@ class PineRuntime:
                     limit_verification_ticks=limit_verification,slippage_ticks=options.get("slippage",0),
                     process_orders_on_close=options.get("process_orders_on_close",False),
                     pyramiding=options.get("pyramiding",1),
-                    close_entries_rule=options.get("close_entries_rule","FIFO"))
+                    close_entries_rule=options.get("close_entries_rule","FIFO"),
+                    instrument_tick_bound=symbol_mintick is not None and chart_standard is True)
                 self.broker=PineBroker(cfg)
             except PineBrokerError as err:
                 raise PineError(str(err)) from err

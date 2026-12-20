@@ -349,6 +349,60 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     }
   }
 
+  Future<void> _armTrailing(DeskPaperDecision row) async {
+    final priorStop = row.stopPrice;
+    if (!_current || _busy || _unavailable || _breakEvenOpen ||
+        priorStop == null) return;
+    final epoch = _confirmationEpoch;
+    bool validVisit() => _currentAt(epoch);
+    _breakEvenOpen = true;
+    try {
+      final fraction = await showPreviewPanel<double>(
+        context,
+        _l('ضبط وقف متحرك افتراضي', 'Set simulated trailing stop'),
+        Builder(builder: (panelContext) {
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(_l(
+                  'يتقدّم الوقف فقط عند فحص الوقف والهدف بسعر مؤهّل، ولا يتراجع. لا يوجد رصد في الخلفية ولا ضمان لسعر التنفيذ.',
+                  'The stop only ratchets on a fresh quote when you check stop and target. It never loosens, does not run in the background, and does not guarantee a fill price.',
+                )),
+                const SizedBox(height: 8),
+                for (final percent in [1, 2, 5])
+                  PreviewAction(
+                    key: ValueKey('quant-paper-trailing-confirm-$percent'),
+                    icon: Icons.check,
+                    label: _l('فعّل مسافة ${percent}٪', 'Activate ${percent}% distance'),
+                    showLabel: true,
+                    onPressed: () {
+                      if (ModalRoute.of(panelContext)?.isCurrent == true) {
+                        Navigator.pop(panelContext, percent / 100);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          );
+        }),
+        fitContent: true,
+        waitForDismissal: true,
+      );
+      if (fraction == null || !validVisit() || _busy || _unavailable) return;
+      await _run(() async {
+        await widget.service.armDeskTrailingStop(
+          ticketId: row.id, fraction: fraction, expectedStop: priorStop,
+          stillConfirmed: validVisit,
+        );
+        if (validVisit()) await _read();
+      });
+    } finally {
+      _breakEvenOpen = false;
+    }
+  }
+
   Future<void> _showPortfolio() async {
     if (!_current || _portfolioOpen) return;
     final epoch = _confirmationEpoch;
@@ -448,6 +502,14 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                                   'break_even_stop' => _l(
                                     'تعديل الوقف إلى التعادل',
                                     'Break-even stop adjusted',
+                                  ),
+                                  'trail_armed' => _l(
+                                    'تفعيل الوقف المتحرك',
+                                    'Trailing stop enabled',
+                                  ),
+                                  'trail_step' => _l(
+                                    'رفع حد الوقف المتحرك',
+                                    'Trailing stop tightened',
                                   ),
                                   'partial_exit' => _l(
                                     'إغلاق جزئي افتراضي',
@@ -635,6 +697,19 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
             onPressed: _busy || !_current || _unavailable
                 ? null
                 : () => unawaited(_raiseBreakEven(row)),
+          ),
+        if (history && row.state == DeskPaperState.opened && row.stopPrice != null)
+          PreviewAction(
+            key: ValueKey('quant-paper-trailing-${row.id}'),
+            label: row.trailingFraction == null
+                ? _l('ضبط وقف متحرك', 'Set trailing stop')
+                : _l('مسافة الوقف المتحرك: ${(100 * row.trailingFraction!).toStringAsFixed(0)}٪',
+                    'Trailing distance: ${(100 * row.trailingFraction!).toStringAsFixed(0)}%'),
+            icon: Icons.trending_up,
+            showLabel: true,
+            onPressed: _busy || !_current || _unavailable
+                ? null
+                : () => unawaited(_armTrailing(row)),
           ),
         if (history && row.state == DeskPaperState.opened)
           PreviewAction(

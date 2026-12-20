@@ -64,6 +64,7 @@ class StrategyConfig:
     limit_verification_ticks: int = 0
     pyramiding: int = 1
     close_entries_rule: str = "FIFO"
+    instrument_tick_bound: bool = False
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -78,6 +79,8 @@ class StrategyConfig:
         if (self.limit_verification_ticks and
                 (self.process_orders_on_close or self.margin is not None or self.diagnostic_equity_sizing is not None)):
             raise PineBrokerError("limit verification requires the fixed-quantity, no-margin next-bar profile")
+        if type(self.instrument_tick_bound) is not bool:
+            raise PineBrokerError("instrument tick binding must be boolean")
         if type(self.verified_protective_stop_grid) is not bool:
             raise PineBrokerError("verified_protective_stop_grid must be boolean")
         if (type(self.verified_bracket_limit_float_noise) is not bool
@@ -986,36 +989,50 @@ class PineBroker:
         requested_qty=available if qty is None else _number(qty,"exit qty")
         q=min(available,requested_qty)
         raw_stop=None if stop is None else _number(stop,"stop price")
+        raw_limit=None if limit is None else _number(limit,"limit price")
+        # Treat an order's requested trigger/target separately from an observed
+        # market price. The latter always goes through the exact _price gate.
+        # Reuse only the validated on-close, zero-cost absolute single bracket
+        # semantics when a standard chart has a bound instrument grid.
+        production_bracket = (
+            self.config.instrument_tick_bound and self.config.pyramiding <= 1
+            and self.config.process_orders_on_close and not self.config.slippage_ticks
+            and not self.config.commission_percent and self.config.margin is None
+            and self.config.diagnostic_equity_sizing is None
+            and not self.config.limit_verification_ticks and not concurrent and not relative
+        )
         s=raw_stop
         if raw_stop is not None and raw_stop % self.config.tick_size:
             away_from_mark=raw_stop<self._mark if direction>0 else raw_stop>self._mark
-            if not (self.config.verified_protective_stop_grid and away_from_mark
-                    and self.config.process_orders_on_close and not self.config.slippage_ticks
-                    and not self.config.commission_percent):
-                raise PineBrokerError("market price outside instrument ticks")
-            # On positive tick-grid OHLC, the raw sell/buy barriers are
-            # equivalent to floor/ceil barriers respectively for touch.
-            # Native non-gap receipts also show those exact fill levels.
-            # Marketable stops, limits, and realtime remain unverified.
-            ratio=Fraction(raw_stop)/Fraction(self.config.tick_size)
+            if not (away_from_mark and (production_bracket or (
+                    self.config.verified_protective_stop_grid and self.config.process_orders_on_close
+                    and not self.config.slippage_ticks and not self.config.commission_percent))):
+                raise PineBrokerError("market price outside instrument ticks (protective stop)")
+            # Directional normalization preserves the exact set of eligible
+            # grid prices: sell <= raw maps to floor; buy >= raw maps to ceil.
+            # Never round a stop to a nearest tick that could trigger early.
+            tick=self.config.tick_size
+            ratio=Fraction(raw_stop)/Fraction(tick)
             units=ratio//1 if direction>0 else -((-ratio)//1)
-            s=self.config.tick_size*units
+            s=tick*units
             if s<=0:
                 raise PineBrokerError("effective stop is outside the positive grid")
-        raw_limit = None if limit is None else _number(limit, "limit price")
-        l = raw_limit
+        l=raw_limit
         if l is not None and l % self.config.tick_size:
-            if (not self.config.verified_bracket_limit_float_noise or type(limit) is not float
+            if (not (production_bracket or self.config.verified_bracket_limit_float_noise)
+                    or type(limit) is not float
                     or not (l > self._mark if direction > 0 else l < self._mark)):
-                raise PineBrokerError("market price outside instrument ticks")
-            tick = self.config.tick_size
-            grid = tick*round(Fraction(l)/Fraction(tick))
-            # Normalize only machine-spacing noise, not actual fractional
-            # orders. Both limits matter when ULPs approach a price step.
-            if (grid <= 0 or abs(limit-float(grid)) > ulp(limit)
-                    or abs(l-grid) > tick/1_000_000):
-                raise PineBrokerError("market price outside instrument ticks")
-            l = grid
+                raise PineBrokerError("market price outside instrument ticks (limit)")
+            tick=self.config.tick_size
+            grid=tick*round(Fraction(l)/Fraction(tick))
+            # Correct binary noise only (one ULP AND one millionth of a tick).
+            # Decimal/string orders are explicit, not noisy binary inputs.
+            # The effective target itself must still be resting.
+            if (grid<=0 or (grid-self._mark)*direction<=0
+                    or abs(limit-float(grid))>ulp(limit)
+                    or abs(l-grid)>tick/1_000_000):
+                raise PineBrokerError("market price outside instrument ticks (limit)")
+            l=grid
         verification_ticks = self.config.limit_verification_ticks
         if l is not None and verification_ticks:
             if p is None or order is not None or concurrent:

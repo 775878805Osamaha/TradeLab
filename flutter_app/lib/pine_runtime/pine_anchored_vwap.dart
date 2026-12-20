@@ -23,6 +23,7 @@ enum PineAnchoredVwapSource {
 enum PineAnchoredVwapStatus {
   complete,
   missingVolume,
+  missingCandle,
   noTrades,
   limit,
   badPrice
@@ -40,9 +41,12 @@ final class PineAnchoredVwapFit {
   int get end => anchor + prices.length - 1;
 
   static PineAnchoredVwapFit? compute(
-      PineWitnessTrend drawing, List<int> times, List<TradeCandle> raw) {
+      PineWitnessTrend drawing, List<int> times, List<TradeCandle> raw, {
+    int? intervalMs,
+  }) {
     if (drawing.kind != PineWitnessDrawingKind.anchoredVwap ||
-        times.length != raw.length) return null;
+        times.length != raw.length ||
+        (intervalMs != null && intervalMs <= 0)) return null;
     final anchor =
         PineWitnessTrend._indexOfTime(times, drawing.first.openUtcMs);
     if (anchor == null) return null;
@@ -61,6 +65,14 @@ final class PineAnchoredVwapFit {
     double? origin;
     var status = PineAnchoredVwapStatus.complete;
     for (var i = anchor; i < raw.length; i++) {
+      // A missing candle is unknown traded volume, not an empty interval.
+      // Ignore pre-anchor history; Replay callers pass only revealed bars.
+      if (i > anchor &&
+          intervalMs != null &&
+          times[i] - times[i - 1] != intervalMs) {
+        status = PineAnchoredVwapStatus.missingCandle;
+        break;
+      }
       final row = raw[i];
       final volume = row.sourceVolume;
       if (volume == null || !volume.isFinite || volume < 0) {
@@ -175,6 +187,8 @@ String _vwapStatusLabel(PineAnchoredVwapStatus status, bool arabic) =>
         arabic ? 'حجم تداول موثّق' : 'Verified traded volume',
       PineAnchoredVwapStatus.missingVolume =>
         arabic ? 'توقّف عند حجم مفقود' : 'Stopped at missing volume',
+      PineAnchoredVwapStatus.missingCandle =>
+        arabic ? 'توقّف عند فجوة في الشموع' : 'Stopped at a candle gap',
       PineAnchoredVwapStatus.noTrades =>
         arabic ? 'لا يوجد حجم تداول موجب' : 'No positive traded volume',
       PineAnchoredVwapStatus.limit =>

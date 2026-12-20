@@ -38,6 +38,12 @@ Future<void> _installSharedPaperPolicy(Database db) async {
   await _installDeskPositionSchema(db);
 }
 
+Future<void> _installDeskTrailingSchema(Database db) async {
+  await db.execute('ALTER TABLE desk_paper_tickets ADD COLUMN '
+      'trailing_fraction REAL CHECK(trailing_fraction > 0 AND trailing_fraction < 1)');
+  await db.execute('ALTER TABLE desk_paper_tickets ADD COLUMN trailing_quote_at INTEGER');
+}
+
 abstract class PaperJournalStore {
   Future<List<LedgerEntry>> list(String accountKey);
   Future<void> add(LedgerEntry entry);
@@ -70,9 +76,10 @@ class SqlitePaperJournalStore implements PaperJournalStore {
     final directory = await factory.getDatabasesPath();
     return factory.openDatabase(
       path.join(directory, 'tradelab_flutter_paper_v1.db'),
-      options: OpenDatabaseOptions(version: 3, singleInstance: false, onUpgrade: (db, old, version) async {
+      options: OpenDatabaseOptions(version: 4, singleInstance: false, onUpgrade: (db, old, version) async {
         if (old < 2) await _installDeskSchema(db);
         if (old < 3) await _installSharedPaperPolicy(db);
+        if (old < 4) await _installDeskTrailingSchema(db);
       }, onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE ledger_entries (
@@ -94,6 +101,7 @@ class SqlitePaperJournalStore implements PaperJournalStore {
             'ON ledger_entries(account_key, timestamp_ms, id)');
         await _installDeskSchema(db);
         await _installSharedPaperPolicy(db);
+        await _installDeskTrailingSchema(db);
       }),
     );
   }

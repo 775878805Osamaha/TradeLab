@@ -17,8 +17,8 @@ void main() {
               TradeCandle(100 + i.toDouble(), 101 + i.toDouble(),
                   99 + i.toDouble(), 100 + i.toDouble(),
                   sourceVolume: i >= 7 ? 1000000 : 1),
-              i * 60000,
-              (i + 1) * 60000,
+              (i + (i >= 7 ? 1 : 0)) * 60000,
+              (i + 1 + (i >= 7 ? 1 : 0)) * 60000,
             ));
     final replay = Preview34ClosedBarReplay(input);
     addTearDown(replay.dispose);
@@ -35,6 +35,7 @@ void main() {
           drawingWitness: true,
           fillAvailableSpace: true,
           verifiedTradedVolume: verified,
+          tradedVolumeIntervalMs: 60000,
           fullWitnessLabel: 'Binance test fixture · 1m',
         ),
       )));
@@ -54,16 +55,25 @@ void main() {
         kind: PineWitnessDrawingKind.anchoredVwap);
     expect(
         PineAnchoredVwapFit.compute(
-                drawing, early.revealedOpenUtcMs, early.candles)!
+                drawing, early.revealedOpenUtcMs, early.candles,
+                intervalMs: early.anchoredVwapIntervalMs)!
             .value,
         closeTo(103, 1e-12));
     final late = await at(10, true);
     expect(late.candles.last.sourceVolume, 1000000);
-    expect(
-        PineAnchoredVwapFit.compute(
-                drawing, late.revealedOpenUtcMs, late.candles)!
-            .value,
-        greaterThan(107));
+    final lateFit = PineAnchoredVwapFit.compute(
+        drawing, late.revealedOpenUtcMs, late.candles,
+        intervalMs: late.anchoredVwapIntervalMs)!;
+    expect(lateFit.status, PineAnchoredVwapStatus.missingCandle);
+    expect(lateFit.end, 6);
+    expect(lateFit.value, closeTo(104, 1e-12),
+        reason: 'no mass from poisoned post-gap candles can reach AVWAP');
+    final rewoundInside = await at(5, true);
+    final recovered = PineAnchoredVwapFit.compute(
+        drawing, rewoundInside.revealedOpenUtcMs, rewoundInside.candles,
+        intervalMs: rewoundInside.anchoredVwapIntervalMs)!;
+    expect(recovered.status, PineAnchoredVwapStatus.complete);
+    expect(recovered.value, closeTo(103, 1e-12));
     final rewind = await at(2, true);
     expect(
         PineAnchoredVwapFit.compute(

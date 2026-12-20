@@ -93,6 +93,7 @@ DeskPaperDecision _deskDecision(Map<String, Object?> row) => DeskPaperDecision(
       entryPrice: (row['entry_price'] as num?)?.toDouble(),
       exitPrice: (row['exit_price'] as num?)?.toDouble(),
       stopPrice: (row['stop'] as num?)?.toDouble(),
+      trailingFraction: (row['trailing_fraction'] as num?)?.toDouble(),
       reviewBookSha256: row['review_book_sha256'] as String?,
       executionBookSha256: row['execution_book_sha256'] as String?,
     );
@@ -398,6 +399,36 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
               : quote.bid >= (row['target'] as num)
                   ? DeskPaperReason.target
                   : null;
+      final fraction = prior.trailingFraction;
+      if (!manual && fraction != null) {
+        final observedAt = row['trailing_quote_at'] as int?;
+        if (observedAt == null || quote.timestampMs <= observedAt ||
+            now < (row['updated_at'] as int)) {
+          throw StateError('New qualified trailing quote required');
+        }
+        if (reason == null) {
+          final candidate = quote.bid * (1 - fraction);
+          if (!candidate.isFinite || candidate <= 0 || candidate >= quote.bid) {
+            throw StateError('Invalid trailing stop observation');
+          }
+          final tightens = candidate > prior.stopPrice!;
+          final update = <String, Object?>{
+            'trailing_quote_at': quote.timestampMs,
+            if (tightens) 'stop': candidate,
+            if (tightens) 'updated_at': now,
+          };
+          await txn.update('desk_paper_tickets', update,
+              where: 'id = ?', whereArgs: [id]);
+          if (tightens) {
+            await _deskEvent(txn,
+                ticket: id, event: 'trail_step',
+                reason: DeskPaperReason.admitted, now: now,
+                revision: (await _deskState(txn)).revision);
+          }
+          _deskScope(current);
+          return _deskDecision({...row, ...update});
+        }
+      }
       if (reason == null) return prior;
       final fill = manual ? position['exit_price'] : quote.bid;
       if (!manual) {

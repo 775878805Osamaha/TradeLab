@@ -29,6 +29,7 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.verifiedTradedVolume = false,
+    this.tradedVolumeIntervalMs,
     this.spotPriceDigits,
     this.spotQuantityDigits,
     this.adaptSpotPriceDigits = false,
@@ -56,6 +57,7 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.verifiedTradedVolume = false,
+    this.tradedVolumeIntervalMs,
     this.spotPriceDigits,
     this.spotQuantityDigits,
     this.adaptSpotPriceDigits = false,
@@ -83,6 +85,8 @@ final class PineWorkspaceChart extends StatefulWidget {
   final bool navigationWitness;
   final bool drawingWitness;
   final bool verifiedTradedVolume;
+  /// UTC candle interval attested by the same source as traded volume.
+  final int? tradedVolumeIntervalMs;
   final int? spotPriceDigits, spotQuantityDigits;
   final bool adaptSpotPriceDigits;
   final PineDrawingShelfScope? drawingShelfScope;
@@ -354,7 +358,9 @@ final class PineWorkspaceChart extends StatefulWidget {
                   enhanced && revealed.every((row) => row.confirmed),
               anchoredVwapWitness: enhanced &&
                   verifiedTradedVolume &&
+                  (tradedVolumeIntervalMs ?? 0) > 0 &&
                   revealed.every((row) => row.confirmed),
+              anchoredVwapIntervalMs: tradedVolumeIntervalMs,
               drawingShelfScope: replay == null ? drawingShelfScope : null,
               revealedOpenUtcMs: List<int>.unmodifiable(
                 revealed.map((row) => row.openUtcMs),

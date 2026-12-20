@@ -99,6 +99,7 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.drawingWitness = false,
     this.regressionWitness = false,
     this.anchoredVwapWitness = false,
+    this.anchoredVwapIntervalMs,
     this.initialViewport = const ChartViewport(rightMarginBars: 2),
     this.witnessStyle,
     this.seriesIdentity,
@@ -128,6 +129,7 @@ final class PineViewportGesturePane extends StatefulWidget {
   final bool drawingWitness;
   final bool regressionWitness;
   final bool anchoredVwapWitness;
+  final int? anchoredVwapIntervalMs;
 
   /// Timestamps from the already revealed candle prefix, never an external clock.
   final List<int> revealedOpenUtcMs;
@@ -242,7 +244,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     return PineWitnessDrawingProjection._legacy(
         line, _axisTimes, _viewport, scale, plot,
         rawCandles: widget.regressionWitness || widget.anchoredVwapWitness
-            ? widget.candles : null);
+            ? widget.candles : null,
+        vwapIntervalMs: widget.anchoredVwapIntervalMs);
   }
   final _undoDrawings = <List<PineWitnessTrend>>[];
   final _redoDrawings = <List<PineWitnessTrend>>[];
@@ -1195,8 +1198,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _plotKey = null;
       _cachedPlot = null;
     }
-    if (widget.anchoredVwapWitness && !timesChanged &&
-        !identical(widget.candles, oldWidget.candles)) _refreshDrawingObjects();
+    if (!timesChanged &&
+        (oldWidget.anchoredVwapWitness != widget.anchoredVwapWitness ||
+            oldWidget.anchoredVwapIntervalMs != widget.anchoredVwapIntervalMs ||
+            widget.anchoredVwapWitness &&
+                !identical(widget.candles, oldWidget.candles))) {
+      _refreshDrawingObjects();
+    }
     if (timesChanged) {
       _refreshDrawingObjects();
       final nextTimes = PineWitnessTimeAxis.validated(
@@ -1689,7 +1697,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   PineAnchoredVwapFit? _vwapFit(PineWitnessTrend drawing) {
     if (!widget.anchoredVwapWitness) return null;
     return _drawingLayout?.anchoredVwapFor(drawing) ??
-        PineAnchoredVwapFit.compute(drawing, _axisTimes, widget.candles);
+        PineAnchoredVwapFit.compute(drawing, _axisTimes, widget.candles,
+            intervalMs: widget.anchoredVwapIntervalMs);
   }
 
   bool _canApplyVwap(PineWitnessTrend drawing, {bool notify = false}) {
@@ -3960,6 +3969,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   rawCandles: widget.regressionWitness || widget.anchoredVwapWitness
                       ? widget.candles : null,
                   allowVwap: widget.anchoredVwapWitness,
+                  vwapIntervalMs: widget.anchoredVwapIntervalMs,
                 )
               : null;
           _drawingLayout = drawingLayout;
@@ -6643,6 +6653,7 @@ final class PineWitnessDrawingProjection {
     ChartPriceScale scale,
     Size plot, {
     List<TradeCandle>? rawCandles,
+    int? vwapIntervalMs,
   }) {
     if (drawing.kind == PineWitnessDrawingKind.triangle ||
         drawing.kind.isCurved ||
@@ -6660,7 +6671,8 @@ final class PineWitnessDrawingProjection {
         drawing.kind == PineWitnessDrawingKind.anchoredVwap || drawing.kind.isPosition ||
         drawing.kind.isRawChannel ||
         drawing.kind == PineWitnessDrawingKind.regression) {
-      return project(drawing, times, viewport, scale, plot, rawCandles: rawCandles);
+      return project(drawing, times, viewport, scale, plot,
+          rawCandles: rawCandles, vwapIntervalMs: vwapIntervalMs);
     }
     final endpoints = drawing.endpoints(times, viewport, scale, plot);
     if (endpoints == null) return null;
@@ -6677,6 +6689,7 @@ final class PineWitnessDrawingProjection {
     List<TradeCandle>? rawCandles,
     PineRegressionTrendFit? fit,
     PineAnchoredVwapFit? anchoredFit,
+    int? vwapIntervalMs,
   }) {
     if (drawing.kind.isFibResistance) {
       final model = PineFibResistanceGeometry.project(drawing, times, viewport, scale, plot);
@@ -6710,7 +6723,8 @@ final class PineWitnessDrawingProjection {
     }
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       final model = anchoredFit ?? (rawCandles == null ? null :
-          PineAnchoredVwapFit.compute(drawing, times, rawCandles));
+          PineAnchoredVwapFit.compute(drawing, times, rawCandles,
+              intervalMs: vwapIntervalMs));
       if (model == null || model.value == null) return null;
       final control = Offset(viewport.chartX(index: model.anchor, plotWidth: plot.width,
           candleCount: times.length), scale.y(model.anchorPrice));
@@ -6859,7 +6873,7 @@ final class PineWitnessDrawingProjection {
 final class PineWitnessDrawingLayout {
   PineWitnessDrawingLayout._(
       this._drawings, this._times, this._viewport, this._scale, this._size,
-      this._rawCandles, this._allowVwap) {
+      this._rawCandles, this._allowVwap, this._vwapIntervalMs) {
     _geometry = Map<PineWitnessTrend, PineWitnessDrawingProjection?>.identity();
   }
 
@@ -6870,6 +6884,7 @@ final class PineWitnessDrawingLayout {
   final Size _size;
   final List<TradeCandle>? _rawCandles;
   final bool _allowVwap;
+  final int? _vwapIntervalMs;
   final _vwap = <(int, PineAnchoredVwapSource), PineAnchoredVwapFit?>{};
   PineAnchoredVwapFit? anchoredVwapFor(PineWitnessTrend drawing) =>
       _vwap[(drawing.first.openUtcMs, drawing.anchoredVwapSource)];
@@ -6892,15 +6907,17 @@ final class PineWitnessDrawingLayout {
       List<PineWitnessTrend> drawings, List<int> times, ChartViewport viewport,
       ChartPriceScale scale, Size size,
       {PineWitnessDrawingLayout? previous, List<TradeCandle>? rawCandles,
-       bool allowVwap = false}) {
+       bool allowVwap = false, int? vwapIntervalMs}) {
     final prior = previous?._allowVwap == allowVwap &&
+        previous?._vwapIntervalMs == vwapIntervalMs &&
         identical(previous?._rawCandles, rawCandles) &&
         previous?.matches(times, viewport, scale, size) == true
         ? previous
         : null;
     if (prior != null && identical(prior._drawings, drawings)) return prior;
     final result = PineWitnessDrawingLayout._(
-        drawings, times, viewport, scale, size, rawCandles, allowVwap);
+        drawings, times, viewport, scale, size, rawCandles, allowVwap,
+        vwapIntervalMs);
     final reuseFits = identical(previous?._times, times) &&
         identical(previous?._rawCandles, rawCandles);
     for (final drawing in drawings) {
@@ -6909,8 +6926,10 @@ final class PineWitnessDrawingLayout {
         if (!allowVwap || rawCandles == null) continue;
         final key = (drawing.first.openUtcMs, drawing.anchoredVwapSource);
         final model = result._vwap.putIfAbsent(key, () =>
-            reuseFits && previous!._vwap.containsKey(key) ? previous._vwap[key]
-            : PineAnchoredVwapFit.compute(drawing, times, rawCandles));
+            reuseFits && previous!._vwapIntervalMs == vwapIntervalMs &&
+                previous._vwap.containsKey(key) ? previous._vwap[key]
+            : PineAnchoredVwapFit.compute(drawing, times, rawCandles,
+              intervalMs: vwapIntervalMs));
         result._geometry[drawing] = model?.value == null ? null
             : PineWitnessDrawingProjection.project(drawing, times, viewport, scale, size,
                 anchoredFit: model);

@@ -63,6 +63,77 @@ void main() {
     expect(capped.prices, isEmpty);
   });
 
+  test('UTC gap halts VWAP without consuming the post-gap Replay candle', () {
+    final contiguousTimes = times.take(3).toList();
+    final prefixRows = rows.take(3).toList();
+    final rewound = PineAnchoredVwapFit.compute(
+      line,
+      contiguousTimes,
+      prefixRows,
+      intervalMs: 60000,
+    )!;
+    expect(rewound.status, PineAnchoredVwapStatus.complete);
+    expect(rewound.value, closeTo(15.2, 1e-12));
+    final advanced = PineAnchoredVwapFit.compute(
+      line,
+      times,
+      rows,
+      intervalMs: 60000,
+    )!;
+    expect(advanced.status, PineAnchoredVwapStatus.missingCandle);
+    expect(advanced.prices, rewound.prices);
+    expect(advanced.end, rewound.end);
+    final afterGap = line.copyWith(
+      first: (openUtcMs: 360000, price: 1),
+      last: (openUtcMs: 360000, price: 1),
+    );
+    final restarted = PineAnchoredVwapFit.compute(
+      afterGap,
+      times,
+      rows,
+      intervalMs: 60000,
+    )!;
+    expect(restarted.status, PineAnchoredVwapStatus.missingVolume);
+    expect(restarted.prices, [
+      null,
+    ], reason: 'Known zero volume is not missing');
+    expect(
+      PineAnchoredVwapFit.compute(line, times, rows, intervalMs: 0),
+      isNull,
+    );
+  });
+
+  test(
+    'cached projections are recomputed when the attested interval changes',
+    () {
+      const scale = ChartPriceScale(5, 45, 180);
+      final compatible = PineWitnessDrawingLayout.build(
+        [line],
+        times,
+        view,
+        scale,
+        plot,
+        rawCandles: rows,
+        allowVwap: true,
+      );
+      final qualified = PineWitnessDrawingLayout.build(
+        [line],
+        times,
+        view,
+        scale,
+        plot,
+        rawCandles: rows,
+        allowVwap: true,
+        vwapIntervalMs: 60000,
+        previous: compatible,
+      );
+      final fit = qualified.anchoredVwapFor(line)!;
+      expect(fit.status, PineAnchoredVwapStatus.missingCandle);
+      expect(qualified.forDrawing(line)!.anchoredVwap!.paths.single.length, 2);
+      expect(fit, isNot(same(compatible.anchoredVwapFor(line))));
+    },
+  );
+
   test('projection and hit use the same visible, transformed prefix', () {
     for (final scale in [
       const ChartPriceScale(5, 45, 180),

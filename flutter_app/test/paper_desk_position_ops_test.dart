@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/paper/paper_desk_execution.dart';
 import 'package:tradelab_flutter/paper/paper_journal_controller.dart';
 import 'package:tradelab_flutter/paper/paper_journal_store.dart';
 import 'package:tradelab_flutter/paper/paper_ledger.dart';
@@ -59,6 +60,53 @@ void main() {
     expect(decision.positionId, isNotNull);
     return decision.id;
   }
+
+  test('trailing stop survives restart, ratchets only forward and closes once',
+      () async {
+    late String ticket;
+    await session((service) async {
+      ticket = await open(service);
+      await service.setDeskHalted(true);
+      feed.now += 1000;
+      feed.bid = 100;
+      feed.ask = 100.05;
+      expect(await service.armDeskTrailingStop(
+          ticketId: ticket, fraction: .01, expectedStop: 98), 99);
+      await expectLater(service.checkDeskExit(ticket), throwsStateError);
+      expect(await service.deskHalted(), isTrue);
+    });
+    await session((service) async {
+      final persisted = (await service.deskHistory()).single;
+      expect(persisted.trailingFraction, .01);
+      expect(persisted.stopPrice, 99);
+      feed.now += 1000;
+      feed.bid = 103;
+      feed.ask = 103.05;
+      expect((await service.checkDeskExit(ticket)).stopPrice, closeTo(101.97, 1e-9));
+      feed.now += 1000;
+      feed.bid = 102;
+      feed.ask = 102.05;
+      expect((await service.checkDeskExit(ticket)).stopPrice, closeTo(101.97, 1e-9));
+      feed.offset = -1000;
+      feed.bid = 101.5;
+      feed.ask = 101.55;
+      await expectLater(service.checkDeskExit(ticket), throwsStateError);
+      feed.offset = 0;
+      feed.now += 1000;
+      final result = await Future.wait([
+        service.checkDeskExit(ticket),
+        service.checkDeskExit(ticket),
+      ]);
+      expect(result.map((item) => item.reason), everyElement(DeskPaperReason.stop));
+      expect(result.map((item) => item.exitPrice), everyElement(101.5));
+      expect(service.journal.entries.where((e) => e.kind == LedgerKind.closedTrade),
+          hasLength(1));
+      expect((await service.deskAudit()).where((e) => e.event == 'trail_step'),
+          hasLength(1));
+      expect((await service.deskAudit()).where((e) => e.event == 'exit'),
+          hasLength(1));
+    });
+  });
 
   test('halt permits reduction only; conservative bid and correct split fees',
       () async {

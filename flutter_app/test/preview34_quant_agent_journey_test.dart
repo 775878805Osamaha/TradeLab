@@ -100,20 +100,27 @@ void main() {
       expect(finder, findsOneWidget, reason: "Before tapping $key");
       await tester.ensureVisible(finder);
       await tester.pump(const Duration(milliseconds: 40));
+      expect(finder.hitTestable(), findsOneWidget,
+          reason: 'Target $key is not on the active route');
       await tester.tap(finder);
       await tester.pump();
       await capture(12);
       await tester.pump(const Duration(milliseconds: 350));
     }
 
-    Future<void> until(bool Function() ready) async {
+    Future<void> until(bool Function() ready,
+        {String? stage, String? terminalKey}) async {
       final until = DateTime.now().add(const Duration(seconds: 35));
       while (!ready() && DateTime.now().isBefore(until)) {
         await Future<void>.delayed(const Duration(milliseconds: 45));
         await tester.pump(const Duration(milliseconds: 45));
+        if (terminalKey != null && by(terminalKey).evaluate().isNotEmpty) {
+          fail('${stage ?? 'Journey'}: '
+              '${tester.widget<Text>(by(terminalKey)).data}');
+        }
         await capture(1);
       }
-      expect(ready(), isTrue);
+      expect(ready(), isTrue, reason: stage);
     }
 
     bool buttonReady(String key) {
@@ -176,7 +183,11 @@ void main() {
             scrollable: scrollable);
         await until(() => buttonReady('quant-run-cash'));
         await tap('quant-run-cash');
-        await until(() => by('quant-cash-forward-zero').evaluate().isNotEmpty);
+        await until(
+          () => by('quant-cash-forward-zero').evaluate().isNotEmpty,
+          stage: 'Cash comparison did not produce the baseline ledger',
+          terminalKey: 'quant-cash-problem',
+        );
         await capture(30, '07-cash-comparison');
         final ledger = by('quant-cash-forward-zero');
         await tester.ensureVisible(ledger);

@@ -1124,6 +1124,7 @@ class _VerifiedArchiveChart extends StatelessWidget {
                 navigationWitness: true,
                 fullWitnessLabel: identity,
                 verifiedTradedVolume: true,
+                tradedVolumeIntervalMs: Duration.millisecondsPerMinute,
               ),
             ),
           ],

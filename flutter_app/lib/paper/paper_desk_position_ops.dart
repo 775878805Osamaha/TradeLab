@@ -132,8 +132,10 @@ extension PaperDeskPositionOps on PaperTradeService {
           limit: 1);
       _deskScope(current);
       final now = _nowMs();
+      final trailingQuoteAt = latest['trailing_quote_at'] as int?;
       if (!deskPaperQuoteIsFresh(quote, symbol, now) ||
           now < (latest['updated_at'] as int) ||
+          (trailingQuoteAt != null && quote.timestampMs <= trailingQuoteAt) ||
           (previous.isNotEmpty &&
               quote.timestampMs <= (previous.single['quote_at'] as int))) {
         throw StateError('New qualified exit quote required');
@@ -188,8 +190,10 @@ extension PaperDeskPositionOps on PaperTradeService {
         'quote_at': quote.timestampMs,
         'created_at': now,
       });
-      await txn.update('desk_paper_tickets', {'updated_at': now},
-          where: 'id = ?', whereArgs: [ticketId]);
+      await txn.update('desk_paper_tickets', {
+        'updated_at': now,
+        if (trailingQuoteAt != null) 'trailing_quote_at': quote.timestampMs,
+      }, where: 'id = ?', whereArgs: [ticketId]);
       await _deskEvent(txn,
           ticket: ticketId,
           event: 'partial_exit',
@@ -212,6 +216,31 @@ extension PaperDeskPositionOps on PaperTradeService {
     required String ticketId,
     double? expectedStop,
     bool Function()? stillConfirmed,
+  }) =>
+      _tightenDeskStop(ticketId: ticketId, expectedStop: expectedStop,
+          stillConfirmed: stillConfirmed);
+
+  /// Enables a persistent ratchet for an existing local simulated long. It is
+  /// evaluated only when the user checks the stop and target; no worker trades
+  /// in the background. The existing stop never widens.
+  Future<double> armDeskTrailingStop({
+    required String ticketId,
+    required double fraction,
+    required double expectedStop,
+    bool Function()? stillConfirmed,
+  }) {
+    if (!fraction.isFinite || fraction <= 0 || fraction >= 1) {
+      throw ArgumentError('Invalid trailing distance');
+    }
+    return _tightenDeskStop(ticketId: ticketId, expectedStop: expectedStop,
+        stillConfirmed: stillConfirmed, trailing: fraction);
+  }
+
+  Future<double> _tightenDeskStop({
+    required String ticketId,
+    required double? expectedStop,
+    required bool Function()? stillConfirmed,
+    double? trailing,
   }) async {
     final scope = _captureDeskScope();
     bool current() => scope() && (stillConfirmed?.call() ?? true);
@@ -242,7 +271,9 @@ extension PaperDeskPositionOps on PaperTradeService {
       _deskScope(current);
       if (state.revision != baseline.revision ||
           ticket?['stop'] != initial['stop'] ||
-          ticket?['updated_at'] != initial['updated_at']) {
+          ticket?['updated_at'] != initial['updated_at'] ||
+          ticket?['trailing_fraction'] != initial['trailing_fraction'] ||
+          ticket?['trailing_quote_at'] != initial['trailing_quote_at']) {
         throw StateError('Desk position changed during stop review');
       }
       if (ticket == null ||
@@ -273,8 +304,14 @@ extension PaperDeskPositionOps on PaperTradeService {
       final qty = (position['quantity'] as num).toDouble();
       final entry = (position['entry_price'] as num).toDouble();
       final fee = (position['fee'] as num).toDouble();
-      final stop = (entry + fee / qty) / (1 - deskPaperFeeRate);
       final currentStop = (ticket['stop'] as num).toDouble();
+      final previousTrail = ticket['trailing_quote_at'] as int?;
+      if (previousTrail != null && quote.timestampMs <= previousTrail) {
+        throw StateError('New qualified trailing quote required');
+      }
+      final stop = trailing == null
+          ? (entry + fee / qty) / (1 - deskPaperFeeRate)
+          : max(currentStop, quote.bid * (1 - trailing));
       final target = (ticket['target'] as num).toDouble();
       if (!qty.isFinite ||
           qty <= 0 ||
@@ -291,14 +328,19 @@ extension PaperDeskPositionOps on PaperTradeService {
           stop >= target ||
           stop >= quote.bid ||
           stop < currentStop) {
-        throw StateError('Break-even stop cannot tighten safely at this quote');
+        throw StateError('Stop cannot tighten safely at this quote');
       }
-      if (currentStop == stop) return stop;
-      await txn.update('desk_paper_tickets', {'stop': stop, 'updated_at': now},
+      if (currentStop == stop && trailing == null) return stop;
+      await txn.update('desk_paper_tickets', {
+        'stop': stop, 'updated_at': now,
+        if (trailing != null) 'trailing_fraction': trailing,
+        if (trailing != null || previousTrail != null)
+          'trailing_quote_at': quote.timestampMs,
+      },
           where: 'id = ?', whereArgs: [ticketId]);
       await _deskEvent(txn,
           ticket: ticketId,
-          event: 'break_even_stop',
+          event: trailing == null ? 'break_even_stop' : 'trail_armed',
           reason: DeskPaperReason.admitted,
           now: now,
           revision: state.revision);

@@ -374,6 +374,13 @@ class DeskBridge:
             return self._cash_performance(args)
         if op in {"cash_start", "cash_read", "cash_pause", "cash_ledger"}:
             return self._cash(op, args)
+        if op == "provider_ollama_index":
+            if args or not self.host_performance:
+                raise BridgeError("invalid_request")
+            if self._running():
+                raise BridgeError("worker_busy")
+            from desk_ollama_index import probe_local_ollama
+            return probe_local_ollama()
         if op == "provider_status" and not args:
             from desk_provider_controls import provider_status
             return provider_status()

@@ -3317,6 +3317,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _symbol.source == TradeSource.binance &&
         fixture.timeframe == (_interval == '1D' ? '1D' : '${preview34Timeframes[_interval]}');
     final verifiedSpotVolume = verifiedSpotSeries && widget.loadOlderMarket == null;
+    final intervalMinutes = preview34Timeframes[_interval];
+    final tradedVolumeIntervalMs = verifiedSpotVolume && intervalMinutes != null
+        ? intervalMinutes * Duration.millisecondsPerMinute
+        : null;
     final useSpotDigits = !_fullSynthetic && fixture.script == null &&
         _symbol.source == TradeSource.binance &&
         fixture.symbol == 'BINANCE:${_symbol.code}';
@@ -3355,6 +3359,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           navigationWitness: true,
           drawingWitness: true,
           verifiedTradedVolume: verifiedSpotVolume,
+          tradedVolumeIntervalMs: tradedVolumeIntervalMs,
           adaptSpotPriceDigits: useSpotDigits,
           spotPriceDigits: useSpotDigits ? _symbol.spotPriceDigits : null,
           spotQuantityDigits: useSpotDigits ? _symbol.spotQuantityDigits : null,
@@ -3370,6 +3375,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         navigationWitness: true,
         drawingWitness: true,
         verifiedTradedVolume: verifiedSpotVolume,
+        tradedVolumeIntervalMs: tradedVolumeIntervalMs,
           adaptSpotPriceDigits: useSpotDigits,
           spotPriceDigits: useSpotDigits ? _symbol.spotPriceDigits : null,
           spotQuantityDigits: useSpotDigits ? _symbol.spotQuantityDigits : null,
@@ -3393,6 +3399,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           ? ValueKey(('raw-spot-chart', fixture.symbol, _interval))
           : ValueKey(('chart', _context)),
       verifiedTradedVolume: verifiedSpotVolume,
+      tradedVolumeIntervalMs: tradedVolumeIntervalMs,
           adaptSpotPriceDigits: useSpotDigits,
           spotPriceDigits: useSpotDigits ? _symbol.spotPriceDigits : null,
           spotQuantityDigits: useSpotDigits ? _symbol.spotQuantityDigits : null,

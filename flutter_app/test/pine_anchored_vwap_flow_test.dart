@@ -46,6 +46,7 @@ void main() {
       late Size plot;
       var provenance = true;
       var visibleBars = bars;
+      var visibleTimes = times;
       Widget pane() => Function.apply(PineViewportGesturePane.new, [], {
             #key: ValueKey(provenance),
             #drawingWitness: true,
@@ -54,7 +55,8 @@ void main() {
             #candles: visibleBars,
             #displayScaleCandles:
                 List.filled(100, const TradeCandle(110, 160, 90, 120)),
-            #revealedOpenUtcMs: times,
+            #revealedOpenUtcMs: visibleTimes,
+            #anchoredVwapIntervalMs: 60000,
             #witnessStyle: const PineViewportWitnessStyle(
                 reserveCompactLegend: true, editDrawings: true),
             #plot: (ChartViewport v, ChartPriceScale s, Size size) {
@@ -198,6 +200,22 @@ void main() {
       expect(find.text(ar ? 'توقّف عند حجم مفقود' : 'Stopped at missing volume'),
           findsOneWidget);
       await capture('volume-gap');
+      await tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
+
+      visibleBars = bars;
+      // The first unseen UTC interval is not zero-volume data. The same
+      // selected drawing keeps its identity while its scope becomes partial.
+      visibleTimes = [
+        for (var i = 0; i < times.length; i++)
+          times[i] + (i >= 96 ? 60000 : 0),
+      ];
+      await mount();
+      expect(lines().single, same(configured));
+      await menu();
+      await tap(key('drawing-open-objects'));
+      expect(find.text(ar ? 'توقّف عند فجوة في الشموع' : 'Stopped at a candle gap'),
+          findsOneWidget);
+      await capture('candle-gap');
       await tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
 
       provenance = false;

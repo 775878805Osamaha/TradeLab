@@ -51,7 +51,8 @@ final class QuantProviderWorkerPolicy {
       }
     }
     return QuantProviderWorkerPolicy._(
-        Set.unmodifiable(QuantModelProvider.values));
+      Set.unmodifiable(QuantModelProvider.values),
+    );
   }
 
   static Future<QuantProviderWorkerPolicy> check() async {
@@ -74,8 +75,12 @@ enum QuantOllamaProbeStatus {
 }
 
 class QuantOllamaProbeResult {
-  const QuantOllamaProbeResult(this.status, this.elapsed, this.observedAt,
-      {this.models = const []});
+  const QuantOllamaProbeResult(
+    this.status,
+    this.elapsed,
+    this.observedAt, {
+    this.models = const [],
+  });
 
   final QuantOllamaProbeStatus status;
   final Duration elapsed;
@@ -83,14 +88,12 @@ class QuantOllamaProbeResult {
   final List<String> models;
 }
 
-/// Bounded, read-only probe of the same fixed host/port as the Python
-/// Ollama adapter. GET /api/tags never generates a completion.
+/// Read-only discovery through the configured desktop worker only. It never
+/// configures credentials, enables inference, or sends a model request.
 class QuantOllamaProbe {
   const QuantOllamaProbe();
 
-  static const int _maxBytes = 65536;
   static const int _maxModels = 128;
-  static const _deadline = Duration(seconds: 3);
   static final _modelName = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$');
 
   static List<String> parseModelIndex(String source) {
@@ -114,51 +117,58 @@ class QuantOllamaProbe {
     return List.unmodifiable(names.toList()..sort());
   }
 
+  // Android must not probe a cleartext debug endpoint, even at loopback.
+  static bool get enabled =>
+      Platform.isLinux && PreviewQuantResearchTransport.enabled;
+
+  static QuantOllamaProbeResult decode(Map<String, dynamic> reply) {
+    final status = QuantOllamaProbeStatus.values.asNameMap()[reply['status']];
+    final elapsed = reply['elapsed_ms'];
+    final rows = reply['models'];
+    if (reply.length != 5 ||
+        reply['schema'] != 'tradelab.quant.ollama-index.v1' ||
+        reply['inference_allowed'] != false ||
+        status == null ||
+        elapsed is! int ||
+        elapsed < 0 ||
+        elapsed > 3000 ||
+        rows is! List ||
+        rows.length > _maxModels ||
+        ((status == QuantOllamaProbeStatus.available) != rows.isNotEmpty)) {
+      throw const FormatException('Invalid worker model index');
+    }
+    final names = <String>{};
+    for (final name in rows) {
+      if (name is! String ||
+          _modelName.matchAsPrefix(name)?.end != name.length ||
+          !names.add(name)) {
+        throw const FormatException('Invalid worker model ID');
+      }
+    }
+    return QuantOllamaProbeResult(
+      status,
+      Duration(milliseconds: elapsed),
+      DateTime.now().toUtc(),
+      models: List.unmodifiable(names),
+    );
+  }
+
   Future<QuantOllamaProbeResult> check() async {
     final watch = Stopwatch()..start();
-    final client = HttpClient()
-      ..connectionTimeout = _deadline
-      ..findProxy = (_) => 'DIRECT';
-    QuantOllamaProbeResult result(QuantOllamaProbeStatus status,
-            {List<String> models = const []}) =>
-        QuantOllamaProbeResult(status, watch.elapsed, DateTime.now().toUtc(),
-            models: models);
     try {
-      return await (() async {
-        final request = await client.getUrl(Uri(
-            scheme: 'http', host: '127.0.0.1', port: 11434, path: '/api/tags'));
-        request.followRedirects = false;
-        request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-        final response = await request.close();
-        if (response.statusCode != HttpStatus.ok) {
-          return result(QuantOllamaProbeStatus.rejected);
-        }
-        if (response.contentLength > _maxBytes) {
-          return result(QuantOllamaProbeStatus.invalid);
-        }
-        final bytes = <int>[];
-        await for (final chunk in response) {
-          if (bytes.length + chunk.length > _maxBytes) {
-            return result(QuantOllamaProbeStatus.invalid);
-          }
-          bytes.addAll(chunk);
-        }
-        final models = parseModelIndex(utf8.decode(bytes));
-        return result(
-            models.isEmpty
-                ? QuantOllamaProbeStatus.noModels
-                : QuantOllamaProbeStatus.available,
-            models: models);
-      })()
-          .timeout(_deadline);
-    } on TimeoutException {
-      return result(QuantOllamaProbeStatus.timeout);
-    } on FormatException {
-      return result(QuantOllamaProbeStatus.invalid);
-    } on Exception {
-      return result(QuantOllamaProbeStatus.unavailable);
-    } finally {
-      client.close(force: true);
+      if (!enabled) throw const FormatException('Worker probe unavailable');
+      final worker = await PreviewQuantResearchTransport.launch();
+      try {
+        return decode(await worker.request('provider_ollama_index'));
+      } finally {
+        await worker.close();
+      }
+    } on Object {
+      return QuantOllamaProbeResult(
+        QuantOllamaProbeStatus.unavailable,
+        watch.elapsed,
+        DateTime.now().toUtc(),
+      );
     }
   }
 }
@@ -232,7 +242,7 @@ class Preview34QuantModelProviderScreen extends StatefulWidget {
   final Future<QuantOllamaProbeResult> Function()? checkLocal;
   final Future<QuantProviderWorkerPolicy> Function()? checkWorker;
   final Future<QuantProviderDraft> Function(String, Map<String, Object?>)?
-      requestDraft;
+  requestDraft;
 
   @override
   State<Preview34QuantModelProviderScreen> createState() =>
@@ -425,17 +435,35 @@ class _Preview34QuantModelProviderScreenState
   String _status(BuildContext context, QuantOllamaProbeStatus status) =>
       switch (status) {
         QuantOllamaProbeStatus.available => previewLabel(
-            context, 'تم التحقق من قائمة النماذج', 'Model list verified'),
-        QuantOllamaProbeStatus.noModels => previewLabel(context,
-            'يستجيب Ollama دون نماذج مثبتة', 'Ollama reports no models'),
-        QuantOllamaProbeStatus.unavailable => previewLabel(context,
-            'تعذر الاتصال بـOllama المحلي', 'Local Ollama unreachable'),
+          context,
+          'تم التحقق من قائمة النماذج',
+          'Model list verified',
+        ),
+        QuantOllamaProbeStatus.noModels => previewLabel(
+          context,
+          'يستجيب Ollama دون نماذج مثبتة',
+          'Ollama reports no models',
+        ),
+        QuantOllamaProbeStatus.unavailable => previewLabel(
+          context,
+          'تعذر الاتصال بـOllama المحلي',
+          'Local Ollama unreachable',
+        ),
         QuantOllamaProbeStatus.rejected => previewLabel(
-            context, 'رفض الخادم طلب الفحص', 'Server rejected the check'),
+          context,
+          'رفض الخادم طلب الفحص',
+          'Server rejected the check',
+        ),
         QuantOllamaProbeStatus.invalid => previewLabel(
-            context, 'استجابة الفحص غير صالحة', 'Invalid check response'),
-        QuantOllamaProbeStatus.timeout =>
-          previewLabel(context, 'انتهت مهلة الفحص', 'Check timed out'),
+          context,
+          'استجابة الفحص غير صالحة',
+          'Invalid check response',
+        ),
+        QuantOllamaProbeStatus.timeout => previewLabel(
+          context,
+          'انتهت مهلة الفحص',
+          'Check timed out',
+        ),
       };
 
   @override
@@ -443,177 +471,215 @@ class _Preview34QuantModelProviderScreenState
     String label(String ar, String en) => previewLabel(context, ar, en);
     final latest = _history.firstOrNull;
     final selection = _modelForInspection;
+    final localProbeReady =
+        widget.checkLocal != null || QuantOllamaProbe.enabled;
     return Scaffold(
       body: SafeArea(
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 16, 6),
-            child: Row(children: [
-              const WorkbenchBackButton(),
-              const SizedBox(width: 8),
-              Expanded(
-                child: PreviewHeading(
-                  size: PreviewHeadingSize.page,
-                  title: label('مزودو النماذج', 'Model providers'),
-                ),
-              ),
-            ]),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                WorkbenchSurface(
-                  highlight: true,
-                  child: PreviewHeading(
-                    title:
-                        label('البحث المحلي الحتمي', 'Deterministic research'),
-                    subtitle: label(
-                      'المسار الحتمي يعمل دون نموذج. هذه اللوحة لا ترسل طلبات استدلال ولا تخصم من ميزانية النماذج.',
-                      'Research runs without a model. This panel sends no inference requests and consumes no model budget.',
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 16, 6),
+              child: Row(
+                children: [
+                  const WorkbenchBackButton(),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: PreviewHeading(
+                      size: PreviewHeadingSize.page,
+                      title: label('مزودو النماذج', 'Model providers'),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                WorkbenchSurface(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      PreviewHeading(
-                        title: QuantModelProvider.ollama.label,
-                        subtitle: latest == null
-                            ? label(
-                                'فحص محلي على هذا الجهاز فقط. لم يُختبر بعد.',
-                                'This device only. Not checked yet.')
-                            : _status(context, latest.status),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  WorkbenchSurface(
+                    highlight: true,
+                    child: PreviewHeading(
+                      title: label(
+                        'البحث المحلي الحتمي',
+                        'Deterministic research',
                       ),
-                      const SizedBox(height: 12),
-                      PreviewAction(
-                        key: const ValueKey('quant-ollama-check'),
-                        label: _checking
-                            ? label('جارٍ الفحص', 'Checking')
-                            : label('افحص قائمة النماذج', 'Check model list'),
-                        showLabel: true,
-                        onPressed: _checking ? null : _check,
+                      subtitle: label(
+                        'المسار الحتمي يعمل دون نموذج. هذه اللوحة لا ترسل طلبات استدلال ولا تخصم من ميزانية النماذج.',
+                        'Research runs without a model. This panel sends no inference requests and consumes no model budget.',
                       ),
-                      if (latest != null && latest.models.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        PreviewAction(
-                          key: const ValueKey('quant-ollama-inspect'),
-                          label: label('اعرض نموذجًا مثبتًا',
-                              'Inspect an installed model'),
-                          showLabel: true,
-                          onPressed: _checking
-                              ? null
-                              : () => _inspect(context, latest.models),
-                        ),
-                        if (selection != null)
-                          Text(selection, textDirection: TextDirection.ltr),
-                        Text(label(
-                          'ظهور نموذج في القائمة لا يثبت تشغيله أو تفعيله للبحث.',
-                          'Listing a model does not verify inference or enable it for research.',
-                        )),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                WorkbenchSurface(
-                  child: PreviewHeading(
-                    title: label('المزودون الخارجيون', 'External providers'),
-                    subtitle: label(
-                        'الموصلات متاحة لعامل Python. الاتصال والاعتماد والميزانية الخارجية غير مفعّلة في التطبيق.',
-                        'Adapters exist in the Python worker. Remote connection, credentials and budget are not enabled in the app.'),
-                  ),
-                ),
-                if (widget.checkWorker != null ||
-                    PreviewQuantResearchTransport.enabled) ...[
                   const SizedBox(height: 12),
                   WorkbenchSurface(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         PreviewHeading(
-                          title: label(
-                              'إعداد عامل البحث', 'Research worker policy'),
-                          subtitle: _workerFailed
-                              ? label(
-                                  'تعذّر التحقق من إعداد العامل؛ لم يتغير أي تصريح.',
-                                  'Worker policy unavailable; no authorization changed.')
-                              : _workerPolicy == null
-                                  ? label('الفحص لا يرسل طلبًا إلى المزودين.',
-                                      'Checks do not contact any model provider.')
-                                  : label(
-                                      'الاستدلال وإدخال الاعتماد معطلان. حد الطلب: 0 رمز.',
-                                      'Inference and credential inputs disabled. Request limit: 0 tokens.'),
+                          title: QuantModelProvider.ollama.label,
+                          subtitle: latest == null
+                              ? localProbeReady
+                                    ? label(
+                                        'فحص محلي على جهاز عامل البحث فقط. لم يُختبر بعد.',
+                                        'Research worker host only. Not checked yet.',
+                                      )
+                                    : label(
+                                        'الفحص متاح فقط عبر عامل البحث المحلي المهيأ على Linux.',
+                                        'Discovery requires a configured local Linux research worker.',
+                                      )
+                              : _status(context, latest.status),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 12),
                         PreviewAction(
-                          key: const ValueKey('quant-provider-worker-check'),
-                          label: _checkingWorker
-                              ? label('جارٍ التحقق', 'Checking policy')
-                              : label('تحقق من إعداد العامل',
-                                  'Check worker policy'),
+                          key: const ValueKey('quant-ollama-check'),
+                          label: _checking
+                              ? label('جارٍ الفحص', 'Checking')
+                              : label('افحص قائمة النماذج', 'Check model list'),
                           showLabel: true,
-                          onPressed: _checkingWorker ? null : _checkWorker,
+                          onPressed: _checking || !localProbeReady
+                              ? null
+                              : _check,
                         ),
+                        if (latest != null && latest.models.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          PreviewAction(
+                            key: const ValueKey('quant-ollama-inspect'),
+                            label: label(
+                              'اعرض نموذجًا مثبتًا',
+                              'Inspect an installed model',
+                            ),
+                            showLabel: true,
+                            onPressed: _checking
+                                ? null
+                                : () => _inspect(context, latest.models),
+                          ),
+                          if (selection != null)
+                            Text(selection, textDirection: TextDirection.ltr),
+                          Text(
+                            label(
+                              'ظهور نموذج في القائمة لا يثبت تشغيله أو تفعيله للبحث.',
+                              'Listing a model does not verify inference or enable it for research.',
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                ],
-                if (widget.requestDraft != null ||
+                  const SizedBox(height: 12),
+                  WorkbenchSurface(
+                    child: PreviewHeading(
+                      title: label('المزودون الخارجيون', 'External providers'),
+                      subtitle: label(
+                        'الموصلات متاحة لعامل Python. الاتصال والاعتماد والميزانية الخارجية غير مفعّلة في التطبيق.',
+                        'Adapters exist in the Python worker. Remote connection, credentials and budget are not enabled in the app.',
+                      ),
+                    ),
+                  ),
+                  if (widget.checkWorker != null ||
+                      PreviewQuantResearchTransport.enabled) ...[
+                    const SizedBox(height: 12),
+                    WorkbenchSurface(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          PreviewHeading(
+                            title: label(
+                              'إعداد عامل البحث',
+                              'Research worker policy',
+                            ),
+                            subtitle: _workerFailed
+                                ? label(
+                                    'تعذّر التحقق من إعداد العامل؛ لم يتغير أي تصريح.',
+                                    'Worker policy unavailable; no authorization changed.',
+                                  )
+                                : _workerPolicy == null
+                                ? label(
+                                    'الفحص لا يرسل طلبًا إلى المزودين.',
+                                    'Checks do not contact any model provider.',
+                                  )
+                                : label(
+                                    'الاستدلال وإدخال الاعتماد معطلان. حد الطلب: 0 رمز.',
+                                    'Inference and credential inputs disabled. Request limit: 0 tokens.',
+                                  ),
+                          ),
+                          const SizedBox(height: 8),
+                          PreviewAction(
+                            key: const ValueKey('quant-provider-worker-check'),
+                            label: _checkingWorker
+                                ? label('جارٍ التحقق', 'Checking policy')
+                                : label(
+                                    'تحقق من إعداد العامل',
+                                    'Check worker policy',
+                                  ),
+                            showLabel: true,
+                            onPressed: _checkingWorker ? null : _checkWorker,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  if (widget.requestDraft != null ||
                       PreviewQuantResearchTransport.enabled) ...[
                     const SizedBox(height: 12),
                     _draftPanel(context, selection),
                   ],
                   for (final provider in QuantModelProvider.values)
-                  if (provider != QuantModelProvider.ollama)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: WorkbenchSurface(
-                        child: PreviewHeading(
-                          title: provider.label,
-                          size: PreviewHeadingSize.compact,
-                          subtitle: _workerPolicy?.admitted
-                                      .contains(provider) ==
-                                  true
-                              ? label(
-                                  'الموصل مسجّل لدى العامل؛ الاتصال الخارجي معطّل.',
-                                  'Adapter registered with worker; external connection disabled.')
-                              : label('غير متاح داخل التطبيق',
-                                  'Unavailable in app'),
+                    if (provider != QuantModelProvider.ollama)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: WorkbenchSurface(
+                          child: PreviewHeading(
+                            title: provider.label,
+                            size: PreviewHeadingSize.compact,
+                            subtitle:
+                                _workerPolicy?.admitted.contains(provider) ==
+                                    true
+                                ? label(
+                                    'الموصل مسجّل لدى العامل؛ الاتصال الخارجي معطّل.',
+                                    'Adapter registered with worker; external connection disabled.',
+                                  )
+                                : label(
+                                    'غير متاح داخل التطبيق',
+                                    'Unavailable in app',
+                                  ),
+                          ),
                         ),
                       ),
-                    ),
-                if (_history.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  PreviewHeading(
-                    title: label('فحوص هذه الجلسة', 'Checks in this session'),
-                    subtitle: label('الزمن لفحص القائمة، وليس للاستدلال.',
-                        'Times measure list checks, not inference.'),
-                  ),
-                  for (final record in _history)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: WorkbenchSurface(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(_status(context, record.status)),
-                            Text(label(
-                                '${record.elapsed.inMilliseconds} مللي ثانية',
-                                '${record.elapsed.inMilliseconds} ms')),
-                            WorkbenchUtcStamp(
-                                record.observedAt.toIso8601String()),
-                          ],
-                        ),
+                  if (_history.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    PreviewHeading(
+                      title: label('فحوص هذه الجلسة', 'Checks in this session'),
+                      subtitle: label(
+                        'الزمن لفحص القائمة، وليس للاستدلال.',
+                        'Times measure list checks, not inference.',
                       ),
                     ),
+                    for (final record in _history)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: WorkbenchSurface(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_status(context, record.status)),
+                              Text(
+                                label(
+                                  '${record.elapsed.inMilliseconds} مللي ثانية',
+                                  '${record.elapsed.inMilliseconds} ms',
+                                ),
+                              ),
+                              WorkbenchUtcStamp(
+                                record.observedAt.toIso8601String(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ),
     );
   }
@@ -622,19 +688,21 @@ class _Preview34QuantModelProviderScreenState
     final result = await showPreviewPanel<String>(
       context,
       previewLabel(context, 'النماذج المثبتة', 'Installed models'),
-      Builder(builder: (panel) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final model in models)
-              PreviewAction(
-                label: model,
-                showLabel: true,
-                onPressed: () => Navigator.of(panel).pop(model),
-              ),
-          ],
-        );
-      }),
+      Builder(
+        builder: (panel) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final model in models)
+                PreviewAction(
+                  label: model,
+                  showLabel: true,
+                  onPressed: () => Navigator.of(panel).pop(model),
+                ),
+            ],
+          );
+        },
+      ),
       fitContent: true,
       waitForDismissal: true,
     );

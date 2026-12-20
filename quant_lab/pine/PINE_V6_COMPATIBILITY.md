@@ -233,3 +233,23 @@ The private AHV10 candidate reproduced the missing identifier and now
 compiles without changing the strategy source. This is not full strategy
 runtime qualification. Its unoffset daily-open request is still blocked by
 the causal guard. No results or parity claims are made for that revision.
+
+### 05C: bound market grid for ordinary historical protective brackets
+
+A standard chart with an explicitly supplied instrument tick no longer needs
+the optional research flags for the covered single-entry, zero-fee, zero-slippage,
+on-close absolute bracket. A resting protective sell-stop trigger maps down
+to the first legal sell tick and a resting buy-stop trigger maps up; raw
+trigger and fill remain separate. A resting limit's binary float noise is
+normalized only within **one ULP and one millionth of one tick**, with the
+normalized price still away from the mark. Explicit fractional limits, raw
+off-grid OHLC, ambiguous/marketable off-grid stops, costs, competing or
+relative exit variants do not gain that permission. Strict tests and optional
+research semantics remain covered. This is an offline simulator rule only.
+
+The unmodified private AHV10 fixture previously rejected an absolute
+protective stop on closed bar 19; the first measured stop was a material
+fraction of a tick, not machine noise, and its paired limit was on grid.
+The extended local reference compares accepted strategy receipts on verified
+Binance BTCUSDT/ETHUSDT historical files. It does not install a new Android
+package or prove TradingView parity for that dataset.
