@@ -17,7 +17,15 @@ paths=dict(market=[100,101,102,103,104,105],limit=[100,99,93,98,101,105],
 def run(kind,size,slip):
     prices=paths[kind]
     qty=asset.make_qty(size)
+    events=[]
+    activation=[]
     class Cell(n.Probe):
+        def on_order_accepted(self,e):
+            events.append(["accepted",(e.ts_event-n.T)//n.ONE_SEC])
+        def on_order_triggered(self,e):
+            events.append(["triggered",(e.ts_event-n.T)//n.ONE_SEC])
+        def on_order_canceled(self,e):
+            events.append(["canceled",(e.ts_event-n.T)//n.ONE_SEC])
         def on_quote_tick(self,tick):
             i=(tick.ts_event-n.T)//n.ONE_SEC
             if i==0:
@@ -36,6 +44,7 @@ def run(kind,size,slip):
             if i==5 and self.fills:
                 self.submit_order(self.order_factory.market(asset.id,n.OrderSide.SELL,qty))
         def on_order_filled(self,e):
+            events.append(["filled",(e.ts_event-n.T)//n.ONE_SEC])
             self.fills.append([(e.ts_event-n.T)//n.ONE_SEC,'buy' if e.order_side==n.OrderSide.BUY else 'sell',
                                D(str(e.last_qty)),D(str(e.last_px)),D(str(e.commission).split()[0])])
     test=Cell()
@@ -65,6 +74,9 @@ def run(kind,size,slip):
         if i==1 and kind=='cancel': b.cancel('x')
         if i==5 and b.position_size: b.close('x')
         b.on_bar_close(i,p)
+        for order in b.pending_orders:
+            if getattr(order,'activated_bar',None)==i:
+                activation.append(i)
     assert not b.position_size and not b.pending_orders
     pine=[[f.filled_bar,'buy' if f.action=='entry' else 'sell',f.quantity,f.price,f.fee] for f in b.fills]
     assert len(pine)==len(test.fills)==(0 if kind=='cancel' else 2)
@@ -85,7 +97,13 @@ def run(kind,size,slip):
                     reconstructed_equity=curve,engine_equity=None)
     x,y=ledger(pine),ledger(test.fills)
     return dict(kind=kind,synthetic=True,qty=size,fee_rate=rate,one_tick_slip=slip,prices=prices,
-                nautilus_status=status,pine=x,nautilus=y,first_difference=first_difference(x,y))
+                nautilus_events=events,pine_activated=activation,nautilus_status=status,pine=x,nautilus=y,first_difference=first_difference(x,y))
+
+
+def trace(c):
+    return dict(prices=c["prices"], events=c["nautilus_events"], activated=c["pine_activated"],
+                **{k:dict(fills=c[k]["fills"], cash=c[k]["cash"], equity=c[k]["reconstructed_equity"])
+                   for k in ("pine","nautilus")})
 
 
 def publish(screen, cells):
@@ -103,7 +121,8 @@ def publish(screen, cells):
         diff=first_difference(c["pine"],c["nautilus"])
         if diff != c["first_difference"]:
             raise ValueError("comparison drift")
-        tests.append(dict(kind=c["kind"],qty=c["qty"],ticks=c["one_tick_slip"],difference=diff))
+        tests.append(dict(kind=c["kind"],qty=c["qty"],ticks=c["one_tick_slip"],difference=diff,
+                          trace=trace(c)))
     fields=("archive_sha256","train_start","train_end_exclusive","train_bars","vectorbt_version",
             "screened_configurations","comparison","model","stage")
     return dict(training={k:screen[k] for k in fields}, synthetic=tests, nautilus=version('nautilus_trader'))

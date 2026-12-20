@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show AssetBundle;
 import 'package:flutter/material.dart';
 
 import 'preview34_ui.dart';
+import 'preview34_model_evidence.dart';
 
 /// A read-only historical report with an explicitly separate test tab.
 /// The report cannot start a strategy or affect any account.
@@ -46,11 +47,79 @@ class _AuditState extends State<_ExecutionAudit> {
         c['all_configurations_match'] != true ||
         c['status_counts']['matched'] != s['screened_configurations'] ||
         family.values.fold<int>(0,(sum,r)=>sum+(r['matched'] as int)) != s['screened_configurations'] ||
-        cases.length != 11 || cases.any((r)=>!r.containsKey('difference') ||
+        cases.length != 11 || cases.any((r)=>!r.containsKey('difference') || r['trace'] is! Map ||
+          r['trace']['prices']?.length != 6 || r['trace']['events'] is! List ||
+          r['trace']['activated'] is! List || ['pine','nautilus'].any((k)=>
+              r['trace'][k]['equity']?.length != 6 || r['trace'][k]['fills'] is! List)  ||
           (r['difference'] != null && r['difference']['field'] != 'price'))) {
       throw const FormatException('Incomplete evidence');
     }
     return data;
+  }
+
+  void _inspect(Map row) {
+    final trace = row['trace'] as Map;
+    final prices = trace['prices'] as List;
+    final diff = row['difference'];
+    final stop = row['kind'] == 'stop_limit';
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => FractionallySizedBox(
+        heightFactor: .9,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Row(children: [
+              Expanded(child: Text('${row["kind"]} · ${row["qty"]} ETH',
+                style: Theme.of(context).textTheme.titleLarge)),
+              const CloseButton(key: Key('close-trace')),
+            ]),
+            Text(l('تجربة اصطناعية · كل حدث بسعر واحد',
+                'Synthetic test · one price per event')),
+            if (diff != null) ...[
+              const Divider(),
+              Text(stop
+                ? l('تفعّل أمر الشراء عند تجاوز 105. بقي الحد 104 معلّقًا حتى الهبوط من 106 إلى 103.',
+                    'Both triggered above 105. The 104 buy limit rested until the drop from 106 to 103.')
+                : l('انتظر أمر الشراء المحدد عند 95 حتى هبط السعر من 99 إلى 93.',
+                    'The 95 buy limit rested through the gap from 99 to 93.')),
+              Text(l('سجّل Pine السعر الأفضل المتاح وسجّل Nautilus الحد. توقيت التنفيذ متطابق. لا يختبر هذا ترتيب الأسعار داخل الشمعة.',
+                  'Pine improved the fill to the available price. Nautilus used the limit at the same event. Intrabar ordering is untested.')),
+            ],
+            const SizedBox(height: 12),
+            for (final i in List<int>.generate(prices.length, (i) => i))
+              Container(
+                key: ValueKey('event-$i'),
+                padding: const EdgeInsets.all(10),
+                color: diff?['bar'] == i
+                  ? Theme.of(context).colorScheme.secondaryContainer
+                  : Colors.transparent,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('#$i   ${prices[i]} USDT', textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.titleSmall),
+                  if (trace['activated'].contains(i))
+                    Text(l('تفعيل Pine', 'Pine triggered')),
+                  for (final event in trace['events'])
+                    if (event[1] == i) Text('Nautilus · ${event[0]}'),
+                  for (final engine in ['pine', 'nautilus'])
+                    for (final f in trace[engine]['fills'])
+                      if (f[0] == i)
+                        Text('$engine · ${f[1]} ${f[2]} @ ${f[3]} · ${l("رسوم","fee")} ${f[4]}',
+                          textDirection: TextDirection.ltr),
+                ]),
+              ),
+            const Divider(),
+            Text(l('النقد النهائي والرصيد المعاد بناؤه حسب الحدث',
+                'Final cash and reconstructed equity by event')),
+            for (final engine in ['pine','nautilus'])
+              SelectableText('$engine · ${trace[engine]["cash"]} USDT\n${trace[engine]["equity"].join(" → ")}',
+                textDirection: TextDirection.ltr),
+          ],
+        ),
+      ),
+    );
   }
 
   String l(String ar,String en)=>previewLabel(context,ar,en);
@@ -95,6 +164,7 @@ class _AuditState extends State<_ExecutionAudit> {
           const SizedBox(height:16),
           Text('${c["status_counts"]["matched"]} / ${s["screened_configurations"]}',
             key:const Key('family-count'),style:style.headlineMedium),
+          ModelEvidenceButton(source: widget.bundle),
           Text('VectorBT ${s["vectorbt_version"]} × TradeLab · ${s["train_bars"]} ${l("شمعة","bars")}'),
           Text(l('تطابق الحسابات لا يقيس الربحية. لا توجد نتائج تحقق هنا.',
             'Agreement measures calculations only. No validation or profitability claim.')),
@@ -121,6 +191,9 @@ class _AuditState extends State<_ExecutionAudit> {
             'On these gaps Pine filled at the improved price and Nautilus recorded the limit. Equity was reconstructed from fills.')),
           for(final r in [...differences,...cases.where((r)=>r['difference']==null)])
             ListTile(contentPadding:EdgeInsets.zero,
+              key: ValueKey('trace-${r["kind"]}-${r["qty"]}-${r["ticks"]}'),
+              onTap: () => _inspect(r),
+              trailing: const Icon(Icons.chevron_right),
               title:Text('${r["kind"]} · ${r["qty"]} ETH · ${r["ticks"]} tick',textDirection:TextDirection.ltr),
               leading:Icon(r['difference']==null ? Icons.check_circle_outline : Icons.compare_arrows),
               subtitle:r['difference']==null ? Text(l('تطابق ضمن النطاق','Matched in scope')) :

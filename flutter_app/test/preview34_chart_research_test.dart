@@ -270,6 +270,13 @@ void main() {
         expect(find.text('896 / 896'),findsOneWidget);
         await record(18);
         await _capture(tester,'training-$lang');
+        await tester.tap(keyed('open-model-evidence'));
+        await record(24);
+        await tester.pumpAndSettle();
+        expect(find.text('GJR-GARCH'), findsWidgets);
+        await _capture(tester,'risk-dashboard-$lang');
+        await tester.tap(keyed('model-back'));
+        await tester.pumpAndSettle();
         await tester.tap(keyed('audit-tests'));
         await record(24);
         await tester.pumpAndSettle();
@@ -278,6 +285,21 @@ void main() {
             contains('\u20664 / 11\u2069'));
         expect(find.textContaining('Pine 93 / Nautilus 95.00'),findsNWidgets(2));
         await _capture(tester,'differences-$lang');
+        for (final kind in ['limit','stop_limit']) {
+          final row = keyed('trace-$kind-0.2-0');
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          await tester.tap(row);
+          await record(20);
+          await tester.pumpAndSettle();
+          expect(keyed('event-2'), findsOneWidget);
+          if (kind == 'stop_limit') {
+            expect(find.textContaining('Nautilus · triggered'), findsOneWidget);
+          }
+          await _capture(tester,'trace-$kind-$lang');
+          await tester.tap(keyed('close-trace'));
+          await tester.pumpAndSettle();
+        }
         await tester.tap(keyed('audit-close'));
         await tester.pumpAndSettle();
         await record(9);

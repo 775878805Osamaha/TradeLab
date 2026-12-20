@@ -286,6 +286,8 @@ void main() {
       for (final (key,value) in [('fee','0.050000'),('sl','96.000000'),('tp','110.000000'),('trail','—')]) {
         expect(tester.widget<Text>(by('position-$key-${position.positionId}')).data,contains(value));
       }
+      expect(by('levels-${position.positionId}'), findsOneWidget);
+      await capture('price-levels', 'levels-${position.positionId}');
       await capture('position-protection', 'position-sl-${position.positionId}');
       await capture('portfolio-open', 'quant-portfolio-equity');
       await tap('portfolio-ask-risk');

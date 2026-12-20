@@ -316,3 +316,37 @@ class FullContextIpcTests(unittest.TestCase):
         self.assertEqual(self.okay(restarted.call("audit", session=token)), good)
         print(f"638 authenticated anchors; 4170 independent synthetic frames; "
               f"{len(sizes)} packs, {sum(sizes)} bytes, largest {max(sizes)}", flush=True)
+
+
+class BridgeLifetimeTests(unittest.TestCase):
+    def test_reuse_and_shutdown(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+        from threading import Event
+        from unittest.mock import Mock
+        from replay_lab.full_context_ipc import _Bridge
+
+        done = Event()
+
+        class Replies(BytesIO):
+            def flush(self):
+                done.set()
+
+        host = Mock()
+        host.seek.side_effect = lambda lease, cursor, **kw: {"cursor": cursor}
+        bridge = _Bridge(host, SimpleNamespace(rows=100, targets=(), authorized_through=99),
+                         b"", BytesIO(), Replies(), None)
+        bridge._dispatch(dict(id=1, op="open"))
+        try:
+            for rid in range(2, 52):
+                done.clear()
+                bridge._dispatch(dict(id=rid, op="seek", cursor=rid, session=bridge.token))
+                self.assertTrue(done.wait(5))
+                if rid == 2:
+                    worker = bridge.worker
+                self.assertIs(bridge.worker, worker)
+            self.assertEqual(host.seek.call_count, 50)
+        finally:
+            bridge.run()
+        self.assertFalse(worker.is_alive())
+        host.close.assert_called_once()

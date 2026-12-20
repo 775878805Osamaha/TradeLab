@@ -82,10 +82,15 @@ cp -- "$scratch/after/flutter_app/$witness" "$scratch/before/flutter_app/$witnes
 witness_sha="$(sha256sum "$scratch/after/flutter_app/$witness" | cut -d ' ' -f 1)"
 font_sha=unbundled
 
-if [ "$scenario" = editor ] || [ "$scenario" = watchlist ] || [ "$scenario" = chart-choices ] || [ "$scenario" = strategy-tester ] || [ "$scenario" = responsive-shell ]; then
+if [ "$scenario" = indicators ] || [ "$scenario" = editor ] || [ "$scenario" = watchlist ] || [ "$scenario" = chart-choices ] || [ "$scenario" = strategy-tester ] || [ "$scenario" = responsive-shell ]; then
   font="$(fc-match 'DejaVu Sans' -f '%{file}')"
   test -s "$font"
   font_sha="$(sha256sum "$font" | cut -d ' ' -f 1)"
+  export TRADELAB_STAGE46_INDICATOR_FONT="$font"
+  if [ "$scenario" = indicators ]; then
+    sdk=$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")
+    export TRADELAB_STAGE46_ICONS="$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+  fi
   export TRADELAB_STAGE47_EDITOR_FONT="$font"
   export TRADELAB_STAGE48_WATCHLIST_FONT="$font"
   export TRADELAB_STAGE49_VISUAL_FONT="$font"

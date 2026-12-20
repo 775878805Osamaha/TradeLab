@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,10 +82,24 @@ void main() {
         addTearDown(symbols.dispose);
         final session = _RecordingSession();
         final prefix = 'indicators-${locale.languageCode}';
+        final font = Platform.environment['TRADELAB_STAGE46_INDICATOR_FONT'];
+        if (font != null) {
+          for (final (family, path) in [
+            ('sans-serif', font),
+            ('IndicatorUI', font),
+            ('MaterialIcons', Platform.environment['TRADELAB_STAGE46_ICONS']!),
+          ]) {
+            final raw = File(path).readAsBytesSync();
+            await (FontLoader(family)
+                  ..addFont(Future.value(ByteData.sublistView(raw))))
+                .load();
+          }
+        }
         await tester.pumpWidget(
           RepaintBoundary(
             key: const Key('evidence'),
             child: MaterialApp(
+              theme: font == null ? null : ThemeData(fontFamily: 'IndicatorUI'),
               debugShowCheckedModeBanner: false,
               locale: locale,
               supportedLocales: const [Locale('en'), Locale('ar')],

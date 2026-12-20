@@ -13,7 +13,7 @@ import secrets
 import stat
 import sys
 from tempfile import NamedTemporaryFile, TemporaryDirectory
-from threading import Event, Lock, Thread
+from threading import Condition, Event, Lock, Thread
 from time import monotonic
 
 from pine_replay_checkpoint_codec import CheckpointCancelled, CheckpointError
@@ -164,7 +164,9 @@ class _Bridge:
     def __init__(self, host, scope, approval, incoming, outgoing, bookmark=None):
         self.host, self.scope, self.approval = host, scope, approval
         self.incoming, self.outgoing = incoming, outgoing
-        self.guard = Lock()
+        self.guard = Condition(Lock())
+        self.worker = None
+        self.shutdown = False
         self.output = Lock()
         self.last_id = 0
         self.token = self.lease = self.active = None
@@ -285,9 +287,21 @@ class _Bridge:
             if op == "seek":
                 self.last_frame = None
             stop = Event()
-            thread = Thread(target=self._job, args=(rid, req, stop))
-            self.active = (rid, stop, thread)
-            thread.start()
+            # A single slot, never a backlog. Keep input responsive to cancel.
+            if self.worker is None:
+                self.worker = Thread(target=self._serve, name="ReplayBridge")
+                self.worker.start()
+            self.active = (rid, stop, req)
+            self.guard.notify()
+
+    def _serve(self):
+        while True:
+            with self.guard:
+                self.guard.wait_for(lambda: self.active is not None or self.shutdown)
+                if self.active is None:
+                    return
+                rid, stop, req = self.active
+            self._job(rid, req, stop)
 
     def run(self):
         try:
@@ -308,8 +322,10 @@ class _Bridge:
                 active = self.active
                 if active is not None:
                     active[1].set()
-            if active is not None:
-                active[2].join()
+                self.shutdown = True
+                self.guard.notify()
+            if self.worker is not None:
+                self.worker.join()
             if self.lease is not None:
                 self.host.close(self.lease)
 

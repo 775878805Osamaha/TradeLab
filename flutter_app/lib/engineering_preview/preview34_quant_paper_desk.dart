@@ -9,6 +9,7 @@ import '../paper/paper_ledger.dart';
 import '../paper/paper_trade_service.dart';
 import '../widgets/trade_design_system.dart';
 import 'preview34_ui.dart';
+import 'preview34_model_evidence.dart';
 
 /// Local paper-only route. The service owns quotes, risk, and the durable
 /// ticket lifecycle; this widget never approves or calculates a fill.
@@ -1221,6 +1222,44 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
     );
   }
 
+  Widget _levels(PaperMarkedPosition pos) {
+    final colors = Theme.of(context).colorScheme;
+    final levels = <(String, double, Color)>[
+      (_l('الدخول', 'Entry'), pos.entry, colors.primary),
+      if (pos.stop != null) (_l('الوقف', 'Stop'), pos.stop!, colors.error),
+      if (pos.target != null) (_l('الهدف', 'Target'), pos.target!, colors.tertiary),
+      if (pos.mark != null) (_l('التقييم', 'Mark'), pos.mark!, colors.onSurface),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    final low = levels.last.$2;
+    final span = levels.first.$2 - low;
+    return Padding(
+      key: ValueKey('levels-${pos.id}'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(children: [
+        for (final (label, price, color) in levels)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              Expanded(flex: 3, child: Text(label)),
+              Expanded(flex: 4, child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Stack(alignment: Alignment.center, children: [
+                  Divider(color: colors.outlineVariant),
+                  Align(
+                    alignment: Alignment(span == 0 ? 0 : 2 * (price-low)/span - 1, 0),
+                    child: Icon(Icons.circle, size: 10, color: color),
+                  ),
+                ]),
+              )),
+              const SizedBox(width: 8),
+              Expanded(flex: 5, child: Text(_number(price, places: 6),
+                textDirection: TextDirection.ltr, textAlign: TextAlign.end)),
+            ]),
+          ),
+      ]),
+    );
+  }
+
   Widget _position(PaperMarkedPosition pos) {
     final unavailable = pos.mark == null;
     return Padding(
@@ -1235,6 +1274,7 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
               textDirection: TextDirection.ltr,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
+            _levels(pos),
             Wrap(
               spacing: 16,
               runSpacing: 6,
@@ -1424,6 +1464,7 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
               for (final position in snapshot.positions) _position(position),
             const SizedBox(height: 12),
             _portfolioAssistant(snapshot),
+            const ModelEvidenceButton(),
           ],
         ],
       ),

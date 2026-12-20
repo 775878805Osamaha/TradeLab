@@ -1,0 +1,138 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show AssetBundle;
+
+import 'preview34_ui.dart';
+
+/// The archive is independent of the selected market and the risk policy.
+class ModelEvidenceButton extends StatelessWidget {
+  const ModelEvidenceButton({super.key, this.source});
+  final AssetBundle? source;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    key: const Key('open-model-evidence'),
+    onPressed: () {
+      final bundle = source ?? DefaultAssetBundle.of(context);
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => _ModelPage(bundle)),
+      );
+    },
+    icon: const Icon(Icons.query_stats),
+    label: Text(previewLabel(context, 'نماذج المخاطر · أرشيف BTC', 'Risk models · BTC archive')),
+  );
+}
+
+class _ModelPage extends StatefulWidget {
+  const _ModelPage(this.source);
+  final AssetBundle source;
+
+  @override
+  State<_ModelPage> createState() => _ModelState();
+}
+
+class _ModelState extends State<_ModelPage> {
+  late Future<Map> report = _load();
+  String l(String ar, String en) => previewLabel(context, ar, en);
+
+  Future<Map> _load() async {
+    final raw = await widget.source.loadString('assets/research/january-risk.json', cache: false);
+    final data = jsonDecode(raw) as Map;
+    final forecast = data['first_forecast'];
+    final frames = data['confluence']['frames'] as Map;
+    final regime = data['regime'];
+    bool valid(dynamic x) => x is num && x.isFinite;
+    if (data['archive_sha256'] != 'ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3' ||
+        forecast['unit'] != 'decimal_return' || !valid(forecast['baseline_sigma']) ||
+        forecast['baseline_sigma'] <= 0 || frames.isEmpty ||
+        frames.values.any((f) => f['status'] != 'closed' || !valid(f['filtered_level']) ||
+            !valid(f['slope']) || DateTime.parse(f['last_close']).isAfter(DateTime.parse(data['through_exclusive']))) ||
+        (forecast['models'] as Map).values.any((m) => m['status'] == 'ok' &&
+            (!valid(m['next_sigma']) || m['next_sigma'] < 0)) ||
+        regime['diagnostics'] is! List) {
+      throw const FormatException('Incomplete risk archive');
+    }
+    if (regime['status'] == 'ok') {
+      final p = data['validation']['last_posterior'] as List;
+      if (p.isEmpty || p.any((x) => !valid(x) || x < 0 || x > 1) ||
+          (p.cast<num>().reduce((a,b) => a+b)-1).abs() > 1e-6 ||
+          !regime['diagnostics'].any((d) => d['seed'] == regime['seed'] && d['status'] == 'ok')) {
+        throw const FormatException('Unqualified posterior');
+      }
+    }
+    return data;
+  }
+
+  Widget _bar(String label, num sigma, num maximum) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Column(children: [
+      Row(children: [
+        Expanded(child: Text(label)),
+        Text('${(100*sigma).toStringAsFixed(4)}%', textDirection: TextDirection.ltr),
+      ]),
+      const SizedBox(height: 5),
+      LinearProgressIndicator(value: sigma/maximum, minHeight: 6),
+    ]),
+  );
+
+  Widget _content(Map data) {
+    final forecast = data['first_forecast'];
+    final models = forecast['models'] as Map;
+    final frames = data['confluence']['frames'] as Map;
+    final regime = data['regime'];
+    final baseline = forecast['baseline_sigma'] as num;
+    final peak = <num>[baseline, for (final m in models.values)
+      if (m['status'] == 'ok') m['next_sigma'] as num].reduce((a,b) => a>b ? a:b);
+    final title = Theme.of(context).textTheme.titleMedium;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Text(data['instrument'], style: title, textDirection: TextDirection.ltr),
+      Text(data['through_exclusive'], textDirection: TextDirection.ltr),
+      Text(l('تاريخي فقط · نهاية مستبعدة · لا يغيّر حدود المخاطر',
+          'Historical only · exclusive end · risk limits unchanged')),
+      const Divider(height: 24),
+      Text(l('التذبذب بعد التدريب · أول تقدير','First post-training volatility'), style: title),
+      Text('${data["training_bars"]} / ${data["validation_bars"]} · ${l("تدريب / تحقق","train / validation")}'),
+      _bar(l('خط الأساس','Baseline'), baseline, peak),
+      for (final key in models.keys)
+        if (models[key]['status'] == 'ok')
+          _bar(key, models[key]['next_sigma'], peak)
+        else
+          Text('$key · ${models[key]["status"]}'),
+      const Divider(height: 24),
+      Text(l('حالات HMM · آخر توزيع مرشّح','HMM · last filtered distribution'), style: title),
+      if (regime['status'] == 'ok')
+        for (final e in (data['validation']['last_posterior'] as List).asMap().entries)
+          _bar('S${e.key}', e.value, 1)
+      else
+        Text('HMM · ${regime["status"]}'),
+      for (final d in regime['diagnostics'])
+        Text('Seed ${d["seed"]} · ${d["status"]} · ${d["iterations"]}', textDirection: TextDirection.ltr),
+      Text(l('ثبات الحالات عبر التهيئات غير مثبت','Cross-seed stability unproven')),
+      const Divider(height: 24),
+      Text(l('كالمان · المستوى والميل عند الإغلاق','Kalman · closing level and slope'), style: title),
+      for (final e in frames.entries)
+        ListTile(contentPadding: EdgeInsets.zero,
+          leading: Icon(e.value['slope'] > 0 ? Icons.trending_up :
+              e.value['slope'] < 0 ? Icons.trending_down : Icons.trending_flat),
+          title: Text('${e.key} · ${e.value["filtered_level"].toStringAsFixed(2)} · Δ ${e.value["slope"].toStringAsFixed(3)}',
+            textDirection: TextDirection.ltr),
+          subtitle: Text(e.value['last_close'], textDirection: TextDirection.ltr)),
+      SelectableText(data['archive_sha256'], textDirection: TextDirection.ltr),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(leading: const BackButton(key: Key('model-back')),
+      title: Text(l('نماذج المخاطر','Risk models'))),
+    body: SafeArea(child: FutureBuilder<Map>(future: report, builder: (_, result) {
+      if (result.hasError) {
+        return Center(child: TextButton(
+          onPressed: () => setState(() => report = _load()),
+          child: Text(l('التقرير غير متاح · إعادة المحاولة','Report unavailable · Retry'))));
+      }
+      return result.hasData ? _content(result.requireData) : const LinearProgressIndicator();
+    })),
+  );
+}
