@@ -40,6 +40,17 @@ class WarehouseTests(unittest.TestCase):
     def publish(self, approval=None):
         return self.warehouse.publish_development(self.csv,self.manifest,approval=approval or self.approval)
 
+    def test_closed_report_from_pinned_development_only(self):
+        from datetime import timedelta
+        receipt = self.publish()
+        pins = {self.source_hash: receipt["receipt_sha256"]}
+        now = self.begin + timedelta(hours=125, minutes=59)
+        result = self.warehouse.closed_report(pins, as_of=now)
+        self.assertEqual(result["frames"]["1h"]["bars"], 125)
+        self.assertEqual(result["scope"], "research_only")
+        with self.assertRaises(ValueError):
+            self.warehouse.closed_report({self.source_hash: "a"*64}, as_of=now)
+
     def test_parquet_compression_partitioning_and_exact_round_trip(self):
         import duckdb
         receipt=self.publish()

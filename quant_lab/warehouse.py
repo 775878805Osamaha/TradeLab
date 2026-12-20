@@ -212,3 +212,29 @@ class Warehouse:
                 FROM read_parquet(?) WHERE (? IS NULL OR opened >= ?)
                    AND (? IS NULL OR opened < ?) ORDER BY opened LIMIT ?""",
                               [paths,start,start,end,end,limit]).fetchall()
+
+    def closed_report(self, pinned, *, as_of, period=14):
+        """Use owner-pinned development receipts only. Never truncate to a silent prefix."""
+        from datetime import timedelta
+        from closed_intelligence import confluence
+        from market_data import Dataset, MarketBar, FRAMES
+
+        cut = _stamp(as_of)
+        if not isinstance(pinned, dict) or not 1 <= len(pinned) <= len(FRAMES):
+            raise ValueError("pinned frame receipts required")
+        frames = []
+        for key, digest in pinned.items():
+            if not isinstance(digest, str) or not digest:
+                raise ValueError("missing receipt digest")
+            item = self.receipt(key, expected_receipt_sha256=digest)
+            if item["partition"] != "development_only":
+                raise ValueError("development only")
+            src = item["source"]
+            last_open = cut - timedelta(seconds=FRAMES[src["timeframe"]])
+            data = self.query(key, end=last_open + timedelta(microseconds=1),
+                              limit=100000, expected_receipt_sha256=digest)
+            if len(data) == 100000 and data[-1][1] < cut and src["bar_count"] > len(data):
+                raise ValueError("range exceeds closed-report capacity")
+            frames.append(Dataset(tuple(MarketBar(start, o, h, l, c, v, end)
+                                        for start, end, o, h, l, c, v in data), src))
+        return dict(confluence(frames, as_of=cut, period=period), receipts=dict(pinned))
