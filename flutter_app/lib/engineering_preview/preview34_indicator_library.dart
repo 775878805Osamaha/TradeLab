@@ -965,6 +965,9 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
         text: (widget.existing?.inputs[spec.name] ?? spec.initial).toString(),
       ),
   };
+  late final _focus = {
+    for (final spec in widget.item.inputs) spec.name: FocusNode(),
+  };
   late StudyPrice _price = widget.item.priceOf(widget.existing?.source) ?? StudyPrice.close;
   final _invalidFields = <String>{};
 
@@ -996,6 +999,7 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
       setState(() => _invalidFields
         ..clear()
         ..addAll(invalid));
+      _focus[invalid.first]!.requestFocus();
       return;
     }
     if (ModalRoute.of(context)?.isCurrent != true) return;
@@ -1018,6 +1022,21 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
               child: TextField(
                 key: ValueKey('preview34-indicator-input-${spec.name}'),
                 controller: fields[spec.name],
+                focusNode: _focus[spec.name],
+                textInputAction: spec == widget.item.inputs.last
+                    ? TextInputAction.done : TextInputAction.next,
+                onEditingComplete: () {
+                  if (spec == widget.item.inputs.last) {
+                    _submit();
+                    return;
+                  }
+                  if (spec.parse(fields[spec.name]!.text) == null) {
+                    setState(() => _invalidFields.add(spec.name));
+                    return;
+                  }
+                  final next = widget.item.inputs.indexOf(spec) + 1;
+                  _focus[widget.item.inputs[next].name]!.requestFocus();
+                },
                 keyboardType: TextInputType.numberWithOptions(
                   decimal: !spec.integer,
                 ),
@@ -1088,6 +1107,13 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
                 ),
               ),
             ]),
+          if (_price == StudyPrice.hl2 || _price == StudyPrice.hlc3)
+            Text(
+              _price == StudyPrice.hl2 ? 'HL2 = (H + L) / 2' : 'HLC3 = (H + L + C) / 3',
+              key: const Key('indicator-source-formula'),
+              textDirection: TextDirection.ltr,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: PreviewAction(

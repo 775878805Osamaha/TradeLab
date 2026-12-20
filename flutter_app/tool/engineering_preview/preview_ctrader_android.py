@@ -123,6 +123,33 @@ def assert_attestation(badging, certificate_report, signer):
         raise ValueError("generated APK does not match the isolated Android 13 ARM64 signing contract")
 
 
+# Final EP38 workflow 50635332235 uses Flutter 580001 + 2000 for ARM64.
+EP38_ARM64_CODE = 582001
+
+
+def check_update_reports(installed, installed_cert, candidate, candidate_cert, signer):
+    """Compare local aapt/apksigner outputs. Does not attest an installed device."""
+    def version(badging, certificate):
+        assert_attestation(badging, certificate, signer)
+        for prefix in ("package:", "native-code:", "sdkVersion:"):
+            if sum(line.startswith(prefix) for line in badging.splitlines()) != 1:
+                raise ValueError("ambiguous package metadata")
+        package = next(line for line in badging.splitlines() if line.startswith("package:"))
+        match = re.search(r" versionCode='([1-9][0-9]{0,9})'(?: |$)", package)
+        if (not match or package.count("versionCode=") != 1 or
+                int(match[1]) > 2147483647 or
+                re.search(r"^application-debuggable", badging, re.M)):
+            raise ValueError("invalid release metadata")
+        return int(match[1])
+
+    before = version(installed, installed_cert)
+    after = version(candidate, candidate_cert)
+    if after <= max(before, EP38_ARM64_CODE):
+        raise ValueError("candidate must advance both installed and EP38 version codes")
+    return {"package": PACKAGE, "installed_code": before, "candidate_code": after,
+            "scope": "local_package_metadata_only", "device_verified": False}
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -220,6 +247,8 @@ def main():
     attest = command.add_parser("attest")
     attest.add_argument("--apk", required=True, type=Path)
     attest.add_argument("--android-build-tools", required=True, type=Path)
+    attest.add_argument("--installed-apk", type=Path,
+                        help="Also compare an existing, owner-supplied installed package copy")
     args = parser.parse_args()
     identity(args.origin, args.signer_sha256)
     if args.command == "prepare":
@@ -233,14 +262,21 @@ def main():
             args.origin, args.signer_sha256, registered_application_id=args.registered_application_id,
             registered_callback=args.registered_callback)))
     else:
-        def inspect(tool, *arguments):
+        def inspect(apk, tool, *arguments):
             return subprocess.check_output(
-                [args.android_build_tools / tool, *arguments, args.apk],
+                [args.android_build_tools / tool, *arguments, apk],
                 text=True, stderr=subprocess.DEVNULL,
             )
-        assert_attestation(inspect("aapt", "dump", "badging"),
-                           inspect("apksigner", "verify", "--print-certs"),
-                           args.signer_sha256)
+        def reports(apk):
+            return (inspect(apk, "aapt", "dump", "badging"),
+                    inspect(apk, "apksigner", "verify", "--print-certs"))
+
+        candidate = reports(args.apk)
+        if args.installed_apk:
+            print(json.dumps(check_update_reports(
+                *reports(args.installed_apk), *candidate, args.signer_sha256)))
+            return
+        assert_attestation(*candidate, args.signer_sha256)
         print("Isolated Android 13 ARM64 signature contract verified")
 
 

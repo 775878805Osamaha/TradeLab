@@ -195,12 +195,27 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.widget<TextField>(length).controller?.text, '20');
         expect(tester.widget<TextField>(length).decoration?.errorText, isNull);
+        final price = keyed('indicator-price-source');
+        await tester.ensureVisible(price);
+        await tester.pumpAndSettle();
+        await tester.tap(price);
+        await tester.pumpAndSettle();
+        final typical = find.text(locale.languageCode == 'ar' ? 'السعر النموذجي' : 'HLC3');
+        await tester.ensureVisible(typical);
+        await tester.pumpAndSettle();
+        await tester.tap(typical);
+        await tester.pumpAndSettle();
+        final formula = keyed('indicator-source-formula');
+        await tester.ensureVisible(formula);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Text>(formula).data, 'HLC3 = (H + L + C) / 3');
         await _capture(tester, '$prefix-settings');
         await tester.ensureVisible(apply);
         await tester.tap(apply);
         await tester.pumpAndSettle();
         expect(session.saved.scripts.single.inputs, {'Length': 20});
         expect(session.saved.scripts.single.id, 'preview_builtin_ema');
+        expect(session.saved.scripts.single.source, contains('ta.ema(hlc3, n)'));
         expect(keyed('preview34-canvas-area'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },

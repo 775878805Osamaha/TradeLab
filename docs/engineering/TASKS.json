@@ -129,19 +129,29 @@
     "id": "P06-08",
     "system": "Indicator library",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_indicator_library.dart",
+      "flutter_app/test/preview34_indicator_library_test.dart",
+      "flutter_app/test/preview34_indicator_discovery_evidence_test.dart",
+      "quant_lab/qualify_chart_studies.py",
+      "quant_lab/test_indicator_reference.py"
+    ],
     "commits": [],
     "required": [
-      "all sources and persistence"
+      "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source"
     ],
-    "executed": [],
+    "executed": [
+      "Local 84 price routing and prefix cases",
+      "Six independent controls"
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "evidence/catalog-routing.txt"
     ],
     "acceptance": "all sources and persistence",
-    "remaining": "all sources and persistence"
+    "remaining": "Verify new indicator settings on PR #761 and device"
   },
   {
     "id": "P06-09",
@@ -206,18 +216,22 @@
     "files": [
       "quant_lab/replay_lab/test_full_context_ipc.py"
     ],
-    "commits": [],
+    "commits": [
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
+    ],
     "required": [
       "S20 recovery"
     ],
     "executed": [
-      "local full_context_ipc 11/11"
+      "local full_context_ipc 11/11",
+      "4170 independent projections, 638 anchors and repair"
     ],
     "evidence": [
-      "evidence/replay-ipc-linux.txt"
+      "evidence/replay-ipc-linux.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328/job/156411764220"
     ],
     "acceptance": "S20 recovery",
-    "remaining": "Compare CI distribution and test S20 lifecycle"
+    "remaining": "Phone recovery benchmark"
   },
   {
     "id": "P06-13",
@@ -277,43 +291,53 @@
     "id": "P06-16",
     "system": "Portfolio",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
       "flutter_app/test/preview34_quant_paper_desk_test.dart"
     ],
-    "commits": [],
+    "commits": [
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
+    ],
     "required": [
       "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation"
     ],
-    "executed": [],
+    "executed": [
+      "SQLite suspend/resume, pending quote and offline marks in ar/en"
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335"
     ],
     "acceptance": "exposure and correlation",
-    "remaining": "Check both locales on Linux and verify on device"
+    "remaining": "Device lifecycle and partial fill coverage"
   },
   {
     "id": "P06-17",
     "system": "Paper",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
       "flutter_app/test/preview34_quant_paper_desk_test.dart"
     ],
-    "commits": [],
+    "commits": [
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
+    ],
     "required": [
       "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation"
     ],
-    "executed": [],
+    "executed": [
+      "SQLite suspend/resume, pending quote and offline marks in ar/en"
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335"
     ],
     "acceptance": "partial fills and reconnection",
-    "remaining": "Check both locales on Linux and verify on device"
+    "remaining": "Device lifecycle and partial fill coverage"
   },
   {
     "id": "P06-18",
@@ -400,24 +424,28 @@
     "id": "P06-22",
     "system": "Regimes",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_model_evidence.dart",
       "flutter_app/test/preview34_chart_research_test.dart"
     ],
-    "commits": [],
+    "commits": [
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
+    ],
     "required": [
       "Reject stale or incomplete interval evidence and inconsistent training boundary"
     ],
     "executed": [
-      "Independent UTC cutoff arithmetic on 3m, 15m, 30m and 1h"
+      "Independent UTC cutoff arithmetic on 3m, 15m, 30m and 1h",
+      "Bilingual dashboard, malformed archive tests"
     ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335"
     ],
     "acceptance": "causal cutoffs",
-    "remaining": "Run Flutter archive negative controls and bilingual dashboard"
+    "remaining": "Model management and replay scope on device"
   },
   {
     "id": "P06-23",
@@ -494,5 +522,32 @@
     ],
     "acceptance": "Exact source before 3m study",
     "remaining": "BLOCKED_SOURCE_MISSING"
+  },
+  {
+    "id": "P06-26",
+    "system": "EP39 update preflight",
+    "priority": 1,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [
+      "Owner build permission for device stage"
+    ],
+    "files": [
+      "flutter_app/tool/engineering_preview/preview_ctrader_android.py",
+      "quant_lab/runtime_probe/test_preview_ctrader_android.py"
+    ],
+    "commits": [],
+    "required": [
+      "Offline signing, ABI and code gates",
+      "Device data-preserving install"
+    ],
+    "executed": [
+      "6 metadata and CLI tests passed with synthetic inputs"
+    ],
+    "evidence": [
+      "evidence/android-source.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235"
+    ],
+    "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
+    "remaining": "No device or build approval"
   }
 ]

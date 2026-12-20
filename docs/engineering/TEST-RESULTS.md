@@ -39,3 +39,21 @@ Additional push workflows, separate from PR checks. Counts in parentheses are sk
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50687823743) success (3 jobs, 10 skipped steps)
 - [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50687816188) success (3 jobs, 0 skipped steps)
 - [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50687816196) success (3 jobs, 0 skipped steps)
+
+6af49ffd · Python discovery 2069 passed, 50 skipped, no failures. Opt-in Replay suite 27 passed. Phase 06 math 14, risk 19, paper 2, chart research 5 passed. Skips include optional tools, datasets and private profiles. Overlapping jobs are not unique test totals. P06-26 baseline 4 passed, new predicate absent before change, then 6 passed locally using python -m unittest -v runtime_probe.test_preview_ctrader_android from quant_lab. [Output](evidence/android-source.txt).
+
+### 6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460
+
+- [Qualify research infrastructure (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052390) success (1 jobs, 0 skipped steps)
+- [Verify Phase 05 EP38 journeys (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052431) success (3 jobs, 0 skipped steps)
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335) success (3 jobs, 0 skipped steps)
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052346) success (3 jobs, 0 skipped steps)
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052338) success (3 jobs, 0 skipped steps)
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328) success (6 jobs, 3 skipped steps)
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056085) success (1 jobs, 0 skipped steps)
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056016) success (1 jobs, 0 skipped steps)
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056026) success (1 jobs, 0 skipped steps)
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056032) success (6 jobs, 3 skipped steps)
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056074) success (3 jobs, 10 skipped steps)
+
+P06-08 local: 84 configurations with separate 53-bar prefixes, 3 range-degenerate controls, 3 rejected source names. Six independent local indicator controls passed. No local TA-Lib. See [output](evidence/catalog-routing.txt).

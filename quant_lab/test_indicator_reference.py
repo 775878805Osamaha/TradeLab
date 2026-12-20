@@ -21,6 +21,54 @@ def candles(prices):
     ) for i, v in enumerate(prices))
 
 
+class CatalogRoutingTests(unittest.TestCase):
+    def test_all_managed_price_sources_match_reprojected_close_and_prefix(self):
+        from math import sin, isfinite
+        from dataclasses import replace
+        from pathlib import Path
+        import re
+        from qualify_chart_studies import catalog_engine
+        from pine_runtime import Bar
+
+        # Expanding ranges contain the previous close for all six projections.
+        # This keeps Keltner true range unchanged in the paired run.
+        expanding = [Bar(i*60000, (i+1)*60000, 100+sin(i/2), 112+i*.12,
+                    90-i*.08, 99+sin(i/4)*3, 20+i) for i in range(96)]
+        varying = [replace(b, high=b.high+2*sin(i/3), low=b.low+sin(i/5))
+                   for i, b in enumerate(expanding)]
+        prices = dict(close=lambda b: b.close, open=lambda b: b.open,
+                      high=lambda b: b.high, low=lambda b: b.low,
+                      hl2=lambda b: (b.high+b.low)/2,
+                      hlc3=lambda b: (b.high+b.low+b.close)/3)
+        catalog = Path(__file__).resolve().parents[1] / (
+            'flutter_app/lib/engineering_preview/preview34_indicator_library.dart')
+        section = catalog.read_text().split('const _pricedStudies = {')[1].split('};')[0]
+        studies = re.findall(r"'([a-z0-9-]+)'", section)
+        self.assertEqual(len(set(studies)), 14)
+
+        def render(key, source, rows):
+            engine = catalog_engine(key, source=source)
+            return [tuple(v for _, v in engine.step(bar).plots) for bar in rows]
+
+        # A monotonic input has no stochastic RSI range. Confirm undefined
+        # output separately, then exercise a changing range for every source.
+        for source in ('high', 'low', 'hl2'):
+            self.assertEqual(render('stoch-rsi', source, expanding), [(None,)] * 96)
+        for key in studies:
+            bars = expanding if key in ('kc', 'kcw') else varying
+            for source, price in prices.items():
+                with self.subTest(key=key, source=source):
+                    result = render(key, source, bars)
+                    self.assertTrue(any(v is not None and isfinite(v)
+                                        for row in result for v in row))
+                    expected = render(key, 'close', [replace(b, close=price(b)) for b in bars])
+                    self.assertEqual(result, expected)
+                    self.assertEqual(result[:53], render(key, source, bars[:53]))
+        for bad in ('volume', 'ohlc4', 'close[1]'):
+            with self.assertRaises(ValueError):
+                catalog_engine('ema', source=bad)
+
+
 class IndependentIndicatorTests(unittest.TestCase):
     def test_confirmed_prefix_gap_and_flat_range(self):
         from dataclasses import replace

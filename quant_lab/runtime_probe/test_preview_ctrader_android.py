@@ -75,6 +75,62 @@ class PreviewCTraderAndroidTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 host.assert_attestation(base, cert, SIGN)
 
+    def test_update_report_rejects_wrong_identity_or_nonincreasing_version(self):
+        def report(code):
+            return (f"package: name='{host.PACKAGE}' versionCode='{code}' versionName='0.58.0'\n"
+                    "native-code: 'arm64-v8a'\nsdkVersion:'24'\n")
+        cert = "Signer #1 certificate SHA-256 digest: " + SIGN.replace(":", "") + "\n"
+        old, new = report(582001), report(582002)
+        receipt = host.check_update_reports(old, cert, new, cert, SIGN)
+        self.assertEqual(receipt['installed_code'], 582001)
+        self.assertEqual(receipt['candidate_code'], 582002)
+        self.assertFalse(receipt['device_verified'])
+        for invalid in [old, report(582000), report(0), report('582002.5'),
+                        report(''), report(2147483648), new + new,
+                        new.replace(host.PACKAGE, host.BASE_PACKAGE),
+                        new.replace("arm64-v8a", "x86_64"),
+                        new + "application-debuggable\n",
+                        new.replace("versionName", "versionCode")]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                host.check_update_reports(old, cert, invalid, cert, SIGN)
+        wrong = cert.replace("000102", "000103")
+        for a, b in [(wrong, cert), (cert, wrong), (wrong, wrong)]:
+            with self.assertRaises(ValueError):
+                host.check_update_reports(old, a, new, b, SIGN)
+        with self.assertRaises(ValueError):
+            host.check_update_reports(report(582003), cert, new, cert, SIGN)
+        with self.assertRaises(ValueError):
+            host.check_update_reports(report(562001), cert, report(572001), cert, SIGN)
+
+    def test_update_cli_checks_both_local_packages_without_build_or_network(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import json
+        from unittest.mock import patch
+
+        def inspect(command, **kwargs):
+            self.assertIn(command[-1].name, ('installed.apk', 'candidate.apk'))
+            if command[0].name == 'apksigner':
+                self.assertEqual(command[1:3], ['verify', '--print-certs'])
+                return "Signer #1 certificate SHA-256 digest: " + SIGN.replace(":", "")
+            self.assertEqual(command[0].name, 'aapt')
+            code = 582001 if command[-1].name == 'installed.apk' else 582002
+            return (f"package: name='{host.PACKAGE}' versionCode='{code}'\n"
+                    "native-code: 'arm64-v8a'\nsdkVersion:'24'\n")
+
+        arguments = ['preview', '--origin', ORIGIN, '--signer-sha256', SIGN,
+                     'attest', '--apk', 'candidate.apk', '--installed-apk', 'installed.apk',
+                     '--android-build-tools', 'tools']
+        out = StringIO()
+        with patch('sys.argv', arguments), redirect_stdout(out), \
+                patch.object(host.subprocess, 'check_output', side_effect=inspect) as invoked:
+            host.main()
+        self.assertEqual(invoked.call_count, 4)
+        self.assertEqual(json.loads(out.getvalue()), {
+            'package': host.PACKAGE, 'installed_code': 582001, 'candidate_code': 582002,
+            'scope': 'local_package_metadata_only', 'device_verified': False,
+        })
+
     def test_registered_prepare_requires_ready_provider_and_pinned_signer(self):
         import json
 

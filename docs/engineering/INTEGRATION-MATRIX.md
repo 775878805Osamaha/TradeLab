@@ -33,3 +33,13 @@ cTrader|mock gateway|protected preview and S20
 P06-21 · Flutter now checks entry, exit, commissions and all marks for both engines on the exact 11 synthetic paths. Arabic dark and English light screenshots for two gap types. 0.2 ETH limit gross 0.40000 + fees saved 0.00004 = 0.40004 USDT. Stop-limit 0.20000 + 0.00002 = 0.20002. No inference about live execution.
 
 P06-22 · Archived research only. BTCUSDT Spot 3m ends 2025-01-25 19:12 UTC exclusive. Higher timeframes 15m, 30m and 1h each end at 19:00 UTC. Reject missing or stale buckets and scope changes. No live signal.
+
+### 6af49ffd Linux evidence
+
+- P06-16,17 · SQLite and Flutter in ar/en. Stale completion during resumed offline valuation cannot restore previous equity. Previous answer cleared, no journal mutation. Manual refresh still works. Partial closure, halt and break-even remain part of the same journey. No real orders.
+- P06-13,22 · Local assistant and dashboard share archived evidence checks. 8928 training bars + 3 embargo + 2973 validation bars. Separate synthetic conditional model fixture rejected GARCH and GJR-GARCH as unstable. Do not transfer those statuses to the January dataset.
+- P06-12 · Opt-in IPC including repair passed. No native phone timing.
+- P06-08 · Current source allows 14 selectable indicator IDs × 6 price sources. These 84 possible settings are not 84 independent numerical certifications.
+- P06-25 · Mock App Link, ABI and applied package gates only. Real consent and phone still blocked.
+
+P06-08 · 84 local Pine catalog routing pairs compared to independently reprojected closes over 96 synthetic bars, with 53-bar prefix parity. Includes multiline MACD catalog parsing. This checks routing and causality, not independent formula parity.

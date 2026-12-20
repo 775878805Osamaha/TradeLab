@@ -3,3 +3,9 @@
 EP39 BLOCKED. Target com.tradelab.integratedpreview.ctrader Galaxy S20 Android 13 ARM64. Verify generated variant, installed versionCode and certificate, data-preserving update and device performance. No APK approval.
 
 Source checks: flutter_app/tool/engineering_preview/preview_ctrader_android.py sets the integrated .ctrader ID. The no-APK ABI artifact uses com.tradelab.engineeringpreview34 before transformation. build-engineering-preview-37.yml uses 0.57.0 and 570000 + run number plus 2000 ARM64 offset. Older build-tradelab-integrated-preview.yml targets a different package. Neither proves the installed EP38 version or certificate. Do not reuse old build triggers. Preserve existing signing, data and package.
+
+### EP38 floor established 2026-12-21
+
+Final request 2dd89f5b95b9b381bb607f68bd9d80b01e027ef0, [run 4](https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235) arm64-profile passed signing and packaging. Run 3 was delivery smoke only. [Workflow](https://github.com/775878805Osamaha/TradeLab/blob/2dd89f5b95b9b381bb607f68bd9d80b01e027ef0/.github/workflows/build-engineering-preview-38.yml) fixes Flutter 580001 plus ARM64 2000 = 582001, version 0.58.0. This supersedes preliminary EP37 assumptions. The actual device remains unobserved.
+
+The existing offline attest command now accepts --installed-apk alongside --apk. It checks two local reports against the same expected public signer and package, refuses non-ARM64, debug or ambiguous badging and requires candidate code > max(582001, installed code). Synthetic metadata tests only. Use owner-authorized copies after build approval. Never publish packages or signing inputs in this ledger. Still require device update and migration tests without uninstall.

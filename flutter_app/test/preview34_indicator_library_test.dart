@@ -201,7 +201,12 @@ void main() {
       await tap('preview34-indicator-add');
       expect(find.text('Out of range'), findsOneWidget);
       await tester.enterText(input, '١٣');
-      await tap('preview34-indicator-add');
+      if (commit) {
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+      } else {
+        await tap('preview34-indicator-add');
+      }
       expect(find.text('Hidden · Length: 13'), findsOneWidget);
       expect(initial.scripts.first.inputs['Length'], 20);
       await tap(commit
@@ -547,6 +552,36 @@ void main() {
     });
   }
 
+  testWidgets('MACD keyboard stays on invalid input then advances in order',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SingleChildScrollView(
+        child: Preview34IndicatorLibrary(workspace: PineWorkspaceSnapshot([])),
+      )),
+    ));
+    await tester.enterText(find.byType(TextField), 'MACD');
+    await tester.pumpAndSettle();
+    final macd = keyed('preview34-indicator-macd');
+    await tester.ensureVisible(macd);
+    await tester.pumpAndSettle();
+    await tester.tap(macd);
+    await tester.pumpAndSettle();
+    final fast = keyed('preview34-indicator-input-Fast');
+    final slow = keyed('preview34-indicator-input-Slow');
+    await tester.enterText(fast, '٠');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(fast).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<TextField>(fast).decoration!.errorText, isNotNull);
+    await tester.enterText(fast, '١٢');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(slow).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<TextField>(fast).decoration!.errorText, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('search, favorite filter, and validated chart settings',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -577,8 +612,14 @@ void main() {
     await tester.tap(find.text('HL2'));
     await tester.pumpAndSettle();
     expect(find.descendant(of: source, matching: find.text('HL2')), findsOneWidget);
+    final formula = tester.widget<Text>(keyed('indicator-source-formula'));
+    expect(formula.data, 'HL2 = (H + L) / 2');
+    expect(formula.textDirection, TextDirection.ltr);
+    await tester.ensureVisible(keyed('preview34-indicator-reset'));
+    await tester.pumpAndSettle();
     await tester.tap(keyed('preview34-indicator-reset'));
     await tester.pumpAndSettle();
+    expect(keyed('indicator-source-formula'), findsNothing);
     expect(find.descendant(of: source, matching: find.text('CLOSE')), findsOneWidget);
     await tester.enterText(length, '0');
     await tester.tap(keyed('preview34-indicator-add'));

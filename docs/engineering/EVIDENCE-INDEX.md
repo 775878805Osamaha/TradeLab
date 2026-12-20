@@ -13,3 +13,11 @@ Verified historical artifacts by SHA-256 then ZIP CRC and byte comparison. bd8aa
 [phase05c-quant-journey-Linux](https://github.com/775878805Osamaha/TradeLab/actions/runs/50684109450/artifacts/17389023118) · sha256:d24fea346646e30290ec84d2e3832efceb79ae38749956a669c4ffdcec9556ca · expires 2027-03-20T21:45:29Z.
 
 [quant-lab-synthetic-linux-50687823743](https://github.com/775878805Osamaha/TradeLab/actions/runs/50687823743/artifacts/17390578982) · sha256:e2d6e74eb88bb4246a12bb42f3161917f74bf202cf0fef054ca92260ab07bcdf · expires 2027-01-03T22:22:54Z.
+
+### 6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460 · Linux synthetic
+
+- [phase06-paper-Linux-fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335/artifacts/17391701737) · sha256:35abf7bc42e0b85876dfddf98785ff7952094918551ffbe2eee854e0cfefcebb · expires 2027-03-20T22:32:19Z
+- [phase06-linux-math](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335/artifacts/17391612116) · sha256:7624fc33d965d30dd7d01cc54fc8c4ed5b3d2894f26a4652051133dbfc811468 · expires 2027-03-20T22:32:19Z
+- [phase06-risk-fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335/artifacts/17391591980) · sha256:6bdfddbb977331a210967e06f3a3045e7afd393131f7cdcd8d0694ad371e0a79 · expires 2027-03-20T22:32:19Z
+
+CRC and archive digest verified. Includes ar-portfolio-resumed-offline.png, risk-dashboard-ar.png, trace-limit-ar.png, paper-ar.mp4 and assistant-ar.mp4 plus English counterparts.

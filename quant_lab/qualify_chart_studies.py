@@ -6,20 +6,26 @@ import sys
 from pathlib import Path
 from time import perf_counter
 
-import numpy as np
-import talib as ta
 from pine_runtime import Bar, PineRuntime
-from january_risk import development, PIN
 
 
-def run(key, bars, *, inputs=None, source="close"):
+def catalog_engine(key, *, inputs=None, source="close"):
     catalog = Path(__file__).resolve().parents[1]/"flutter_app/lib/engineering_preview/preview34_indicator_library.dart"
-    section = catalog.read_text().split("'"+key+"', '")[1].split("  Preview34Indicator(")[0].split("\n];")[0]
+    sections = re.split(r"Preview34Indicator\(\s*'", catalog.read_text())
+    matches = [s for s in sections if s.startswith(key + "',")]
+    if len(matches) != 1 or 'body: ' not in matches[0]:
+        raise ValueError("unknown or ambiguous catalog study")
+    section = matches[0].split("\n];")[0]
     body = "".join(ast.literal_eval(q) for q in re.findall(r"'[^']*'",section.split("body: ")[1]))
     if source not in ('close','open','high','low','hl2','hlc3'):
         raise ValueError("invalid chart source")
     body = re.sub(r"\bclose\b", source, body)
-    engine = PineRuntime('//@version=6\nindicator("Test", overlay=true)\n'+body, inputs=inputs)
+    return PineRuntime('//@version=6\nindicator("Test", overlay=true)\n'+body, inputs=inputs)
+
+
+def run(key, bars, *, inputs=None, source="close"):
+    import numpy as np
+    engine = catalog_engine(key, inputs=inputs, source=source)
     rows = []
     for i,b in enumerate(bars):
         if (i and b.time!=bars[i-1].close_time or b.volume is None or
@@ -32,6 +38,8 @@ def run(key, bars, *, inputs=None, source="close"):
 
 
 def qualify(bars):
+    import numpy as np
+    import talib as ta
     h,l,c,v = [np.array([getattr(b,key) for b in bars]) for key in ("high","low","close","volume")]
     r = ta.RSI(c,14)
     floor = ta.MIN(r,14)
@@ -65,6 +73,8 @@ def qualify(bars):
 
 
 if __name__ == "__main__":
+    from january_risk import development, PIN
+    import talib as ta
     bars = development(sys.argv[1])[:600]
     from dataclasses import replace
     for invalid in (bars[:2]+bars[3:6],[replace(bars[0],volume=None)]):

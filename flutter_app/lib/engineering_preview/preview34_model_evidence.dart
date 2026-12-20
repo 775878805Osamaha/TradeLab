@@ -72,7 +72,6 @@ class _ModelState extends State<_ModelPage> {
           key: const Key('model-split'), textDirection: TextDirection.ltr),
       const Divider(height: 24),
       Text(l('التذبذب بعد التدريب · أول تقدير','First post-training volatility'), style: title),
-      Text('${data["training_bars"]} / ${data["validation_bars"]} · ${l("تدريب / تحقق","train / validation")}'),
       _bar(l('خط الأساس','Baseline'), baseline, peak),
       for (final key in models.keys)
         if (models[key]['status'] == 'ok')
