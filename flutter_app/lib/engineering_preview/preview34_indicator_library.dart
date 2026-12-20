@@ -71,9 +71,7 @@ final class Preview34Indicator {
   String? get source => _source(body);
   String? get legacySource => _source(legacyBody);
 
-  bool get priceSelectable => const {
-    'ema','sma','wma','hma','bb','rsi','macd','stoch-rsi','kc','kcw',
-  }.contains(id);
+  bool get priceSelectable => _pricedStudies.contains(id);
 
   // Only a fixed, audited set of OHLC projections may replace close.
   String? pricedSource(StudyPrice price) {
@@ -359,6 +357,10 @@ const preview34Indicators = [
       body: 'anchor = timeframe.change("1D")\n'
           'plot(ta.vwap(hlc3, bar_index == 0 or anchor), "VWAP", color=color.blue)\n'),
 ];
+
+const _pricedStudies = {
+    'ema','sma','wma','hma','bb','rsi','macd','stoch-rsi','kc','kcw',
+  };
 
 /// Apply library settings only to an unchanged owned script. A concurrent
 /// rename or visibility toggle is independent; newer source/inputs win.

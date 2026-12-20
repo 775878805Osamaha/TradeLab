@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'preview34_execution_audit.dart';
 import 'preview34_ui.dart';
 import '../widgets/trade_design_system.dart';
 import 'preview34_quant_report_store.dart';
@@ -375,6 +376,7 @@ class _Preview34QuantWorkspaceScreenState
                 ? l('مكتب الأبحاث الكمية', 'AI Quant Desk')
                 : l('مختبر الأبحاث الكمية', 'Quant research lab'),
             actions: [
+              const ExecutionAuditButton(),
               if (!widget.embedded) PreviewAction(
                   key: const Key('preview-quant-back'),
                   label: l('رجوع', 'Back'),

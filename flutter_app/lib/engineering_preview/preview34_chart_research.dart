@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
+import 'preview34_execution_audit.dart';
 import 'preview34_indicator_studies.dart';
 import 'preview34_ui.dart';
 import '../paper/paper_desk_execution.dart' show PaperPortfolioSnapshot;
@@ -187,6 +188,7 @@ class _ResearchState extends State<ChartResearch> {
           ? const BackButton(key: Key('research-back')) : null,
       title: Text(t('مساعد الشارت', 'Chart assistant')),
       actions: [
+        if (!widget.replay) const ExecutionAuditButton(),
         if (!widget.replay && widget.readPortfolio != null)
           IconButton(key:const Key('research-portfolio'), tooltip:t('مخاطر المحفظة','Portfolio risk'),
             onPressed:_reading ? null : ()=>_readEvidence(portfolio:true),

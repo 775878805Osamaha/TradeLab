@@ -20,7 +20,8 @@ import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 class _Reports extends CachingAssetBundle {
   @override
   Future<ByteData> load(String key) async {
-    if (key == 'assets/research/january-risk.json' ||
+    if (key == 'assets/research/execution-audit.json' ||
+        key == 'assets/research/january-risk.json' ||
         key == 'assets/research/close-control.json') {
       return ByteData.sublistView(File(key).readAsBytesSync());
     }
@@ -93,6 +94,7 @@ void main() {
       expect(find.text('future answer'), findsNothing);
       expect(keyed('archived-risk'), findsNothing);
       expect(keyed('close-control'), findsNothing);
+      expect(keyed('execution-audit-open'),findsNothing);
     }
     await open(300000,true);
     expect(find.byType(TextField),findsOneWidget);
@@ -261,6 +263,19 @@ void main() {
         await tester.tapAt(tester.getTopLeft(plot)+const Offset(1,32));
         await tester.pumpAndSettle();
         expect(find.textContaining('01-01 01:00 UTC'), findsOneWidget);
+        await tester.tap(keyed('execution-audit-open'));
+        await tester.pumpAndSettle();
+        expect(find.text('896 / 896'),findsOneWidget);
+        await record(18);
+        await _capture(tester,'training-$lang');
+        await tester.tap(keyed('audit-tests'));
+        await record(24);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('4 / 11'),findsOneWidget);
+        expect(find.textContaining('Pine 93 / Nautilus 95.00'),findsNWidgets(2));
+        await _capture(tester,'differences-$lang');
+        await tester.tap(keyed('audit-close'));
+        await tester.pumpAndSettle();
         await record(9);
         expect(keyed('research-back'), findsOneWidget);
         await tester.tap(keyed('research-back'));

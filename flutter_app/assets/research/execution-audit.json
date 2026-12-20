@@ -1,0 +1,143 @@
+{
+  "training": {
+    "archive_sha256": "e7f2aaa5396a8062a57ab29ce9fab2d76b2c84ec58815d4ab7b3fe16f78c7118",
+    "train_start": "2025-01-01T00:00:00+00:00",
+    "train_end_exclusive": "2025-01-19T14:00:00+00:00",
+    "train_bars": 446,
+    "vectorbt_version": "1.2.2",
+    "screened_configurations": 896,
+    "comparison": {
+      "status_counts": {
+        "matched": 896
+      },
+      "family_status_counts": {
+        "sma_cross": {
+          "matched": 800
+        },
+        "time_series_momentum": {
+          "matched": 24
+        },
+        "donchian_breakout": {
+          "matched": 24
+        },
+        "mean_reversion": {
+          "matched": 24
+        },
+        "atr_range_expansion": {
+          "matched": 24
+        }
+      },
+      "matched_order_events": 25204,
+      "matched_equity_observations": 399616,
+      "profile": "prior_close_next_open_utc_daily_halt_offline_model",
+      "matched_daily_halts": 0,
+      "all_configurations_match": true
+    },
+    "model": {
+      "fees_plus_slippage_fraction_per_side": 0.0015,
+      "buy_allocation": 0.1,
+      "daily_halt_simulated": true,
+      "next_open": true,
+      "daily_halt_fraction": 0.04,
+      "daily_boundary": "UTC",
+      "operational_risk_gate": false,
+      "terminal_mark": "sell at final close if still signaled else sell at final open",
+      "long_only": true,
+      "fills_modeled": true
+    },
+    "stage": "offline_training_screen_only"
+  },
+  "synthetic": [
+    {
+      "kind": "market",
+      "qty": "0.2",
+      "ticks": 0,
+      "difference": null
+    },
+    {
+      "kind": "market",
+      "qty": "0.5",
+      "ticks": 0,
+      "difference": null
+    },
+    {
+      "kind": "limit",
+      "qty": "0.2",
+      "ticks": 0,
+      "difference": {
+        "bar": 2,
+        "fill": 0,
+        "field": "price",
+        "left": "93",
+        "right": "95.00"
+      }
+    },
+    {
+      "kind": "limit",
+      "qty": "0.5",
+      "ticks": 0,
+      "difference": {
+        "bar": 2,
+        "fill": 0,
+        "field": "price",
+        "left": "93",
+        "right": "95.00"
+      }
+    },
+    {
+      "kind": "stop",
+      "qty": "0.2",
+      "ticks": 0,
+      "difference": null
+    },
+    {
+      "kind": "stop",
+      "qty": "0.5",
+      "ticks": 0,
+      "difference": null
+    },
+    {
+      "kind": "stop_limit",
+      "qty": "0.2",
+      "ticks": 0,
+      "difference": {
+        "bar": 4,
+        "fill": 0,
+        "field": "price",
+        "left": "103",
+        "right": "104.00"
+      }
+    },
+    {
+      "kind": "stop_limit",
+      "qty": "0.5",
+      "ticks": 0,
+      "difference": {
+        "bar": 4,
+        "fill": 0,
+        "field": "price",
+        "left": "103",
+        "right": "104.00"
+      }
+    },
+    {
+      "kind": "cancel",
+      "qty": "0.2",
+      "ticks": 0,
+      "difference": null
+    },
+    {
+      "kind": "cancel",
+      "qty": "0.5",
+      "ticks": 0,
+      "difference": null
+    },
+    {
+      "kind": "market",
+      "qty": "0.5",
+      "ticks": 1,
+      "difference": null
+    }
+  ],
+  "nautilus": "1.231.0"
+}

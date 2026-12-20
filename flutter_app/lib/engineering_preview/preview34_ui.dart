@@ -613,6 +613,7 @@ Future<T?> showPreviewPanel<T>(
   Widget child, {
   bool compact = false,
   bool fitContent = false,
+  WidgetBuilder? headerAction,
   // Some transactional editors own their scroller so actions stay visible.
   bool bodyOwnsScroll = false,
   // Consumers that check route ownership can opt in to waiting until the
@@ -629,6 +630,7 @@ Future<T?> showPreviewPanel<T>(
     reducedMotion: reduced,
     compact: compact,
     fitContent: fitContent,
+    headerAction: headerAction,
     bodyOwnsScroll: bodyOwnsScroll,
   );
   final result = Navigator.of(context).push<T>(route);
@@ -647,9 +649,11 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
     required this.reducedMotion,
     required this.compact,
     required this.fitContent,
+    required this.headerAction,
     required this.bodyOwnsScroll,
   });
   final String title, barrier;
+  final WidgetBuilder? headerAction;
   final Widget child;
   final bool reducedMotion, compact, fitContent, bodyOwnsScroll;
 
@@ -773,6 +777,7 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
   Widget _header(BuildContext context) => PreviewChromeBar(
     title: title,
     actions: [
+      if (headerAction != null) headerAction!(context),
       PreviewAction(
         label: previewLabel(context, 'إغلاق', 'Close'),
         icon: Icons.close,

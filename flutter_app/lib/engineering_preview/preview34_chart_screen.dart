@@ -2938,14 +2938,6 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       Builder(
         builder: (panel) => Column(
           children: [
-            if (!appearanceOnly && _researchAvailable)
-              ListTile(
-                key: const Key('chart-workspace'),
-                leading: const Icon(Icons.dashboard_customize_outlined),
-                title: Text(previewLabel(panel,'مساحة العمل','Workspace')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.pop(panel, 'workspace'),
-              ),
             _ChartActionsSection(
               key: const Key('preview34-chart-display-section'),
               label: appearanceOnly
@@ -3091,6 +3083,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             ],
           ],
         ),
+      ),
+      headerAction: appearanceOnly || !_researchAvailable ? null : (panel) => IconButton(
+        key: const Key('chart-workspace'),
+        tooltip: previewLabel(panel,'مساحة العمل','Workspace'),
+        icon: const Icon(Icons.dashboard_customize_outlined),
+        onPressed: () => Navigator.pop(panel, 'workspace'),
       ),
       fitContent: true,
     );
