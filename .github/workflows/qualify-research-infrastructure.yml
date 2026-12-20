@@ -1,0 +1,46 @@
+name: Qualify research infrastructure (no APK)
+on:
+  push:
+    branches:
+      - work/phase05d-infrastructure
+      - integration/ai-quant-lab
+    paths:
+      - 'quant_lab/**'
+      - '.github/workflows/qualify-research-infrastructure.yml'
+permissions:
+  contents: read
+jobs:
+  duckdb-and-scheduler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: quant_lab
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned offline research engines
+        run: |
+          python -m pip install -r quant_lab/requirements-warehouse.txt -r quant_lab/requirements-scheduler.txt
+          python -m pip check
+          python -c 'import duckdb, apscheduler; from importlib.metadata import version; print("DuckDB", version("duckdb"), "APScheduler", version("APScheduler"))'
+      - name: Require actual Parquet and durable scheduling tests, with no skips
+        run: |
+          python - <<'PY'
+          import unittest
+          from test_warehouse import WarehouseTests
+          from test_scheduler import SchedulerTests
+
+          loader = unittest.defaultTestLoader
+          suites = [loader.loadTestsFromTestCase(case)
+                    for case in (WarehouseTests, SchedulerTests)]
+          if any(suite.countTestCases() < 1 for suite in suites):
+              raise SystemExit("Required engine suite is empty")
+          outcome = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(suites))
+          if not outcome.wasSuccessful() or outcome.skipped:
+              raise SystemExit("Required engine suite failed or skipped")
+          PY
