@@ -1,0 +1,474 @@
+[
+  {
+    "id": "P06-01",
+    "system": "Chart",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "Replay fence and persisted multi-pane changes"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "Replay fence and persisted multi-pane changes",
+    "remaining": "Replay fence and persisted multi-pane changes"
+  },
+  {
+    "id": "P06-02",
+    "system": "Watchlist",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "stale quotes and restoration"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "stale quotes and restoration",
+    "remaining": "stale quotes and restoration"
+  },
+  {
+    "id": "P06-03",
+    "system": "Markets",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "disconnect recovery"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "disconnect recovery",
+    "remaining": "disconnect recovery"
+  },
+  {
+    "id": "P06-04",
+    "system": "Scanner",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "live coverage"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "live coverage",
+    "remaining": "live coverage"
+  },
+  {
+    "id": "P06-05",
+    "system": "Symbol details",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "refresh across symbol switch"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "refresh across symbol switch",
+    "remaining": "refresh across symbol switch"
+  },
+  {
+    "id": "P06-06",
+    "system": "Drawing toolbar",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "touch constraints"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "touch constraints",
+    "remaining": "touch constraints"
+  },
+  {
+    "id": "P06-07",
+    "system": "Object tree",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "layer restore"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "layer restore",
+    "remaining": "layer restore"
+  },
+  {
+    "id": "P06-08",
+    "system": "Indicator library",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "all sources and persistence"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "all sources and persistence",
+    "remaining": "all sources and persistence"
+  },
+  {
+    "id": "P06-09",
+    "system": "Pine editor",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "v5/v6 coverage"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "v5/v6 coverage",
+    "remaining": "v5/v6 coverage"
+  },
+  {
+    "id": "P06-10",
+    "system": "Strategy tester",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "cross-engine fills"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "cross-engine fills",
+    "remaining": "cross-engine fills"
+  },
+  {
+    "id": "P06-11",
+    "system": "Deep backtest",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "long lifecycle"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "long lifecycle",
+    "remaining": "long lifecycle"
+  },
+  {
+    "id": "P06-12",
+    "system": "Deep Replay",
+    "priority": 1,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "S20 recovery"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "S20 recovery",
+    "remaining": "S20 recovery"
+  },
+  {
+    "id": "P06-13",
+    "system": "Assistant",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "conversation restore, model budgets"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "conversation restore, model budgets",
+    "remaining": "conversation restore, model budgets"
+  },
+  {
+    "id": "P06-14",
+    "system": "Quant Lab",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "full configuration roundtrip"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "full configuration roundtrip",
+    "remaining": "full configuration roundtrip"
+  },
+  {
+    "id": "P06-15",
+    "system": "Agent desk",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "seven and ten agent evidence freshness"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "seven and ten agent evidence freshness",
+    "remaining": "seven and ten agent evidence freshness"
+  },
+  {
+    "id": "P06-16",
+    "system": "Portfolio",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "exposure and correlation"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "exposure and correlation",
+    "remaining": "exposure and correlation"
+  },
+  {
+    "id": "P06-17",
+    "system": "Paper",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "partial fills and reconnection"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "partial fills and reconnection",
+    "remaining": "partial fills and reconnection"
+  },
+  {
+    "id": "P06-18",
+    "system": "Risk",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "daily and kill switch lifecycle"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "daily and kill switch lifecycle",
+    "remaining": "daily and kill switch lifecycle"
+  },
+  {
+    "id": "P06-19",
+    "system": "Analytics",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "export and reopen"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "export and reopen",
+    "remaining": "export and reopen"
+  },
+  {
+    "id": "P06-20",
+    "system": "History manager",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "resume interrupted import"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "resume interrupted import",
+    "remaining": "resume interrupted import"
+  },
+  {
+    "id": "P06-21",
+    "system": "Engine comparison",
+    "priority": 1,
+    "status": "IN_PROGRESS",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "verify fees and event balances in UI"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "verify fees and event balances in UI",
+    "remaining": "verify fees and event balances in UI"
+  },
+  {
+    "id": "P06-22",
+    "system": "Regimes",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "causal cutoffs"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "causal cutoffs",
+    "remaining": "causal cutoffs"
+  },
+  {
+    "id": "P06-23",
+    "system": "Model manager",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "timeouts and budgets"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "timeouts and budgets",
+    "remaining": "timeouts and budgets"
+  },
+  {
+    "id": "P06-24",
+    "system": "On-chain",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "public provenance"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "public provenance",
+    "remaining": "public provenance"
+  },
+  {
+    "id": "P06-25",
+    "system": "cTrader",
+    "priority": 1,
+    "status": "BLOCKED",
+    "dependencies": [
+      "Owner Preview setup"
+    ],
+    "files": [],
+    "commits": [],
+    "required": [
+      "protected preview and S20"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "protected preview and S20",
+    "remaining": "protected preview and S20"
+  },
+  {
+    "id": "P06-AHV10",
+    "system": "AHV10",
+    "priority": 1,
+    "status": "BLOCKED",
+    "dependencies": [
+      "Original Pine"
+    ],
+    "files": [],
+    "commits": [],
+    "required": [
+      "SHA-256 match"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "Exact source before 3m study",
+    "remaining": "BLOCKED_SOURCE_MISSING"
+  }
+]
