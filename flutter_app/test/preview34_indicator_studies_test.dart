@@ -376,7 +376,7 @@ void main() {
     final expected = preview34Indicators.where((item) => item.panelOnly);
     expect(expected.map((item) => item.id), unorderedEquals([
       'kcw', 'rsi', 'cci', 'wpr', 'tsi', 'macd', 'adx', 'dmi', 'atr',
-      'stochastic', 'volume', 'rvol', 'stoch-rsi', 'mfi',
+      'stochastic', 'volume', 'rvol', 'stoch-rsi', 'mfi', 'roc',
     ]));
     for (final item in expected) {
       // A linear rise gives a zero RSI range. The last downtick makes
@@ -406,6 +406,10 @@ void main() {
       final last = result.rows.last.values.first;
       // Same admitted linear OHLC sequence used for unrelated studies.
       switch (item.id) {
+        case 'roc':
+          expect(result.rows[13].values.single, isNull);
+          expect(result.rows[14].values.single, closeTo(1400 / 101, 1e-10));
+          expect(last, closeTo(1400 / 166, 1e-10));
         case 'stoch-rsi':
           expect(result.rows[78].values.single, isNull);
           expect(last, closeTo(0, 1e-10));
