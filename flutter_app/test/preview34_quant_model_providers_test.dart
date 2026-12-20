@@ -97,6 +97,72 @@ void main() {
     expect(find.textContaining('Request limit: 0 tokens'), findsNothing);
     expect(find.textContaining('no authorization changed'), findsOneWidget);
   });
+  test('draft codec never turns a token plan into authority', () {
+    final reply = <String, dynamic>{
+      'schema': 'tradelab.quant.local-provider-draft.v1',
+      'provider': 'ollama',
+      'model': 'local-test:1',
+      'role': 'SCOUT',
+      'planned_tokens': 256,
+      'revision': 1,
+      'inference_allowed': false,
+      'request_token_limit': 0,
+    };
+    expect(QuantProviderDraft.decode(reply).plannedTokens, 256);
+    for (final bad in [
+      {'inference_allowed': true},
+      {'request_token_limit': 256},
+      {'role': 'RISK'},
+      {'provider': 'openai'},
+      {'model': 'bad model name'},
+      {'revision': 0},
+    ]) {
+      expect(
+        () => QuantProviderDraft.decode({...reply, ...bad}),
+        throwsFormatException,
+      );
+    }
+  });
+
+  testWidgets('loads the durable advisory plan without running a model', (
+    tester,
+  ) async {
+    final observed = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Preview34QuantModelProviderScreen(
+          checkLocal: () async => throw StateError('no model probe requested'),
+          requestDraft: (op, args) async {
+            observed.add(op);
+            expect(args, isEmpty);
+            return QuantProviderDraft.decode({
+              'schema': 'tradelab.quant.local-provider-draft.v1',
+              'provider': 'ollama',
+              'model': 'local-test:1',
+              'role': 'SHILL',
+              'planned_tokens': 128,
+              'revision': 4,
+              'inference_allowed': false,
+              'request_token_limit': 0,
+            });
+          },
+        ),
+      ),
+    );
+    final check = find.byKey(const ValueKey('quant-provider-draft-read'));
+    await tester.scrollUntilVisible(check, 240);
+    await tester.ensureVisible(check);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(observed, ['provider_draft_read']);
+    expect(find.textContaining('local-test:1'), findsOneWidget);
+    expect(find.text('Execution limit: 0 tokens'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('quant-provider-draft-save')),
+      findsNothing,
+    );
+  });
+
   final visual = Platform.environment['TRADELAB_PROVIDER_RENDER'];
   if (visual != null) {
     for (final language in ['ar', 'en']) {

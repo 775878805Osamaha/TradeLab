@@ -9,6 +9,7 @@ import '../widgets/trade_design_system.dart';
 import 'preview34_closed_candles.dart';
 import 'preview34_quant_research_transport.dart';
 import 'preview34_quant_cash_comparison.dart';
+import 'preview34_quant_session_review.dart';
 import 'preview34_ui.dart';
 import 'preview_deep_backtest.dart';
 
@@ -265,8 +266,6 @@ class _AgentRunState extends State<Preview34QuantAgentRun>
         if (entry is Map<String, dynamic> && _roles.contains(entry['alias']))
           entry['alias'] as String: entry,
     };
-    final chief = roles['chief'];
-    final conflicts = _map(chief?['details'])?['conflicts'];
     final analytics = _map(_job?['analytics']);
     final forward = analytics?['authoritative_execution'] == false
         ? (analytics?['forward'] as List?)
@@ -373,6 +372,12 @@ class _AgentRunState extends State<Preview34QuantAgentRun>
                   ],
                 )),
             const SizedBox(height: 12),
+            Preview34QuantSessionReview(
+              roles: roles,
+              contextReceipt: _map(session?['context']),
+              backtest: pine,
+            ),
+            const SizedBox(height: 12),
             PreviewHeading(
                 title: l('نتائج الأدوار والأدلة', 'Roles and evidence'),
                 subtitle: '${roles.length}/10'),
@@ -423,21 +428,6 @@ class _AgentRunState extends State<Preview34QuantAgentRun>
                             fitContent: true));
                       },
               ),
-            if (chief != null) ...[
-              const SizedBox(height: 12),
-              WorkbenchSurface(
-                  child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  PreviewHeading(title: l('نتيجة المناظرة', 'Debate outcome')),
-                  Text(conflicts is List && conflicts.isNotEmpty
-                      ? l('رشّح SNIPER الفرضية؛ رفض RISK التنفيذ. البحث فقط.',
-                          'SNIPER nominated the hypothesis; RISK vetoed execution. Research only.')
-                      : l('لم يُسجّل تعارض؛ لم يُمنح أي إذن بالتنفيذ.',
-                          'No conflict recorded; no execution authority issued.')),
-                ],
-              )),
-            ],
             if (pine != null) ...[
               const SizedBox(height: 12),
               WorkbenchSurface(

@@ -394,6 +394,8 @@ class _Preview34QuantWorkspaceScreenState
               key: const Key('preview-quant-scroll'),
               padding: const EdgeInsets.all(12),
               children: [
+                _researchOverview(context, entries.length),
+                const SizedBox(height: 12),
                 if (widget.launcher != null && widget.researchCurrent != null) ...[
                   _researchLaunch(context),
                   const SizedBox(height: 12),
@@ -402,9 +404,9 @@ class _Preview34QuantWorkspaceScreenState
                   WorkbenchSurface(
                     child: PreviewRow(
                       key: const Key('quant-open-local-agent-research'),
-                      title: l('تشغيل الوكلاء من الأرشيف', 'Run agents from archive'),
-                      subtitle: l('اختر نطاقًا واستراتيجية Pine محفوظة.',
-                          'Choose a range and saved Pine strategy.'),
+                      title: l('مختبر الوكلاء والأرشيف', 'Agent lab & archive'),
+                      subtitle: l('تغطية البيانات، الاستراتيجيات، الجلسات والتقارير المحفوظة.',
+                          'Data coverage, strategies, sessions and saved reports.'),
                       onTap: () {
                         final capture = widget.researchCurrent;
                         final current =
@@ -490,8 +492,6 @@ class _Preview34QuantWorkspaceScreenState
                     )),
                   ),
                 ),
-                const SizedBox(height: 12),
-                _researchOverview(context, entries.length),
                 const SizedBox(height: 12),
                 Text(l('سجل أبحاث هذه الجلسة', 'Research in this session'),
                     style: TextStyle(

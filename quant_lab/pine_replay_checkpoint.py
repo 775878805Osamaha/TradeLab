@@ -19,7 +19,7 @@ from pine_mtf import IncrementalFixedFeed, TimedValue
 from pine_replay_checkpoint_codec import CheckpointError, check_cancelled, decode_graph, encode_graph
 from pine_runtime import (PineRuntime, StrategyStepReceipt, TickOutput, requested_tuple_arity,
                           timeframe_seconds, valid_requested_tuple)
-from pine_runtime import requested_worker_program
+from pine_runtime import number, requested_worker_program
 from pine_series_ops import lagged_expression
 from pine_session_feed import ObservedTimeframeFeed
 
@@ -94,7 +94,10 @@ def _snapshot_dynamic(runtime):
             runtime._last_request_asof is not None or runtime.count < 0 or
             runtime.broker is not None and runtime.broker._active):
         raise CheckpointError("this runtime is not a supported closed causal checkpoint")
-    return {k: getattr(runtime, k) for k in _DYNAMIC}
+    state={k: getattr(runtime, k) for k in _DYNAMIC}
+    if runtime._daily_open_witness is not None:
+        state["_daily_open_witness"]=runtime._daily_open_witness
+    return state
 
 
 def _locate_probe(program, coordinates):
@@ -184,7 +187,7 @@ def capture(cursor, engines, rows, *, cancelled=None, binary_encoder=None):
 
 
 def _apply(runtime, state, *, cursor, last_close, viewport=None, route=None):
-    if (type(state) is not dict or set(state) != _DYNAMIC_KEYS or
+    if (type(state) is not dict or set(state)-{"_daily_open_witness"} != _DYNAMIC_KEYS or
             type(state["count"]) is not int or state["count"] != cursor or state["last_close"] != last_close or
             type(state["chart_meta"]) is not dict or
             state["chart_meta"].get("chart.right_visible_bar_time") != viewport or
@@ -206,7 +209,18 @@ def _apply(runtime, state, *, cursor, last_close, viewport=None, route=None):
             state["broker"] is not None and
             (state["broker"]._active or state["broker"].config != runtime.broker.config)):
         raise CheckpointError("durable checkpoint broker policy changed")
+    witness=state.get("_daily_open_witness")
+    if "_daily_open_witness" in state:
+        if (not runtime._observes_daily_open or runtime._probe is not None or
+                runtime.observed_chart or meta.get("chart.is_standard") is not True or
+                meta.get("syminfo.timezone")!="UTC" or
+                type(witness) is not tuple or len(witness)!=2 or
+                type(witness[0]) is not int or witness[0]<0 or witness[0]%86400000 or
+                not number(witness[1]) or type(last_close) is not int or
+                not witness[0]<last_close<=witness[0]+86400000):
+            raise CheckpointError("invalid witnessed daily open")
     runtime.__dict__.update(state)
+    runtime._daily_open_witness=witness
 
 
 def _restore_calculated(runtime, items, *, context=None, cancelled=None):

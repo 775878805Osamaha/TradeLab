@@ -172,6 +172,37 @@ class CashBridge(unittest.TestCase):
         with bridge.prepared(root, provider, classification) as owner:
             self.assertEqual(complete, owner.submit("cash_read", {"intent":job}))
             self.assertEqual(complete, owner.submit("cash_start", {"intent":job}))
+            with self.assertRaisesRegex(bridge.BridgeError, "invalid_request"):
+                owner.submit("cash_performance", {"intent": job, "arm": "zero"})
+        with bridge.prepared(root, provider, classification, host_performance=True) as owner:
+            digest = complete["cash_comparison"]["forward"][0]["ledger_sha256"]
+            for bad in ({"intent": job, "arm": "unknown"},
+                        {"intent": job, "arm": "zero", "path": "file"}):
+                with self.assertRaisesRegex(bridge.BridgeError, "invalid_request"):
+                    owner.submit("cash_performance", bad)
+            request = {"intent": job, "arm": "zero"}
+            first = owner.submit("cash_performance", request)
+            self.assertEqual(first, owner.submit("cash_performance", request))
+            self.assertEqual(first["ledger_sha256"], digest)
+            self.assertEqual(first["experiment_sha256"],
+                             complete["cash_comparison"]["experiment_sha256"])
+            self.assertEqual(first["intent"], job)
+            self.assertTrue(first["host_only"])
+            self.assertTrue(all(first[key] is False for key in cash.FLAGS))
+            try:
+                installed = version("QuantStats") == "0.0.86"
+            except PackageNotFoundError:
+                installed = False
+            if installed:
+                self.assertIn(first["status"], ("verified", "mismatch"))
+                self.assertEqual(first["source_sha256"], digest)
+                self.assertEqual(first["bars"], complete["cash_comparison"]["forward"][0]["bars"])
+                self.assertEqual(first["parity"]["max_drawdown"]["status"], "match")
+            else:
+                self.assertEqual(first["status"], "unavailable")
+                self.assertNotIn("metrics", first)
+            self.assertEqual(complete, owner.submit("cash_read", {"intent": job}))
+            self.assertEqual(previous, owner.submit("read", {"intent": job}))
 
 
 class PublicTape(unittest.TestCase):

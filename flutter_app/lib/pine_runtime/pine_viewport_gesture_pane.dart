@@ -16,6 +16,8 @@ import '../engineering_preview/preview34_glyph.dart';
 import '../engineering_preview/preview34_ui.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/drawing_anchor_step.dart';
+import '../chart/drawing_tools_sheet.dart'
+    show DrawingCatalogKind, DrawingToolGlyphPainter;
 import '../data/tradelab_data.dart';
 import 'pine_inspection_description.dart';
 import 'pine_viewport_witness_chrome.dart';

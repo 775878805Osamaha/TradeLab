@@ -47,6 +47,7 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
   _Archive? _archive;
   List<_SavedResearch> _saved = const [];
   bool _loading = false;
+  bool _catalogued = false;
   String? _problem;
   bool get _active => mounted && widget.current();
 
@@ -95,8 +96,10 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
       final worker = await PreviewQuantResearchTransport.launch();
       try {
         final scripts = workspace.scripts
-            .where((script) =>
-                script.kind == PineLaneKind.strategy && script.inputs.isEmpty)
+            .where(
+              (script) =>
+                  script.kind == PineLaneKind.strategy && script.inputs.isEmpty,
+            )
             .toList();
         final bySource = {
           for (final script in scripts)
@@ -119,16 +122,23 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
         }
         if (!current()) return;
         setState(() {
-          _strategy = null;
+          _catalogued = true;
+          final selected = _strategy?.id;
+          final sameArchive = _archive?.hash == archive?.hash;
+          _strategy = scripts
+              .where((script) => script.id == selected)
+              .firstOrNull;
           _strategies = scripts;
           _archive = archive;
           _problem = issue;
           _saved = saved;
-          if (archive != null) {
-            final back = archive.end
-                .subtract(Duration(milliseconds: 2400 * archive.frame));
-            _start.text =
-                _utc(back.isAfter(archive.start) ? back : archive.start);
+          if (archive != null && !sameArchive) {
+            final back = archive.end.subtract(
+              Duration(milliseconds: 2400 * archive.frame),
+            );
+            _start.text = _utc(
+              back.isAfter(archive.start) ? back : archive.start,
+            );
             _end.text = _utc(archive.end);
           }
         });
@@ -138,8 +148,9 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
     } on Object catch (error) {
       if (current())
         setState(
-          () => _problem =
-              error is PreviewQuantResearchError ? error.code : 'unavailable',
+          () => _problem = error is PreviewQuantResearchError
+              ? error.code
+              : 'unavailable',
         );
     } finally {
       if (mounted) {
@@ -155,7 +166,10 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
     if (!_active || _loading || _openingArchive) return;
     setState(() => _openingArchive = true);
     try {
-      final recheck = await showPreviewResearchArchive(context, _archiveImporter);
+      final recheck = await showPreviewResearchArchive(
+        context,
+        _archiveImporter,
+      );
       if (recheck && _active) await _load();
     } finally {
       if (mounted) setState(() => _openingArchive = false);
@@ -174,9 +188,126 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
         start.isBefore(archive.start) ||
         end.isAfter(archive.end) ||
         start.millisecondsSinceEpoch % archive.frame != 0 ||
-        end.millisecondsSinceEpoch % archive.frame != 0) return null;
+        end.millisecondsSinceEpoch % archive.frame != 0)
+      return null;
     final count = end.difference(start).inMilliseconds ~/ archive.frame;
     return count >= 400 && count <= 2400 ? (start: start, end: end) : null;
+  }
+
+  Future<void> _reviewRun(
+    PineWorkspaceScript script,
+    _Archive archive,
+    PreviewDeepWindow window, {
+    String? intent,
+  }) async {
+    final current = _captureOperation();
+    if (!current()) return;
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Preview34QuantAgentRun(
+          script: script,
+          savedIntent: intent,
+          window: window,
+          archiveHash: archive.hash,
+          symbol: archive.symbol,
+          interval: archive.interval,
+          current: current,
+        ),
+      ),
+    );
+    if (_active) await _load();
+  }
+
+  Widget _overview(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final ready = _catalogued;
+    final counts = _saved.fold(<String, int>{}, (counts, run) {
+      counts.update(run.state, (n) => n + 1, ifAbsent: () => 1);
+      return counts;
+    });
+    final active = (counts['running'] ?? 0) + (counts['queued'] ?? 0);
+    final empty = l('غير متاح', 'Unavailable');
+    final archive = _archive;
+    Widget metric(String title, String data) => SizedBox(
+      width: 130,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.bodySmall),
+          Text(data, style: Theme.of(context).textTheme.titleLarge),
+        ],
+      ),
+    );
+    return WorkbenchSurface(
+      key: const Key('quant-local-runtime-overview'),
+      highlight: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PreviewHeading(
+            title: l('لوحة البحث المحلي', 'Local research dashboard'),
+            subtitle: l(
+              'استراتيجيات وسجل عامل البحث على هذا الجهاز',
+              'Strategies and worker journal on this device',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              metric(
+                l('استراتيجيات مؤهلة', 'Eligible strategies'),
+                ready ? '${_strategies.length}' : empty,
+              ),
+              metric(
+                l('جلسات نشطة', 'Active sessions'),
+                ready ? '$active' : empty,
+              ),
+              metric(
+                l('تقارير مكتملة', 'Completed reports'),
+                ready ? '${counts['complete'] ?? 0}' : empty,
+              ),
+              metric(
+                l('جلسات متوقفة', 'Paused sessions'),
+                ready ? '${counts['paused'] ?? 0}' : empty,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          PreviewRow(
+            title: l('مصدر البيانات', 'Data source'),
+            subtitle: archive == null
+                ? l(
+                    'لم يُعتمد أرشيف في الفحص الحالي',
+                    'No archive admitted in current check',
+                  )
+                : '${archive.symbol} · ${archive.interval} · Binance Spot',
+          ),
+          if (_loading) const LinearProgressIndicator(),
+          PreviewAction(
+            key: const Key('quant-local-refresh-dashboard'),
+            label: l('حدّث سجل البحث', 'Refresh research journal'),
+            icon: Icons.refresh,
+            showLabel: true,
+            onPressed: _active && !_loading ? () => unawaited(_load()) : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _savedState(BuildContext context, String state) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return switch (state) {
+      'queued' => l('في الانتظار', 'Queued'),
+      'running' => l('قيد التنفيذ', 'Running'),
+      'paused' => l('متوقفة مؤقتًا', 'Paused'),
+      'complete' => l('مكتملة', 'Complete'),
+      'failed' => l('لم تنجح', 'Failed'),
+      _ => l('محجوبة', 'Blocked'),
+    };
   }
 
   @override
@@ -215,29 +346,34 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
                 key: const Key('quant-app-research-setup'),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_loading) const LinearProgressIndicator(),
+                  _overview(context),
+                  const SizedBox(height: 12),
                   if (_problem != null) ...[
                     Text(switch (_problem) {
                       'runtime_unqualified' => l(
-                          'محرك البحث الأصلي غير مؤهّل في هذه النسخة.',
-                          'Native research is not qualified in this build.',
-                        ),
+                        'محرك البحث الأصلي غير مؤهّل في هذه النسخة.',
+                        'Native research is not qualified in this build.',
+                      ),
                       'archive_not_admitted' => l(
-                          'لا يوجد أرشيف تاريخي معتمد للبحث على هذا الجهاز.',
-                          'No admitted research archive is available on this device.',
-                        ),
+                        'لا يوجد أرشيف تاريخي معتمد للبحث على هذا الجهاز.',
+                        'No admitted research archive is available on this device.',
+                      ),
                       'worker_busy' => l(
-                          'عامل البحث مشغول. أغلق الجلسة الأخرى ثم أعد المحاولة.',
-                          'The worker is busy. Close the other session and retry.',
-                        ),
+                        'عامل البحث مشغول. أغلق الجلسة الأخرى ثم أعد المحاولة.',
+                        'The worker is busy. Close the other session and retry.',
+                      ),
                       _ => l(
-                          'تعذّر فتح الأرشيف المؤهّل أو مكتبة Pine المحلية.',
-                          'Could not open the admitted archive or the local Pine library.',
-                        ),
+                        'تعذّر فتح الأرشيف المؤهّل أو مكتبة Pine المحلية.',
+                        'Could not open the admitted archive or the local Pine library.',
+                      ),
                     }),
-                    if (_problem == 'archive_not_admitted' && Platform.isAndroid)
+                    if (_problem == 'archive_not_admitted' &&
+                        Platform.isAndroid)
                       PreviewAction(
-                        label: l('استيراد أرشيف موقّع', 'Import signed archive'),
+                        label: l(
+                          'استيراد أرشيف موقّع',
+                          'Import signed archive',
+                        ),
                         icon: Icons.file_open_outlined,
                         key: const ValueKey('quant-app-import-archive'),
                         showLabel: true,
@@ -258,30 +394,16 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
                         key: ValueKey('quant-saved-research-${run.intent}'),
                         title: run.script.title,
                         subtitle:
-                            '${run.archive.symbol} · ${run.archive.interval} · ${_utc(run.archive.start)}',
+                            '${_savedState(context, run.state)} · ${run.archive.symbol} · ${run.archive.interval} · ${_utc(run.archive.start)}',
                         trailing: const Icon(Icons.folder_open_outlined),
                         onTap: !_active || _loading
                             ? null
-                            : () {
-                                final current = _captureOperation();
-                                if (!current()) return;
-                                unawaited(Navigator.push<void>(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => Preview34QuantAgentRun(
-                                    script: run.script,
-                                    savedIntent: run.intent,
-                                    window: (
-                                      start: run.archive.start,
-                                      end: run.archive.end
-                                    ),
-                                    archiveHash: run.archive.hash,
-                                    symbol: run.archive.symbol,
-                                    interval: run.archive.interval,
-                                    current: current,
-                                  ),
-                                )));
-                              },
+                            : () => unawaited(
+                                _reviewRun(run.script, run.archive, (
+                                  start: run.archive.start,
+                                  end: run.archive.end,
+                                ), intent: run.intent),
+                              ),
                       ),
                     const SizedBox(height: 12),
                   ],
@@ -360,23 +482,8 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
                       selected: true,
                       onPressed: strategy == null || range == null || !_active
                           ? null
-                          : () {
-                            final current = _captureOperation();
-                            if (!current()) return;
-                            unawaited(Navigator.push<void>(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => Preview34QuantAgentRun(
-                                      script: strategy,
-                                      window: range,
-                                      archiveHash: archive.hash,
-                                      symbol: archive.symbol,
-                                      interval: archive.interval,
-                                      current: current,
-                                    ),
-                                  ),
-                                ));
-                          },
+                          : () =>
+                                unawaited(_reviewRun(strategy, archive, range)),
                     ),
                   ],
                 ],
@@ -444,23 +551,31 @@ final class _Archive {
 // A saved phase may be reopened after the archive is removed. Restarting an
 // incomplete phase still requires the worker to re-admit the original archive.
 final class _SavedResearch {
-  const _SavedResearch(this.intent, this.script, this.archive);
-  final String intent;
+  const _SavedResearch(this.intent, this.script, this.archive, this.state);
+  final String intent, state;
   final PineWorkspaceScript script;
   final _Archive archive;
 
   static _SavedResearch? decode(
-      Object? raw, Map<String, PineWorkspaceScript> scripts) {
+    Object? raw,
+    Map<String, PineWorkspaceScript> scripts,
+  ) {
     if (raw is! Map<String, dynamic> ||
-        !const ['queued', 'running', 'paused', 'complete', 'blocked', 'failed']
-            .contains(raw['state']) ||
+        !const [
+          'queued',
+          'running',
+          'paused',
+          'complete',
+          'blocked',
+          'failed',
+        ].contains(raw['state']) ||
         const [
           'qualification',
           'holdout_read',
           'risk_approval',
           'paper_eligible',
           'execution_allowed',
-          'live_order_authority'
+          'live_order_authority',
         ].any((key) => raw[key] != false)) {
       return null;
     }
@@ -471,21 +586,24 @@ final class _SavedResearch {
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(intent) ||
         scope is! Map<String, dynamic> ||
         scope['provider'] != 'binance' ||
-        scope['venue'] != 'spot') return null;
+        scope['venue'] != 'spot')
+      return null;
     try {
       return _SavedResearch(
-          intent,
-          script,
-          _Archive.decode({
-            'archive': {
-              'symbol': scope['symbol'],
-              'timeframe_ms': scope['timeframe_ms'],
-              'first_open_ms': scope['start_ms'],
-              'end_ms': scope['end_ms'],
-              'archive_sha256': raw['archive_sha256'],
-              'data_classification': raw['data_classification'],
-            }
-          }));
+        intent,
+        script,
+        _Archive.decode({
+          'archive': {
+            'symbol': scope['symbol'],
+            'timeframe_ms': scope['timeframe_ms'],
+            'first_open_ms': scope['start_ms'],
+            'end_ms': scope['end_ms'],
+            'archive_sha256': raw['archive_sha256'],
+            'data_classification': raw['data_classification'],
+          },
+        }),
+        raw['state'] as String,
+      );
     } on Object {
       return null;
     }

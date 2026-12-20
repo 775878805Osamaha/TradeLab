@@ -38,15 +38,17 @@ final _fontRoot = Platform.environment['TRADELAB_DIRECTION_FONT_DIR'];
 Future<void> evidence(WidgetTester t, String name) async {
   final folder = _output;
   if (folder == null) return;
-  final boundary =
-      t.renderObject<RenderRepaintBoundary>(find.byKey(_captureKey));
+  final boundary = t.renderObject<RenderRepaintBoundary>(
+    find.byKey(_captureKey),
+  );
   await t.runAsync(() async {
     final image = await boundary.toImage();
     try {
       final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
       Directory(folder).createSync(recursive: true);
       File('$folder/$name.png').writeAsBytesSync(
-          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      );
     } finally {
       image.dispose();
     }
@@ -60,43 +62,45 @@ Widget app({
   String symbol = 'BTCUSDT',
   bool eligible = true,
   PineDrawingRailStore store = const PineDrawingRailStore(),
-}) =>
-    RepaintBoundary(
-        key: _captureKey,
-        child: MaterialApp(
-          locale: Locale(ar ? 'ar' : 'en'),
-          supportedLocales: const [Locale('ar'), Locale('en')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          theme: preview34Theme(Brightness.light,
-              fontFamily: _fontRoot == null ? null : 'NotoSans-Regular',
-              fontFamilyFallback:
-                  _fontRoot == null ? null : const ['NotoSansArabic-Regular']),
-          home: Scaffold(
-            body: PineWorkspaceChart(
-              navigationWitness: true,
-              drawingWitness: true,
-              fillAvailableSpace: true,
-              fullWitnessLabel: 'BINANCE:$symbol · 5m',
-              drawingShelfScope:
-                  eligible ? (symbol: symbol, timeframe: '5m') : null,
-              drawingRailStore: store,
-              lanes: const [],
-              historicalCandles: [
-                for (var i = 0; i < 130; i++)
-                  PineChartCandle(
-                    TradeCandle(
-                      100.0 + i % 8,
-                      108.0 + i % 8,
-                      96.0 + i % 8,
-                      103.0 + i % 8,
-                    ),
-                    1710000000000 + i * 300000,
-                    1710000000000 + (i + 1) * 300000,
-                  ),
-              ],
+}) => RepaintBoundary(
+  key: _captureKey,
+  child: MaterialApp(
+    locale: Locale(ar ? 'ar' : 'en'),
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: preview34Theme(
+      Brightness.light,
+      fontFamily: _fontRoot == null ? null : 'NotoSans-Regular',
+      fontFamilyFallback: _fontRoot == null
+          ? null
+          : const ['NotoSansArabic-Regular'],
+    ),
+    home: Scaffold(
+      body: PineWorkspaceChart(
+        navigationWitness: true,
+        drawingWitness: true,
+        fillAvailableSpace: true,
+        fullWitnessLabel: 'BINANCE:$symbol · 5m',
+        drawingShelfScope: eligible ? (symbol: symbol, timeframe: '5m') : null,
+        drawingRailStore: store,
+        lanes: const [],
+        historicalCandles: [
+          for (var i = 0; i < 130; i++)
+            PineChartCandle(
+              TradeCandle(
+                100.0 + i % 8,
+                108.0 + i % 8,
+                96.0 + i % 8,
+                103.0 + i % 8,
+              ),
+              1710000000000 + i * 300000,
+              1710000000000 + (i + 1) * 300000,
             ),
-          ),
-        ));
+        ],
+      ),
+    ),
+  ),
+);
 
 Future<void> tap(WidgetTester t, Finder target) async {
   await t.ensureVisible(target);
@@ -123,12 +127,16 @@ void main() {
       for (final family in [
         'NotoSans-Regular',
         'NotoSansArabic-Regular',
-        'sans-serif'
+        'sans-serif',
       ]) {
         final file = family == 'sans-serif' ? 'NotoSans-Regular' : family;
-        await (FontLoader(family)
-              ..addFont(Future.value(ByteData.sublistView(
-                  File('$_fontRoot/$file.ttf').readAsBytesSync()))))
+        await (FontLoader(family)..addFont(
+              Future.value(
+                ByteData.sublistView(
+                  File('$_fontRoot/$file.ttf').readAsBytesSync(),
+                ),
+              ),
+            ))
             .load();
       }
     });
@@ -178,20 +186,27 @@ void main() {
         final rail = key('drawing-mobile-rail');
         Finder visibleInRail(String id) =>
             find.descendant(of: rail, matching: key('drawing-rail-$id'));
-        expect(t.widget<PreviewAction>(visibleInRail('customize')).onPressed,
-            isNotNull,
-            reason:
-                'completed prior writes must not block a newly mounted rail');
+        expect(
+          t.widget<PreviewAction>(visibleInRail('customize')).onPressed,
+          isNotNull,
+          reason: 'completed prior writes must not block a newly mounted rail',
+        );
         await tap(t, visibleInRail('customize'));
         expect(
-            key('drawing-rail-favorites-apply').hitTestable(), findsOneWidget);
+          key('drawing-rail-favorites-apply').hitTestable(),
+          findsOneWidget,
+        );
         await tap(t, key('drawing-rail-favorite-trend'));
         await tap(t, key('drawing-rail-favorite-trendAngle'));
         await tap(t, key('drawing-rail-up-trendAngle'));
         expect(
-            key('drawing-rail-favorites-apply').hitTestable(), findsOneWidget);
-        await evidence(t,
-            ar ? 'ar-favorites-settings-linux' : 'en-favorites-settings-linux');
+          key('drawing-rail-favorites-apply').hitTestable(),
+          findsOneWidget,
+        );
+        await evidence(
+          t,
+          ar ? 'ar-favorites-settings-linux' : 'en-favorites-settings-linux',
+        );
         await tap(t, key('drawing-rail-favorites-apply'));
         expect(t.element(chart), same(original));
         expect(visibleInRail('trend'), findsNothing);
@@ -222,14 +237,79 @@ void main() {
               worker is CustomPaint &&
               worker.painter.runtimeType.toString() == '_TrendPainter',
         );
-        final rendered = (t.widget<CustomPaint>(drawing).painter as dynamic)
-            .lines as List<PineWitnessTrend>;
+        final rendered =
+            (t.widget<CustomPaint>(drawing).painter as dynamic).lines
+                as List<PineWitnessTrend>;
         expect(rendered.single.kind, PineWitnessDrawingKind.trendAngle);
-        await evidence(t,
-            ar ? 'ar-favorites-drawing-linux' : 'en-favorites-drawing-linux');
+        await evidence(
+          t,
+          ar ? 'ar-favorites-drawing-linux' : 'en-favorites-drawing-linux',
+        );
         expect(t.takeException(), isNull);
       },
     );
+  }
+
+  for (final ar in [true, false]) {
+    testWidgets('filters real tools and pins advanced geometry (ar=$ar)', (
+      t,
+    ) async {
+      mobile(t, const Size(320, 760));
+      await t.pumpWidget(app(ar: ar));
+      await t.pumpAndSettle();
+      await open(t, ar);
+      await tap(t, key('drawing-rail-customize'));
+      final search = key('drawing-rail-favorites-search');
+      await t.enterText(search, ar ? 'صُنْدُوق غَان' : ' GANN   BOX ');
+      await t.pumpAndSettle();
+      expect(key('drawing-rail-favorites-row-gannBox'), findsOneWidget);
+      expect(key('drawing-rail-favorites-row-fibonacci'), findsNothing);
+
+      final shapes = key('drawing-rail-group-shapes');
+      await t.scrollUntilVisible(
+        shapes,
+        90,
+        scrollable: find.descendant(
+          of: key('drawing-rail-favorites-categories'),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tap(t, shapes);
+      expect(
+        find.text(ar ? 'لا توجد أدوات مطابقة' : 'No matching tools'),
+        findsOneWidget,
+      );
+      await tap(t, key('drawing-rail-group-fibGann'));
+      await tap(t, key('drawing-rail-favorite-gannBox'));
+      await tap(t, key('drawing-rail-favorites-apply'));
+      final raw = await _storage.read(key: PineDrawingRailStore.key);
+      expect(
+        PineDrawingRailFavorites.decode(raw!).last,
+        PineWitnessDrawingKind.gannBox,
+      );
+      await tap(t, key('drawing-rail-gannBox'));
+      final bounds = t.getRect(key('pine-witness-rulers'));
+      await t.tapAt(
+        bounds.topLeft + Offset(bounds.width * .25, bounds.height * .6),
+      );
+      await t.pumpAndSettle(const Duration(milliseconds: 350));
+      await t.tapAt(
+        bounds.topLeft + Offset(bounds.width * .63, bounds.height * .28),
+      );
+      await t.pumpAndSettle(const Duration(milliseconds: 350));
+      final painted = t.widget<CustomPaint>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint &&
+              widget.painter.runtimeType.toString() == '_TrendPainter',
+        ),
+      );
+      final drawings =
+          (painted.painter as dynamic).lines as List<PineWitnessTrend>;
+      expect(drawings.single.kind, PineWitnessDrawingKind.gannBox);
+      await evidence(t, ar ? 'ar-gann-rail-linux' : 'en-gann-rail-linux');
+      expect(t.takeException(), isNull);
+    });
   }
 
   testWidgets(

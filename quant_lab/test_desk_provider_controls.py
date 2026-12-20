@@ -29,3 +29,38 @@ class DeskProviderControlsTest(TestCase):
                              ("provider_inference", {"provider": "ollama"})):
                 with self.assertRaises(BridgeError):
                     bridge.submit(op, args)
+
+    def test_app_saves_inactive_plan_and_reopens_without_credentials_or_network(self):
+        with TemporaryDirectory() as d, mock.patch(
+                "research_model_adapters._send", side_effect=AssertionError), mock.patch(
+                "research_model_adapters._key", side_effect=AssertionError):
+            root = Path(d) / "store"
+            with prepared(root, None) as bridge:
+                initial = bridge.submit("provider_draft_read", {})
+                self.assertEqual(initial["revision"], 0)
+                self.assertIsNone(initial["model"])
+                draft = {"provider": "ollama", "model": "test-local:1", "role": "SCOUT",
+                         "planned_tokens": 256, "revision": 0}
+                saved = bridge.submit("provider_draft_save", draft)
+                self.assertEqual(saved["model"], draft["model"])
+                self.assertEqual(saved["role"], "SCOUT")
+                self.assertEqual(saved["revision"], 1)
+                self.assertEqual(saved["planned_tokens"], 256)
+                self.assertEqual(saved["request_token_limit"], 0)
+                self.assertIs(saved["inference_allowed"], False)
+                with self.assertRaises(BridgeError):
+                    bridge.submit("provider_draft_save", draft)
+            with prepared(root, None) as bridge:
+                self.assertEqual(saved, bridge.submit("provider_draft_read", {}))
+                for bad in (
+                    {**draft, "revision": True},
+                    {**draft, "revision": 1, "provider": "openai"},
+                    {**draft, "revision": 1, "model": "https://localhost/model?bad=1"},
+                    {**draft, "revision": 1, "role": "RISK"},
+                    {**draft, "revision": 1, "planned_tokens": 4096},
+                    {**draft, "revision": 1, "credential": "not part of this protocol"},
+                    {**draft, "revision": 1, "inference_allowed": True},
+                ):
+                    with self.subTest(bad=bad), self.assertRaises(BridgeError):
+                        bridge.submit("provider_draft_save", bad)
+                self.assertEqual(saved, bridge.submit("provider_draft_read", {}))

@@ -163,14 +163,76 @@ class QuantOllamaProbe {
   }
 }
 
+/// Durable owner-local routing intent. It grants no network or model authority.
+final class QuantProviderDraft {
+  const QuantProviderDraft._(
+    this.model,
+    this.role,
+    this.plannedTokens,
+    this.revision,
+  );
+  final String? model, role;
+  final int plannedTokens, revision;
+  static const roles = ['SCOUT', 'SHILL'];
+  static const tokenOptions = [0, 128, 256, 512];
+
+  static QuantProviderDraft decode(Map<String, dynamic> reply) {
+    final model = reply['model'], role = reply['role'];
+    final tokens = reply['planned_tokens'], revision = reply['revision'];
+    if (reply.length != 8 ||
+        reply['schema'] != 'tradelab.quant.local-provider-draft.v1' ||
+        reply['provider'] != 'ollama' ||
+        reply['inference_allowed'] != false ||
+        reply['request_token_limit'] is! int ||
+        reply['request_token_limit'] != 0 ||
+        tokens is! int ||
+        !tokenOptions.contains(tokens) ||
+        revision is! int ||
+        revision < 0 ||
+        revision >= 0x80000000 ||
+        (revision == 0
+            ? model != null || role != null || tokens != 0
+            : model is! String ||
+                  QuantOllamaProbe._modelName.matchAsPrefix(model)?.end !=
+                      model.length ||
+                  !roles.contains(role))) {
+      throw const FormatException('Invalid provider draft');
+    }
+    return QuantProviderDraft._(
+      model as String?,
+      role as String?,
+      tokens,
+      revision,
+    );
+  }
+
+  static Future<QuantProviderDraft> worker(
+    String op,
+    Map<String, Object?> args,
+  ) async {
+    if (op != 'provider_draft_read' && op != 'provider_draft_save') {
+      throw const FormatException('Invalid provider draft operation');
+    }
+    final client = await PreviewQuantResearchTransport.launch();
+    try {
+      return decode(await client.request(op, args));
+    } finally {
+      await client.close();
+    }
+  }
+}
+
 class Preview34QuantModelProviderScreen extends StatefulWidget {
   const Preview34QuantModelProviderScreen({
     super.key,
     this.checkLocal,
     this.checkWorker,
+    this.requestDraft,
   });
   final Future<QuantOllamaProbeResult> Function()? checkLocal;
   final Future<QuantProviderWorkerPolicy> Function()? checkWorker;
+  final Future<QuantProviderDraft> Function(String, Map<String, Object?>)?
+      requestDraft;
 
   @override
   State<Preview34QuantModelProviderScreen> createState() =>
@@ -186,6 +248,142 @@ class _Preview34QuantModelProviderScreenState
   bool _checkingWorker = false;
   bool _workerFailed = false;
   QuantProviderWorkerPolicy? _workerPolicy;
+  QuantProviderDraft? _draft;
+  String _draftRole = QuantProviderDraft.roles.first;
+  int _draftTokens = 0;
+  bool _draftPending = false, _draftFailed = false;
+
+  Future<void> _changeDraft({required bool save}) async {
+    if (_draftPending) return;
+    final model = _modelForInspection, revision = _draft?.revision;
+    if (save &&
+        (model == null ||
+            revision == null ||
+            _history.firstOrNull?.models.contains(model) != true))
+      return;
+    setState(() {
+      _draftPending = true;
+      _draftFailed = false;
+    });
+    try {
+      final reply = await (widget.requestDraft ?? QuantProviderDraft.worker)(
+        save ? 'provider_draft_save' : 'provider_draft_read',
+        save
+            ? {
+                'provider': 'ollama',
+                'model': model,
+                'role': _draftRole,
+                'planned_tokens': _draftTokens,
+                'revision': revision,
+              }
+            : const {},
+      );
+      if (!mounted) return;
+      setState(() {
+        _draft = reply;
+        _draftRole = reply.role ?? QuantProviderDraft.roles.first;
+        _draftTokens = reply.plannedTokens;
+      });
+    } on Object {
+      if (mounted)
+        setState(() {
+          _draft = null;
+          _draftFailed = true;
+        });
+    } finally {
+      if (mounted) setState(() => _draftPending = false);
+    }
+  }
+
+  Widget _draftPanel(BuildContext context, String? selected) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final saved = _draft;
+    return WorkbenchSurface(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PreviewHeading(
+            title: l('خطة نماذج محلية', 'Local model plan'),
+            subtitle: l(
+              'إعداد محفوظ للاستشارة فقط. لا تشغيل ولا استهلاك للرموز.',
+              'Saved advisory configuration only. Does not run models or spend tokens.',
+            ),
+          ),
+          PreviewAction(
+            key: const ValueKey('quant-provider-draft-read'),
+            label: l('اقرأ الخطة المحفوظة', 'Load saved plan'),
+            showLabel: true,
+            onPressed: _draftPending ? null : () => _changeDraft(save: false),
+          ),
+          if (_draftFailed)
+            Text(
+              l(
+                'لم تتغير الصلاحيات. أعد تحميل الخطة قبل الحفظ.',
+                'No permissions changed. Reload the plan before saving.',
+              ),
+            ),
+          if (saved != null) ...[
+            Text(
+              saved.model == null
+                  ? l('لا توجد خطة محفوظة بعد.', 'No saved plan yet.')
+                  : l(
+                      'محفوظ: ${saved.model} · ${saved.role}',
+                      'Saved: ${saved.model} · ${saved.role}',
+                    ),
+            ),
+            Text(l('حد التشغيل: 0 رمز', 'Execution limit: 0 tokens')),
+            if (selected != null) ...[
+              Text(l('الدور الاستشاري', 'Advisory role')),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final role in QuantProviderDraft.roles)
+                    PreviewAction(
+                      label: role,
+                      showLabel: true,
+                      selected: role == _draftRole,
+                      onPressed: _draftPending
+                          ? null
+                          : () => setState(() => _draftRole = role),
+                    ),
+                ],
+              ),
+              Text(
+                l('سقف رموز مقترح وغير مفعّل', 'Proposed token cap (inactive)'),
+              ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final tokens in QuantProviderDraft.tokenOptions)
+                    PreviewAction(
+                      label: '$tokens',
+                      showLabel: true,
+                      selected: tokens == _draftTokens,
+                      onPressed: _draftPending
+                          ? null
+                          : () => setState(() => _draftTokens = tokens),
+                    ),
+                ],
+              ),
+              PreviewAction(
+                key: const ValueKey('quant-provider-draft-save'),
+                label: l(
+                  'احفظ الخطة دون تفعيل',
+                  'Save plan without activation',
+                ),
+                showLabel: true,
+                onPressed: _draftPending
+                    ? null
+                    : () => _changeDraft(save: true),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
 
   Future<void> _checkWorker() async {
     if (_checkingWorker) return;
@@ -363,7 +561,12 @@ class _Preview34QuantModelProviderScreenState
                     ),
                   ),
                 ],
-                for (final provider in QuantModelProvider.values)
+                if (widget.requestDraft != null ||
+                      PreviewQuantResearchTransport.enabled) ...[
+                    const SizedBox(height: 12),
+                    _draftPanel(context, selection),
+                  ],
+                  for (final provider in QuantModelProvider.values)
                   if (provider != QuantModelProvider.ollama)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),

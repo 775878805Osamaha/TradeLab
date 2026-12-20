@@ -125,9 +125,10 @@ def _encode_rows(provider, args, stopped):
 
 
 class DeskBridge:
-    def __init__(self, lab, provider, data_classification):
+    def __init__(self, lab, provider, data_classification, *, host_performance=False):
         self.lab, self.provider = lab, provider
         self.data_classification = data_classification
+        self.host_performance = host_performance is True
         self.worker = None
         self.active = None
         self.cash_active = None
@@ -343,12 +344,47 @@ class DeskBridge:
             self.worker.start()
         return {"intent": job, "state": state, "error": error, "cash_comparison": report, **_AUTHORITY}
 
+    def _cash_performance(self, args):
+        if not self.host_performance:
+            raise BridgeError("invalid_request")
+        from desk_cash_comparison import read, verify_quantstats_equity
+        if args.keys() != {"intent", "arm"} or args["arm"] not in ("zero", "single", "multi"):
+            raise BridgeError("invalid_request")
+        job, arm = _identity(args["intent"]), args["arm"]
+        if self._running():
+            raise BridgeError("worker_busy")
+        experiment = self._cash_intent(job)
+        report = read(self.lab, experiment)
+        if report is None:
+            raise BridgeError("cash_requires_completed_job")
+        index = next(r for r in report["forward"] if r["arm"] == arm)
+        if index["status"] == "abstained":
+            result = {"status": "abstained", "reason": "no_strategy_selected"}
+        else:
+            try:
+                result = verify_quantstats_equity(self.lab, experiment, arm)
+            except (ImportError, RuntimeError):
+                result = {"status": "unavailable", "reason": "quantstats_profile_not_installed"}
+        return {**result, "intent": job, "arm": arm, "experiment_sha256": experiment,
+                "ledger_sha256": index["ledger_sha256"], "host_only": True,
+                "risk_approval": False, **_AUTHORITY}
+
     def submit(self, op, args):
+        if op == "cash_performance":
+            return self._cash_performance(args)
         if op in {"cash_start", "cash_read", "cash_pause", "cash_ledger"}:
             return self._cash(op, args)
         if op == "provider_status" and not args:
             from desk_provider_controls import provider_status
             return provider_status()
+        if op in {"provider_draft_read", "provider_draft_save"}:
+            from desk_provider_controls import provider_draft
+            if op == "provider_draft_read" and args:
+                raise BridgeError("invalid_request")
+            try:
+                return provider_draft(self.lab.queue, args if op.endswith("_save") else None)
+            except (ValueError, sqlite3.Error):
+                raise BridgeError("invalid_request") from None
         if op == "catalog" and not args:
             provider = self.provider
             if provider is None:
@@ -429,7 +465,8 @@ class DeskBridge:
 
 
 @contextmanager
-def prepared(root, provider, data_classification="host_attributed_archive", *, lab_factory=LocalLab):
+def prepared(root, provider, data_classification="host_attributed_archive", *,
+             lab_factory=LocalLab, host_performance=False):
     if data_classification not in _CLASSES:
         raise ValueError("invalid archive classification")
     root = Path(root)
@@ -446,7 +483,8 @@ def prepared(root, provider, data_classification="host_attributed_archive", *, l
             if not stat.S_ISREG(mode.st_mode) or mode.st_mode & 0o077 or mode.st_uid != os.getuid():
                 raise ValueError("invalid worker lock")
             fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            yield DeskBridge(lab_factory(root), provider, data_classification)
+            yield DeskBridge(lab_factory(root), provider, data_classification,
+                             host_performance=host_performance)
         finally:
             os.close(lease)
     finally:
@@ -489,7 +527,8 @@ def main():
     os.umask(0o077)
     try:
         provider, classification = _load_config(args.archive_config)
-        with prepared(args.root, provider, classification) as bridge:
+        with prepared(args.root, provider, classification,
+                      host_performance=sys.platform == "linux" and not hasattr(sys, "getandroidapilevel")) as bridge:
             bridge.serve(sys.stdin.buffer, sys.stdout.buffer)
     except (ValueError, OSError, TypeError, sqlite3.Error):
         parser.exit(2, "Research worker unavailable\n")

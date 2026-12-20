@@ -146,17 +146,32 @@ void main() {
         await capture(20);
         await tap('quant-agent-start');
         await until(saved);
-        expect(find.textContaining('CHIEF'), findsOneWidget);
+        final list = by('quant-agent-scroll');
+        final scrollable =
+            find.descendant(of: list, matching: find.byType(Scrollable));
+        await tester.scrollUntilVisible(by('quant-session-status-chief'), 185,
+            scrollable: scrollable);
+        expect(by('quant-session-status-chief'), findsOneWidget);
         await capture(35, '03-role-status');
-        final navigator =
-            Navigator.of(tester.element(by('quant-agent-scroll')));
+        final navigator = Navigator.of(tester.element(list));
+        await tap('quant-open-debate');
+        expect(find.text(locale == 'ar' ? 'مناظرة الوكلاء' : 'Agent debate'),
+            findsWidgets);
+        await capture(35, '09-debate');
+        navigator.pop();
+        await tester.pumpAndSettle();
+        await tap('quant-open-risk-review');
+        expect(find.text(locale == 'ar' ? 'رفض التنفيذ' : 'Execution vetoed'),
+            findsOneWidget);
+        await capture(35, '10-risk-review');
+        navigator.pop();
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(by('quant-agent-role-scout'), 185,
+            scrollable: scrollable);
         await tap('quant-agent-role-scout');
         await capture(40, '04-evidence');
         navigator.pop();
         await tester.pump(const Duration(milliseconds: 380));
-        final list = by('quant-agent-scroll');
-        final scrollable =
-            find.descendant(of: list, matching: find.byType(Scrollable));
         await tester.scrollUntilVisible(by('quant-run-cash'), 250,
             scrollable: scrollable);
         await until(() => buttonReady('quant-run-cash'));

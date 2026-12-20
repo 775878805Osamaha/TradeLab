@@ -31,7 +31,7 @@ from pine_graph import (DEFAULT_PERSISTENT_CELLS, PineObject, check_cell_budget,
                         object_ids, persistence_root_ids)
 from pine_graph_index import indexed_object_graph
 from pine_object_journal import ObjectMutationJournal
-from pine_request_receipt import capture as capture_request
+from pine_request_receipt import RequestReceipt, capture as capture_request
 from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, closed_intrabars, raw_observation
 from pine_ta import TA_NAMES
 from pine_ta_extended import DYNAMIC_EXTREMA, DYNAMIC_MOMENTUM, DYNAMIC_PIVOTS, TA_EXTENDED_NAMES, make_ta_call
@@ -538,12 +538,23 @@ class PineRuntime:
         self.last_open_width = None
         self._committed_replay_route = None
         self._last_request_asof = None
+        self._daily_open_witness = None
+        self._observes_daily_open = False
         self.count = 0
         self._depth = {}
         price_inputs = set()
         volume_inputs = set()
 
         def collect(e):
+            if e.tag == "call" and e.value == "request.security":
+                selection=next((a.args[0] for a in e.args
+                                if a.tag=="kw" and a.value=="expression"),
+                               e.args[2] if len(e.args)>2 and e.args[2].tag!="kw" else None)
+                if selection is not None:
+                    items=selection.args if selection.tag=="tuple" else (selection,)
+                    if any((i.tag=="name" and i.value=="open") or
+                           (i.tag=="history" and i.value==("open",0)) for i in items):
+                        self._observes_daily_open=True
             series = e.value[0] if e.tag == "history" else (
                 e.value if e.tag in {"name", "dynamic_history"} else None)
             if series in VOLUME_SERIES:
@@ -636,6 +647,24 @@ class PineRuntime:
                     or bar.volume < prior.volume):
                 raise PineError("invalid update of the still-open realtime bar")
         live = mode == "realtime"
+        day_ms = 86_400_000
+        day_open_ms = bar.time // day_ms * day_ms
+        chart_width = bar.time_close - bar.time
+        fixed_standard = (
+            self._observes_daily_open and self._probe is None and not self.observed_chart and
+            self.chart_meta.get("chart.is_standard") is True and
+            self.chart_meta.get("syminfo.timezone") == "UTC" and
+            self.chart_timeframe is not None and
+            0 < chart_width < day_ms and day_ms % chart_width == 0 and
+            bar.time % chart_width == 0 and timeframe_seconds(self.chart_timeframe)*1000 == chart_width
+        )
+        daily_witness = self._daily_open_witness if fixed_standard else None
+        if daily_witness is not None and daily_witness[0] != day_open_ms:
+            daily_witness = None
+        if fixed_standard and bar.time == day_open_ms:
+            # Admitted chart-bar open is immutable, even on live revisions.
+            # Never inspect the requested daily archive's active row.
+            daily_witness = (day_open_ms, bar.open)
         v5 = self._v5
         palette = COLOR_CONSTANTS_V5 if v5 else COLOR_CONSTANTS
         expression_names = _EXPRESSION_NAMES_V5 if v5 else _EXPRESSION_NAMES_V6
@@ -999,6 +1028,13 @@ class PineRuntime:
                 tuple_hint = values, tuple(hints)
             return values
 
+        def request_daily_open(item,feed,ticker,symbol,frame,lookahead,security):
+            return (security and fixed_standard and lookahead=="on" and
+                    not isinstance(ticker,PineTicker) and symbol==self.chart_symbol and
+                    frame in {"D","1D"} and type(feed) is FixedTimeframeFeed and
+                    ((item.tag=="name" and item.value=="open") or
+                     (item.tag=="history" and item.value==("open",0))))
+
         def request(e):
             nonlocal requests_truncated
             if measured is not None:
@@ -1123,6 +1159,10 @@ class PineRuntime:
                                 preview=None
                     result=[]
                     for item in items:
+                        if request_daily_open(item,feed,ticker,symbol,frame,lookahead,security):
+                            result.append(daily_witness[1] if daily_witness is not None
+                                          and (gaps=="off" or bar.time==day_open_ms) else None)
+                            continue
                         field_name=item.value[0] if item.tag=="history" else item.value
                         if item.tag not in {"name","history"} or field_name not in REMOTE_FIELDS:
                             if lower_scalar:
@@ -1180,6 +1220,23 @@ class PineRuntime:
                 items=selection.args if selection.tag=="tuple" else (selection,)
                 values=[]
                 for item in items:
+                    lookahead=args.get("lookahead","off")
+                    gaps=args.get("gaps","off")
+                    if request_daily_open(item,feed,ticker,symbol,frame,lookahead,security):
+                        if gaps not in {"off","on"}:
+                            raise ValueError("unsupported gaps or lookahead")
+                        v=daily_witness[1] if daily_witness is not None and (
+                            gaps=="off" or bar.time==day_open_ms) else None
+                        if request_receipts is not None:
+                            if len(request_receipts)<256:
+                                request_receipts.append(RequestReceipt(bar.time,bar.time_close,
+                                    (t.line,t.column),symbol,frame,gaps,lookahead,0,"open",v,None,
+                                    (day_open_ms,day_open_ms+day_ms) if daily_witness is not None else None,
+                                    False,False))
+                            else:
+                                requests_truncated=True
+                        values.append(v)
+                        continue
                     # Keep observation offsets and fixed alignment identical for
                     # raw and evaluated feeds; do not read arbitrary future rows.
                     if item.tag in {"name","history"} and (
@@ -1200,7 +1257,13 @@ class PineRuntime:
                         bounds=(bar.time,bar.time_close,nominal) if observed else (bar.time,bar.time_close-bar.time)
                         v=series.security(*bounds,gaps=args.get("gaps","off"),
                                           lookahead=args.get("lookahead","off"),offset=offset,
-                                          allow_future=self.allow_future,field=name)
+                                          allow_future=self.allow_future,field=name,
+                                          **({"confirmed_nonaligned":True}
+                                             if not observed and not scoped and not self.observed_chart
+                                             and not isinstance(ticker,PineTicker) and symbol==self.chart_symbol
+                                             and lookahead=="on" and gaps=="off" and offset>0
+                                             and series.interval_ms>chart_width
+                                             and series.interval_ms % chart_width else {}))
                     else:
                         if observed:
                             v=series.lower_tf(bar.time,bar.time_close,nominal,offset,field=name)
@@ -3104,6 +3167,7 @@ class PineRuntime:
                     history.append(incoming)
             self.persistent, self.last_close, self.pending = persistent, bar.time_close, None
             self._prior_chart_close = bar.close
+            self._daily_open_witness = daily_witness
             if route is not None:
                 self._committed_replay_route=route
             self.ta.update(ta_updates)

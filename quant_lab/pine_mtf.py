@@ -65,7 +65,8 @@ class FixedTimeframeFeed:
         return tuple(self._value(k, offset, field) for k in range(i, j))
 
     def security(self, chart_open_ms, chart_interval_ms, *, gaps="off",
-                 lookahead="off", offset=0, allow_future=False, field=None):
+                 lookahead="off", offset=0, allow_future=False, field=None,
+                 confirmed_nonaligned=False):
         """One historical value per closed chart bar.
 
         Offset is in requested *observations* (not chart bars). Higher timeframe
@@ -73,7 +74,16 @@ class FixedTimeframeFeed:
         research, even on a complete historical archive.
         """
         start = chart_open_ms
-        end = self._chart_bounds(start, chart_interval_ms)
+        if confirmed_nonaligned:
+            # At a straddling 3m/5m edge the executing candle still belongs to
+            # its OPEN bucket. Only the previous remote observation can count.
+            if (type(chart_interval_ms) is not int or not 0<chart_interval_ms<self.interval_ms
+                    or type(start) is not int or start % chart_interval_ms
+                    or lookahead!="on" or gaps!="off" or type(offset) is not int or offset<1):
+                raise ValueError("nonaligned requests require an already closed HTF offset")
+            end=start+chart_interval_ms
+        else:
+            end = self._chart_bounds(start, chart_interval_ms)
         if gaps not in ("off", "on") or lookahead not in ("off", "on"):
             raise ValueError("unsupported gaps or lookahead")
         if type(offset) is not int or offset < 0 or type(allow_future) is not bool:

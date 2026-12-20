@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -209,6 +210,50 @@ class _CashLedgerState extends State<_CashLedger> {
   int _offset = 0, _total = 0;
   List<Map<String, dynamic>> _rows = const [];
   bool _loading = false, _failed = false;
+  bool _checkingPerformance = false;
+  String? _performanceStatus;
+  Map<String, dynamic>? _performanceMetrics;
+
+  Future<void> _checkPerformance() async {
+    if (!mounted || !Platform.isLinux || _checkingPerformance) return;
+    setState(() {
+      _checkingPerformance = true;
+      _performanceMetrics = null;
+      _performanceStatus = null;
+    });
+    try {
+      final result = await widget.call('cash_performance', {'arm': widget.arm});
+      if (!mounted) return;
+      final status = result['status'];
+      final metrics = result['metrics'];
+      if (result['host_only'] != true ||
+          result['intent'] != widget.job ||
+          result['experiment_sha256'] != widget.experiment ||
+          result['ledger_sha256'] != widget.metrics['ledger_sha256'] ||
+          result['arm'] != widget.arm ||
+          _authority.any((key) => result[key] != false) ||
+          !const ['verified', 'mismatch', 'unavailable', 'abstained'].contains(status)) {
+        throw const FormatException();
+      }
+      if ((status == 'verified' || status == 'mismatch') &&
+          (result['scope'] != 'same_equity_metrics_only_not_execution_parity' ||
+              result['reference'] != 'QuantStats 0.0.86' ||
+              result['source_sha256'] != widget.metrics['ledger_sha256'] ||
+              result['bars'] != widget.metrics['bars'] ||
+              metrics is! Map<String, dynamic> ||
+              metrics.values.any((x) => x != null && (x is! num || !x.isFinite)))) {
+        throw const FormatException();
+      }
+      setState(() {
+        _performanceStatus = status as String;
+        _performanceMetrics = metrics is Map<String, dynamic> ? metrics : null;
+      });
+    } on Object {
+      if (mounted) setState(() => _performanceStatus = 'failed');
+    } finally {
+      if (mounted) setState(() => _checkingPerformance = false);
+    }
+  }
 
   @override
   void initState() {
@@ -300,6 +345,29 @@ class _CashLedgerState extends State<_CashLedger> {
               'Sharpe: ${metrics['sharpe'] ?? '–'} · Sortino: ${metrics['sortino'] ?? '–'}'),
           Text(
               'Profit Factor: ${metrics['profit_factor'] ?? '–'} · Expectancy: ${metrics['expectancy'] ?? '–'}'),
+          if (Platform.isLinux) ...[
+            PreviewAction(
+                key: const Key('quant-cash-verify-performance'),
+                label: l('تحقّق بـ QuantStats', 'Verify with QuantStats'),
+                showLabel: true,
+                icon: Icons.fact_check_outlined,
+                onPressed: _checkingPerformance ? null : () => unawaited(_checkPerformance())),
+            if (_checkingPerformance) const LinearProgressIndicator(),
+            if (_performanceStatus case final state?)
+              Text(switch (state) {
+                'verified' => l('تطابقت مقاييس منحنى الرصيد فقط.',
+                    'Equity-curve metrics matched; this is not execution parity.'),
+                'mismatch' => l('اختلفت بعض المقاييس؛ لم تُعرض القيم المختلف عليها.',
+                    'Some metrics differ; disputed values were suppressed.'),
+                'unavailable' => l('QuantStats غير مُثبّت بالنسخة المؤهلة على المضيف.',
+                    'The qualified QuantStats profile is not installed on the host.'),
+                'abstained' => l('لم تنفّذ هذه السياسة تداولًا.', 'This policy abstained.'),
+                _ => l('تعذّر التحقق من الدفتر.', 'Could not verify the ledger.'),
+              }),
+            if (_performanceMetrics case final checked?)
+              Text('Sharpe: ${_money(checked['annual_sharpe'])} · '
+                  'Sortino: ${_money(checked['annual_sortino'])}'),
+          ],
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final kind in ['curve', 'fills', 'closed', 'rejections'])
