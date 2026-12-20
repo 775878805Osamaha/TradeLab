@@ -129,7 +129,7 @@
     "id": "P06-08",
     "system": "Indicator library",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_indicator_library.dart",
@@ -138,20 +138,24 @@
       "quant_lab/qualify_chart_studies.py",
       "quant_lab/test_indicator_reference.py"
     ],
-    "commits": [],
+    "commits": [
+      "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a"
+    ],
     "required": [
       "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source"
     ],
     "executed": [
       "Local 84 price routing and prefix cases",
-      "Six independent controls"
+      "Six independent controls",
+      "Flutter keyboard and compact price source including saved EMA(hlc3)"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "evidence/catalog-routing.txt"
+      "evidence/catalog-routing.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288"
     ],
     "acceptance": "all sources and persistence",
-    "remaining": "Verify new indicator settings on PR #761 and device"
+    "remaining": "Phone touch targets, persistence after process death and pane interaction"
   },
   {
     "id": "P06-09",
@@ -337,7 +341,7 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335"
     ],
     "acceptance": "partial fills and reconnection",
-    "remaining": "Device lifecycle and partial fill coverage"
+    "remaining": "Check duplicate partial close across suspend/restart and stale receipts"
   },
   {
     "id": "P06-18",
@@ -431,7 +435,8 @@
       "flutter_app/test/preview34_chart_research_test.dart"
     ],
     "commits": [
-      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
+      "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a"
     ],
     "required": [
       "Reject stale or incomplete interval evidence and inconsistent training boundary"
@@ -442,7 +447,8 @@
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288"
     ],
     "acceptance": "causal cutoffs",
     "remaining": "Model management and replay scope on device"
@@ -507,18 +513,21 @@
     "id": "P06-AHV10",
     "system": "AHV10",
     "priority": 1,
-    "status": "BLOCKED",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [
       "Original Pine"
     ],
     "files": [],
-    "commits": [],
+    "commits": [
+      "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a"
+    ],
     "required": [
       "SHA-256 match"
     ],
     "executed": [],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288"
     ],
     "acceptance": "Exact source before 3m study",
     "remaining": "BLOCKED_SOURCE_MISSING"

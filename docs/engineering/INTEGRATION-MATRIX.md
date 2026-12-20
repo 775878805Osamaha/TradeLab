@@ -43,3 +43,5 @@ P06-22 · Archived research only. BTCUSDT Spot 3m ends 2025-01-25 19:12 UTC excl
 - P06-25 · Mock App Link, ABI and applied package gates only. Real consent and phone still blocked.
 
 P06-08 · 84 local Pine catalog routing pairs compared to independently reprojected closes over 96 synthetic bars, with 53-bar prefix parity. Includes multiline MACD catalog parsing. This checks routing and causality, not independent formula parity.
+
+P06-08 · 84 price routes and prefixes passed in CI. The comparison uses an independently reprojected close with the same Pine runtime. P06-26 tested with synthetic badging and mocked CLI only.

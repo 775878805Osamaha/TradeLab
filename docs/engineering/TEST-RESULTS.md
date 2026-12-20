@@ -57,3 +57,20 @@ Additional push workflows, separate from PR checks. Counts in parentheses are sk
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056074) success (3 jobs, 10 skipped steps)
 
 P06-08 local: 84 configurations with separate 53-bar prefixes, 3 range-degenerate controls, 3 rejected source names. Six independent local indicator controls passed. No local TA-Lib. See [output](evidence/catalog-routing.txt).
+
+### cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a
+
+Python discovery: 2122 total, 2072 passed, 50 skipped, zero failures. Separate opt-in IPC group 27 passed. Phase 06: 15 math, 19 conditional risk, 2 paper, 5 chart research passed. Do not sum overlapping suites. Local: 6 Android source/CLI, 6 indicator controls and 1 routing test passed. Flutter only ran on CI.
+
+- [Qualify research infrastructure (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682329) success, 1 jobs, 0 skipped steps
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288) success, 3 jobs, 0 skipped steps
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682295) success, 3 jobs, 0 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682285) success, 3 jobs, 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682284) success, 6 jobs, 3 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688343) success, 1 jobs, 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688350) success, 1 jobs, 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688278) success, 1 jobs, 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688341) success, 6 jobs, 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688367) cancelled, 3 jobs, 12 skipped steps
+
+50690688367 reached the 15-minute job limit during step 42. Steps 40–41 completed, editor evidence incomplete. Recheck unchanged product against the adjusted timeout. No failed assertion was observed in this cancellation.

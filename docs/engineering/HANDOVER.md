@@ -1,25 +1,26 @@
 # HANDOVER
 
-Phase 06 · 2026-12-21 Asia/Aden · integration/ai-quant-lab · PR #761
+Phase 06 · Final Product Completion & EP39 Readiness · 2026-12-21 Asia/Aden · integration/ai-quant-lab · [PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761)
 
-Last fully verified product and tests: 6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460. This checkpoint adds keyboard and price-source settings, removes the repeated training label and extends the offline EP39 package gate. Resolve its SHA with git log -1 -- flutter_app/tool/engineering_preview/preview_ctrader_android.py. Check both push and pull_request runs. No pending runs on the prior SHA.
+Latest product and tests: cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a. Latest documentation checkpoint is the commit containing this entry. Fetch branch HEAD, compare against this SHA, and inspect both push and pull_request workflows. Last all-green source 6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460. On cb7cabbd the indicator captures passed but verify-flutter-range was cancelled during Pine editor rendering near 15 minutes. This checkpoint gives the same job 25 minutes. Check PR #761 at current HEAD before qualifying. No tests removed.
 
-[Tasks](TASKS.json) · [Matrix](INTEGRATION-MATRIX.md) · [Tests](TEST-RESULTS.md) · [Evidence](EVIDENCE-INDEX.md) · [Performance](PERFORMANCE.md)
+Completed on Linux: fixed-point execution trace validation and cost breakdown, offline portfolio resume with late quote rejection, archive timeframe fences and split, 84 price combinations, keyboard controls, synthetic Replay repair and Android metadata preflight. Partial: [25 surfaces](INTEGRATION-MATRIX.md). Missing: real owner OAuth, independent Native evidence and device validation.
 
-Verified Linux workflows: archive timestamps, gap costs, resumed offline valuation, synthetic Replay 638 anchors / 4170 projections p99 1.735 ms. Local Linux checks: 6 Android metadata and CLI tests, 6 indicator controls, one 84-case routing test. Local TA-Lib and Flutter unavailable. 50 Python discovery skips in the prior CI job, no failures. P06-08/22/26 testing. Next inspect both languages in indicator settings on 320×440, and review the current CI job outcomes. Then exercise partial fills with stale and duplicate receipts.
+Python discovery: 2122 total, 2072 passed, 50 skipped, zero failures. Separate opt-in IPC group 27 passed. Phase 06: 15 math, 19 conditional risk, 2 paper, 5 chart research passed. Do not sum overlapping suites. Local: 6 Android source/CLI, 6 indicator controls and 1 routing test passed. Flutter only ran on CI.
 
-- [Qualify research infrastructure (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052390) success (1 jobs, 0 skipped steps)
-- [Verify Phase 05 EP38 journeys (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052431) success (3 jobs, 0 skipped steps)
-- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335) success (3 jobs, 0 skipped steps)
-- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052346) success (3 jobs, 0 skipped steps)
-- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052338) success (3 jobs, 0 skipped steps)
-- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328) success (6 jobs, 3 skipped steps)
-- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056085) success (1 jobs, 0 skipped steps)
-- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056016) success (1 jobs, 0 skipped steps)
-- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056026) success (1 jobs, 0 skipped steps)
-- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056032) success (6 jobs, 3 skipped steps)
-- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689056074) success (3 jobs, 10 skipped steps)
+- [Qualify research infrastructure (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682329) success, 1 jobs, 0 skipped steps
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288) success, 3 jobs, 0 skipped steps
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682295) success, 3 jobs, 0 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682285) success, 3 jobs, 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682284) success, 6 jobs, 3 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688343) success, 1 jobs, 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688350) success, 1 jobs, 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688278) success, 1 jobs, 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688341) success, 6 jobs, 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688367) cancelled, 3 jobs, 12 skipped steps
 
-EP39 blocked. Confirm actual installed identity, signing and data migration per [readiness](RELEASE-READINESS.md). AHV10 BLOCKED_SOURCE_MISSING. [Owner blockers](BLOCKERS.md). Existing Vercel Preview preparation only, accounts-only scope. No new consent, production, APK or paid inference without approval. No main, live orders, signing changes, protected holdout or Railway.
+Synthetic Linux IPC 638 anchors, 4170 projections, p99 1.465 ms, cold 159.099 ms. [Measurements](PERFORMANCE.md) · [Tests](TEST-RESULTS.md) · [Evidence](EVIDENCE-INDEX.md) · [Tasks](TASKS.json).
 
-Read first. Check current head, reconcile pending checks, then update the ledger and evidence after each batch. Fast-forward only, no reset or repeat of verified work without cause.
+Next P06-17: examine paper_desk_position_ops.dart and paper_desk_position_ops_test.dart for stale-price and duplicate partial close behavior across resume, then add missing negative coverage. Keep existing veto and confirmations. [EP39 blocked](RELEASE-READINESS.md). EP38 workflow floor 582001, installed device unverified. AHV10 BLOCKED_SOURCE_MISSING. [Blockers](BLOCKERS.md). Existing protected Vercel Preview preparation only, scope accounts. No consent renewal, APK, paid inference or production without owner approval. No main, force, live trading, wallet signing, protected holdout, data deletion or Railway.
+
+Update this ledger at every batch with evidence, immutable task IDs and next steps. No verified reruns without cause.

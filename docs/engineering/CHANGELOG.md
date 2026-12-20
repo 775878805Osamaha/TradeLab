@@ -9,3 +9,7 @@ P06-16/17 · Invalidate portfolio marks and assistant context during suspension.
 P06-22 · Bind the fixed archived risk report to its instrument, closed UTC time buckets, sample counts and three-bar embargo. Display the training split.
 
 P06-08/22/26 · Indicator keyboard navigation and source formulas, remove repeated RTL split, compare offline package metadata against EP38 floor.
+
+2026-12-21 · Closed the Linux verification checkpoint for cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a and linked run artifacts. EP39 remains blocked.
+
+Allow 25 minutes for verify-flutter-range to finish compact Pine evidence. Existing test list and permissions unchanged.

@@ -21,3 +21,12 @@ Verified historical artifacts by SHA-256 then ZIP CRC and byte comparison. bd8aa
 - [phase06-risk-fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335/artifacts/17391591980) · sha256:6bdfddbb977331a210967e06f3a3045e7afd393131f7cdcd8d0694ad371e0a79 · expires 2027-03-20T22:32:19Z
 
 CRC and archive digest verified. Includes ar-portfolio-resumed-offline.png, risk-dashboard-ar.png, trace-limit-ar.png, paper-ar.mp4 and assistant-ar.mp4 plus English counterparts.
+
+### cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a
+
+- [phase06-risk-fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288/artifacts/17392221657) · sha256:f8a9a46873fad4d64aed483294d35541ec7898f6189b46cf67659e79fd13e370 · expires 2027-03-20T22:48:06Z
+- [phase06-linux-math](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288/artifacts/17392101573) · sha256:0f9c1ab7583ed9617a0722a988b4baf561e1f912d6e502cd1949c9e8ee28388a · expires 2027-03-20T22:48:06Z
+- [phase06-paper-Linux-fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288/artifacts/17392052053) · sha256:1af946dadaa69e4f87c21b03420e58f655acd19b5f5e460cb74ff488eaa21d0d · expires 2027-03-20T22:48:06Z
+- [android-quant-native-evidence-no-apk](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688350/artifacts/17392625025) · sha256:a3e1ca613f58866faf0b9c71c976a4d553dd59e0c0c8ad4c6c9caeac8cde4958 · expires 2027-03-20T22:48:10Z
+- [quant-lab-synthetic-linux-50690688367](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688367/artifacts/17392700652) · sha256:10d84b0339312172e18c6d8eaa189a226053688062c1eb88feffeb439bd38841 · expires 2027-01-03T22:50:39Z
+- [preview-indicators-stage46](https://github.com/775878805Osamaha/TradeLab/actions/runs/50690688367/artifacts/17392547459) · sha256:7bef975a666464d7da8a1b3f7fd42c90b647e41138391a93f5d8e7b9f39ece9f · expires 2027-01-03T23:03:17Z
