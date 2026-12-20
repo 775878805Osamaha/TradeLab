@@ -81,6 +81,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
         _suspended = true;
         _refreshOnResume = true;
         _prepared = null;
+        _lastReduction = null;
         _halted = null; // Reload durable risk status before enabling entries.
       });
       return;
@@ -282,6 +283,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
           ticketId: row.id,
           operationId: id,
           quantity: amount,
+          stillConfirmed: () => _currentAt(epoch),
         );
         if (!_currentAt(epoch)) return;
         _pendingReductions.remove(row.id);

@@ -178,6 +178,53 @@ void main() {
     });
   });
 
+  test('partial exit rejects pre-open and retired quotes, retries once after restart',
+      () async {
+    late String ticket;
+    late int closedId;
+    await session((service) async {
+      ticket = await open(service);
+      feed.now += 1000;
+      feed.offset = -1001; // Within the age limit, but one ms before entry.
+      await expectLater(service.reduceDeskPosition(
+          ticketId: ticket, operationId: 'before', quantity: .25), throwsStateError);
+      feed.offset = 0;
+      final release = Completer<void>();
+      final held = _BlockingFeed()
+        ..now = feed.now
+        ..pending = release.future;
+      final delayed = PaperTradeService(
+          quotes: held, journal: service.journal, nowMs: () => held.now);
+      var epoch = 1;
+      final rejected = expectLater(delayed.reduceDeskPosition(
+          ticketId: ticket, operationId: 'resume', quantity: .25,
+          stillConfirmed: () => epoch == 1), throwsStateError);
+      await held.started.future.timeout(const Duration(seconds: 5));
+      epoch++;
+      release.complete();
+      await rejected;
+      expect((await service.deskAudit()).where((e) => e.event == 'partial_exit'), isEmpty);
+      expect(service.journal.entries.singleWhere(
+          (e) => e.kind == LedgerKind.openTrade).quantity, 1);
+      final receipt = await service.reduceDeskPosition(
+          ticketId: ticket, operationId: 'resume', quantity: .25,
+          stillConfirmed: () => epoch == 2);
+      closedId = receipt.closedPositionId;
+    });
+    await session((service) async {
+      feed.failed = true;
+      final receipt = await service.reduceDeskPosition(
+          ticketId: ticket, operationId: 'resume', quantity: .25);
+      expect(receipt.closedPositionId, closedId);
+      expect((await service.deskAudit()).where((e) => e.event == 'partial_exit'),
+          hasLength(1));
+      expect(service.journal.entries.singleWhere(
+          (e) => e.kind == LedgerKind.openTrade).quantity, .75);
+      expect(service.journal.entries.singleWhere(
+          (e) => e.kind == LedgerKind.closedTrade).quantity, .25);
+    });
+  });
+
   test('break-even rechecks the confirmation and ledger revision at commit',
       () async {
     await session((service) async {

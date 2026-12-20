@@ -443,6 +443,25 @@ void main() {
       await capture('break-even', 'quant-paper-break-even-receipt');
       await tap('quant-paper-reduce-${position.id}');
       await fill('quant-paper-reduce-amount', locale == 'ar' ? '٠٫٢' : '0.2');
+      final lateExit = Completer<MarketQuote>();
+      fixture.deferred = lateExit;
+      await tap('quant-paper-reduce-confirm');
+      await until(() => fixture.deferred == null);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      lateExit.complete(MarketQuote(
+        symbol: 'BTCUSDT', source: TradeSource.binance, bid: 106, ask: 106.1,
+        timestampMs: fixture.now, bidUnits: 20, askUnits: 20,
+      ));
+      await until(() => enabled('quant-paper-refresh'));
+      expect(journal.entries.where((e) => e.kind == LedgerKind.closedTrade), isEmpty);
+      expect(by('quant-paper-reduction-receipt'), findsNothing);
+      await tap('quant-paper-reduce-${position.id}');
+      final retry = tester.widget<TextField>(by('quant-paper-reduce-amount'));
+      expect(retry.readOnly, isTrue);
+      expect(retry.controller!.text, '0.2');
+      await capture('resume-reduction', 'quant-paper-reduce-confirm');
       await tap('quant-paper-reduce-confirm');
       await until(() => by('quant-paper-reduction-receipt').evaluate().isNotEmpty);
       final remaining = journal.entries.singleWhere(

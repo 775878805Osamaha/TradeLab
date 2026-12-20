@@ -78,18 +78,25 @@ extension PaperDeskPositionOps on PaperTradeService {
     required String ticketId,
     required String operationId,
     required double quantity,
+    bool Function()? stillConfirmed,
   }) async {
     if (!RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(operationId) ||
         !quantity.isFinite ||
         quantity <= 0) {
       throw ArgumentError('Invalid partial exit operation');
     }
-    final current = _captureDeskScope();
+    final scope = _captureDeskScope();
+    bool current() => scope() && (stillConfirmed?.call() ?? true);
     final store = _requireDesk(current);
     final db = await store._database;
     final prior = await _lookupPartialExit(db, ticketId, operationId, quantity);
     _deskScope(current);
-    if (prior != null) return prior;
+    if (prior != null) {
+      // A previous commit may have completed as its screen was suspended.
+      await journal.refresh();
+      _deskScope(current);
+      return prior;
+    }
     final ticket = await _ticket(db, ticketId);
     _deskScope(current);
     if (ticket == null ||
@@ -101,6 +108,7 @@ extension PaperDeskPositionOps on PaperTradeService {
         s.source == TradeSource.binance &&
         deskPaperSymbols.contains(s.code));
     final quote = await quotes.fetch(symbol);
+    _deskScope(current);
     final receipt = await db.transaction((txn) async {
       _deskScope(current);
       final persisted =
@@ -133,7 +141,9 @@ extension PaperDeskPositionOps on PaperTradeService {
       _deskScope(current);
       final now = _nowMs();
       final trailingQuoteAt = latest['trailing_quote_at'] as int?;
+      final openedAt = (position['opened_at_ms'] ?? position['timestamp_ms']) as int;
       if (!deskPaperQuoteIsFresh(quote, symbol, now) ||
+          quote.timestampMs < openedAt ||
           now < (latest['updated_at'] as int) ||
           (trailingQuoteAt != null && quote.timestampMs <= trailingQuoteAt) ||
           (previous.isNotEmpty &&

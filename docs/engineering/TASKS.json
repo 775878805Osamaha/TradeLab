@@ -322,17 +322,20 @@
     "id": "P06-17",
     "system": "Paper",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
-      "flutter_app/test/preview34_quant_paper_desk_test.dart"
+      "flutter_app/test/preview34_quant_paper_desk_test.dart",
+      "flutter_app/test/paper_desk_position_ops_test.dart",
+      "flutter_app/lib/paper/paper_desk_position_ops.dart"
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
     ],
     "required": [
-      "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation"
+      "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
+      "Retire in-flight exit across pause, pre-entry quote rejection, explicit retry and single receipt after restart"
     ],
     "executed": [
       "SQLite suspend/resume, pending quote and offline marks in ar/en"
