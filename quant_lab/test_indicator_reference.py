@@ -22,6 +22,18 @@ def candles(prices):
 
 
 class IndependentIndicatorTests(unittest.TestCase):
+    def test_confirmed_prefix_gap_and_flat_range(self):
+        from dataclasses import replace
+        bars = candles([25, 25, 25, 40, 41, 39, 39, 21, 42, 25, 27])
+        for name in INDICATORS:
+            all_points = native_indicator(bars, name, 3)
+            for end in range(1, len(bars)):
+                self.assertEqual(all_points[:end], native_indicator(bars[:end], name, 3))
+            with self.assertRaises(ValueError):
+                native_indicator([replace(bars[0], close=float("nan"))], name, 3)
+        flat = [replace(bar, high=25, low=25) for bar in bars[:3]]
+        self.assertEqual(native_indicator(flat, "WILLR", 3)[-1].value, 0.)
+
     def test_hand_verified_seed_and_first_update(self):
         bars = candles([10, 12, 11, 14, 13])
         sma = native_indicator(bars, "SMA", 3)

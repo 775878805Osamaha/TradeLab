@@ -1084,6 +1084,79 @@ class _PaperPortfolioDashboard extends StatefulWidget {
 
 class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
   PaperPortfolioSnapshot? _snapshot;
+  String? _question;
+
+  Widget _portfolioAssistant(PaperPortfolioSnapshot book) {
+    final stamp = DateTime.fromMillisecondsSinceEpoch(book.asOfMs, isUtc: true);
+    final missing = book.missingSymbols.join(', ');
+    final equity = book.equity;
+    final gross = book.grossExposure;
+    final complete = missing.isEmpty && equity != null && gross != null;
+    final ratio = complete && equity > 0 ? 100 * gross / equity : null;
+    final money = book.unrealized;
+    final conflict = money != null && book.realized * money < 0;
+    final answer = switch (_question) {
+      'risk' => ratio == null
+          ? _l('يتطلب القياس أسعارًا مكتملة وحقوق ملكية موجبة.',
+              'Exposure needs complete marks and positive equity.')
+          : _l(
+              'إجمالي التعرض ${_number(gross)} USD، أي ${_number(ratio)}% من حقوق الملكية. هذا قياس لحجم المراكز ولا يقدّر احتمال الخسارة.',
+              'Gross exposure is ${_number(gross)} USD, or ${_number(ratio)}% of equity. This measures position size, not loss probability.'),
+      'pnl' => _l(
+          'المحقق اليوم ${_number(book.dailyRealized, signed: true)} USD. المحقق الكلي ${_number(book.realized, signed: true)} USD.',
+          'Realized today ${_number(book.dailyRealized, signed: true)} USD. Total realized ${_number(book.realized, signed: true)} USD.') +
+          (money == null
+              ? _l(' الربح غير المحقق غير متاح.', ' Unrealized P&L unavailable.')
+              : _l(' غير المحقق ${_number(money, signed: true)} USD.',
+                  ' Unrealized ${_number(money, signed: true)} USD.')) +
+          (conflict ? _l(' المحقق الكلي وغير المحقق باتجاهين متعاكسين.',
+              ' Total realized and open P&L have opposite signs.') : ''),
+      'marks' => complete
+          ? _l('اكتمل تقييم ${book.positions.length} من المراكز المفتوحة عند أخذ اللقطة.',
+              'All ${book.positions.length} open positions were valued at snapshot time.')
+          : _l('التقييم غير مكتمل. أسعار غير متاحة أو غير مؤهلة ${_ltr(missing)}.',
+              'Incomplete valuation. Missing or ineligible marks ${_ltr(missing)}.'),
+      _ => '',
+    };
+    return WorkbenchSurface(
+      child: Column(
+        key: const Key('quant-portfolio-assistant'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(_l('مساعد المحفظة الافتراضية', 'Paper portfolio assistant'),
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final item in [
+              ('risk', _l('ما حجم التعرض؟', 'How exposed am I?')),
+              ('pnl', _l('فسّر الأرباح والخسائر', 'Explain P&L')),
+              ('marks', _l('هل التقييم مكتمل؟', 'Are marks complete?')),
+            ])
+              ChoiceChip(
+                key: ValueKey('portfolio-ask-${item.$1}'),
+                label: Text(item.$2),
+                selected: _question == item.$1,
+                onSelected: (on) => setState(() => _question = on ? item.$1 : null),
+              ),
+          ]),
+          if (answer.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Semantics(liveRegion: true, child: Text(answer,
+                key: const Key('portfolio-answer'))),
+            const SizedBox(height: 8),
+            Text(_l('سجل المحاكاة وأسعار Binance Spot • لقطة فورية • قراءة فقط',
+                'Paper ledger and Binance Spot marks • Snapshot • Read only'),
+                style: Theme.of(context).textTheme.bodySmall),
+            Text(stamp.toIso8601String(), textDirection: TextDirection.ltr,
+                style: Theme.of(context).textTheme.bodySmall),
+            Text(complete ? _l('التقييم مكتمل وقت اللقطة', 'Complete at snapshot time')
+                : _l('بيانات ناقصة', 'Incomplete data'),
+                key: const Key('portfolio-quality')),
+          ],
+        ],
+      ),
+    );
+  }
   bool _loading = false;
   bool _failed = false;
 
@@ -1338,6 +1411,8 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
               Text(_l('لا توجد مراكز مفتوحة.', 'No open positions.'))
             else
               for (final position in snapshot.positions) _position(position),
+            const SizedBox(height: 12),
+            _portfolioAssistant(snapshot),
           ],
         ],
       ),

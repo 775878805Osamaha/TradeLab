@@ -16,7 +16,7 @@ from time import perf_counter
 
 from market_data import load_dataset
 
-INDICATORS = ("SMA", "EMA", "RSI", "ATR")
+INDICATORS = ("SMA", "EMA", "RSI", "ATR", "WMA", "ROC", "DEMA", "TEMA", "WILLR", "KAMA")
 ABS_TOL = 1e-9
 REL_TOL = 1e-12
 
@@ -96,10 +96,18 @@ def _inputs(bars, name, period):
     return times, high, low, close
 
 
+def _lookback(name, period):
+    if name in ("SMA", "EMA", "WMA", "WILLR"):
+        return period - 1
+    if name in ("DEMA", "TEMA"):
+        return (2 if name == "DEMA" else 3) * (period - 1)
+    return period
+
+
 def _native(data, name, period):
     times, high, low, close = data
     result = [None] * len(times)
-    lookback = period - 1 if name in ("SMA", "EMA") else period
+    lookback = _lookback(name, period)
     if len(times) <= lookback:
         return tuple(IndicatorPoint(t, None) for t in times)
     if name == "SMA":
@@ -114,6 +122,53 @@ def _native(data, name, period):
         alpha = 2.0 / (period + 1)
         for i in range(period, len(times)):
             value += alpha * (close[i] - value)
+            result[i] = value
+    elif name == "WMA":
+        denominator = period * (period + 1) / 2
+        for i in range(lookback, len(close)):
+            # Rebase long rolling sums to bound accumulated cancellation.
+            if (i - lookback) % 128 == 0:
+                window = close[i-period+1:i+1]
+                total = math.fsum(window)
+                weighted = math.fsum(k * v for k, v in enumerate(window, 1))
+            else:
+                weighted += period * close[i] - total
+                total += close[i] - close[i-period]
+            result[i] = weighted / denominator
+    elif name == "ROC":
+        for i in range(period, len(close)):
+            result[i] = 100 * (close[i] / close[i-period] - 1)
+    elif name in ("DEMA", "TEMA"):
+        depth = 2 if name == "DEMA" else 3
+        values = close
+        for stage in range(1, depth + 1):
+            start = (stage - 1) * (period - 1)
+            points = _native((times[start:], (), (), values), "EMA", period)
+            values = [p.value for p in points[period-1:]]
+            weight = math.comb(depth, stage) * (-1)**(stage + 1)
+            for i in range(lookback, len(close)):
+                result[i] = (result[i] or 0.0) + weight * values[i-stage*(period-1)]
+    elif name == "WILLR":
+        from collections import deque
+        peaks, troughs = deque(), deque()
+        for i, price in enumerate(close):
+            for queue, prices, sign in ((peaks, high, 1), (troughs, low, -1)):
+                while queue and queue[0] <= i - period:
+                    queue.popleft()
+                while queue and sign * prices[queue[-1]] <= sign * prices[i]:
+                    queue.pop()
+                queue.append(i)
+            if i >= lookback:
+                top, bottom = high[peaks[0]], low[troughs[0]]
+                result[i] = -100 * (top - price) / (top - bottom) if top > bottom else 0.
+    elif name == "KAMA":
+        value = close[period-1]
+        distance = math.fsum(abs(close[k]-close[k-1]) for k in range(1, period+1))
+        for i in range(period, len(close)):
+            if i > period:
+                distance += abs(close[i]-close[i-1]) - abs(close[i-period]-close[i-period-1])
+            ratio = min(1., abs(close[i]-close[i-period])/distance) if distance > 1e-14 else 1.
+            value += ((2/31 + ratio * (2/3 - 2/31)) ** 2) * (close[i] - value)
             result[i] = value
     elif name == "RSI":
         changes = [b - a for a, b in zip(close, close[1:])]
@@ -146,16 +201,17 @@ def _reference(data, name, period):
     import talib
 
     if talib.get_compatibility() != 0 or (
-        name != "SMA" and talib.get_unstable_period(name) != 0
+        name in ("EMA", "DEMA", "TEMA", "KAMA", "ATR", "RSI") and
+        talib.get_unstable_period("EMA" if name in ("DEMA", "TEMA") else name) != 0
     ):
         raise RuntimeError("TA-Lib reference requires default compatibility and zero unstable period")
     times, high, low, close = data
     if not times:
         return ()
-    inputs = (high, low, close) if name == "ATR" else (close,)
+    inputs = (high, low, close) if name in ("ATR", "WILLR") else (close,)
     arrays = [numpy.asarray(x, dtype=numpy.float64) for x in inputs]
     actual = getattr(talib, name)(*arrays, timeperiod=period)
-    lookback = period - 1 if name in ("SMA", "EMA") else period
+    lookback = _lookback(name, period)
     result = []
     for i, (t, value) in enumerate(zip(times, actual, strict=True)):
         if math.isnan(value) and i < lookback:

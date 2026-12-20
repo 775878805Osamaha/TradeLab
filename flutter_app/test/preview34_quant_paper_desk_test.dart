@@ -284,6 +284,11 @@ void main() {
       );
       expect(by('quant-portfolio-position-${position.positionId}'), findsOneWidget);
       await capture('portfolio-open', 'quant-portfolio-equity');
+      await tap('portfolio-ask-risk');
+      expect(tester.widget<Text>(by('portfolio-answer')).data, contains('%'));
+      await tap('portfolio-ask-pnl');
+      expect(tester.widget<Text>(by('portfolio-answer')).data, contains('+2.45'));
+      await capture('portfolio-assistant', 'portfolio-answer');
       fixture.unavailable = true;
       await tap('quant-portfolio-refresh');
       await until(() => by('quant-portfolio-missing').evaluate().isNotEmpty);
@@ -291,6 +296,11 @@ void main() {
       expect(tester.widget<Text>(by('quant-portfolio-unrealized')).data, '—');
       expect(tester.widget<Text>(by('quant-portfolio-exposure')).data, '—');
       await capture('portfolio-missing', 'quant-portfolio-missing');
+      await tap('portfolio-ask-marks');
+      expect(tester.widget<Text>(by('portfolio-quality')).data,
+          locale == 'ar' ? 'بيانات ناقصة' : 'Incomplete data');
+      await tap('portfolio-ask-risk');
+      expect(tester.widget<Text>(by('portfolio-answer')).data, isNot(contains('%')));
       fixture.unavailable = false;
       await closePanel();
       await tap('quant-paper-toggle-halt');
