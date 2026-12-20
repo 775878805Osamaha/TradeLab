@@ -274,6 +274,8 @@ void main() {
         await record(24);
         await tester.pumpAndSettle();
         expect(find.textContaining('4 / 11'),findsOneWidget);
+        expect(tester.widget<Text>(keyed('difference-count')).data,
+            contains('\u20664 / 11\u2069'));
         expect(find.textContaining('Pine 93 / Nautilus 95.00'),findsNWidgets(2));
         await _capture(tester,'differences-$lang');
         await tester.tap(keyed('audit-close'));

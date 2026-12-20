@@ -115,7 +115,7 @@ class _AuditState extends State<_ExecutionAudit> {
           Text('Pine Broker × NautilusTrader ${data["nautilus"]}',style:style.titleMedium),
           Text(l('اختبارات اصطناعية فقط · ETHUSDT · فارق صفري · سعر واحد لكل حدث',
               'Synthetic ETHUSDT only · zero spread · one price per event')),
-          Text('${l("اختلافات","Differences")} · ${differences.length} / ${cases.length}',
+          Text('${l("اختلافات","Differences")} · \u2066${differences.length} / ${cases.length}\u2069',
             style:style.titleLarge,key:const Key('difference-count')),
           Text(l('في فجوات الاختبار نفّذ Pine بالسعر المتاح الأفضل، وسجّل Nautilus سعر الحد. الرصيد معاد بناؤه من التنفيذ.',
             'On these gaps Pine filled at the improved price and Nautilus recorded the limit. Equity was reconstructed from fills.')),

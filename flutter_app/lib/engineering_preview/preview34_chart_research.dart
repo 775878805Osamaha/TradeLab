@@ -158,8 +158,13 @@ class _ResearchState extends State<ChartResearch> {
           if (frames[key]['status']=='closed' && frames[key]['provenance']==data['archive_sha256'])
             '$key · Kalman ${frames[key]["filtered_level"].toStringAsFixed(2)} · RSI ${frames[key]["rsi"].toStringAsFixed(2)}\n${frames[key]["last_close"]}',
       ];
-      await ask(question,response.join('\n'),
-        '${data["instrument"]} · < ${data["through_exclusive"]}\nSHA-256 ${data["archive_sha256"].substring(0,12)}…');
+      // Isolate numeric observations from the surrounding Arabic paragraph.
+      String isolate(String line) => '\u2066$line\u2069';
+      final lines = response.expand((line)=>line.split('\n')).map((line)=>
+          RegExp(r'^[A-Za-z0-9]').hasMatch(line) ? isolate(line) : line);
+      await ask(question,lines.join('\n'),
+        isolate('${data["instrument"]} · < ${data["through_exclusive"]}') +
+          '\n' + isolate('SHA-256 ${data["archive_sha256"].substring(0,12)}...'));
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content:Text(t('تعذرت قراءة الدراسة','Study unavailable'))));
