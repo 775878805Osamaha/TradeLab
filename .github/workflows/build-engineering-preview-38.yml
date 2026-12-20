@@ -1,0 +1,419 @@
+name: TradeLab Engineering Preview 38 ARM64
+on:
+  push:
+    branches: [build/ep38-private-final, build/ep38-delivery-smoke]
+    paths:
+      - 'flutter_app/tool/engineering_preview/build-request-38.txt'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: isolated-tradelab-engineering-preview-38
+  cancel-in-progress: false
+
+jobs:
+  delivery-smoke:
+    if: github.ref == 'refs/heads/build/ep38-delivery-smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Initialize canonical delivery paths
+        run: bash flutter_app/tool/engineering_preview/ep38-public/ep38-delivery.sh paths
+      - name: Stage, verify and seal a non-APK fixture
+        run: |
+          set -euo pipefail
+          helper=flutter_app/tool/engineering_preview/ep38-public/ep38-delivery.sh
+          head -c 30860222 /dev/urandom > "$RUNNER_TEMP/dummy-input.bin"
+          bash "$helper" stage "$RUNNER_TEMP/dummy-input.bin"
+          test "$(stat -c '%s' "$APK_PATH")" = 30860222
+          bash "$helper" checksum
+          bash "$helper" seal flutter_app/tool/engineering_preview/ep38-public/delivery-cert.pem
+          sha256sum "$ENCRYPTED_ARTIFACT_PATH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EP38-encrypted-dummy-smoke
+          path: ${{ env.ENCRYPTED_ARTIFACT_PATH }}
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: EP38-encrypted-dummy-smoke
+          path: ${{ runner.temp }}/ep38-artifact-roundtrip
+      - name: Verify preserved ciphertext through artifact transport
+        run: |
+          cmp "$ENCRYPTED_ARTIFACT_PATH" "$RUNNER_TEMP/ep38-artifact-roundtrip/${ENCRYPTED_ARTIFACT_PATH##*/}"
+          printf '%s\n' 'Fixture transport passed; no Android signing environment, APK, or credentials.'
+  arm64-profile:
+    if: github.ref == 'refs/heads/build/ep38-private-final' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ctrader-signing
+    outputs:
+      source: ${{ steps.identity.outputs.source }}
+      checksum: ${{ steps.identity.outputs.checksum }}
+    env:
+      TL38_FLUTTER_BUILD_NUMBER: '580001'
+      TL38_ORIGIN: https://tradelab-ctrader-preview-ro.vercel.app
+      TL38_SIGNER: '7C:BC:A4:27:E3:0F:20:9D:05:BD:20:D1:B1:FF:A5:AB:47:5C:2F:CF:68:66:59:6E:B4:40:E2:11:0A:9D:44:68'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 8
+          persist-credentials: false
+      - name: Verify owner-approved source and require its five existing CI gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          marker='flutter_app/tool/engineering_preview/build-request-38.txt'
+          mapfile -t request < "$marker"
+          test "${#request[@]}" -eq 2
+          test "${request[0]}" = a9a8f9896fac0c9ede634827d9f68942d01e0b95
+          APPROVED_SOURCE="${request[0]}"
+          attempt_marker="${request[1]}"
+          [[ "$APPROVED_SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$attempt_marker" =~ ^preview38-attempt-[1-9][0-9]{0,2}$ ]]
+          printf '%s\n%s\n' "$APPROVED_SOURCE" "$attempt_marker" | cmp - "$marker"
+          test "$(git rev-parse HEAD^)" = "$APPROVED_SOURCE"
+          printf 'APPROVED_SOURCE=%s\n' "$APPROVED_SOURCE" >> "$GITHUB_ENV"
+          printf '%s\n' '.github/workflows/build-engineering-preview-38.yml' "$marker" flutter_app/tool/engineering_preview/ep38-public/delivery-cert.pem flutter_app/tool/engineering_preview/ep38-public/tl_history_owner_spki.der flutter_app/tool/engineering_preview/ep38-public/ep38-delivery.sh | LC_ALL=C sort |
+            diff -u - <(git diff --name-only "$APPROVED_SOURCE" HEAD)
+          test "$(git rev-list --parents -n1 HEAD | wc -w)" -eq 2
+          for workflow in 50553828031 50553828037 50553828038 50553828068 50553828081; do
+            success=false
+            for _ in {1..60}; do
+              data="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$workflow")"
+              run="$(jq -c --arg sha "$APPROVED_SOURCE" 'select(.head_sha == $sha and .event == "pull_request")' <<<"$data")"
+              if [[ "$(jq -r '.status' <<<"$run")" == completed ]]; then
+                jq -e '.conclusion == "success"' <<<"$run" >/dev/null
+                if [[ "$workflow" == 50553828038 ]]; then
+                  run_id="$(jq -er '.id' <<<"$run")"
+                  jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100")"
+                  for job in verify-flutter-range verify-flutter-historical-chart; do
+                    jq -e --arg job "$job" '[.jobs[] | select(.name == $job and .conclusion == "success")] | length == 1' <<<"$jobs" >/dev/null
+                  done
+                fi
+                success=true
+                break
+              fi
+              sleep 15
+            done
+            test "$success" = true
+            printf 'Verified successful CI run on the identical application source: %s\n' "$(jq -r '.id' <<<"$run")"
+          done
+          install -d -m 700 "$RUNNER_TEMP/ep38-public-inputs"
+          for file in delivery-cert.pem tl_history_owner_spki.der ep38-delivery.sh; do
+            git show "HEAD:flutter_app/tool/engineering_preview/ep38-public/$file" > "$RUNNER_TEMP/ep38-public-inputs/$file"
+          done
+          (cd "$RUNNER_TEMP/ep38-public-inputs" && sha256sum -c <<'PINS'
+          386bf543688b45c03b72a08c14d947277d44d6df0563599c73c24eb1a2990c05  delivery-cert.pem
+          a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f  tl_history_owner_spki.der
+          1c71954e7fde753c306e01016470525f11815cc9c4c996b2f7d4c34f49d656c0  ep38-delivery.sh
+          PINS
+          )
+          git checkout --detach "$APPROVED_SOURCE"
+          test "$(git rev-parse HEAD)" = "$APPROVED_SOURCE"
+          test -z "$(git status --porcelain)"
+      - name: Initialize canonical delivery paths
+        run: bash "$RUNNER_TEMP/ep38-public-inputs/ep38-delivery.sh" paths
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.3"
+          channel: stable
+          cache: true
+      - name: Prepare pinned Android SDK, NDK and official CPython
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/tl34-sdk"
+          mkdir -p "$sdk/cmdline-tools" "$RUNNER_TEMP/tl34-sdk-extract" "$RUNNER_TEMP/tl34-python"
+          curl --proto '=https' -fsSL --retry 2 --max-time 240 \
+            https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip \
+            -o "$RUNNER_TEMP/tl34-sdk-tools.zip"
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/tl34-sdk-tools.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/tl34-sdk-tools.zip" -d "$RUNNER_TEMP/tl34-sdk-extract"
+          mv "$RUNNER_TEMP/tl34-sdk-extract/cmdline-tools" "$sdk/cmdline-tools/latest"
+          tool="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$tool"
+          "$tool" --version
+          set +o pipefail
+          yes | "$tool" --sdk_root="$sdk" --licenses >/dev/null
+          set -o pipefail
+          "$tool" --sdk_root="$sdk" 'platform-tools' 'platforms;android-36' 'ndk;27.3.13750724' 'build-tools;35.0.0'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          curl --proto '=https' -fsSL --retry 2 --max-time 180 \
+            https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz \
+            -o "$RUNNER_TEMP/tl34-python.tar.gz"
+          echo "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  $RUNNER_TEMP/tl34-python.tar.gz" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/tl34-python.tar.gz" -C "$RUNNER_TEMP/tl34-python"
+          bash flutter_app/tool/engineering_preview/compile_native.sh "$sdk/ndk/27.3.13750724" \
+            "$RUNNER_TEMP/tl34-python/prefix" "$RUNNER_TEMP/tl34-native" --full-replay
+      - name: Set Preview 38 label in the isolated generated host
+        run: |
+          set -euo pipefail
+          python - <<'PY38'
+          from pathlib import Path
+          file = Path("flutter_app/tool/engineering_preview/prepare.py")
+          text = file.read_text()
+          before = 'FULL_REPLAY_LABEL = "TradeLab Engineering Preview 34"'
+          assert text.count(before) == 1
+          file.write_text(text.replace(before, 'FULL_REPLAY_LABEL = "TradeLab Engineering Preview 38"'))
+          PY38
+      - name: Generate and verify the independent Preview 38 host
+        run: |
+          set -euo pipefail
+          (cd flutter_app && flutter create --platforms android --project-name tradelab_flutter . --no-pub)
+          cp "$RUNNER_TEMP/ep38-public-inputs/tl_history_owner_spki.der" flutter_app/tool/engineering_preview/tl_history_owner_spki.der
+          python flutter_app/tool/engineering_preview/prepare.py --repo "$PWD" \
+            --prefix "$RUNNER_TEMP/tl34-python/prefix" --products "$RUNNER_TEMP/tl34-native" --full-replay --research
+          PYTHONPATH=quant_lab python -m runtime_probe.preview34_host_preflight flutter_app/android/app --research \
+            | tee "$OUTPUT_DIR/host-preflight.json"
+      - name: Apply fixed package, signer configuration and verified Android App Link
+        run: |
+          set -euo pipefail
+          helper=flutter_app/tool/engineering_preview/preview_ctrader_android.py
+          out="$OUTPUT_DIR"
+          python "$helper" --origin "$TL38_ORIGIN" --signer-sha256 "$TL38_SIGNER" app-links > "$out/app-links.json"
+          python "$helper" --origin "$TL38_ORIGIN" --signer-sha256 "$TL38_SIGNER" prepare \
+            --generated-flutter-app flutter_app > "$out/prepared-association.json"
+          python - <<'PY38'
+          from pathlib import Path
+          file = Path("flutter_app/android/app/build.gradle.kts")
+          text = file.read_text()
+          before = "    buildTypes {"
+          assert text.count(before) == 1
+          # Profile must never inherit an implicit debug signer.
+          file.write_text(text.replace(before, before +
+              '\n        getByName("profile").apply {'
+            '\n            signingConfig = signingConfigs.getByName("brokerPreview")'
+            '\n            isDebuggable = false'
+            '\n        }'))
+          PY38
+      - name: Build approved ARM64 APK using only the fixed protected signing bundle
+        working-directory: flutter_app
+        env:
+          TL38_SIGNING_BUNDLE: ${{ secrets.TL_CTRADER_RELEASE_SIGNING_BUNDLE_V1 }}
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          sign_dir="$(mktemp -d "$RUNNER_TEMP/tl38-signing.XXXXXXXX")"
+          trap 'rm -rf -- "$sign_dir"' EXIT
+          export TL38_SIGNDIR="$sign_dir"
+          python - <<'PY38'
+          import base64, hashlib, json, os, re, shlex, subprocess, sys
+          from pathlib import Path
+
+          def unique(pairs):
+              row = dict(pairs)
+              if len(row) != len(pairs):
+                  raise ValueError()
+              return row
+
+          try:
+              raw = os.environ.get("TL38_SIGNING_BUNDLE", "")
+              if not 1 <= len(raw) <= 47 * 1024:
+                  raise ValueError()
+              row = json.loads(raw, object_pairs_hook=unique)
+              expected = {"version", "package", "alias", "storeType", "storePassword",
+                          "keyPassword", "keystoreBase64", "publicSha256"}
+              if (type(row) is not dict or set(row) != expected or
+                  type(row["version"]) is not int or row["version"] != 1 or
+                  row["package"] != "com.tradelab.integratedpreview.ctrader" or
+                  row["alias"] != "tradelab-ctrader-preview" or row["storeType"] != "PKCS12" or
+                  row["publicSha256"] != os.environ["TL38_SIGNER"] or
+                  type(row["storePassword"]) is not str or
+                  not re.fullmatch(r"[A-Za-z0-9_-]{64}", row["storePassword"]) or
+                  row["keyPassword"] != row["storePassword"]):
+                  raise ValueError()
+              keys = Path(os.environ["TL38_SIGNDIR"])
+              p12 = keys / "fixed.p12"
+              payload = base64.b64decode(row["keystoreBase64"], validate=True)
+              if not 256 <= len(payload) <= 35000:
+                  raise ValueError()
+              with p12.open("xb") as f:
+                  f.write(payload)
+              # No key, secret, or keytool diagnostics on stdout/stderr.
+              cert = subprocess.check_output(
+                  ["keytool", "-exportcert", "-keystore", str(p12), "-storetype", "PKCS12",
+                   "-storepass:env", "TL_BROKER_PREVIEW_STORE_PASSWORD", "-alias", row["alias"]],
+                  env={"PATH": os.environ["PATH"],
+                       "TL_BROKER_PREVIEW_STORE_PASSWORD": row["storePassword"]},
+                  stderr=subprocess.DEVNULL, timeout=30)
+              if hashlib.sha256(cert).hexdigest() != os.environ["TL38_SIGNER"].replace(":", "").lower():
+                  raise ValueError()
+              values = {"KEYSTORE": str(p12), "STORE_PASSWORD": row["storePassword"],
+                        "KEY_ALIAS": row["alias"], "KEY_PASSWORD": row["keyPassword"]}
+              with (keys / "build.env").open("x") as f:
+                  for k, v in values.items():
+                      f.write("export TL_BROKER_PREVIEW_" + k + "=" + shlex.quote(v) + "\n")
+          except Exception:
+              print("Fixed Preview 38 signing bundle missing or not eligible.", file=sys.stderr)
+              sys.exit(1)
+          PY38
+          unset TL38_SIGNING_BUNDLE
+          source "$sign_dir/build.env"
+          rm -f -- "$sign_dir/build.env"
+          [[ "$GITHUB_RUN_NUMBER" =~ ^[1-9][0-9]{0,5}$ ]]
+          build_number="$TL38_FLUTTER_BUILD_NUMBER"
+          if ! flutter build apk --profile --target-platform android-arm64 --split-per-abi \
+            --target lib/engineering_preview/main_preview34.dart \
+            --dart-define=TRADELAB_SYNTH_REPLAY_ANDROID=true \
+            --dart-define="TRADELAB_PREVIEW_CTRADER_ORIGIN=$TL38_ORIGIN" \
+            --dart-define=TRADELAB_PREVIEW_CTRADER_OWNER_DATA=true \
+            --dart-define=TRADELAB_PREVIEW_CTRADER_OWNER_SELF_SERVICE=true \
+            --build-name 0.58.0 --build-number "$build_number" >"$sign_dir/build.log" 2>&1; then
+            printf '%s\n' 'Preview 38 fixed-signer build failed; sensitive signing diagnostics suppressed.' >&2
+            python - "$sign_dir/build.log" <<'CATEGORIES'
+          import re, sys
+          from pathlib import Path
+          text = Path(sys.argv[1]).read_text(errors="replace")
+          categories = {
+              "android_gradle_configuration": r"(?i)(script compilation errors?|could not configure|SDK location not found|minimum supported Gradle)",
+              "dart_or_flutter_compilation": r"(?i)(target kernel_snapshot failed|compilation failed|error: method not found|dart compilation)",
+              "fixed_signing_configuration": r"(?i)(validatesigning|failed to read key|keystore.*not found|failed to sign)",
+              "android_native_or_packaging": r"(?i)(duplicate native library|merge.*native.*libs|failed to package|aapt2 error)",
+              "dependency_resolution": r"(?i)(could not resolve|failed to download|failed to get dependencies|version solving failed)",
+          }
+          for name, pattern in categories.items():
+              if re.search(pattern, text):
+                  print("Preview38 failure category: " + name, file=sys.stderr)
+          CATEGORIES
+            exit 1
+          fi
+          # Verify the final APK did not accidentally bundle either the
+          # signing password or the protected signing store. Never output bytes.
+          raw_apk=build/app/outputs/flutter-apk/app-arm64-v8a-profile.apk
+          python - "$sign_dir/fixed.p12" "$raw_apk" <<'PRIVATE_EXCLUSION'
+          import os, sys, zipfile
+          from pathlib import Path
+          apk = Path(sys.argv[2])
+          if not apk.is_file() or not 0 < apk.stat().st_size < 128 * 1024 * 1024:
+              raise SystemExit("Preview 38 output missing or outside safe bounds.")
+          key = Path(sys.argv[1]).read_bytes()
+          password = os.environ["TL_BROKER_PREVIEW_STORE_PASSWORD"].encode("ascii")
+          with zipfile.ZipFile(apk) as archive:
+              if sum(row.file_size for row in archive.infolist()) > 384 * 1024 * 1024:
+                  raise SystemExit("Preview 38 uncompressed inventory outside safe bounds.")
+              for row in archive.infolist():
+                  with archive.open(row) as entry:
+                      tail = b""
+                      keep = max(len(key), len(password)) - 1
+                      while chunk := entry.read(1024 * 1024):
+                          contents = tail + chunk
+                          if key in contents or password in contents:
+                              raise SystemExit("Protected signing material unexpectedly present.")
+                          tail = contents[-keep:]
+          PRIVATE_EXCLUSION
+          bash "$RUNNER_TEMP/ep38-public-inputs/ep38-delivery.sh" stage "$raw_apk"
+      - name: Verify APK signature, identity, Android 13 API support and runtime
+        id: identity
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          source_commit="$(git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD)"
+          test "$source_commit" = "$APPROVED_SOURCE"
+          cd "$OUTPUT_DIR"
+          "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 33 --max-sdk-version 33 "$APK_PATH" | tee signing.txt
+          "$sdk/aapt" dump badging "$APK_PATH" | tee badging.txt
+          if grep -Fx "application-debuggable" badging.txt; then exit 1; fi
+          python "$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview/preview_ctrader_android.py" \
+            --origin "$TL38_ORIGIN" --signer-sha256 "$TL38_SIGNER" attest \
+            --apk "$APK_PATH" --android-build-tools "$sdk"
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' signing.txt
+          # Flutter's split-per-ABI output adds 2 * 1000 for arm64-v8a.
+          build_number="$TL38_FLUTTER_BUILD_NUMBER"
+          version_code=$((2000 + build_number))
+          test "$version_code" -eq 582001
+          grep -F "package: name='com.tradelab.integratedpreview.ctrader' versionCode='$version_code' versionName='0.58.0'" badging.txt
+          grep -Fx "application-label:'TradeLab Engineering Preview 38'" badging.txt
+          grep -Fx "sdkVersion:'24'" badging.txt
+          grep -Fx "targetSdkVersion:'36'" badging.txt
+          "$sdk/zipalign" -c -P 16 4 "$APK_PATH"
+          grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" badging.txt
+          "$sdk/aapt" dump xmltree "$APK_PATH" AndroidManifest.xml > manifest.txt
+          grep -F 'PreviewFullReplayService' manifest.txt
+          grep -F ':full_replay' manifest.txt
+          grep -F 'PreviewQuantResearchService' manifest.txt
+          grep -F ':quant_research' manifest.txt
+          "$sdk/aapt" dump permissions "$APK_PATH" > permissions.txt
+          awk -F"'" '/uses-permission:/ && $2!="android.permission.INTERNET" && $2!="android.permission.ACCESS_NETWORK_STATE" && $2!="com.tradelab.integratedpreview.ctrader.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" {bad=1} END{exit bad}' permissions.txt
+          grep -F 'tradelab-ctrader-preview-ro.vercel.app' manifest.txt
+          grep -F '/tradelab-preview34/ctrader-return' manifest.txt
+          grep -F 'android:autoVerify' manifest.txt
+          if grep -F 'tradelab-vercel-gateway.vercel.app' manifest.txt; then exit 1; fi
+          unzip -t "$APK_PATH" >/dev/null
+          python - "$APK_PATH" <<'PY'
+          import hashlib
+          import io
+          import json
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          report = json.loads(Path("host-preflight.json").read_text())
+          assert report["android_research_payload"] is True
+          required = set(report["arm64_library_sha256"]) | {"libflutter.so", "libapp.so"}
+          with ZipFile(sys.argv[1]) as package:
+              names = package.namelist()
+              assert len(names) == len(set(names)), "Duplicate APK members"
+              native = {n.removeprefix("lib/arm64-v8a/"): n for n in names if n.startswith("lib/") and n.endswith(".so")}
+              assert required <= native.keys() and all(
+                  n.count("/") == 2 and n.startswith("lib/arm64-v8a/") for n in native.values()
+              ), "Missing or mixed ABI native libraries"
+              assert not any(n.lower().endswith(".pine") or n.lower().endswith((".jks", ".keystore", ".p12", ".pem", ".env")) or "/holdout/" in n.lower() for n in names)
+              hashes = {}
+              for lib, member in sorted(native.items()):
+                  payload = package.read(member)
+                  with tempfile.NamedTemporaryFile() as file:
+                      file.write(payload)
+                      file.flush()
+                      header = subprocess.check_output(["readelf", "-h", file.name], text=True)
+                      assert "AArch64" in header and "DYN" in header, f"Invalid ELF: {lib}"
+                  hashes[lib] = hashlib.sha256(payload).hexdigest()
+              raw = package.read("assets/tl_runtime.zip")
+              pub = package.read("assets/tl_history_owner_spki.der")
+              assert hashlib.sha256(pub).hexdigest() == "a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f"
+              with ZipFile(io.BytesIO(raw)) as runtime:
+                  entries = runtime.namelist()
+                  assert len(entries) == len(set(entries))
+                  assert any(n.startswith("python/lib/python3.14/lib-dynload/_sqlite3.") for n in entries)
+                  assert runtime.read("modules/runtime_probe/tl_history_owner_sha256") == hashlib.sha256(pub).digest()
+                  assert not any(n.lower().endswith((".pem", ".key", ".pine", ".p12", ".jks", ".tlh")) or "/holdout/" in n.lower() for n in entries)
+              assert "libsqlite3_python.so" in native
+              digest = hashlib.sha256(raw).hexdigest()
+              assert digest == report["runtime_sha256"] == package.read(
+                  "assets/tl_runtime.sha256").decode("ascii").strip()
+          Path("apk-native-sha256.json").write_text(json.dumps(hashes, indent=2, sort_keys=True) + "\n")
+          PY
+          bash "$RUNNER_TEMP/ep38-public-inputs/ep38-delivery.sh" checksum
+          printf 'source=%s\nchecksum=%s\n' "$source_commit" "$(cut -d' ' -f1 "$CHECKSUM_PATH")" >> "$GITHUB_OUTPUT"
+          stat -c 'apk_bytes=%s' "$APK_PATH" | tee apk-size.txt
+          {
+            printf 'packaging_request_commit=%s\nsource_commit=%s\nsource_tree=%s\nversion=0.58.0\nbuild=%s\nandroid_version_code=%s\nrun=%s\napplication_id=com.tradelab.integratedpreview.ctrader\nabi=arm64-v8a\nmode=profile\nandroid_device_launched=false\n' \
+              "$GITHUB_SHA" "$source_commit" "$(git -C "$GITHUB_WORKSPACE" rev-parse "$source_commit^{tree}")" "$build_number" "$version_code" "$GITHUB_RUN_ID"
+            flutter --version
+          } | tee build.txt
+      - name: Encrypt the verified build before exporting
+        run: bash "$RUNNER_TEMP/ep38-public-inputs/ep38-delivery.sh" seal "$RUNNER_TEMP/ep38-public-inputs/delivery-cert.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeLab-EP38-encrypted-transport
+          path: ${{ env.ENCRYPTED_ARTIFACT_PATH }}
+          if-no-files-found: error
+          retention-days: 1
