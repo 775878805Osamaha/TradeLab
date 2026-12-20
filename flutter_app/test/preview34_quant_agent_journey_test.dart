@@ -86,13 +86,18 @@ void main() {
     }
 
     Future<void> capture(int count, [String? still]) async {
-      if (frames == null) return;
+      // Keep the same animation clock with and without image capture.
+      // runAsync also needs to yield to the real CPython worker's event loop.
       for (var i = 0; i < count; i++) {
         await tester.pump(const Duration(milliseconds: 40));
+        if (frames == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 40));
+          continue;
+        }
         await snapshot(
             '$frames/frame-${(frame++).toString().padLeft(5, '0')}.png');
       }
-      if (still != null) await snapshot('$frames/$still.png');
+      if (frames != null && still != null) await snapshot('$frames/$still.png');
     }
 
     Future<void> tap(String key) async {
@@ -173,6 +178,9 @@ void main() {
         await capture(35, '10-risk-review');
         navigator.pop();
         await tester.pumpAndSettle();
+        expect(find.text(locale == 'ar' ? 'رفض التنفيذ' : 'Execution vetoed'),
+            findsNothing);
+        expect(list.hitTestable(), findsOneWidget);
         await tester.scrollUntilVisible(by('quant-agent-role-scout'), 185,
             scrollable: scrollable);
         await tap('quant-agent-role-scout');
