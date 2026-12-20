@@ -235,8 +235,20 @@ void main() {
           of: by('quant-app-research-setup'),
           matching: find.byType(Scrollable),
         ).first;
-        await tester.scrollUntilVisible(session, 150, scrollable: setup);
-        expect(session, findsOneWidget);
+        final position = tester.state<ScrollableState>(setup).position;
+        position.jumpTo(position.minScrollExtent);
+        await tester.pumpAndSettle();
+        for (var step = 0; step < 50 && session.evaluate().isEmpty; step++) {
+          if (position.extentAfter <= 0) break;
+          position.jumpTo((position.pixels + 160)
+              .clamp(position.minScrollExtent, position.maxScrollExtent)
+              .toDouble());
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(session, findsOneWidget,
+            reason: 'Saved rows: ${savedRow.evaluate().length}, '
+                'scroll: ${position.pixels}/${position.maxScrollExtent}, '
+                'archive: ${by("quant-local-from").evaluate().length}');
         await tester.ensureVisible(session);
         await tester.pump(const Duration(milliseconds: 40));
         expect(session.hitTestable(), findsOneWidget);
