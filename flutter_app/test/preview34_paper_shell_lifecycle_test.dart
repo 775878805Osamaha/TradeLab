@@ -47,7 +47,10 @@ void main() {
         matching: find.byType(Scrollable),
       ),
     );
-    await tester.tap(open);
+    await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    expect(open.hitTestable(), findsOneWidget);
+    await tester.tap(open.hitTestable());
     await tester.pumpAndSettle();
 
     final desk = find.byType(Preview34QuantPaperDesk);
