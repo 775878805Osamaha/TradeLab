@@ -129,6 +129,45 @@ class _ResearchState extends State<ChartResearch> {
 
   bool _reading = false;
 
+  // A separate archived study can never supply a price for the open chart.
+  Future<void> _askArchive(String question) async {
+    if (widget.replay || busy || _reading) return;
+    setState(()=>_reading=true);
+    try {
+      final data = jsonDecode(await archive) as Map;
+      if (!mounted || widget.replay) return;
+      final models = data['first_forecast']['models'] as Map;
+      final frames = data['confluence']['frames'] as Map;
+      final fits = data['regime']['diagnostics'] as List;
+      final state = data['validation']?['last_posterior'] as List?;
+      final response = <String>[
+        t('أرشيف مستقل عن الشارت الحالي · يناير 2025','Separate historical study · January 2025'),
+        t('تذبذب أول شمعة بعد التدريب','First post-training volatility'),
+        for (final name in models.keys)
+          if (models[name]['status']=='ok')
+            '$name  ${(100*models[name]["next_sigma"]).toStringAsFixed(4)}%'
+          else '$name  ${models[name]["status"]}',
+        t('حالة HMM في نهاية التحقق','HMM at validation end'),
+        if (state!=null)
+          [for(final (i,value) in state.indexed) 'S$i ${(value*100).toStringAsFixed(2)}%'].join('  '),
+        for (final fit in fits)
+          if (fit['status']!='ok') 'HMM ${fit["seed"]} · ${fit["status"]}',
+        t('ثبات التصنيف غير مثبت. النسب تخص الحالات فقط.',
+          'State stability unproven. Percentages refer to states only.'),
+        for(final key in frames.keys)
+          if (frames[key]['status']=='closed' && frames[key]['provenance']==data['archive_sha256'])
+            '$key · Kalman ${frames[key]["filtered_level"].toStringAsFixed(2)} · RSI ${frames[key]["rsi"].toStringAsFixed(2)}\n${frames[key]["last_close"]}',
+      ];
+      await ask(question,response.join('\n'),
+        '${data["instrument"]} · < ${data["through_exclusive"]}\nSHA-256 ${data["archive_sha256"].substring(0,12)}…');
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content:Text(t('تعذرت قراءة الدراسة','Study unavailable'))));
+    } finally {
+      if (mounted) setState(()=>_reading=false);
+    }
+  }
+
   Future<void> _readEvidence({required bool portfolio}) async {
     if (widget.replay || _reading) return;
     setState(() => _reading = true);
@@ -237,6 +276,12 @@ class _ResearchState extends State<ChartResearch> {
       t('فرضية','Hypothesis'): '$trend\n$risk\n${t("اختبر استمرار اتجاه التغير بعد شمعة مقابل عينة زمنية مستقلة بعد التكاليف.","Test one-bar continuation against an independent chronological sample after costs.")}',
     };
     void submit(String q) {
+      if (_reading || q.trim().isEmpty) return;
+      if (!widget.replay && RegExp(r'\b(?:(?:GJR-)?GARCH|EGARCH|ARCH|HMM|Kalman)\b|كالمان|غارْ?ش|دراسة يناير',
+          caseSensitive:false).hasMatch(q)) {
+        _askArchive(q);
+        return;
+      }
       if (!widget.replay && widget.readPortfolio != null &&
           RegExp('portfolio|المحفظة',caseSensitive:false).hasMatch(q)) {
         _readEvidence(portfolio:true);
@@ -285,8 +330,13 @@ class _ResearchState extends State<ChartResearch> {
         Wrap(spacing: 8,children: [for (final topic in ideas.keys)
           ActionChip(key: ValueKey('ask-$topic'),label: Text(topic),
             onPressed: busy ? null : ()=>submit(topic))]),
+        if (!widget.replay)
+          TextButton.icon(key:const Key('ask-study'),icon:const Icon(Icons.history),
+            label:Text(t('تفسير دراسة يناير 2025','Explain the January 2025 study')),
+            onPressed:busy || _reading ? null : ()=>_askArchive(t('دراسة يناير','January study'))),
+        if (_reading) const LinearProgressIndicator(),
         if (failed) Text(t('تعذر حفظ السجل محليًا','Local history unavailable')),
-        for (final note in notes) Card(child: Padding(padding: const EdgeInsets.all(12),
+        for (final (i,note) in notes.indexed) Card(key: ValueKey('answer-$i'),child: Padding(padding: const EdgeInsets.all(12),
           child: Text(note))),
         if (!widget.replay) ExpansionTile(
           key: const Key('archived-risk'),

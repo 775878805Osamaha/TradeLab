@@ -95,6 +95,7 @@ void main() {
       expect(keyed('archived-risk'), findsNothing);
       expect(keyed('close-control'), findsNothing);
       expect(keyed('execution-audit-open'),findsNothing);
+      expect(keyed('ask-study'),findsNothing);
     }
     await open(300000,true);
     expect(find.byType(TextField),findsOneWidget);
@@ -123,6 +124,7 @@ void main() {
         final motion = Platform.environment['TRADELAB_DESK_PAPER_MOTION'];
       if (evidence != null || motion != null) {
         for (final (family, path) in [
+          ('sans-serif', Platform.environment['TRADELAB_DESK_PAPER_LATIN']!),
           ('DeskUiLatin', Platform.environment['TRADELAB_DESK_PAPER_LATIN']!),
           ('DeskUiArabic', Platform.environment['TRADELAB_DESK_PAPER_ARABIC']!),
           ('MaterialIcons', Platform.environment['TRADELAB_DESK_PAPER_ICONS']!),
@@ -294,6 +296,17 @@ void main() {
         await record(18);
         await tester.pumpAndSettle();
         expect(find.textContaining('25.000%'),findsOneWidget);
+        await tester.ensureVisible(keyed('ask-study'));
+        await tester.pumpAndSettle();
+        await tester.tap(keyed('ask-study'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(keyed('answer-0'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('HMM 61 · nonconverged'),findsOneWidget);
+        expect(find.textContaining('GJR-GARCH  0.0912%'),findsOneWidget);
+        expect(find.textContaining('Kalman 105078.50'),findsOneWidget);
+        await record(35);
+        await _capture(tester,'archive-answer-$lang');
         expect(tester.takeException(),isNull);
       },
     );

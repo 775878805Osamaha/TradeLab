@@ -89,7 +89,7 @@ class _AuditState extends State<_ExecutionAudit> {
       return TabBarView(children:[
         ListView(padding:const EdgeInsets.all(16),children:[
           Text('BINANCE · BTCUSDT · Spot · 1h',style:style.titleMedium),
-          Text('${s["train_start"].substring(0,16)} → ${s["train_end_exclusive"].substring(0,16)} UTC',
+          Text('${s["train_start"].substring(0,16)} - ${s["train_end_exclusive"].substring(0,16)} UTC',
             textDirection:TextDirection.ltr),
           Text(l('حد النهاية مستبعد · تدريب فقط','Exclusive end · training only')),
           const SizedBox(height:16),
