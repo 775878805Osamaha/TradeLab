@@ -181,6 +181,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('25.000%'),findsNWidgets(2));
         await _capture(tester,'assistant-$lang');
+        final receipt = await tester.runAsync(() =>
+            rootBundle.loadString('assets/research/january-risk.json'));
+        expect(receipt, contains('GJR-GARCH'));
         await tester.ensureVisible(keyed('archived-risk'));
         await tester.tap(keyed('archived-risk'));
         await tester.pumpAndSettle();
@@ -191,6 +194,16 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('nonconverged'),findsNWidgets(2));
         await _capture(tester,'models-$lang');
+        final control = await tester.runAsync(() =>
+            rootBundle.loadString('assets/research/close-control.json'));
+        expect(control, contains('vectorbt'));
+        await tester.ensureVisible(keyed('close-control'));
+        await tester.tap(keyed('close-control'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('vectorbt'));
+        await tester.pumpAndSettle();
+        expect(find.text('3414.11958 USDT'), findsNWidgets(3));
+        await _capture(tester,'comparison-$lang');
         await tester.pageBack();
         await tester.pumpAndSettle();
         await tester.tap(keyed('preview34-pine'));

@@ -72,7 +72,7 @@ def params(side, with_stop):
     return (D(95) if side == "long" else D(105)) if with_stop else None
 
 
-def pine(bars, side, with_stop, *, on_close):
+def pine(bars, side, with_stop, *, on_close, trace=None):
     stop = params(side, with_stop)
     e = PineBroker(StrategyConfig(initial_capital=D(1_000_000), default_qty=D(SIZE),
                                  tick_size=TICK, commission_percent=RATE*100,
@@ -87,6 +87,8 @@ def pine(bars, side, with_stop, *, on_close):
         if i == len(bars)-3 and not with_stop:
             e.close("entry")
         e.on_bar_close(i,b.close)
+        if trace is not None:
+            trace.append((e.equity, tuple(e.fills)))
     return [dict(entry=x.entry_bar, exit=x.exit_bar, quantity=x.quantity, side=x.direction,
                  entry_px=x.entry_price, exit_px=x.exit_price, fees=x.entry_fee+x.exit_fee,
                  net=x.net_profit) for x in e.closed_trades]

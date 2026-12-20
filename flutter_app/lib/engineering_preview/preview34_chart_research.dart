@@ -26,6 +26,8 @@ class ChartResearch extends StatefulWidget {
 
 class _ResearchState extends State<ChartResearch> {
   static const storage = FlutterSecureStorage();
+  late final Future<String> archive = rootBundle.loadString('assets/research/january-risk.json');
+  late final Future<String> comparison = rootBundle.loadString('assets/research/close-control.json');
   final query = TextEditingController();
   final notes = <String>[];
   int length = 20;
@@ -159,7 +161,7 @@ class _ResearchState extends State<ChartResearch> {
           title: Text(t('دراسة مستقلة · يناير 2025','Independent study · January 2025')),
           subtitle: const Text('BTCUSDT · Spot · 3m · ARCH / HMM'),
           children: [FutureBuilder<String>(
-            future: rootBundle.loadString('assets/research/january-risk.json'),
+            future: archive,
             builder: (_, snapshot) {
               if (snapshot.hasError) return Text(t('تعذر فتح التقرير','Report unavailable'));
               if (!snapshot.hasData) return const LinearProgressIndicator();
@@ -181,6 +183,29 @@ class _ResearchState extends State<ChartResearch> {
                 Text(t('عدد الشموع حسب الحالة المرشحة','Filtered state counts')),
                 Text('${data["validation"]?["filtered_counts"] ?? "—"}'),
                 Text(t('لم تثبت استدامة التصنيفات عبر التهيئات','Cross-seed stability unproven')),
+              ]);
+            })]),
+        if (!widget.replay) ExpansionTile(
+          key: const Key('close-control'),
+          title: Text(t('مقارنة التنفيذ','Engine comparison')),
+          subtitle: const Text('BTCUSDT · Spot · 1h · 2025-01-01 UTC'),
+          children: [FutureBuilder<String>(
+            future: comparison,
+            builder: (_, snapshot) {
+              if (snapshot.hasError) return Text(t('تعذر فتح التقرير','Report unavailable'));
+              if (!snapshot.hasData) return const LinearProgressIndicator();
+              final data = jsonDecode(snapshot.data!) as Map;
+              return Column(children: [
+                Text(t('محاكاة 48 ساعة · وحدة واحدة · رسوم 0.1% لكل جانب · دون انزلاق أو فارق',
+                  '48 hours · 1 BTC · 0.1% per side · zero spread and slippage')),
+                for (final r in data['results'])
+                  ListTile(title: Text(r['engine']),
+                    subtitle: Text(r['first_vs_pine']==null
+                      ? t('توافق مع الوسيط ضمن 1e-8','Matches broker within 1e-8')
+                      : '${r["first_vs_pine"]}'),
+                    trailing: Text('${double.parse(r["reconstructed_net"]).toStringAsFixed(5)} USDT')),
+                Text(t('الإشارات ثابتة. منحنى Nautilus معاد من التنفيذ. لم يُختبر Native أو Freqtrade هنا.',
+                  'Fixed signals. Nautilus equity reconstructed. Native and Freqtrade excluded.')),
               ]);
             })]),
       ],
