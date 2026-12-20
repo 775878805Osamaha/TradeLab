@@ -46,7 +46,9 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
   PineWorkspaceScript? _strategy;
   _Archive? _archive;
   List<_SavedResearch> _saved = const [];
-  bool _loading = false;
+  bool _reading = false;
+  bool _reviewing = false;
+  bool get _loading => _reading || _reviewing;
   bool _catalogued = false;
   String? _problem;
   bool get _active => mounted && widget.current();
@@ -85,7 +87,7 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
   Future<void> _load() async {
     if (!_active || _loading || !Preview34QuantLocalResearch.available) return;
     final current = _captureOperation();
-    setState(() => _loading = true);
+    setState(() => _reading = true);
     try {
       final workspace = Platform.isAndroid
           ? await NativePreview34PineSession.loadResearchScripts()
@@ -155,7 +157,7 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
     } finally {
       if (mounted) {
         setState(() {
-          _loading = false;
+          _reading = false;
           if (!current() && _archive == null) _problem ??= 'unavailable';
         });
       }
@@ -202,6 +204,7 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
   }) async {
     final current = _captureOperation();
     if (!current()) return;
+    if (_loading) return;
     Future<void>? release;
     final route = MaterialPageRoute<void>(
       builder: (_) => Preview34QuantAgentRun(
@@ -215,14 +218,19 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
           current: current,
       ),
     );
-    await Navigator.push<void>(context, route);
-    // Pop resolves before the outgoing route disposes its exclusive worker.
-    await route.completed;
+    // Keep setup controls disabled until the exclusive worker is released.
+    setState(() => _reviewing = true);
     try {
-      await release;
-    } catch (_) {
-      if (current()) setState(() => _problem = 'worker_busy');
-      return;
+      await Navigator.push<void>(context, route);
+      await route.completed;
+      try {
+        await release;
+      } catch (_) {
+        if (current()) setState(() => _problem = 'worker_busy');
+        return;
+      }
+    } finally {
+      if (mounted) setState(() => _reviewing = false);
     }
     if (current()) await _load();
   }
