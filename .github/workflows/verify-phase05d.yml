@@ -42,6 +42,28 @@ jobs:
           test/preview34_quant_saved_runs_test.dart
           test/preview34_quant_model_providers_test.dart
           test/pine_anchored_vwap_replay_scope_test.dart
+      - name: Capture Arabic and English layer-order evidence (Linux widgets)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-core
+          fonts="$RUNNER_TEMP/05d-fonts"
+          out="$RUNNER_TEMP/05d-layer-evidence"
+          mkdir -p "$fonts" "$out"
+          cp "$(fc-match -f '%{file}' 'Noto Sans:style=Regular')" "$fonts/NotoSans-Regular.ttf"
+          cp "$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')" "$fonts/NotoSansArabic-Regular.ttf"
+          sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
+          export EVIDENCE_ICONS="$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+          export TRADELAB_OBJECT_FONT_DIR="$fonts"
+          export TRADELAB_OBJECT_RENDER="$out"
+          flutter test --no-pub test/pine_drawing_object_manager_test.dart
+          for lang in ar en; do test -s "$out/$lang-front-layer.png"; done
+          printf '%s\n' 'Linux Flutter drawing-control widget with synthetic candles, not Samsung evidence.' > "$out/README.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase05d-drawing-Linux
+          path: ${{ runner.temp }}/05d-layer-evidence
+          if-no-files-found: error
   gateway:
     runs-on: ubuntu-latest
     timeout-minutes: 8
