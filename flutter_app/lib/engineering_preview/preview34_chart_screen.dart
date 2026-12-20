@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'preview34_chart_research.dart';
+import 'preview34_workspace_deck.dart';
+import 'preview34_quant_paper_desk.dart';
+import '../paper/paper_desk_execution.dart' show deskPaperSymbols;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -1238,25 +1241,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     );
     if (!mounted || !widget.active) return;
     if (action == 'chart-research' && _researchAvailable) {
-      final fixture = _fixture!;
-      final frame = _replay?.frame;
-      final bars = frame == null ? fixture.previewCandles :
-          fixture.candles.take(frame.cursor).toList(growable: false);
-      final studies = [
-        if (frame == null)
-          for (final lane in _lanes)
-            if (preview34ManagedStudy(lane.script) case final item?)
-              Preview34Study.historical(item, lane, bars),
-        if (frame != null)
-          for (final script in _activeWorkspace?.enabled ?? const <PineWorkspaceScript>[])
-            if (preview34ManagedStudy(script) case final item?)
-              Preview34Study.replay(item, frame, fixture.candles),
-      ];
-      await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => ChartResearch(symbol: fixture.symbol, source: fixture.label,
-          interval: _interval, step: preview34Timeframes[_interval]! * 60000,
-          replay: frame != null, bars: bars, studies: studies),
-      ));
+      await _chartResearch();
     } else if (action == 'built-in-indicators') {
       await _openBuiltInIndicators();
     } else if (action == 'manage-indicators') {
@@ -2832,9 +2817,120 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
+  Future<void> _chartResearch() async {
+    if (!_researchAvailable) return;
+      final fixture = _fixture!;
+      final frame = _replay?.frame;
+      final bars = frame == null ? fixture.previewCandles :
+          fixture.candles.take(frame.cursor).toList(growable: false);
+      final studies = [
+        if (frame == null)
+          for (final lane in _lanes)
+            if (preview34ManagedStudy(lane.script) case final item?)
+              Preview34Study.historical(item, lane, bars),
+        if (frame != null)
+          for (final script in _activeWorkspace?.enabled ?? const <PineWorkspaceScript>[])
+            if (preview34ManagedStudy(script) case final item?)
+              Preview34Study.replay(item, frame, fixture.candles),
+      ];
+      final interval = _interval;
+      final scripts = _workspace?.scripts;
+      final stamp = _context;
+      bool current() => _current(stamp) && _researchAvailable &&
+          identical(fixture, _fixture) && interval == _interval && frame == _replay?.frame;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => ChartResearch(symbol: fixture.symbol, source: fixture.label,
+          interval: interval, step: preview34Timeframes[interval]! * 60000,
+          replay: frame != null, bars: bars, studies: studies,
+          readPortfolio: frame != null || !_deskEligible ? null : () async {
+            final desk = await _deskService(current);
+            final book = await desk.paperPortfolio();
+            final halted = await desk.deskHalted();
+            if (!current()) throw StateError('retired');
+            return (book, halted);
+          },
+          readRuns: frame != null || scripts == null ? null : () async {
+            final runs = await QuantNativeReportStore().listForWorkspace(scripts);
+            if (!current()) throw StateError('retired');
+            return runs.where((r) => 'BINANCE:${r.symbol}' == fixture.symbol &&
+                r.interval == interval && r.receipt.broker != null).toList();
+          }),
+      ));
+  }
+
+  bool get _deskEligible => _paperAvailable && deskPaperSymbols.contains(_symbol.code) &&
+      (widget.paperJournalStore == null || widget.paperJournalStore is SqlitePaperJournalStore);
+
+  Future<PaperTradeService> _deskService(bool Function() current) async {
+    if (!current() || !_deskEligible) throw StateError('desk retired');
+    final journal = _paperJournal ??= PaperJournalController(
+      store: widget.paperJournalStore ?? SqlitePaperJournalStore());
+    await journal.refresh();
+    if (!current() || journal.error != null) throw StateError('unavailable');
+    return PaperTradeService(
+      quotes: widget.paperQuoteProvider ?? const DeskBinancePaperQuoteProvider(),
+      journal: journal, contextCurrent: current);
+  }
+
+  Future<void> _openChartDesk() async {
+    if (_paperOpening || !_deskEligible) return;
+    final stamp = _context;
+    final code = _symbol.code;
+    bool current() => _current(stamp) && _deskEligible && code == _symbol.code;
+    _paperOpening = true;
+    try {
+      final service = await _deskService(current);
+      if (!mounted || !current()) return;
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => Preview34QuantPaperDesk(
+          initialCode: code, service: service, current: current)));
+    } catch (_) {
+      if (mounted && current()) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          previewLabel(context,'تعذر فتح دفتر المحاكاة','Paper journal unavailable'))));
+      }
+    } finally {
+      _paperOpening = false;
+    }
+  }
+
+  Future<String?> _workspaceDeck() {
+    ChartCommand item(String id, IconData icon, String ar, String en) =>
+        (id: id, icon: icon, ar: ar, en: en);
+    return showPreviewPanel<String>(context, '${_symbol.code} · $_interval',
+      ChartWorkspaceDeck(sections: [
+        ('مساحة التحليل','Analysis',[
+          if (_researchAvailable)
+            item('assistant', Icons.insights, 'مساعد الشارت','Chart assistant'),
+          item('scripts', Icons.code, 'محرر Pine','Pine editor'),
+          if (_fixture?.script == null && _replay == null && !_fullSynthetic)
+            item('library', Icons.stacked_line_chart, 'المؤشرات','Indicators'),
+          if (_replay == null)
+            item('results', Icons.analytics_outlined, 'نتائج الاستراتيجية','Strategy results'),
+          if (_quantNativeAvailable)
+            item('quant_native', Icons.science_outlined, 'مختبر الأبحاث','Quant Lab'),
+          if (_canOpenDeepReplay)
+            item('deep_replay', Icons.history, 'إعادة تاريخية','Deep Replay'),
+        ]),
+        ('تدفق الصفقات','Order flow',[
+          if (_rangeAvailable) ...[
+            item('footprint', Icons.grid_view, 'بصمة التداول','Footprint'),
+            item('volume', Icons.bar_chart, 'شموع الحجم','Volume candles'),
+            item('range', Icons.swap_vert, 'المدى','Range'),
+            item('renko', Icons.stairs_outlined, 'رينكو','Renko'),
+          ],
+          if (_tpoAvailable) item('tpo',Icons.view_week_outlined,'ملف الوقت','TPO'),
+        ]),
+        ('المحاكاة فقط','Simulation only',[
+          if (_deskEligible) item('desk',Icons.account_balance_wallet_outlined,'المراكز والمخاطر','Positions & risk'),
+          if (_paperAvailable) item('paper_journal',Icons.receipt_long_outlined,'سجل التنفيذ','Execution journal'),
+        ]),
+      ]),fitContent: true);
+  }
+
   Future<void> _chartActions({bool appearanceOnly = false}) async {
     final stamp = _context;
-    final action = await showPreviewPanel<String>(
+    var action = await showPreviewPanel<String>(
       context,
       appearanceOnly
           ? previewLabel(context, 'مظهر الشارت', 'Chart appearance')
@@ -2842,6 +2938,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       Builder(
         builder: (panel) => Column(
           children: [
+            if (!appearanceOnly && _researchAvailable)
+              ListTile(
+                key: const Key('chart-workspace'),
+                leading: const Icon(Icons.dashboard_customize_outlined),
+                title: Text(previewLabel(panel,'مساحة العمل','Workspace')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.pop(panel, 'workspace'),
+              ),
             _ChartActionsSection(
               key: const Key('preview34-chart-display-section'),
               label: appearanceOnly
@@ -2991,6 +3095,29 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       fitContent: true,
     );
     if (!mounted || !widget.active || !_current(stamp)) return;
+    if (action == 'workspace') {
+      action = await _workspaceDeck();
+      if (!mounted || !_current(stamp)) return;
+      if (action == 'assistant') await _chartResearch();
+      if (action == 'desk') await _openChartDesk();
+      if (action == 'scripts') await _openScripts();
+      if (action == 'library') {
+        if (_workspace == null) {
+          await _openScripts();
+        } else {
+          await _openBuiltInIndicators();
+        }
+      }
+      if (action == 'tpo') await _showTpoPilot();
+      final kind = switch(action) {
+        'footprint' => Preview34BinanceTradeKind.footprint,
+        'volume' => Preview34BinanceTradeKind.volumeCandles,
+        'range' => Preview34BinanceTradeKind.range,
+        'renko' => Preview34BinanceTradeKind.renko,
+        _ => null,
+      };
+      if (kind != null) await _showBinanceTradeChart(kind);
+    }
     if (action == 'quant_native') await _openQuantNative();
     if (action == 'results') {
       final session = _native;

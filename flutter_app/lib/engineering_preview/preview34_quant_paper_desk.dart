@@ -16,9 +16,11 @@ class Preview34QuantPaperDesk extends StatefulWidget {
   const Preview34QuantPaperDesk({
     super.key,
     required this.service,
+    this.initialCode,
     required this.current,
   });
 
+  final String? initialCode;
   final PaperTradeService service;
   final bool Function() current;
 
@@ -35,7 +37,8 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   final _units = TextEditingController();
   final _stop = TextEditingController();
   final _target = TextEditingController();
-  late TradeSymbol _symbol = _symbols.first;
+  late TradeSymbol _symbol = _symbols.firstWhere(
+      (s) => s.code == widget.initialCode, orElse: () => _symbols.first);
   bool _busy = false, _fundingOpen = false, _halting = false;
   bool _portfolioOpen = false, _reductionOpen = false;
   final _pendingReductions = <String, ({String id, double amount})>{};

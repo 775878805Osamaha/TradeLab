@@ -7,12 +7,18 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import 'preview34_indicator_studies.dart';
 import 'preview34_ui.dart';
+import '../paper/paper_desk_execution.dart' show PaperPortfolioSnapshot;
+import 'preview34_quant_native_report_store.dart';
+import 'preview34_quant_saved_runs.dart';
+import 'preview34_research_series.dart';
 
-/// A fixed snapshot. Never query a live service or the unrevealed replay tail.
+/// Fixed chart snapshot. Optional read ports are never mounted during Replay.
 class ChartResearch extends StatefulWidget {
   const ChartResearch({super.key, required this.symbol, required this.interval,
     required this.source, required this.step, required this.bars,
-    required this.studies, required this.replay});
+    required this.studies, required this.replay, this.readPortfolio, this.readRuns});
+  final Future<(PaperPortfolioSnapshot, bool)> Function()? readPortfolio;
+  final Future<List<QuantNativeSavedRun>> Function()? readRuns;
   final String symbol, interval, source;
   final int step;
   final List<PineChartCandle> bars;
@@ -76,6 +82,56 @@ class _ResearchState extends State<ChartResearch> {
     if (mounted) setState(() => busy = false);
   }
 
+  bool _reading = false;
+
+  Future<void> _readEvidence({required bool portfolio}) async {
+    if (widget.replay || _reading) return;
+    setState(() => _reading = true);
+    try {
+      if (portfolio) {
+        final (book, halted) = await widget.readPortfolio!();
+        if (!mounted) return;
+        String amount(double? value) => value?.toStringAsFixed(2) ?? '—';
+        await showPreviewPanel<void>(context,t('مخاطر المحفظة الافتراضية','Paper portfolio risk'),
+          Padding(padding: const EdgeInsets.all(16),child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,children: [
+              Text('SQLite · ${DateTime.fromMillisecondsSinceEpoch(book.asOfMs,isUtc:true).toIso8601String()}',
+                textDirection: TextDirection.ltr),
+              ListTile(leading: Icon(halted ? Icons.lock : Icons.policy_outlined),
+                title: Text(halted ? t('الإيقاف الطارئ مفعّل','Emergency stop active') :
+                    t('كل عملية تتطلب مراجعة المخاطر','Risk review required for each operation'))),
+              for (final (label,value) in [
+                (t('حقوق الحساب','Equity'),book.equity),
+                (t('إجمالي التعرض','Gross exposure'),book.grossExposure),
+                (t('الربح المحقق','Realized P&L'),book.realized),
+                (t('المحقق اليوم','Realized today'),book.dailyRealized),
+                (t('غير المحقق','Unrealized P&L'),book.unrealized),
+                (t('التراجع','Drawdown'),book.drawdown),
+              ]) ListTile(dense:true,title:Text(label), trailing:Text(amount(value),textDirection:TextDirection.ltr)),
+              if (book.missingSymbols.isNotEmpty)
+                Text('${t("أسعار غير متاحة","Missing quotes")} · ${book.missingSymbols.join(", ")}'),
+              for (final pos in book.positions)
+                ListTile(title:Text('${pos.symbol} × ${pos.quantity}'),
+                  subtitle:Text('${pos.entry} → ${pos.mark ?? "—"}',textDirection:TextDirection.ltr),
+                  trailing:Text(amount(pos.unrealized))),
+            ])),fitContent:true);
+      } else {
+        final reports = await widget.readRuns!();
+        if (!mounted) return;
+        await Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => Preview34QuantSavedRuns(runs:reports,current:()=> mounted && !widget.replay)));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
+          Text(t('تعذر التحقق من المصدر. أعد فتح الشارت وحاول مجددًا.',
+                 'Evidence unavailable. Reopen the chart and retry.'))));
+      }
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bars = widget.bars.skip(math.max(0, widget.bars.length-length)).toList();
@@ -83,6 +139,16 @@ class _ResearchState extends State<ChartResearch> {
       leading: Navigator.canPop(context)
           ? const BackButton(key: Key('research-back')) : null,
       title: Text(t('مساعد الشارت', 'Chart assistant')),
+      actions: [
+        if (!widget.replay && widget.readPortfolio != null)
+          IconButton(key:const Key('research-portfolio'), tooltip:t('مخاطر المحفظة','Portfolio risk'),
+            onPressed:_reading ? null : ()=>_readEvidence(portfolio:true),
+            icon:const Icon(Icons.shield_outlined)),
+        if (!widget.replay && widget.readRuns != null)
+          IconButton(key:const Key('research-runs'),tooltip:t('تقارير الاستراتيجيات','Strategy reports'),
+            onPressed:_reading ? null : ()=>_readEvidence(portfolio:false),
+            icon:const Icon(Icons.folder_open_outlined)),
+      ],
     );
     if (bars.length < 2 || bars.asMap().entries.any((entry) {
       final b = entry.value;
@@ -122,6 +188,16 @@ class _ResearchState extends State<ChartResearch> {
       t('فرضية','Hypothesis'): '$trend\n$risk\n${t("اختبر استمرار اتجاه التغير بعد شمعة مقابل عينة زمنية مستقلة بعد التكاليف.","Test one-bar continuation against an independent chronological sample after costs.")}',
     };
     void submit(String q) {
+      if (!widget.replay && widget.readPortfolio != null &&
+          RegExp('portfolio|المحفظة',caseSensitive:false).hasMatch(q)) {
+        _readEvidence(portfolio:true);
+        return;
+      }
+      if (!widget.replay && widget.readRuns != null &&
+          RegExp('backtest|تقارير|استراتيجي',caseSensitive:false).hasMatch(q)) {
+        _readEvidence(portfolio:false);
+        return;
+      }
       final answers = [for (final e in ideas.entries)
         if (q.toLowerCase().contains(e.key.toLowerCase())) e.value];
       ask(q, answers.isEmpty ? t('اختر موضوعًا من الأزرار أدناه','Choose one of the topics below') : answers.join('\n'), stamp);
@@ -143,6 +219,10 @@ class _ResearchState extends State<ChartResearch> {
             crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('$last',style: Theme.of(context).textTheme.headlineMedium),
               Text(trend,style: TextStyle(color: colors.primary)),
+              ResearchSeries(key: ValueKey((widget.symbol,widget.interval,bars.length)),
+                values: [for (final b in bars) b.candle.close],
+                labels: [for (final b in bars)
+                  DateTime.fromMillisecondsSinceEpoch(b.closeUtcMs,isUtc:true).toIso8601String().substring(5,16).replaceFirst('T',' ')]),
               const Divider(),Text(flow),Text(risk),...pine.map((s)=>Text(s)),
             ]))),
         Text(t('لقطة تاريخية محدودة. الشرطة تعني نقص البيانات.',
@@ -184,6 +264,11 @@ class _ResearchState extends State<ChartResearch> {
                 for (final fit in regime['diagnostics'])
                   ListTile(title: Text('HMM · ${fit["seed"]}'),subtitle: Text('Δ ${fit["delta"]}'),
                     trailing: Text(fit['status'])),
+                Text(t('احتمالات آخر حالة مرشّحة','Last filtered state probabilities')),
+                for (final e in (data['validation']['last_posterior'] as List).asMap().entries)
+                  ListTile(dense:true, title:Text('S${e.key} · ${(100*e.value).toStringAsFixed(2)}%'),
+                    subtitle:LinearProgressIndicator(value:e.value),
+                    trailing:Text('P(S→S) ${(regime["checkpoint"]["transition"][e.key][e.key]*100).toStringAsFixed(3)}%')),
                 Text(t('عدد الشموع حسب الحالة المرشحة','Filtered state counts')),
                 Text('${data["validation"]?["filtered_counts"] ?? "—"}'),
                 Text(t('لم تثبت استدامة التصنيفات عبر التهيئات','Cross-seed stability unproven')),
@@ -192,7 +277,7 @@ class _ResearchState extends State<ChartResearch> {
                 for (final frame in frames.keys)
                   ListTile(
                     title: Text('$frame · RSI ${frames[frame]["rsi"].toStringAsFixed(2)} · ${frames[frame]["trend"]}'),
-                    subtitle: Text('${frames[frame]["last_close"]}'),
+                    subtitle: Text('${frames[frame]["last_close"]}\nΔ ${frames[frame]["slope"].toStringAsFixed(3)} · ε ${frames[frame]["innovation"].toStringAsFixed(3)}'),
                     trailing: Text(frames[frame]['filtered_level'].toStringAsFixed(2))),
               ]);
             })]),
@@ -209,6 +294,11 @@ class _ResearchState extends State<ChartResearch> {
               return Column(children: [
                 Text(t('محاكاة 48 ساعة · وحدة واحدة · رسوم 0.1% لكل جانب · دون انزلاق أو فارق',
                   '48 hours · 1 BTC · 0.1% per side · zero spread and slippage')),
+                Text(t('رصيد المحاكاة من عمليات التنفيذ · USDT','Reconstructed equity · USDT')),
+                ResearchSeries(key:const Key('execution-equity'),
+                  values: [for (final v in data['results'][0]['reconstructed_equity']) double.parse(v.toString())],
+                  labels: [for (int i=0;i<48;i++) DateTime.fromMillisecondsSinceEpoch(
+                    data['results'][0]['start_ms']+(i+1)*3600000,isUtc:true).toIso8601String().substring(5,16).replaceFirst('T',' ')]),
                 for (final r in data['results'])
                   ListTile(title: Text(r['engine']),
                     subtitle: Text(r['first_vs_pine']==null
