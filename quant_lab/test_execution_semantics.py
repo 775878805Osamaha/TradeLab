@@ -40,6 +40,7 @@ class SemanticsTests(unittest.TestCase):
                 for i,mark in enumerate(t["prices"]):
                     for ix,side,q,p,fee in t[k]["fills"]:
                         if ix == i:
+                            self.assertEqual(D(fee),D(q)*D(p)*D("0.0001"))
                             delta = D(q) if side=="buy" else -D(q)
                             units += delta
                             cash -= delta*D(p)+D(fee)

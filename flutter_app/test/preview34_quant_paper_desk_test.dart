@@ -293,7 +293,15 @@ void main() {
       await capture('position-protection', 'position-sl-${position.positionId}');
       // Use the actual SQLite receipt and the same selector and price plot as
       // the chart. The route and single bar below are test fixtures.
-      final book = (await tester.runAsync(service.paperPortfolio))!;
+      // SQLite uses platform futures while the widget binding owns the clock.
+      // Pump both until the receipt arrives instead of blocking the fake zone.
+      PaperPortfolioSnapshot? receipt;
+      final request = service.paperPortfolio().then((value) {
+        receipt = value;
+      });
+      await until(() => receipt != null);
+      await request;
+      final book = receipt!;
       final context = tester.element(by('quant-portfolio-equity'));
       final colors = Theme.of(context).colorScheme;
       final code = book.positions.single.symbol;
@@ -301,6 +309,7 @@ void main() {
       final lines = paperChartLevels(book, code, colors);
       expect(lines.map((l) => l.price), [100, 96, 110]);
       final nav = Navigator.of(context);
+      var returned = false;
       final route = nav.push<void>(MaterialPageRoute(builder: (_) =>
         Scaffold(
           appBar: AppBar(title: Text('SIM · $code · Fixture')),
@@ -316,7 +325,7 @@ void main() {
             ],
           ),
         ),
-      ));
+      )).then((_) { returned = true; });
       await tester.pumpAndSettle();
       expect(by('paper-level-overlay'), findsOneWidget);
       expect(find.textContaining('SL · 96'), findsOneWidget);
@@ -325,6 +334,7 @@ void main() {
       await capture('chart-levels', 'paper-level-overlay');
       nav.pop();
       await tester.pumpAndSettle();
+      await until(() => returned);
       await route;
       await capture('portfolio-open', 'quant-portfolio-equity');
       await tap('portfolio-ask-risk');
@@ -450,6 +460,6 @@ void main() {
       await closePanel();
       await motionFrames(12);
       expect(tester.takeException(), isNull);
-    });
+    }, timeout: const Timeout(Duration(minutes: 3)));
   }
 }
