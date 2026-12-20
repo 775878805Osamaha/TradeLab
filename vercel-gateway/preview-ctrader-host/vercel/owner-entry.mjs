@@ -7,6 +7,8 @@ const host='tradelab-ctrader-preview-ro.vercel.app';
 const assetLinks='/.well-known/assetlinks.json';
 const readiness='/auth/ctrader/preview34/readiness';
 const appReturn='/tradelab-preview34/ctrader-return';
+const connect='/auth/ctrader/preview34/owner-connect';
+export const ownerConnectPaths=Object.freeze([connect,connect+'/readiness',connect+'/options',connect+'/verify']);
 export const deploymentPaths=Object.freeze([assetLinks,readiness,appReturn,...ownerDataPaths]);
 const noStore={'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
   'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'};
@@ -14,14 +16,15 @@ const denied=res=>{res.writeHead(404,noStore);res.end();};
 const fields=['authorization','content-type','content-length','cookie','origin','sec-fetch-site'];
 
 export function createOwnerDeploymentHandler({env=process.env,now=Date.now,
-    loadRuntime=createOwnerDeploymentRuntime}={}){
+    loadRuntime=createOwnerDeploymentRuntime,allowOwnerConnect=false}={}){
+  const paths=allowOwnerConnect===true?[...deploymentPaths,...ownerConnectPaths]:deploymentPaths;
   const readonly=createReadonlyPreview(env,now);
   let dispatch;
   return async (req,res)=>{
     const raw=req.url??'';
     const path=raw.split('?')[0];
     if(req.headers?.host!==host||raw.length>7000||raw.includes('#')||
-       !deploymentPaths.includes(path)||(req.headersDistinct?.host?.length??1)!==1)return denied(res);
+       !paths.includes(path)||(req.headersDistinct?.host?.length??1)!==1)return denied(res);
     if(path===assetLinks||path===readiness){
       if(raw!==path||req.method!=='GET')return denied(res);
       return readonly(req,res);
@@ -40,7 +43,14 @@ export function createOwnerDeploymentHandler({env=process.env,now=Date.now,
         if(!dispatch){
           const runtime=verified?loadRuntime(env):null;
           if(!runtime)return denied(res);
-          dispatch=createOwnerDataRouter({enabled:true,runtime});
+          const data=createOwnerDataRouter({enabled:true,runtime});
+          dispatch=allowOwnerConnect===true
+            ? request=>ownerConnectPaths.includes(new URL(request.url).pathname)
+                ? typeof runtime.ownerConnectRequest==='function'
+                  ? runtime.ownerConnectRequest(request)
+                  : new Response(null,{status:404})
+                : data(request)
+            : data;
         }
       }
       if(path===appReturn){
@@ -67,7 +77,10 @@ export function createOwnerDeploymentHandler({env=process.env,now=Date.now,
       }));
       const bytes=Buffer.from(await result.arrayBuffer());
       if(signal.signal.aborted)return;
-      res.writeHead(result.status,{...noStore,...Object.fromEntries(result.headers)});
+      const responseHeaders={...noStore,...Object.fromEntries(result.headers)};
+      const cookies=result.headers.getSetCookie();
+      if(cookies.length)responseHeaders['set-cookie']=cookies;
+      res.writeHead(result.status,responseHeaders);
       res.end(bytes);
     }catch{if(!res.headersSent&&!res.destroyed)denied(res);}
     finally{res.removeListener('close',abort);}

@@ -211,7 +211,7 @@ export function composeDurableVercelOwnerData({enabled=false,market,expectedOrig
 
 // Assemble callback, foreground access and app redemption with one shared
 // owner authority. Callsites still own the protected invitation transport.
-export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,authorizeInvitationIssuer,...options}={}){
+export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,authorizeInvitationIssuer,ownerConnectFactory,...options}={}){
   if(!enabled)return composeDurableVercelOwnerData(options);
   if(!Buffer.isBuffer(handoffKey)||handoffKey.length!==32)throw Error('owner_browser_handoff_config');
   if(authorizeInvitationIssuer!==undefined&&browser?.consumeOwnerInvitation!==undefined)
@@ -225,7 +225,11 @@ export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,author
   const runtime=composeDurableVercelOwnerData({...options,enabled:true,handoffKey,
     authorizeCallback:flow.authorizeCallback,revalidateGrant:flow.revalidateGrant});
   const {retireOwnerBinding,...applicationRuntime}=runtime;
+  const ownerConnectRequest=ownerConnectFactory===undefined?undefined:ownerConnectFactory(flow);
+  if(ownerConnectFactory!==undefined&&typeof ownerConnectRequest!=='function')
+    throw Error('owner_connect_handler_required');
   return {...applicationRuntime, issueOwnerRedirect:flow.issue,
+    ...(ownerConnectRequest?{ownerConnectRequest}:{}),
     ...(invitations?{issueOwnerInvitation:invitations.issue,revokeOwnerInvitation:invitations.revoke,
       async retireOwnerSession(operator,signal){
         signal?.throwIfAborted();

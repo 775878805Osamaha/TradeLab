@@ -1,0 +1,47 @@
+name: Verify cTrader owner candidate (no APK)
+on:
+  push:
+    branches: [omx-engineering/ep38-ctrader-owner-gateway]
+    paths: ['vercel-gateway/**', '.github/workflows/verify-ctrader-owner-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: vercel-gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vercel-gateway/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check && npm test
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/preview34_ctrader_test.dart test/preview34_ctrader_cold_return_test.dart test/preview34_ctrader_account_management_test.dart test/preview_ctrader_foreground_test.dart
+  android-app-links-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest quant_lab.runtime_probe.test_preview_ctrader_android
