@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_replay_playback.dart';
@@ -145,7 +146,83 @@ class Preview34StudyPane extends StatefulWidget {
 }
 
 class _Preview34StudyPaneState extends State<Preview34StudyPane> {
+  static const _storage = FlutterSecureStorage();
+  static const _key = 'preview34.study.ink.v1';
+  static const _widths = [1.25, 2.0, 3.0];
+  final _styles = <String,int>{};
+  bool _saving = false;
   String? _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _loaded = _restore();
+  }
+
+  late final Future<void> _loaded;
+  Future<void> _restore() async {
+    try {
+      final saved = await _storage.read(key:_key);
+      if (!mounted || saved == null || _saving || _styles.isNotEmpty) return;
+      final fields = saved.split(',');
+      setState(() {
+        for (final item in preview34Indicators.where((i)=>i.panelOnly)) {
+          for (final field in fields) {
+            if (!field.startsWith('${item.id}=')) continue;
+            final value = int.tryParse(field.split('=').last);
+            if (value != null && value >= 0 && value < 9) _styles[item.id]=value;
+          }
+        }
+      });
+    } catch (_) {
+      // Chart data is independent of local preferences.
+    }
+  }
+
+  Future<void> _edit(Preview34Indicator item) async {
+    await _loaded;
+    if (!mounted) return;
+    if (_saving) return;
+    String l(String ar, String en) => previewLabel(context,ar,en);
+    var draft = _styles[item.id] ?? 0;
+    final result = await showModalBottomSheet<int>(
+      context:context,
+      isScrollControlled:true,
+      builder:(sheet)=>StatefulBuilder(builder:(ctx,update)=>SafeArea(
+        child:SingleChildScrollView(padding:const EdgeInsets.all(20), child:Column(
+          mainAxisSize:MainAxisSize.min, crossAxisAlignment:CrossAxisAlignment.stretch,
+          children:[
+            Text('${item.name} · ${l("السلسلة الأولى","Primary series")}',
+                style:Theme.of(ctx).textTheme.titleMedium),
+            Wrap(spacing:8,children:[
+              for(final (i,name) in [l('تلقائي','Auto'),l('فيروزي','Teal'),l('بنفسجي','Violet')].indexed)
+                ChoiceChip(label:Text(name),selected:draft~/3==i,
+                  onSelected:(_)=>update(()=>draft=i*3+draft%3)),
+            ]),
+            Wrap(spacing:8,children:[
+              for(final (i,width) in _widths.indexed)
+                ChoiceChip(label:Text('$width px'),selected:draft%3==i,
+                  onSelected:(_)=>update(()=>draft=draft~/3*3+i)),
+            ]),
+            FilledButton(onPressed:()=>Navigator.pop(sheet,draft),child:Text(l('حفظ','Save'))),
+          ],
+        )),
+      )),
+    );
+    if (!mounted || result == null || _saving) return;
+    _saving = true;
+    final next = {..._styles,item.id:result};
+    try {
+      await _storage.write(key:_key,value:next.entries.map((e)=>'${e.key}=${e.value}').join(','));
+      if (mounted) setState(()=>_styles[item.id]=result);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content:Text(l('تعذر حفظ النمط','Could not save style'))));
+    } finally {
+      _saving=false;
+    }
+  }
+
   final _hidden = <String>{};
 
   @override
@@ -171,7 +248,9 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
     final canToggle = widget.visibilityScope != null && !data.currentOnly;
     final hidden = canToggle && _hidden.contains(data.item.id);
     final latest = valid ? data.rows.last.values : const <num?>[];
-    final seriesColors = _studySeriesColors(p);
+    final style = _styles[data.item.id] ?? 0;
+    final primary = [p.accent,const Color(0xff009e91),const Color(0xff9575ee)][style~/3];
+    final seriesColors = _studySeriesColors(p)..first = primary;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: p.line)),
@@ -195,6 +274,13 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
                           onPressed: () =>
                               setState(() => _selected = study.item.id),
                         ),
+                      PreviewAction(
+                        key:ValueKey('study-style-${data.item.id}'),
+                        label:l('نمط المؤشر','Study style'),
+                        icon:Icons.line_weight,
+                        size:34,
+                        onPressed:()=>_edit(data.item),
+                      ),
                     ],
                   ),
                 ),
@@ -249,7 +335,7 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
                 child: CustomPaint(
                   key: const ValueKey('preview34-study-axis-and-series'),
                   painter: _StudyPainter(
-                    data, p,
+                    data, p, primary, _widths[style%3],
                     (Theme.of(context).textTheme.bodySmall ??
                         DefaultTextStyle.of(context).style)
                         .copyWith(color: p.muted, fontSize: 10),
@@ -307,7 +393,9 @@ List<double> preview34StudyAxisTicks(double min, double max, double height) {
 }
 
 class _StudyPainter extends CustomPainter {
-  const _StudyPainter(this.data, this.palette, this.axisLabelStyle);
+  const _StudyPainter(this.data, this.palette, this.primary, this.width, this.axisLabelStyle);
+  final Color primary;
+  final double width;
   final Preview34Study data;
   final PreviewPalette palette;
   final TextStyle axisLabelStyle;
@@ -370,14 +458,14 @@ class _StudyPainter extends CustomPainter {
       }
     }
     canvas.clipRect(Rect.fromLTWH(0, 0, plotWidth, size.height));
-    final colors = _studySeriesColors(palette);
+    final colors = _studySeriesColors(palette)..first = primary;
     for (var series = 0; series < colors.length; series++) {
       final bars = id == 'volume' || id == 'macd' && series == 2;
       final ink = Paint()
         ..color = colors[series]
         ..strokeWidth = bars
-            ? math.max(1.0, plotWidth / (2 * points.length))
-            : 1.25;
+            ? math.max(series == 0 ? width / 1.25 : 1.0, plotWidth / (2 * points.length))
+            : (series == 0 ? width : 1.25);
       Offset? prior;
       for (var i = 0; i < points.length; i++) {
         final values = points[i].values;
@@ -402,6 +490,7 @@ class _StudyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StudyPainter oldDelegate) =>
+      oldDelegate.primary != primary || oldDelegate.width != width ||
       oldDelegate.data != data || oldDelegate.palette != palette ||
       oldDelegate.axisLabelStyle != axisLabelStyle;
 }

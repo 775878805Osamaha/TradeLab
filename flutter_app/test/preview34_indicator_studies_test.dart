@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +22,29 @@ void main() {
     expect(preview34StudyAxisTicks(500, 500, 55), [500]);
     expect(preview34StudyAxisTicks(0, double.infinity, 55), isEmpty);
     expect(preview34StudyAxisTicks(0, 100, 0), isEmpty);
+  });
+
+  testWidgets('primary series style survives pane remount', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final rsi = preview34Indicators.firstWhere((item)=>item.id=='rsi');
+    Widget chart()=>MaterialApp(home:Scaffold(body:Preview34StudyPane(studies:[
+      Preview34Study(rsi,[(bar:0,values:<num?>[45])]),
+    ])));
+    await tester.pumpWidget(chart());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('study-style-rsi')));
+    await tester.pumpAndSettle();
+    for(final label in ['Violet','3.0 px','Save']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(chart());
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.text('RSI 45.0000')).style?.color,const Color(0xff9575ee));
+    await tester.tap(find.byKey(const ValueKey('study-style-rsi')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip,'3.0 px')).selected,isTrue);
   });
 
   testWidgets('indicator legend identifies each confirmed plot independently', (
@@ -336,6 +361,17 @@ void main() {
     expect(delta, closeTo(12, 1e-10));
     expect(Preview34Study.historical(width, study, bars).rows.last.values.single,
         closeTo(delta / basis, 1e-12));
+
+    final ema = preview34Indicators.firstWhere((item)=>item.id=='ema');
+    for(final projection in [StudyPrice.high,StudyPrice.close]) {
+      final script = ema.bind({'Length':3},price:projection);
+      final result = await manager.evaluate(workspace:PineWorkspaceSnapshot([script]),
+          symbol:'TEST:PAIR',timeframe:'1',candles:bars);
+      expect(result.single.error,isNull);
+      final tick = result.single.run!.result.events.last['tick'] as Map<String,Object?>;
+      final plot = (tick['plots'] as List<Object?>).single as List<Object?>;
+      expect(plot[1],closeTo(projection==StudyPrice.high ? 180 : 179,1e-9));
+    }
 
     final expected = preview34Indicators.where((item) => item.panelOnly);
     expect(expected.map((item) => item.id), unorderedEquals([

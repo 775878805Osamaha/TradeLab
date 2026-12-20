@@ -32,6 +32,13 @@ final class Preview34IndicatorInput {
   }
 }
 
+enum StudyPrice {
+  close('الإغلاق'), open('الافتتاح'), high('الأعلى'), low('الأدنى'),
+  hl2('منتصف المدى'), hlc3('السعر النموذجي');
+  const StudyPrice(this.arabic);
+  final String arabic;
+}
+
 final class Preview34Indicator {
   const Preview34Indicator(
     this.id,
@@ -64,19 +71,44 @@ final class Preview34Indicator {
   String? get source => _source(body);
   String? get legacySource => _source(legacyBody);
 
+  bool get priceSelectable => const {
+    'ema','sma','wma','hma','bb','rsi','macd','stoch-rsi','kc','kcw',
+  }.contains(id);
+
+  // Only a fixed, audited set of OHLC projections may replace close.
+  String? pricedSource(StudyPrice price) {
+    if (price == StudyPrice.close) return source;
+    if (!priceSelectable) return null;
+    return _source(body!.replaceAll(RegExp(r'\bclose\b'),price.name));
+  }
+
+  StudyPrice? priceOf(String? code) {
+    if (code == null) return null;
+    if (code == source) return StudyPrice.close;
+    if (priceSelectable) {
+      for (final price in StudyPrice.values.skip(1)) {
+        if (code == pricedSource(price)) return price;
+      }
+    }
+    return null;
+  }
+
   bool owns(PineWorkspaceScript script) =>
       attachable &&
       script.id == workspaceId &&
       script.kind == PineLaneKind.indicator &&
-      (script.source == source || script.source == legacySource);
+      (priceOf(script.source) != null || script.source == legacySource);
 
   /// Editing a catalog instance only changes its settings; visibility is
   /// managed separately. New instances start visible, as before.
   PineWorkspaceScript bind(
     Map<String, num> values, {
     PineWorkspaceScript? existing,
+    StudyPrice? price,
   }) {
-    if (!attachable ||
+    final selected = price ?? priceOf(existing?.source) ?? StudyPrice.close;
+    final compiled = pricedSource(selected);
+    if (!attachable || compiled == null ||
         (existing != null && !owns(existing)) ||
         values.length != inputs.length ||
         inputs.any((spec) {
@@ -93,7 +125,7 @@ final class Preview34Indicator {
       id: workspaceId,
       title: existing?.title ?? name,
       kind: PineLaneKind.indicator,
-      source: source!,
+      source: compiled,
       inputs: values,
       enabled: existing?.enabled ?? true,
     );
@@ -337,7 +369,7 @@ PineWorkspaceScript? mergePreviewIndicatorSelection(
 ) {
   Preview34Indicator? managed;
   for (final item in preview34Indicators) {
-    if (item.owns(selection) && selection.source == item.source) {
+    if (item.owns(selection) && item.priceOf(selection.source) != null) {
       managed = item;
       break;
     }
@@ -374,7 +406,7 @@ PineWorkspaceScript? mergePreviewIndicatorSelection(
     values[entry.key] = value;
   }
   try {
-    return managed.bind(values, existing: saved);
+    return managed.bind(values, existing: saved, price: managed.priceOf(selection.source));
   } on ArgumentError {
     return null;
   }
@@ -886,13 +918,14 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
         text: (widget.existing?.inputs[spec.name] ?? spec.initial).toString(),
       ),
   };
+  late StudyPrice _price = widget.item.priceOf(widget.existing?.source) ?? StudyPrice.close;
   final _invalidFields = <String>{};
 
   void _reset() {
     for (final spec in widget.item.inputs) {
       fields[spec.name]!.text = spec.initial.toString();
     }
-    setState(_invalidFields.clear);
+    setState(() { _price = StudyPrice.close; _invalidFields.clear(); });
   }
 
   @override
@@ -920,7 +953,7 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
     }
     if (ModalRoute.of(context)?.isCurrent != true) return;
     Navigator.of(context)
-        .pop(widget.item.bind(values, existing: widget.existing));
+        .pop(widget.item.bind(values, existing: widget.existing, price: _price));
   }
 
   @override
@@ -957,6 +990,17 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
                   helperText: '${spec.min} – ${spec.max}',
                 ),
               ),
+            ),
+          if (widget.item.priceSelectable)
+            DropdownButton<StudyPrice>(
+              key: const Key('indicator-price-source'),
+              value: _price,
+              isExpanded:true,
+              items: [for (final price in StudyPrice.values)
+                DropdownMenuItem(value: price, child: Text(
+                  '${l("مصدر السعر","Source")} · ${l(price.arabic,price.name.toUpperCase())}',
+                  overflow: TextOverflow.ellipsis))],
+              onChanged: (value) { if (value != null) setState(()=>_price=value); },
             ),
           if (_invalidFields.isNotEmpty)
             Semantics(

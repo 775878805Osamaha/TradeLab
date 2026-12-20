@@ -216,6 +216,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('managed projections preserve bindings and reject source edits', () {
+    final empty = PineWorkspaceSnapshot([]);
+    final items = preview34Indicators.where((item)=>item.priceSelectable);
+    expect(items.length,10);
+    for(final item in items) {
+      final inputs = {for(final spec in item.inputs) spec.name:spec.initial};
+      final sources = <String>{};
+      for(final price in StudyPrice.values) {
+        final script = item.bind(inputs,price:price);
+        final restored = PineWorkspaceScript.fromJson(script.toJson());
+        expect(item.priceOf(restored.source),price);
+        sources.add(restored.source);
+        expect(mergePreviewIndicatorSelection(empty,empty,restored)?.source,script.source);
+        final edited = PineWorkspaceScript.fromJson({...script.toJson(),'source':'${script.source}\nplot(close)'});
+        expect(mergePreviewIndicatorSelection(empty,empty,edited),isNull);
+      }
+      expect(sources.length,6);
+    }
+  });
+
   test('public sources and input bindings cannot evade workspace limits', () {
     final ema = preview34Indicators.first;
     expect(ema.bind({'Length': 8}).inputs, {'Length': 8});
