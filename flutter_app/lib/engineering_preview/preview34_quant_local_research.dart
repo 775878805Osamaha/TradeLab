@@ -202,10 +202,10 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
   }) async {
     final current = _captureOperation();
     if (!current()) return;
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => Preview34QuantAgentRun(
+    Future<void>? release;
+    final route = MaterialPageRoute<void>(
+      builder: (_) => Preview34QuantAgentRun(
+          onRelease: (pending) => release = pending,
           script: script,
           savedIntent: intent,
           window: window,
@@ -213,10 +213,18 @@ class _LocalResearchState extends State<Preview34QuantLocalResearch>
           symbol: archive.symbol,
           interval: archive.interval,
           current: current,
-        ),
       ),
     );
-    if (_active) await _load();
+    await Navigator.push<void>(context, route);
+    // Pop resolves before the outgoing route disposes its exclusive worker.
+    await route.completed;
+    try {
+      await release;
+    } catch (_) {
+      if (current()) setState(() => _problem = 'worker_busy');
+      return;
+    }
+    if (current()) await _load();
   }
 
   Widget _overview(BuildContext context) {

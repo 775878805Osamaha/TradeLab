@@ -25,6 +25,7 @@ final class Preview34QuantAgentRun extends StatefulWidget {
     required this.interval,
     required this.current,
     this.savedIntent,
+    this.onRelease,
   });
 
   final PineWorkspaceScript script;
@@ -33,6 +34,7 @@ final class Preview34QuantAgentRun extends StatefulWidget {
   final String symbol, interval;
   final bool Function() current;
   final String? savedIntent;
+  final void Function(Future<void>)? onRelease;
 
   @override
   State<Preview34QuantAgentRun> createState() => _AgentRunState();
@@ -114,7 +116,11 @@ class _AgentRunState extends State<Preview34QuantAgentRun>
     WidgetsBinding.instance.removeObserver(this);
     _closing = true;
     _poll?.cancel();
-    _client?.close().ignore();
+    final pending = _client?.close();
+    if (pending != null) {
+      pending.ignore();
+      widget.onRelease?.call(pending);
+    }
     super.dispose();
   }
 
