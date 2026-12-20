@@ -7,7 +7,7 @@ does not offer remote authentication. All prices/cash are denominated in USDT.
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
-from decimal import Context, Decimal, InvalidOperation, ROUND_FLOOR, localcontext
+from decimal import Context, Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR, localcontext
 import json
 import re
 import sqlite3
@@ -67,6 +67,7 @@ class Approval:
     symbol: str
     quantity_step: str
     tick_size: str
+    expires_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,7 @@ class PaperBroker:
             raise PaperError("durable SQLite path required")
         self._clock = clock or (lambda: datetime.now(timezone.utc))
         approvals = {}
+        self._expiry = {}
         for row in approved:
             if (not isinstance(row, Approval)
                     or not _valid(row.strategy_id, _ID)
@@ -120,8 +122,12 @@ class PaperBroker:
             key = (row.strategy_id, row.revision_sha256, row.symbol)
             if key in approvals:
                 raise PaperError("duplicate approval")
+            if row.expires_at is not None:
+                self._expiry[key] = _utc(row.expires_at)
             approvals[key] = (_decimal(row.quantity_step), _decimal(row.tick_size))
         config = _json({
+            **({"expiry": [[*k, v.isoformat()] for k, v in sorted(self._expiry.items())]}
+               if self._expiry else {}),
             "version": 1, "mode": self.MODE, "initial_cash": _s(initial),
             "risk": _s(risk), "fee_bps": _s(fee), "slip_bps": _s(slip),
             "max_age_seconds": 30, "daily_loss": _s(DAILY_LOSS),
@@ -287,6 +293,9 @@ class PaperBroker:
         approval = self._approvals.get((req.strategy_id, req.revision_sha256, req.symbol))
         if approval is None:
             return reject("not_owner_approved")
+        deadline = self._expiry.get((req.strategy_id, req.revision_sha256, req.symbol))
+        if deadline is not None and now >= deadline:
+            return reject("approval_expired")
         if wallet["position"] is not None:
             return reject("position_already_open")
         if not isinstance(quote, Quote) or quote.symbol != req.symbol:
@@ -328,43 +337,114 @@ class PaperBroker:
                    "fee": _s(qty * entry * self._fee),
                    "basis": _s(debit), "risk_at_stop": _s(risk_at_stop),
                    "risk_budget": _s(equity * self._risk),
-                   "stop": _s(stop), "target": _s(target), "tick_size": _s(tick)}
+                   "stop": _s(stop), "target": _s(target), "tick_size": _s(tick),
+                   "quantity_step": _s(step), "revision": 0}
         db.execute("UPDATE wallet SET cash=?,position=? WHERE singleton=1",
                    (_s(new_cash), _json(outcome)))
         self._equities(db, now, bid)
         return outcome
 
-    def mark(self, quote):
-        """Process the held position's verified quote even while halted."""
+    def manage(self, request_id, order_id, revision, quote, *, reduce_by=None,
+               trail=None, break_even=False):
+        """Owner-only. Bind a reduction or stop change to the observed position."""
+        if (not _valid(request_id, _ID) or not _valid(order_id, _ID)
+                or type(revision) is not int or revision < 0 or type(break_even) is not bool
+                or (reduce_by is None and trail is None and not break_even)):
+            raise PaperError("invalid management request")
+        action = dict(order_id=order_id, revision=revision, break_even=break_even,
+                      reduce_by=None if reduce_by is None else _s(_decimal(reduce_by)),
+                      trail=None if trail is None else _s(_decimal(trail)))
         with self._transaction() as db:
+            payload = _json(action)
+            prior = db.execute("SELECT * FROM requests WHERE id=?", (request_id,)).fetchone()
+            if prior:
+                if prior["payload"] != payload:
+                    raise PaperError("conflicting management request")
+                return json.loads(prior["result"])
             now = _utc(self._clock())
-            wallet = self._wallet(db)
-            if not wallet["position"]:
-                return None
-            p = json.loads(wallet["position"])
-            if not isinstance(quote, Quote) or quote.symbol != p["symbol"]:
-                raise PaperError("wrong_symbol_quote")
-            bid, ask = self._quote(db, quote, now, D(p["tick_size"]))
-            if self._equities(db, now, bid) is None:
-                return None
-            reason = ("stop" if bid <= D(p["stop"]) else
-                      "target" if bid >= D(p["target"]) else None)
-            if not reason:
-                return None
-            qty = D(p["qty"])
-            fill = bid * (1 - self._slip)
-            fee = fill * qty * self._fee
-            proceeds = fill * qty - fee
-            cash = D(wallet["cash"]) + proceeds
-            result = {"order_id": p["order_id"], "symbol": p["symbol"],
-                      "reason": reason, "exit": _s(fill), "fee": _s(fee),
-                      "bid": _s(bid), "ask": _s(ask),
-                      "observed_at": _utc(quote.observed_at).isoformat(),
-                      "proceeds": _s(proceeds), "pnl": _s(proceeds - D(p["basis"]))}
-            db.execute("UPDATE wallet SET cash=?,position=NULL WHERE singleton=1", (_s(cash),))
-            self._equities(db, now)
-            self._event(db, now, "paper_close_fill", result)
+            result = self._advance(db, now, quote, action)
+            db.execute("INSERT INTO requests VALUES (?,?,?)", (request_id, payload, _json(result)))
+            self._event(db, now, "paper_management", dict(request_id=request_id,
+                        action=action, result=result))
             return result
+
+    def mark(self, quote):
+        with self._transaction() as db:
+            return self._advance(db, _utc(self._clock()), quote, None)
+
+    def _advance(self, db, now, quote, action):
+        wallet = self._wallet(db)
+        if not wallet["position"]:
+            if action:
+                raise PaperError("no open position")
+            return None
+        p = json.loads(wallet["position"])
+        revision = p.get("revision", 0)
+        if action and (p["order_id"] != action["order_id"] or revision != action["revision"]):
+            raise PaperError("stale position")
+        if not isinstance(quote, Quote) or quote.symbol != p["symbol"]:
+            raise PaperError("wrong_symbol_quote")
+        bid, ask = self._quote(db, quote, now, D(p["tick_size"]))
+        if self._equities(db, now, bid) is None:
+            return None
+        reason = ("stop" if bid <= D(p["stop"]) else
+                  "target" if bid >= D(p["target"]) else None)
+        held = qty = D(p["qty"])
+        tick = D(p["tick_size"])
+        basis = D(p["basis"])
+        remaining = None
+        if not reason:
+            previous = D(p["stop"])
+            stop = previous
+            if action and action["trail"]:
+                distance = D(action["trail"])
+                if distance % tick or distance > bid - previous:
+                    raise PaperError("invalid trailing distance")
+                if "trail" in p and distance > D(p["trail"]):
+                    raise PaperError("cannot loosen trail")
+                p["trail"] = _s(distance)
+            if "trail" in p:
+                stop = max(stop, bid - D(p["trail"]))
+            if action and action["break_even"]:
+                net = (1 - self._slip) * (1 - self._fee)
+                floor = (basis / (held * net * tick)).to_integral_value(rounding=ROUND_CEILING) * tick
+                if floor >= bid:
+                    raise PaperError("break-even not reached")
+                stop = max(stop, floor)
+            if not action and stop == previous:
+                return None
+            p.update(stop=_s(stop), revision=revision + 1)
+            risk = D(p["entry"]) * (1 + self._fee) - stop * (1 - self._slip) * (1 - self._fee)
+            p["risk_at_stop"] = _s(max(D(0), risk) * held)
+            if not action or not action["reduce_by"]:
+                db.execute("UPDATE wallet SET position=? WHERE singleton=1", (_json(p),))
+                self._event(db, now, "paper_stop_update", dict(position=p, bid=_s(bid)))
+                return p if action else None
+            qty = D(action["reduce_by"])
+            if "quantity_step" not in p or qty > held or qty % D(p["quantity_step"]):
+                raise PaperError("invalid reduction")
+            reason = "manual"
+            basis = qty * D(p["entry"]) * (1 + self._fee)
+            if qty < held:
+                left = held - qty
+                p.update(qty=_s(left), basis=_s(D(p["basis"]) - basis),
+                         fee=_s(left * D(p["entry"]) * self._fee),
+                         risk_at_stop=_s(left * max(D(0), risk)))
+                remaining = _json(p)
+        fill = bid * (1 - self._slip)
+        fee = fill * qty * self._fee
+        proceeds = fill * qty - fee
+        cash = D(wallet["cash"]) + proceeds
+        result = {"order_id": p["order_id"], "symbol": p["symbol"],
+                  "qty": _s(qty), "remaining": _s(held - qty),
+                  "reason": reason, "exit": _s(fill), "fee": _s(fee),
+                  "bid": _s(bid), "ask": _s(ask),
+                  "observed_at": _utc(quote.observed_at).isoformat(),
+                  "proceeds": _s(proceeds), "pnl": _s(proceeds - basis)}
+        db.execute("UPDATE wallet SET cash=?,position=? WHERE singleton=1", (_s(cash), remaining))
+        self._equities(db, now, bid)
+        self._event(db, now, "paper_partial_fill" if remaining else "paper_close_fill", result)
+        return result
 
     def status(self):
         with self._transaction() as db:
@@ -372,6 +452,16 @@ class PaperBroker:
             return {"mode": self.MODE, "cash": w["cash"], "equity": w["equity"],
                     "day": w["day"], "day_equity": w["day_equity"], "halt": w["halted"],
                     "position": json.loads(w["position"]) if w["position"] else None}
+
+    def reconciliation_snapshot(self):
+        """Read journal and final balances under the same SQLite lock."""
+        with self._transaction() as db:
+            w = self._wallet(db)
+            position = json.loads(w["position"]) if w["position"] else {}
+            return dict(policy=json.loads(self._config), cash=w["cash"],
+                        qty=position.get("qty", "0"), events=[
+                            (row["seq"], row["type"], json.loads(row["payload"]))
+                            for row in db.execute("SELECT * FROM audit ORDER BY seq")])
 
     def audit(self):
         with self._transaction() as db:

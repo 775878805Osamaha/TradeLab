@@ -35,9 +35,13 @@ jobs:
           from test_warehouse import WarehouseTests
           from test_scheduler import SchedulerTests
 
+          from qualify_paper import PaperReviewTests
+          from test_paper_management import ManagementTests
+          from test_paper import PaperBrokerTest
           loader = unittest.defaultTestLoader
           suites = [loader.loadTestsFromTestCase(case)
-                    for case in (WarehouseTests, SchedulerTests)]
+                    for case in (WarehouseTests, SchedulerTests, PaperReviewTests,
+                                 ManagementTests, PaperBrokerTest)]
           if any(suite.countTestCases() < 1 for suite in suites):
               raise SystemExit("Required engine suite is empty")
           outcome = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(suites))
