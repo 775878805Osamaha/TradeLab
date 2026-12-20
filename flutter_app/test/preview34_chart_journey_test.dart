@@ -485,6 +485,7 @@ void main() {
     expect(chart().historicalCandles.length, 60);
     expect(chart().lanes, isEmpty);
     expect(chart().playback, isNull);
+    final priceChartElement = tester.element(find.byType(PineWorkspaceChart));
 
     session.opening.completeError(const PineReplayPlaybackFailure(
       PineReplayFailureStage.workerOpen,
@@ -500,6 +501,8 @@ void main() {
     expect(find.byKey(const Key('preview34-replay-price-only')), findsOneWidget);
     expect(chart().playback?.cursor, 60);
     expect(chart().playback!.drawings, isEmpty);
+    expect(tester.element(find.byType(PineWorkspaceChart)), same(priceChartElement),
+        reason: 'the verified prefix and completed Replay share the drawing owner');
     expect(session.opens, 1);
     expect(tester.takeException(), isNull);
   });

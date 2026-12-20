@@ -3351,8 +3351,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       if (frame == null || requested < frame.cursor) {
         final price = _replayPriceSource;
         if (price == null) return const SizedBox.shrink();
-        return PineWorkspaceChart(
-          key: ValueKey(('replay-price-prefix', _context)),
+        // Keep the same chart element while the worker is fenced. Its
+        // candles are still strictly capped at the requested cursor, but
+        // drawings and viewport state need not be destroyed on each seek.
+        return _withStudies(PineWorkspaceChart(
+          key: ValueKey(('replay', _context)),
           lanes: const [],
           historicalCandles: price.prefix(requested),
           fillAvailableSpace: true,
@@ -3365,7 +3368,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           spotQuantityDigits: useSpotDigits ? _symbol.spotQuantityDigits : null,
           fullWitnessLabel: label,
           chartKind: _priceStyle, baselineLevel: _baselineLevel, priceInput: _priceInput,
-        );
+        ), const [], keepPriceMounted: true);
       }
       final chart = PineWorkspaceChart.replay(
         key: ValueKey(('replay', _context)),
@@ -3391,7 +3394,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       return _withStudies(chart, [
         for (final study in managed.values)
           Preview34Study.replay(study, frame, fixture.candles),
-      ]);
+      ], keepPriceMounted: true);
     }
     final keepSpot = _canKeepRawSpot(fixture);
     final chart = PineWorkspaceChart(

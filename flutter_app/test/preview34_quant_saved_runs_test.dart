@@ -17,59 +17,71 @@ PineWorkspaceScript _strategy(
   String id, {
   int threshold = 2,
   PineLaneKind kind = PineLaneKind.strategy,
-}) =>
-    PineWorkspaceScript(
-      id: id,
-      title: 'Synthetic strategy $id',
-      kind: kind,
-      source: '//@version=6\nstrategy("Test only")',
-      inputs: {'threshold': threshold},
-    );
+}) => PineWorkspaceScript(
+  id: id,
+  title: 'Synthetic strategy $id',
+  kind: kind,
+  source: '//@version=6\nstrategy("Test only")',
+  inputs: {'threshold': threshold},
+);
 
-PreviewDeepReceipt _receipt(int frame, {bool curve = true}) =>
-    PreviewDeepReceipt(
-      window: (
-        start: DateTime.fromMillisecondsSinceEpoch(_start, isUtc: true),
-        end: DateTime.fromMillisecondsSinceEpoch(
-          _start + 3 * frame,
-          isUtc: true,
-        ),
-      ),
-      processed: 3,
-      sha256: 'd' * 64,
-      marketProvenance: PreviewDeepMarketProvenance(
-        archiveSha256: 'a' * 64,
-        marketSha256: 'b' * 64,
-      ),
-      broker: PreviewDeepBrokerSummary(
-        fills: 2,
-        closedTrades: 1,
-        equity: '103.00',
-        netProfit: '3.00',
-        openProfit: '0.00',
-        maxDrawdown: '2.00',
-        equityCurve: curve
-            ? [
-                (openMs: _start, equity: 100.0, drawdown: 0.0),
-                (openMs: _start + frame, equity: 98.0, drawdown: 2.0),
-                (openMs: _start + 2 * frame, equity: 103.0, drawdown: 0.0),
-              ]
-            : const [],
-      ),
-    );
+PreviewDeepReceipt _receipt(
+  int frame, {
+  bool curve = true,
+  bool ledger = false,
+}) => PreviewDeepReceipt(
+  window: (
+    start: DateTime.fromMillisecondsSinceEpoch(_start, isUtc: true),
+    end: DateTime.fromMillisecondsSinceEpoch(_start + 3 * frame, isUtc: true),
+  ),
+  processed: 3,
+  sha256: 'd' * 64,
+  marketProvenance: PreviewDeepMarketProvenance(
+    archiveSha256: 'a' * 64,
+    marketSha256: 'b' * 64,
+  ),
+  broker: PreviewDeepBrokerSummary(
+    fills: 2,
+    closedTrades: 1,
+    equity: '103.00',
+    netProfit: '3.00',
+    openProfit: '0.00',
+    maxDrawdown: '2.00',
+    recentClosed: ledger
+        ? const [
+            (
+              entryBar: 0,
+              exitBar: 2,
+              direction: 'long',
+              quantity: '0.024',
+              entryPrice: '100.00',
+              exitPrice: '112.00',
+              net: '0.21',
+            ),
+          ]
+        : null,
+    equityCurve: curve
+        ? [
+            (openMs: _start, equity: 100.0, drawdown: 0.0),
+            (openMs: _start + frame, equity: 98.0, drawdown: 2.0),
+            (openMs: _start + 2 * frame, equity: 103.0, drawdown: 0.0),
+          ]
+        : const [],
+  ),
+);
 
 Future<void> _save(
   PineWorkspaceScript script,
   String symbol,
   int frame, {
   bool curve = true,
-}) =>
-    QuantNativeReportStore().save(
-      symbol: symbol,
-      timeframeMs: frame,
-      script: script,
-      receipt: _receipt(frame, curve: curve),
-    );
+  bool ledger = false,
+}) => QuantNativeReportStore().save(
+  symbol: symbol,
+  timeframeMs: frame,
+  script: script,
+  receipt: _receipt(frame, curve: curve, ledger: ledger),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -145,7 +157,7 @@ void main() {
       final retirement = ValueNotifier<bool>(false);
       addTearDown(retirement.dispose);
       final runs = (await t.runAsync(() async {
-        await _save(script, 'BTCUSDT', _minute);
+        await _save(script, 'BTCUSDT', _minute, ledger: true);
         await _save(script, 'ETHUSDT', 3 * _minute, curve: false);
         return QuantNativeReportStore().listForWorkspace([script]);
       }))!;
@@ -200,11 +212,49 @@ void main() {
       expect(find.text('d' * 64), findsNothing);
       expect(find.byKey(const Key('quant-saved-runs-back')), findsOneWidget);
 
+      final drawdown = find.byKey(const Key('deep-curve-select-drawdown'));
+      await t.scrollUntilVisible(drawdown, 120, scrollable: scrollable);
+      await t.tap(drawdown);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('deep-drawdown-curve')), findsOneWidget);
+
+      final trades = find.byKey(const Key('quant-saved-run-trades'));
+      await t.scrollUntilVisible(trades, 140, scrollable: scrollable);
+      await t.tap(trades);
+      await t.pumpAndSettle();
+      final trade = find.byKey(const Key('quant-saved-run-trade-0'));
+      await t.scrollUntilVisible(trade, 160, scrollable: scrollable);
+      expect(
+        find.descendant(of: trade, matching: find.text('0.024')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: trade,
+          matching: find.text('2025-01-01T00:02:00.000Z'),
+        ),
+        findsOneWidget,
+      );
+      final risk = find.byKey(const Key('quant-saved-run-monthly-risk'));
+      await t.scrollUntilVisible(risk, 155, scrollable: scrollable);
+      await t.tap(risk);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('strategy-monthly-sharpe')), findsNothing);
+      expect(
+        find.textContaining(
+          code == 'ar'
+              ? 'شهريتان متتاليتان'
+              : 'Two consecutive complete UTC months',
+        ),
+        findsOneWidget,
+      );
+
       retirement.value = true;
       await t.pumpAndSettle();
       expect(find.byKey(const Key('quant-saved-runs-retired')), findsOneWidget);
       expect(find.byType(PreviewDeepEquityCurve), findsNothing);
       expect(find.text(script.title), findsNothing);
+      expect(trade, findsNothing);
       expect(t.takeException(), isNull);
     });
   }

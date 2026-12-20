@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "framework": null,
+  "rewrites": [
+    {"source":"/.well-known/assetlinks.json","destination":"/api/index?fixture_route=links"},
+    {"source":"/auth/ctrader/preview34/owner-connect","destination":"/api/index?fixture_route=page"},
+    {"source":"/auth/ctrader/preview34/owner-connect/readiness","destination":"/api/index?fixture_route=readiness"},
+    {"source":"/auth/ctrader/preview34/owner-connect/options","destination":"/api/index?fixture_route=options"},
+    {"source":"/auth/ctrader/preview34/owner-connect/verify","destination":"/api/index?fixture_route=verify"},
+    {"source":"/auth/ctrader/preview34/callback","destination":"/api/index?fixture_route=callback"},
+    {"source":"/tradelab-preview34/ctrader-return","destination":"/api/index?fixture_route=return"}
+  ]
+}

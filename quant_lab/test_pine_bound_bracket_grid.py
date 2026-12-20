@@ -57,10 +57,33 @@ class BoundInstrumentBracketGridTests(unittest.TestCase):
     def test_marketability_missing_binding_and_unqualified_profiles_remain_strict(self):
         with self.assertRaisesRegex(PineBrokerError,"protective stop"):
             self.broker().exit("X","E",stop="100.004")
-        for cfg in ({"bound":False},{"commission_percent":".01"},
-                    {"slippage_ticks":1},{"process_orders_on_close":False}):
+        for cfg in ({"bound":False},{"process_orders_on_close":False}):
             with self.subTest(cfg=cfg),self.assertRaisesRegex(PineBrokerError,"protective stop"):
                 self.broker(**cfg).exit("X","E",stop="99.994")
+
+    def test_costs_do_not_move_triggers_or_slip_resting_limits(self):
+        for direction, raw_stop, limit, stop_bar, stop_fill, entry_fill in (
+            ("long", "99.994", 102.0, (100, "99.99"), "99.96", "100.03"),
+            ("short", "100.006", 98.0, ("100.01", 100), "100.04", "99.97"),
+        ):
+            for leg in ("stop", "limit"):
+                with self.subTest(direction=direction, leg=leg):
+                    b = self.broker(direction=direction, commission_percent=".10", slippage_ticks=3)
+                    b.exit("X", "E", stop=raw_stop, limit=nextafter(limit, 100))
+                    entry = b.on_bar_close(0, 100)
+                    self.assertEqual(entry.price, D(entry_fill))
+                    self.assertEqual(entry.fee, D(entry_fill) / 1000)
+                    b.on_bar_open(1, 100, high=100, low=100, close=100)
+                    self.assertFalse(b.closed_trades)
+                    b.on_bar_close(1, 100)
+                    h, low = stop_bar if leg == "stop" else (max(100, limit), min(100, limit))
+                    event = b.on_bar_open(2, 100, high=h, low=low, close=100)
+                    price = D(stop_fill) if leg == "stop" else D(str(limit))
+                    self.assertEqual((event.action, event.price, event.fee),
+                                     ("exit_" + leg, price, price / 1000))
+                    self.assertEqual(b.closed_trades[0].net_profit,
+                        (price-D(entry_fill)) * (1 if direction=="long" else -1)
+                        - (price+D(entry_fill))/1000)
 
     def test_explicit_standard_chart_routes_by_default_without_research_flags(self):
         code='''//@version=6

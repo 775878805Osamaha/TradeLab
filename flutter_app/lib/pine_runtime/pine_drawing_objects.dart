@@ -1,6 +1,8 @@
 part of 'pine_viewport_gesture_pane.dart';
 
-enum _DrawingObjectAction { select, locate, visibility, positionLock, duplicate, delete }
+enum _DrawingObjectAction {
+  select, locate, visibility, positionLock, duplicate, delete, front, back
+}
 
 String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
   String l(String ar, String en) => previewLabel(context, ar, en);
@@ -80,6 +82,7 @@ final class _PineDrawingObjects extends StatefulWidget {
     required this.canSelect,
     required this.canLocate,
     required this.canDuplicate,
+    required this.canMoveLayer,
     required this.apply,
     required this.groupHidden,
     required this.dataStatus,
@@ -89,6 +92,7 @@ final class _PineDrawingObjects extends StatefulWidget {
   final Listenable revision;
   final List<PineWitnessTrend> Function() items;
   final bool Function(PineWitnessTrend) canSelect, canLocate;
+  final bool Function(PineWitnessTrend, bool toFront) canMoveLayer;
   final Future<bool> Function(PineWitnessTrend, _DrawingObjectAction) apply;
   final bool Function() groupHidden, canDuplicate;
   final VoidCallback openBatch;
@@ -320,6 +324,12 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                     ? l('افتح قفل موضع الرسم', 'Unlock drawing position')
                     : l('اقفل موضع الرسم', 'Lock drawing position'),
                 _DrawingObjectAction.positionLock),
+            action('front', l('إلى الأمام', 'To front'),
+                l('انقل الرسم إلى أعلى الطبقات', 'Bring drawing to front'),
+                _DrawingObjectAction.front, enabled: widget.canMoveLayer(drawing, true)),
+            action('back', l('إلى الخلف', 'To back'),
+                l('انقل الرسم إلى أسفل الطبقات', 'Send drawing to back'),
+                _DrawingObjectAction.back, enabled: widget.canMoveLayer(drawing, false)),
             action('duplicate', l('نسخ', 'Duplicate'),
                 l('نسخ الرسم', 'Duplicate drawing'), _DrawingObjectAction.duplicate,
                 enabled: widget.canDuplicate()),

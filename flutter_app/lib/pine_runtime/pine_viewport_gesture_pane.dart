@@ -24,6 +24,8 @@ import 'pine_viewport_witness_chrome.dart';
 import 'pine_chart_adapter.dart' show PineChartCandle;
 import 'pine_raw_drawing_magnet.dart';
 
+import 'pine_drawing_layer_order.dart';
+
 part 'pine_drawing_shelf.dart';
 part 'pine_drawing_rail_favorites.dart';
 part 'pine_visible_candle_inspector.dart';
@@ -2549,6 +2551,34 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     List<PineWitnessTrend> items() => fresh()
         ? _drawings.where(_drawingRevealed).toList(growable: false)
         : const [];
+    bool reorderLayers(
+      List<PineWitnessTrend> observed,
+      List<PineWitnessTrend> revealed,
+      Set<PineWitnessTrend> targets, {
+      required bool toFront,
+    }) {
+      final reordered = PineDrawingLayerOrder.move(
+          observed, revealed, targets, toFront: toFront);
+      if (reordered == null) return false;
+      final selected = _selectedDrawing;
+      final selectedObject = selected == null ? null : observed[selected];
+      setState(() {
+        _interruptInput(notify: false);
+        _recordDrawingChange();
+        _drawings = reordered;
+        final index = reordered.indexWhere((d) => identical(d, selectedObject));
+        _selectedDrawing = index < 0 ? null : index;
+      });
+      _drawingObjectsRevision.value++;
+      _refreshDrawingObjects();
+      return true;
+    }
+
+    bool canMoveLayer(PineWitnessTrend drawing, bool toFront) =>
+        fresh() && _tickerVisible && _drawingEditStart == null &&
+        _pending == null && _patternDraft.isEmpty && _freehandContacts.isEmpty &&
+        PineDrawingLayerOrder.canMoveOne(items(), drawing, toFront: toFront);
+
     Future<void> openBatch() async {
       if (!fresh() || !_tickerVisible || _drawingEditStart != null ||
           _pending != null || _patternDraft.isNotEmpty || _freehand.isNotEmpty) return;
@@ -2576,34 +2606,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (targets.isEmpty || targets.length != choice.targets.length ||
           targets.any((d) => !current.contains(d) || !_drawingRevealed(d))) return;
       if (choice.property == _DrawingBatchProperty.stack) {
-        final selected = _selectedDrawing;
-        final selectedObject = selected == null ? null : observed[selected];
-        final candidatesSet = Set<PineWitnessTrend>.identity()..addAll(candidates);
-        // Painting and reverse hit-testing use this same order. Move only
-        // revealed slots; rewinding must not shift any future drawings.
-        final order = [
-          for (final d in candidates)
-            if (targets.contains(d) != choice.value) d,
-          for (final d in candidates)
-            if (targets.contains(d) == choice.value) d,
-        ];
-        var next = 0;
-        final reordered = [
-          for (final d in observed)
-            if (candidatesSet.contains(d)) order[next++] else d,
-        ];
-        if (!reordered.indexed.any((entry) =>
-            !identical(entry.$2, observed[entry.$1]))) return;
-        setState(() {
-          _interruptInput(notify: false);
-          _recordDrawingChange();
-          _drawings = reordered;
-          final i = selectedObject == null ? -1 :
-              reordered.indexWhere((d) => identical(d, selectedObject));
-          _selectedDrawing = i < 0 ? null : i;
-        });
-        _drawingObjectsRevision.value++;
-        _refreshDrawingObjects();
+        reorderLayers(observed, candidates, targets, toFront: choice.value);
         return;
       }
       final duplicate = choice.property == _DrawingBatchProperty.duplicate;
@@ -2671,6 +2674,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         openBatch: openBatch,
         canSelect: (drawing) => fresh() && _canSelectObject(drawing),
         canLocate: (drawing) => fresh() && canLocate(drawing),
+        canMoveLayer: canMoveLayer,
         groupHidden: () => fresh() && _drawingsHidden,
         canDuplicate: () => fresh() && _drawings.length < _drawingObjectLimit,
         dataStatus: (context, drawing) {
@@ -2682,6 +2686,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         apply: (drawing, action) async {
           if (!fresh() || _drawingEditStart != null || _pending != null ||
               !_drawingRevealed(drawing)) return false;
+          if (action == _DrawingObjectAction.front ||
+              action == _DrawingObjectAction.back) {
+            final toFront = action == _DrawingObjectAction.front;
+            if (!canMoveLayer(drawing, toFront)) return false;
+            return reorderLayers(
+                _drawings, items(), Set<PineWitnessTrend>.identity()..add(drawing),
+                toFront: toFront);
+          }
           var index = _drawings.indexOf(drawing);
           if (index < 0) return false;
           if (action == _DrawingObjectAction.select) {

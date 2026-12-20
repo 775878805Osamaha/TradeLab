@@ -992,12 +992,12 @@ class PineBroker:
         raw_limit=None if limit is None else _number(limit,"limit price")
         # Treat an order's requested trigger/target separately from an observed
         # market price. The latter always goes through the exact _price gate.
-        # Reuse only the validated on-close, zero-cost absolute single bracket
-        # semantics when a standard chart has a bound instrument grid.
+        # A standard chart's bound grid defines trigger eligibility, regardless
+        # of fees and slippage. Cost is applied after matching by the broker.
+        # Keep next-bar, competing, relative and margin profiles out of scope.
         production_bracket = (
             self.config.instrument_tick_bound and self.config.pyramiding <= 1
-            and self.config.process_orders_on_close and not self.config.slippage_ticks
-            and not self.config.commission_percent and self.config.margin is None
+            and self.config.process_orders_on_close and self.config.margin is None
             and self.config.diagnostic_equity_sizing is None
             and not self.config.limit_verification_ticks and not concurrent and not relative
         )

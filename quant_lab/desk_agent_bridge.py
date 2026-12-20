@@ -388,11 +388,28 @@ class DeskBridge:
             from desk_provider_controls import provider_status
             return provider_status()
         if op in {"provider_draft_read", "provider_draft_save"}:
-            from desk_provider_controls import provider_draft
+            from desk_provider_controls import provider_draft, validate_draft
             if op == "provider_draft_read" and args:
                 raise BridgeError("invalid_request")
             try:
-                return provider_draft(self.lab.queue, args if op.endswith("_save") else None)
+                if op == "provider_draft_read":
+                    return provider_draft(self.lab.queue)
+                validate_draft(args)
+                if not self.host_performance:
+                    raise BridgeError("provider_model_unverified")
+                if self._running():
+                    raise BridgeError("worker_busy")
+                current = provider_draft(self.lab.queue)
+                if current["revision"] != args["revision"]:
+                    raise BridgeError("invalid_request")
+                from desk_ollama_index import probe_local_ollama
+                observation = probe_local_ollama()
+                if (observation["status"] != "available"
+                        or args["model"] not in observation["models"]):
+                    raise BridgeError("provider_model_unverified")
+                return provider_draft(self.lab.queue, args)
+            except BridgeError:
+                raise
             except (ValueError, sqlite3.Error):
                 raise BridgeError("invalid_request") from None
         if op == "catalog" and not args:

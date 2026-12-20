@@ -262,6 +262,7 @@ class _Preview34QuantModelProviderScreenState
   String _draftRole = QuantProviderDraft.roles.first;
   int _draftTokens = 0;
   bool _draftPending = false, _draftFailed = false;
+  bool _draftModelUnverified = false;
 
   Future<void> _changeDraft({required bool save}) async {
     if (_draftPending) return;
@@ -274,6 +275,7 @@ class _Preview34QuantModelProviderScreenState
     setState(() {
       _draftPending = true;
       _draftFailed = false;
+      _draftModelUnverified = false;
     });
     try {
       final reply = await (widget.requestDraft ?? QuantProviderDraft.worker)(
@@ -294,6 +296,19 @@ class _Preview34QuantModelProviderScreenState
         _draftRole = reply.role ?? QuantProviderDraft.roles.first;
         _draftTokens = reply.plannedTokens;
       });
+    } on PreviewQuantResearchError catch (error) {
+      if (mounted && error.code == 'provider_model_unverified') {
+        setState(() {
+          _draftModelUnverified = true;
+          _modelForInspection = null;
+          _history.clear();
+        });
+      } else if (mounted) {
+        setState(() {
+          _draft = null;
+          _draftFailed = true;
+        });
+      }
     } on Object {
       if (mounted)
         setState(() {
@@ -325,6 +340,13 @@ class _Preview34QuantModelProviderScreenState
             showLabel: true,
             onPressed: _draftPending ? null : () => _changeDraft(save: false),
           ),
+          if (_draftModelUnverified)
+            Text(
+              l(
+                'لم يُحفظ التغيير. افحص قائمة نماذج Ollama وأعد الاختيار.',
+                'Change not saved. Check the Ollama model list and select again.',
+              ),
+            ),
           if (_draftFailed)
             Text(
               l(

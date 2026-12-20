@@ -1,0 +1,60 @@
+name: Verify Phase 05D product routes (no APK)
+on:
+  push:
+    branches: [omx-engineering/phase05d]
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONPATH: quant_lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s quant_lab -p 'test_pine*.py'
+      - run: python -m unittest test_desk_provider_controls test_desk_ollama_index test_desk_agent_bridge test_vectorbt_warehouse
+      - name: Replay authenticated anchors and synthetic host transitions
+        env:
+          TRADELAB_TEST_FULL_SYNTHETIC_IPC: '1'
+        run: python -m unittest replay_lab.test_full_context_ipc runtime_probe.test_preview34_full_replay_host_gate test_replay_acceptance_cohort_stage21
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: >-
+          flutter test --no-pub test/pine_drawing_layer_order_test.dart
+          test/pine_drawing_object_manager_test.dart
+          test/preview34_chart_journey_test.dart
+          test/preview34_quant_saved_runs_test.dart
+          test/preview34_quant_model_providers_test.dart
+          test/pine_anchored_vwap_replay_scope_test.dart
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: vercel-gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vercel-gateway/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check && npm test
+      - run: node --test protected-owner-fixture/fixture.test.mjs scripts/qualify-owner-protected-preview.test.mjs

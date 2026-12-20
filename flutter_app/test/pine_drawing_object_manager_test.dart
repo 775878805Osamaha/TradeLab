@@ -255,6 +255,29 @@ void main() {
           lines().map((line) => line.kind), original.map((line) => line.kind));
       expect((lines().first as dynamic).hidden, isFalse);
 
+      final baseline = lines().toList();
+      await manager();
+      await tap(key('drawing-object-select-0'));
+      await manager();
+      expect(
+          tester.widget<PreviewAction>(key('drawing-object-back-0')).onPressed,
+          isNull, reason: 'bottom layer cannot move down');
+      expect(
+          tester.widget<PreviewAction>(key('drawing-object-front-1')).onPressed,
+          isNull, reason: 'top layer cannot move up');
+      await tap(key('drawing-object-front-0'));
+      expect(lines()[0], same(baseline[1]));
+      expect(lines()[1], same(baseline[0]));
+      expect(painter().selected, 1, reason: 'selection follows object identity');
+      final layered = PineDrawingShelfCodec.decode(
+          scope, PineDrawingShelfCodec.encode(scope, lines(), times), times);
+      expect(layered.map((d) => d.kind), lines().map((d) => d.kind));
+      await capture('front-layer');
+      await tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
+      await tap(find.byTooltip(ar ? 'تراجع عن الرسم' : 'Undo last drawing'));
+      expect(lines()[0], same(baseline[0]));
+      expect(lines()[1], same(baseline[1]));
+
       await manager();
       expect(tester.widget<TextField>(search).controller!.text, isEmpty);
       await filter(ar ? 'مستطيل' : 'rectangle');

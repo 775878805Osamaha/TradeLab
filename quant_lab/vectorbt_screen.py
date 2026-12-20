@@ -15,7 +15,7 @@ import re
 from time import perf_counter
 
 from lab import POLICY, research, signals, simulate
-from market_data import load_dataset
+from market_data import Dataset, MarketBar, load_dataset
 
 VECTORBT_VERSION = "1.2.2"
 MAX_TRAIN_BARS = 3000
@@ -268,6 +268,78 @@ def screen(data, *, study_bars, development_sha256, extended_families=False):
     }
 
 
+def warehouse_screen(warehouse, *, development_sha256, manifest_sha256,
+                     receipt_sha256, study_bars, extended_families=False):
+    """Read exact owner-pinned Parquet and replay the existing two-engine study."""
+    for value in (development_sha256, manifest_sha256, receipt_sha256):
+        if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            raise ValueError("three explicit lowercase owner pins are required")
+    if type(study_bars) is not int or not 500 <= study_bars <= 5001:
+        raise ValueError("invalid study size for the capped VectorBT study")
+    receipt = warehouse.receipt(development_sha256,
+                               expected_receipt_sha256=receipt_sha256)
+    source = receipt["source"]
+    count = study_bars * 4 // 5
+    if (source.get("manifest_sha256") != manifest_sha256
+            or source.get("bar_count") != count
+            or receipt["study_bars"] != study_bars
+            or (source.get("provider"), source.get("scope", {}).get("market"))
+                != ("binance", "spot")):
+        raise ValueError("warehouse metadata differs from the owner-approved study")
+    # One extra row detects accidental truncation of an oversized partition.
+    rows = warehouse.query(development_sha256, limit=count + 1,
+                           expected_receipt_sha256=receipt_sha256)
+    bars = tuple(MarketBar(o, op, h, lo, cl, v, c)
+                 for o, c, op, h, lo, cl, v in rows)
+    start, end = (source[k].replace("Z", "+00:00")
+                  for k in ("first_open", "last_close_exclusive"))
+    if (len(bars) != count or bars[0].time.isoformat() != start
+            or bars[-1].close_time.isoformat() != end
+            or any(a.close_time != b.time for a, b in zip(bars, bars[1:]))):
+        raise ValueError("warehouse candles differ from the audited bounds")
+    result = screen(Dataset(bars, source), study_bars=study_bars,
+                    development_sha256=development_sha256,
+                    extended_families=extended_families)
+    return {**result, "warehouse_input": {
+        "partition": "development_only",
+        "receipt_sha256": receipt_sha256,
+        "segment_sha256": [part["sha256"] for part in receipt["segments"]],
+        "read_bars": count,
+    }}
+
+
+def warehouse_main(argv=None):
+    """Explicit opt-in CLI; existing source/manifest screen is unchanged."""
+    from warehouse import Warehouse
+
+    parser = argparse.ArgumentParser(description=warehouse_screen.__doc__)
+    parser.add_argument("warehouse", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--study-bars", required=True, type=int)
+    parser.add_argument("--development-sha256", required=True)
+    parser.add_argument("--manifest-sha256", required=True)
+    parser.add_argument("--receipt-sha256", required=True)
+    parser.add_argument("--extended-families", action="store_true")
+    args = parser.parse_args(argv)
+    result = warehouse_screen(
+        Warehouse(args.warehouse), study_bars=args.study_bars,
+        development_sha256=args.development_sha256,
+        manifest_sha256=args.manifest_sha256, receipt_sha256=args.receipt_sha256,
+        extended_families=args.extended_families)
+    # Serialize before creating an owner-only output; never overwrite a study.
+    encoded = json.dumps(result, ensure_ascii=False, indent=2,
+                         allow_nan=False).encode() + b"\n"
+    import os
+    fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "wb") as out:
+        out.write(encoded)
+    print(json.dumps({
+        "warehouse_input": result["warehouse_input"],
+        "comparison": result["comparison"],
+        "routing_allowed": result["routing_allowed"],
+    }, indent=2))
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv",type=Path)
@@ -285,4 +357,8 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "warehouse":
+        warehouse_main(sys.argv[2:])
+    else:
+        main()

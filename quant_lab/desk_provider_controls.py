@@ -33,16 +33,21 @@ def _valid_draft(model, role, planned_tokens):
             and planned_tokens in DRAFT_TOKENS)
 
 
+def validate_draft(change):
+    """Validate every caller field before an optional loopback observation."""
+    if (type(change) is not dict
+            or set(change) != {"provider", "model", "role", "planned_tokens", "revision"}
+            or change["provider"] != "ollama"
+            or type(change["revision"]) is not int
+            or not 0 <= change["revision"] < 2**31 - 1
+            or not _valid_draft(change["model"], change["role"], change["planned_tokens"])):
+        raise ValueError("invalid provider draft")
+
+
 def provider_draft(queue, change=None):
     """Durable local configuration only. No code executing a route reads it."""
     if change is not None:
-        if (type(change) is not dict
-                or set(change) != {"provider", "model", "role", "planned_tokens", "revision"}
-                or change["provider"] != "ollama"
-                or type(change["revision"]) is not int
-                or not 0 <= change["revision"] < 2**31 - 1
-                or not _valid_draft(change["model"], change["role"], change["planned_tokens"])):
-            raise ValueError("invalid provider draft")
+        validate_draft(change)
     with queue._transaction() as db:
         db.execute("""CREATE TABLE IF NOT EXISTS desk_provider_draft_v1 (
             slot INTEGER PRIMARY KEY CHECK(slot = 1),

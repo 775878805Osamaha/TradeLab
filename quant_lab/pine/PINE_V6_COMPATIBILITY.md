@@ -253,3 +253,15 @@ fraction of a tick, not machine noise, and its paired limit was on grid.
 The extended local reference compares accepted strategy receipts on verified
 Binance BTCUSDT/ETHUSDT historical files. It does not install a new Android
 package or prove TradingView parity for that dataset.
+
+### 05D: execution costs on bound protective brackets
+
+The standard-chart, bound-tick, on-close single-entry absolute-bracket path
+applies the same resting stop/limit grid rules with or without fees and
+slippage. The order matcher applies adverse slippage to eligible market/stop
+fills (not to resting limits) and the broker charges the configured fee on the
+actual executed notional. Tests pin long/short trigger direction, untouched
+adjacent bars, fill prices, fees and ledger profit independently. Instrument
+prices and off-grid pending entry orders remain strict. The earlier opt-in
+zero-cost path, unqualified brackets, limits materially outside the grid,
+same-bar uncertain execution and other unqualified profiles are unchanged.
