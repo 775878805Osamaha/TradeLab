@@ -220,15 +220,29 @@ void main() {
         await capture(25);
         await tap('quant-agent-back');
         await until(() => buttonReady('quant-local-refresh-dashboard'));
-        // The refreshed overview can push the action beyond ListView's cache.
+        // Reopen the persisted intent, not a new run with the same parameters.
+        final savedRow = find.byWidgetPredicate((widget) {
+          final key = widget.key;
+          return key is ValueKey<String> &&
+              key.value.startsWith('quant-saved-research-');
+        });
+        final session = find.ancestor(
+          of: find.text(Platform.environment['TRADELAB_04C_STRATEGY_TITLE'] ??
+              'Archive Pine witness'),
+          matching: savedRow,
+        );
         final setup = find.descendant(
           of: by('quant-app-research-setup'),
           matching: find.byType(Scrollable),
         ).first;
-        await tester.scrollUntilVisible(by('quant-local-open-run'), 180,
-            scrollable: setup);
-        await until(() => buttonReady('quant-local-open-run'));
-        await tap('quant-local-open-run');
+        await tester.scrollUntilVisible(session, 150, scrollable: setup);
+        expect(session, findsOneWidget);
+        await tester.ensureVisible(session);
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(session.hitTestable(), findsOneWidget);
+        await tester.tap(session);
+        await tester.pump();
+        await capture(12);
         await until(saved);
         await capture(35, '06-reopened');
         expect(by('quant-agent-start'), findsNothing);
