@@ -993,17 +993,6 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
                 ),
               ),
             ),
-          if (widget.item.priceSelectable)
-            DropdownButton<StudyPrice>(
-              key: const Key('indicator-price-source'),
-              value: _price,
-              isExpanded:true,
-              items: [for (final price in StudyPrice.values)
-                DropdownMenuItem(value: price, child: Text(
-                  '${l("مصدر السعر","Source")} · ${l(price.arabic,price.name.toUpperCase())}',
-                  overflow: TextOverflow.ellipsis))],
-              onChanged: (value) { if (value != null) setState(()=>_price=value); },
-            ),
           if (_invalidFields.isNotEmpty)
             Semantics(
               liveRegion: true,
@@ -1016,16 +1005,44 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
               ),
             ),
           if (widget.item.inputs.isNotEmpty)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: PreviewAction(
-                key: const Key('preview34-indicator-reset'),
-                label: l('القيم الافتراضية', 'Reset defaults'),
-                showLabel: true,
-                icon: Icons.refresh,
-                onPressed: _reset,
+            Row(children: [
+              if (widget.item.priceSelectable)
+                Expanded(
+                  child: PopupMenuButton<StudyPrice>(
+                    key: const Key('indicator-price-source'),
+                    tooltip: l('مصدر السعر', 'Price source'),
+                    initialValue: _price,
+                    onSelected: (value) => setState(() => _price = value),
+                    itemBuilder: (_) => [
+                      for (final price in StudyPrice.values)
+                        PopupMenuItem(
+                          value: price,
+                          child: Text(l(price.arabic, price.name.toUpperCase())),
+                        ),
+                    ],
+                    child: SizedBox(
+                      height: 44,
+                      child: Row(children: [
+                        Expanded(child: Text(
+                          l(_price.arabic, _price.name.toUpperCase()),
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                        )),
+                        const Icon(Icons.arrow_drop_down),
+                      ]),
+                    ),
+                  ),
+                ),
+              Expanded(
+                flex: widget.item.priceSelectable ? 1 : 2,
+                child: PreviewAction(
+                  key: const Key('preview34-indicator-reset'),
+                  label: l('القيم الافتراضية', 'Reset defaults'),
+                  showLabel: true,
+                  icon: Icons.refresh,
+                  onPressed: _reset,
+                ),
               ),
-            ),
+            ]),
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: PreviewAction(

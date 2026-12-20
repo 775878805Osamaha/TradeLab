@@ -568,6 +568,15 @@ void main() {
     await tester.tap(keyed('preview34-indicator-ema'));
     await tester.pumpAndSettle();
     final length = keyed('preview34-indicator-input-Length');
+    final source = keyed('indicator-price-source');
+    await tester.tap(source);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('HL2'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: source, matching: find.text('HL2')), findsOneWidget);
+    await tester.tap(keyed('preview34-indicator-reset'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: source, matching: find.text('CLOSE')), findsOneWidget);
     await tester.enterText(length, '0');
     await tester.tap(keyed('preview34-indicator-add'));
     await tester.pumpAndSettle();
