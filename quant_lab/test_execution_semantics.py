@@ -71,3 +71,15 @@ class SemanticsTests(unittest.TestCase):
                         tick = D("0.01") * r["ticks"]
                         self.assertEqual(D(fills[0][3]),100+tick)
                         self.assertEqual(D(fills[1][3]),105-tick)
+
+    def test_trace_report_covers_exact_fixture_grid(self):
+        expected = {(kind,qty,0) for kind in ("market","limit","stop","stop_limit","cancel")
+                    for qty in ("0.2","0.5")}
+        expected.add(("market","0.5",1))
+        self.assertCountEqual(expected,[(r["kind"],r["qty"],r["ticks"]) for r in self.rows])
+        for r in self.rows:
+            trace = r["trace"]
+            self.assertEqual(len(trace["prices"]),6)
+            self.assertEqual(trace["prices"][0],100)
+            for name in ("pine","nautilus"):
+                self.assertEqual(D(trace[name]["cash"]),D(trace[name]["equity"][-1]))

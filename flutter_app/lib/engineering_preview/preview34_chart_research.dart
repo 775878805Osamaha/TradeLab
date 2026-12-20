@@ -130,6 +130,36 @@ class _ResearchState extends State<ChartResearch> {
 
   bool _reading = false;
 
+  Future<void> _askGaps(String question) async {
+    if (widget.replay || busy || _reading) return;
+    setState(() => _reading = true);
+    try {
+      final report = await readExecutionAudit(DefaultAssetBundle.of(context));
+      if (!mounted || widget.replay) return;
+      final rows = report['synthetic'] as List;
+      final diff = rows.where((r) => r['difference'] != null).toList();
+      final text = [
+        t('اختبار اصطناعي مستقل عن السوق المفتوح',
+            'Synthetic test separate from the open market'),
+        '\u2066Pine × NautilusTrader ${report["nautilus"]} · ${diff.length} / ${rows.length}\u2069',
+        for (final r in diff)
+          '\u2066${r["kind"]} · ${r["qty"]} ETH · #${r["difference"]["bar"]} · Pine ${r["difference"]["left"]} / Nautilus ${r["difference"]["right"]}\u2069',
+        if (diff.isNotEmpty)
+          t('اختلف سعر الدخول عند عبور الحد. اتفق توقيت التنفيذ. لا تكشف التجربة ترتيب الأسعار داخل شمعة.',
+            'Entry prices diverged across the limit. Fill times agreed. Intrabar ordering remains unknown.'),
+      ];
+      await ask(question, text.join('\n'),
+          'ETHUSDT · execution-audit.json · SIM · 1s');
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(t('تعذّر التحقق من سجل التنفيذ','Execution evidence unavailable'))));
+      }
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
   // A separate archived study can never supply a price for the open chart.
   Future<void> _askArchive(String question) async {
     if (widget.replay || busy || _reading) return;
@@ -285,6 +315,10 @@ class _ResearchState extends State<ChartResearch> {
     };
     void submit(String q) {
       if (_reading || q.trim().isEmpty) return;
+      if (!widget.replay && RegExp('execution gap|fill gap|فجوات التنفيذ|اختلاف التنفيذ',caseSensitive:false).hasMatch(q)) {
+        _askGaps(q);
+        return;
+      }
       if (!widget.replay && RegExp(r'\b(?:(?:GJR-)?GARCH|EGARCH|ARCH|HMM|Kalman)\b|كالمان|غارْ?ش|دراسة يناير',
           caseSensitive:false).hasMatch(q)) {
         _askArchive(q);
@@ -342,6 +376,10 @@ class _ResearchState extends State<ChartResearch> {
           TextButton.icon(key:const Key('ask-study'),icon:const Icon(Icons.history),
             label:Text(t('تفسير دراسة يناير 2025','Explain the January 2025 study')),
             onPressed:busy || _reading ? null : ()=>_askArchive(t('دراسة يناير','January study'))),
+        if (!widget.replay)
+          TextButton.icon(key: const Key('ask-gaps'), icon: const Icon(Icons.compare_arrows),
+            label: Text(t('فجوات التنفيذ التجريبية','Explain synthetic execution gaps')),
+            onPressed: busy || _reading ? null : () => _askGaps(t('فجوات التنفيذ','Execution gaps'))),
         if (_reading) const LinearProgressIndicator(),
         if (failed) Text(t('تعذر حفظ السجل محليًا','Local history unavailable')),
         for (final (i,note) in notes.indexed) Card(key: ValueKey('answer-$i'),child: Padding(padding: const EdgeInsets.all(12),

@@ -36,26 +36,7 @@ class _ExecutionAudit extends StatefulWidget {
 class _AuditState extends State<_ExecutionAudit> {
   late Future<Map> report = _load();
 
-  Future<Map> _load() async {
-    final data = jsonDecode(await widget.bundle.loadString(
-      'assets/research/execution-audit.json', cache:false)) as Map;
-    final s = data['training'] as Map;
-    final c = s['comparison'] as Map;
-    final family = c['family_status_counts'] as Map;
-    final cases = data['synthetic'] as List;
-    if (s['stage'] != 'offline_training_screen_only' ||
-        c['all_configurations_match'] != true ||
-        c['status_counts']['matched'] != s['screened_configurations'] ||
-        family.values.fold<int>(0,(sum,r)=>sum+(r['matched'] as int)) != s['screened_configurations'] ||
-        cases.length != 11 || cases.any((r)=>!r.containsKey('difference') || r['trace'] is! Map ||
-          r['trace']['prices']?.length != 6 || r['trace']['events'] is! List ||
-          r['trace']['activated'] is! List || ['pine','nautilus'].any((k)=>
-              r['trace'][k]['equity']?.length != 6 || r['trace'][k]['fills'] is! List)  ||
-          (r['difference'] != null && r['difference']['field'] != 'price'))) {
-      throw const FormatException('Incomplete evidence');
-    }
-    return data;
-  }
+  Future<Map> _load() => readExecutionAudit(widget.bundle);
 
   void _inspect(Map row) {
     final trace = row['trace'] as Map;
@@ -114,8 +95,27 @@ class _AuditState extends State<_ExecutionAudit> {
             Text(l('النقد النهائي والرصيد المعاد بناؤه حسب الحدث',
                 'Final cash and reconstructed equity by event')),
             for (final engine in ['pine','nautilus'])
-              SelectableText('$engine · ${trace[engine]["cash"]} USDT\n${trace[engine]["equity"].join(" → ")}',
+              SelectableText('$engine · ${trace[engine]["cash"]} USDT',
                 textDirection: TextDirection.ltr),
+            const SizedBox(height: 8),
+            Directionality(textDirection: TextDirection.ltr, child: Table(
+              key: const Key('trace-equity'),
+              columnWidths: const {0: FixedColumnWidth(32)},
+              children: [
+                const TableRow(children: [Text('#'), Text('Pine'), Text('Nautilus')]),
+                for (var i = 0; i < prices.length; i++)
+                  TableRow(
+                    decoration: BoxDecoration(color: diff?['bar'] == i
+                        ? Theme.of(context).colorScheme.secondaryContainer
+                        : Colors.transparent),
+                    children: [
+                      Text('$i'),
+                      for (final name in ['pine','nautilus'])
+                        Text(trace[name]['equity'][i].toString()),
+                    ],
+                  ),
+              ],
+            )),
           ],
         ),
       ),
@@ -189,6 +189,8 @@ class _AuditState extends State<_ExecutionAudit> {
             style:style.titleLarge,key:const Key('difference-count')),
           Text(l('في فجوات الاختبار نفّذ Pine بالسعر المتاح الأفضل، وسجّل Nautilus سعر الحد. الرصيد معاد بناؤه من التنفيذ.',
             'On these gaps Pine filled at the improved price and Nautilus recorded the limit. Equity was reconstructed from fills.')),
+          Text(l('Freqtrade مستبعد من التجربة بسبب تبعية أمنية غير مؤهلة. لا نعدّ Native محركًا مستقلًا.',
+            'Freqtrade excluded due to an unqualified dependency. Native independence unproven.')),
           for(final r in [...differences,...cases.where((r)=>r['difference']==null)])
             ListTile(contentPadding:EdgeInsets.zero,
               key: ValueKey('trace-${r["kind"]}-${r["qty"]}-${r["ticks"]}'),
@@ -204,3 +206,57 @@ class _AuditState extends State<_ExecutionAudit> {
     })),
   ));
 }
+
+Future<Map> readExecutionAudit(AssetBundle source) async {
+    final data = jsonDecode(await source.loadString(
+      'assets/research/execution-audit.json', cache:false)) as Map;
+    final s = data['training'] as Map;
+    final c = s['comparison'] as Map;
+    final family = c['family_status_counts'] as Map;
+    final cases = data['synthetic'] as List;
+    if (s['stage'] != 'offline_training_screen_only' ||
+        c['all_configurations_match'] != true ||
+        c['status_counts']['matched'] != s['screened_configurations'] ||
+        family.values.fold<int>(0,(sum,r)=>sum+(r['matched'] as int)) != s['screened_configurations'] ||
+        cases.length != 11 || cases.any((r)=>!r.containsKey('difference') || r['trace'] is! Map ||
+          r['trace']['prices']?.length != 6 || r['trace']['events'] is! List ||
+          r['trace']['activated'] is! List || ['pine','nautilus'].any((k)=>
+              r['trace'][k]['equity']?.length != 6 || r['trace'][k]['fills'] is! List)  ||
+          (r['difference'] != null && r['difference']['field'] != 'price'))) {
+      throw const FormatException('Incomplete evidence');
+    }
+    final seen = <String>{};
+    for (final r in cases) {
+      final trace = r['trace'];
+      final kind = r['kind'];
+      final a = trace['pine']['fills'] as List;
+      final b = trace['nautilus']['fills'] as List;
+      final difference = r['difference'];
+      final count = kind == 'cancel' ? 0 : 2;
+      if (!seen.add('$kind/${r["qty"]}/${r["ticks"]}') ||
+          a.length != count || b.length != count ||
+          trace['events'].any((e) => e is! List || e.length != 2) ||
+          [a,b].any((fills) => fills.any((f) => f is! List || f.length != 5)) ||
+          ['pine','nautilus'].any((name) =>
+              trace[name]['cash'] == null || trace[name]['equity'] is! List)) {
+        throw const FormatException('Invalid execution trace');
+      }
+      for (var i = 0; i < count; i++) {
+        final left = double.tryParse(a[i][3].toString());
+        final right = double.tryParse(b[i][3].toString());
+        if (a[i][0] != b[i][0] || a[i][1] != b[i][1] ||
+            left == null || right == null || !left.isFinite || !right.isFinite ||
+            (left != right) != (i == 0 && difference != null)) {
+          throw const FormatException('Order event mismatch');
+        }
+      }
+      if (difference != null &&
+          (count == 0 || !['limit','stop_limit'].contains(kind) ||
+           difference['bar'] != a.first[0] || difference['fill'] != 0 ||
+           difference['left'] != a.first[3] || difference['right'] != b.first[3])) {
+        throw const FormatException('Unverified gap');
+      }
+    }
+    return data;
+  }
+

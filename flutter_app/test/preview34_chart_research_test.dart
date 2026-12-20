@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'package:tradelab_flutter/engineering_preview/preview34_execution_audit.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_model_evidence.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_research.dart';
 import 'package:flutter/services.dart';
@@ -20,8 +21,15 @@ import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
 // Read the same published asset bytes synchronously inside the widget test clock.
 class _Reports extends CachingAssetBundle {
+  _Reports({this.corrupt = false});
+  final bool corrupt;
   @override
   Future<ByteData> load(String key) async {
+    if (corrupt && key == 'assets/research/execution-audit.json') {
+      final data = jsonDecode(File(key).readAsStringSync());
+      data['synthetic'][2]['trace']['pine']['fills'][0][3] = '95.00';
+      return ByteData.sublistView(Uint8List.fromList(utf8.encode(jsonEncode(data))));
+    }
     if (key == 'assets/research/execution-audit.json' ||
         key == 'assets/research/january-risk.json' ||
         key == 'assets/research/close-control.json') {
@@ -81,6 +89,10 @@ Future<void> _capture(WidgetTester tester, String file) async {
 }
 
 void main() {
+  test('Withhold audit if the fill no longer supports the gap', () async {
+    await expectLater(readExecutionAudit(_Reports(corrupt: true)),
+        throwsFormatException);
+  });
   test('Independent study rejects future frames, invalid transitions and failed seed', () {
     final raw = File('assets/research/january-risk.json').readAsStringSync();
     expect(validateModelArchive(raw)['regime']['seed'], 97);
@@ -114,6 +126,7 @@ void main() {
       expect(keyed('close-control'), findsNothing);
       expect(keyed('execution-audit-open'),findsNothing);
       expect(keyed('ask-study'),findsNothing);
+      expect(keyed('ask-gaps'),findsNothing);
     }
     await open(300000,true);
     expect(find.byType(TextField),findsOneWidget);
@@ -315,6 +328,12 @@ void main() {
             expect(find.textContaining('Nautilus · triggered'), findsOneWidget);
           }
           await _capture(tester,'trace-$kind-$lang');
+          await tester.ensureVisible(keyed('trace-equity'));
+          await tester.pumpAndSettle();
+          expect(tester.widget<Table>(keyed('trace-equity')).children.length, 7);
+          await _capture(tester,'equity-$kind-$lang');
+          await tester.ensureVisible(keyed('close-trace'));
+          await tester.pumpAndSettle();
           await tester.tap(keyed('close-trace'));
           await tester.pumpAndSettle();
         }
@@ -349,6 +368,16 @@ void main() {
         expect(find.textContaining('Kalman 105078.50'),findsOneWidget);
         await record(35);
         await _capture(tester,'archive-answer-$lang');
+        await tester.ensureVisible(keyed('ask-gaps'));
+        await tester.pumpAndSettle();
+        await tester.tap(keyed('ask-gaps'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(keyed('answer-0'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Pine 103 / Nautilus 104.00'), findsOneWidget);
+        expect(keyed('answer-1'), findsOneWidget);
+        await record(32);
+        await _capture(tester, 'gap-answer-$lang');
         expect(tester.takeException(),isNull);
       },
     );
