@@ -96,6 +96,15 @@ class BinancePublicTests(TestCase):
                 b._publish(raw, meta, dest)
             self.assertFalse(dest.exists())
 
+    def test_optional_accelerator_blocks_before_exchange_construction(self):
+        import sys
+        with mock.patch.dict(sys.modules, {"orjson": object()}):
+            with self.assertRaisesRegex(RuntimeError, "isolated CCXT"):
+                b._transport(1000)
+        with mock.patch("importlib.util.find_spec", return_value=object()):
+            with self.assertRaisesRegex(RuntimeError, "isolated CCXT"):
+                b._transport(1000)
+
     def test_pinned_ccxt_actual_http_boundary_no_keys(self):
         from importlib.util import find_spec
         from urllib.parse import parse_qs, urlsplit

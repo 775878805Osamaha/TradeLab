@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "version": 1,
+  "version": 2,
   "components": [
     {
       "type": "library",
@@ -664,9 +664,9 @@
     {
       "type": "library",
       "name": "ccxt",
-      "version": "4.5.96",
+      "version": "4.5.98",
       "scope": "optional",
-      "purl": "pkg:pypi/ccxt@4.5.96",
+      "purl": "pkg:pypi/ccxt@4.5.98",
       "properties": [
         {
           "name": "tradelab:profiles",
@@ -675,6 +675,13 @@
         {
           "name": "tradelab:pypi-advisories",
           "value": "none reported"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
         }
       ]
     },
@@ -698,9 +705,9 @@
     {
       "type": "library",
       "name": "cffi",
-      "version": "2.0.0",
+      "version": "2.1.1",
       "scope": "optional",
-      "purl": "pkg:pypi/cffi@2.0.0",
+      "purl": "pkg:pypi/cffi@2.1.1",
       "properties": [
         {
           "name": "tradelab:profiles",
@@ -709,6 +716,13 @@
         {
           "name": "tradelab:pypi-advisories",
           "value": "none reported"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT-0"
+          }
         }
       ]
     },
@@ -918,23 +932,6 @@
     },
     {
       "type": "library",
-      "name": "orjson",
-      "version": "3.13.0",
-      "scope": "optional",
-      "purl": "pkg:pypi/orjson@3.13.0",
-      "properties": [
-        {
-          "name": "tradelab:profiles",
-          "value": "quant_lab/requirements-binance.txt"
-        },
-        {
-          "name": "tradelab:pypi-advisories",
-          "value": "PYSEC-2026-4404,PYSEC-2026-4405,PYSEC-2026-4403,PYSEC-2026-4406"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "name": "pandas",
       "version": "2.3.3",
       "scope": "optional",
@@ -1089,9 +1086,9 @@
     {
       "type": "library",
       "name": "uvloop",
-      "version": "0.22.1",
+      "version": "0.23.0",
       "scope": "optional",
-      "purl": "pkg:pypi/uvloop@0.22.1",
+      "purl": "pkg:pypi/uvloop@0.23.0",
       "properties": [
         {
           "name": "tradelab:profiles",
@@ -1100,6 +1097,13 @@
         {
           "name": "tradelab:pypi-advisories",
           "value": "none reported"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT License"
+          }
         }
       ]
     },
@@ -1140,9 +1144,9 @@
     {
       "type": "library",
       "name": "zlib-ng",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "scope": "optional",
-      "purl": "pkg:pypi/zlib-ng@1.0.0",
+      "purl": "pkg:pypi/zlib-ng@1.1.0",
       "properties": [
         {
           "name": "tradelab:profiles",
@@ -1151,6 +1155,13 @@
         {
           "name": "tradelab:pypi-advisories",
           "value": "none reported"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "PSF-2.0"
+          }
         }
       ]
     },

@@ -67,9 +67,18 @@ def _retry_after(headers):
 
 
 def _transport(timeout_ms):
-    import ccxt
+    import sys
+    from importlib.util import find_spec
 
-    if ccxt.__version__ != "4.5.96":
+    # CCXT opportunistically imports orjson even without its extra. Refuse
+    # contaminated interpreters before constructing any network client.
+    if "orjson" in sys.modules or find_spec("orjson") is not None:
+        raise RuntimeError("isolated CCXT profile without orjson required")
+    import ccxt
+    from ccxt.base.exchange import json_parser
+    if json_parser is not json:
+        raise RuntimeError("standard JSON transport required")
+    if ccxt.__version__ != "4.5.98":
         raise RuntimeError("use the validated CCXT version from requirements-binance.txt")
     exchange = ccxt.binance({"timeout": timeout_ms, "enableRateLimit": True})
     exchange.urls["api"]["public"] = HOST
