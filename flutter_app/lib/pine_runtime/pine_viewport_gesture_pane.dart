@@ -2781,6 +2781,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           return true;
         },
       ),
+      fitContent: true,
     );
   }
 

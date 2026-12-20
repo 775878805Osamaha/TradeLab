@@ -236,7 +236,11 @@ void main() {
         findsOneWidget,
       );
       final risk = find.byKey(const Key('quant-saved-run-monthly-risk'));
-      await t.scrollUntilVisible(risk, 155, scrollable: scrollable);
+      // The list contains a built but offscreen row at this offset.
+      // Bring its real control into view before touching it.
+      await t.ensureVisible(risk);
+      await t.pumpAndSettle();
+      expect(risk.hitTestable(), findsOneWidget);
       await t.tap(risk);
       await t.pumpAndSettle();
       expect(find.byKey(const Key('strategy-monthly-sharpe')), findsNothing);
