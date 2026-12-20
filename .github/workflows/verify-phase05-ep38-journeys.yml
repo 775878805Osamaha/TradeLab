@@ -7,6 +7,8 @@ on:
       - 'quant_lab/test_pine_remote_input_captures.py'
       - 'flutter_app/lib/engineering_preview/preview34_quant*.dart'
       - 'flutter_app/lib/paper/**'
+      - 'flutter_app/test/preview34_paper_shell_lifecycle_test.dart'
+      - 'flutter_app/test/preview34_history_archive_test.dart'
       - 'flutter_app/tool/engineering_preview/MainActivity.kt'
       - 'vercel-gateway/**'
       - '.github/workflows/verify-phase05-ep38-journeys.yml'

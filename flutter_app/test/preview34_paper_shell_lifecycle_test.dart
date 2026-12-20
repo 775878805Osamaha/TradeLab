@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart' as sqlite;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_paper_desk.dart';
@@ -12,33 +11,44 @@ import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 
 void main() {
   sqfliteFfiInit();
-  testWidgets('shell keeps the same paper desk usable through Android resume',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({});
+  testWidgets('shell keeps the same paper desk usable through Android resume', (
+    tester,
+  ) async {
     FlutterSecureStorage.setMockInitialValues({});
     final defaultFactory = sqlite.databaseFactory;
     final directory = Directory.systemTemp.createTempSync('paper-shell-');
     final fixtureFactory = createDatabaseFactoryFfi(noIsolate: true);
-    await tester.runAsync(() => fixtureFactory.setDatabasesPath(directory.path));
+    await tester.runAsync(
+      () => fixtureFactory.setDatabasesPath(directory.path),
+    );
     sqlite.databaseFactory = fixtureFactory;
     addTearDown(() {
       sqlite.databaseFactory = defaultFactory;
       directory.deleteSync(recursive: true);
     });
-    await tester.pumpWidget(MaterialApp(
-      theme: preview34Theme(Brightness.light),
-      home: Preview34Shell(
-        dark: false,
-        onDark: (_) {},
-        locale: const Locale('en'),
-        onLocale: (_) {},
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: preview34Theme(Brightness.light),
+        home: Preview34Shell(
+          dark: false,
+          onDark: (_) {},
+          locale: const Locale('en'),
+          onLocale: (_) {},
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('preview34-tab-4')));
     await tester.pumpAndSettle();
     final open = find.byKey(const Key('quant-open-paper-desk'));
-    await tester.scrollUntilVisible(open, 200);
+    await tester.scrollUntilVisible(
+      open,
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('preview-quant-scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
     await tester.tap(open);
     await tester.pumpAndSettle();
 
@@ -53,7 +63,8 @@ void main() {
     Future<void> waitForJournal() async {
       for (var n = 0; n < 80 && !canToggleHalt(); n++) {
         await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 10)));
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
         await tester.pump(const Duration(milliseconds: 20));
       }
       expect(canToggleHalt(), isTrue);
@@ -85,7 +96,8 @@ void main() {
     expect(desk, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
     expect(tester.takeException(), isNull);
   });
 }
