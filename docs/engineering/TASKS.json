@@ -363,19 +363,24 @@
     "id": "P06-21",
     "system": "Engine comparison",
     "priority": 1,
-    "status": "IN_PROGRESS",
+    "status": "TESTING",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_execution_audit.dart",
+      "flutter_app/test/preview34_quant_visual_evidence_test.dart"
+    ],
     "commits": [],
     "required": [
       "verify fees and event balances in UI"
     ],
-    "executed": [],
+    "executed": [
+      "python -m unittest -v quant_lab.test_execution_semantics (4 passed)"
+    ],
     "evidence": [
       "INTEGRATION-MATRIX.md"
     ],
     "acceptance": "verify fees and event balances in UI",
-    "remaining": "verify fees and event balances in UI"
+    "remaining": "PR #761 Flutter render, rejection and regression gates"
   },
   {
     "id": "P06-22",

@@ -1,5 +1,7 @@
 # HANDOVER
 
+2026-12-21 · P06-21 testing on this commit (git log -1 -- flutter_app/lib/engineering_preview/preview34_execution_audit.dart). Check PR #761 for this SHA. Local Decimal reference 4/4. Next inspect bilingual gap captures and gate new evidence. Previous recovery below.
+
 Phase 06 · integration/ai-quant-lab · 2026-12-21 Asia/Aden · PR #761
 Product d567467e8fb98c7ee3115b4c7b3e883ffc0dea22. Test and last verified 208c48eaa2b0c6281cf66fb307f2f36decd2e30c.
 Recovered paper overlay, chart studies, gap comparison and Replay worker changes. See [matrix](INTEGRATION-MATRIX.md) for partial features. No independent Native qualification or owner OAuth. Active work P06-21. Next reconcile each synthetic fill fee, cash and mark before showing gap impact.

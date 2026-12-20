@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -11,12 +12,46 @@ import 'package:tradelab_flutter/engineering_preview/preview34_quant_forward_scr
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_forward_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_receipt.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_execution_audit.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_role_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_scout_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_risk_screen.dart';
 
+class _AuditBundle extends CachingAssetBundle {
+  _AuditBundle(this.raw);
+  final String raw;
+
+  @override
+  Future<ByteData> load(String key) => rootBundle.load(key);
+
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async =>
+      key.endsWith('execution-audit.json') ? raw : super.loadString(key, cache: cache);
+}
+
 void main() {
+  final file = File('assets/research/execution-audit.json');
+  test('execution evidence rejects inconsistent economic and timing data', () async {
+    final raw = file.readAsStringSync();
+    expect((await readExecutionAudit(_AuditBundle(raw)))['synthetic'], hasLength(11));
+    for (final mutate in <void Function(Map)>[
+      (t) => t['pine']['fills'][0][4] = '0.00186001',
+      (t) => t['nautilus']['cash'] = 'NaN',
+      (t) => t['pine']['equity'][3] = '10000',
+      (t) => t['nautilus']['fills'][0][2] = '0.5',
+      (t) => t['events'][1][1] = 3,
+      (t) => t['activated'] = [0],
+      (t) => t['prices'][2] = 94,
+    ]) {
+      final data = jsonDecode(raw);
+      final row = (data['synthetic'] as List).firstWhere(
+          (r) => r['kind'] == 'limit' && r['qty'] == '0.2');
+      mutate(row['trace']);
+      await expectLater(readExecutionAudit(_AuditBundle(jsonEncode(data))),
+          throwsFormatException);
+    }
+  });
   final fixtures = Platform.environment['QUANT_FIXTURES'];
   final render = Platform.environment['QUANT_RENDER'];
   for (final code in ['ar', 'en']) {
@@ -445,6 +480,44 @@ void main() {
           findsOneWidget);
       expect(await storage.read(key: QuantForwardScreen.storageKey), forward);
       await capture('forward');
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(RepaintBoundary(
+        key: witness,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(code),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: preview34Theme(
+            code == 'ar' ? Brightness.dark : Brightness.light,
+            fontFamily: 'QuantEvidence-$code',
+            fontFamilyFallback: ['QuantEvidence-en', 'QuantEvidence-ar'],
+          ),
+          home: DefaultAssetBundle(
+            bundle: _AuditBundle(file.readAsStringSync()),
+            child: const Scaffold(body: Center(child: ExecutionAuditButton())),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> pressAudit(String key) async {
+        final target = find.byKey(Key(key));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      await pressAudit('execution-audit-open');
+      await pressAudit('audit-tests');
+      await capture('execution-grid');
+      for (final gap in [('limit', '+0.40004'), ('stop_limit', '+0.20002')]) {
+        await pressAudit('trace-${gap.$1}-0.2-0');
+        expect(find.text(gap.$2).hitTestable(), findsOneWidget);
+        expect(find.text(code == 'ar' ? 'صافي الفرق' : 'Net difference'), findsOneWidget);
+        await capture('execution-${gap.$1}');
+        await pressAudit('close-trace');
+      }
     }, skip: fixtures == null || render == null);
   }
 }

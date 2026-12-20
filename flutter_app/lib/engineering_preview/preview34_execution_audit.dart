@@ -68,6 +68,7 @@ class _AuditState extends State<_ExecutionAudit> {
                     'The 95 buy limit rested through the gap from 99 to 93.')),
               Text(l('سجّل Pine السعر الأفضل المتاح وسجّل Nautilus الحد. توقيت التنفيذ متطابق. لا يختبر هذا ترتيب الأسعار داخل الشمعة.',
                   'Pine improved the fill to the available price. Nautilus used the limit at the same event. Intrabar ordering is untested.')),
+              _GapImpact(trace),
             ],
             const SizedBox(height: 12),
             for (final i in List<int>.generate(prices.length, (i) => i))
@@ -241,6 +242,7 @@ Future<Map> readExecutionAudit(AssetBundle source) async {
               trace[name]['cash'] == null || trace[name]['equity'] is! List)) {
         throw const FormatException('Invalid execution trace');
       }
+      _reconcile(r);
       for (var i = 0; i < count; i++) {
         final left = double.tryParse(a[i][3].toString());
         final right = double.tryParse(b[i][3].toString());
@@ -260,3 +262,112 @@ Future<Map> readExecutionAudit(AssetBundle source) async {
     return data;
   }
 
+
+// This six-event fixture quotes cents, tenths of ETH and 1 bp per fill.
+// Keep cash in 10^-7 USDT units. Reject excess precision instead of rounding.
+int _scaled(Object? raw, int decimals) {
+  final parts = raw.toString().split('.');
+  if (parts.length > 2 || parts.any((s) =>
+      s.isEmpty || s.length > 12 || s.contains(RegExp('[^0-9]')))) {
+    throw const FormatException('Invalid fixture decimal');
+  }
+  final fraction = (parts.length == 2 ? parts.last : '').padRight(decimals, '0');
+  if (fraction.substring(decimals).contains(RegExp('[1-9]'))) {
+    throw const FormatException('Unexpected precision');
+  }
+  return int.parse(parts.first + fraction.substring(0, decimals));
+}
+
+void _reconcile(Map row) {
+  final trace = row['trace'] as Map;
+  final kind = row['kind'];
+  final ticks = row['ticks'];
+  final qty = _scaled(row['qty'], 1);
+  const paths = {
+    'market': [100,101,102,103,104,105],
+    'limit': [100,99,93,98,101,105],
+    'stop': [100,101,109,110,111,112],
+    'stop_limit': [100,102,109,106,103,105],
+    'cancel': [100,99,98,93,95,96],
+  };
+  final prices = paths[kind];
+  final entry = kind == 'market' ? 0 : kind == 'stop_limit' ? 4 : 2;
+  final events = [
+    if (kind != 'market') ['accepted', 0],
+    if (kind == 'stop_limit') ['triggered', 2],
+    if (kind == 'cancel') ['canceled', 1] else ...[
+      ['filled', entry], ['filled', 5],
+    ],
+  ];
+  if (prices == null || !const ['0.2','0.5'].contains(row['qty']) ||
+      ticks is! int || (ticks != 0 && !(ticks == 1 && qty == 5 && kind == 'market')) ||
+      jsonEncode(trace['prices']) != jsonEncode(prices) ||
+      jsonEncode(trace['events']) != jsonEncode(events) ||
+      jsonEncode(trace['activated']) != (kind == 'stop_limit' ? '[2]' : '[]')) {
+    throw const FormatException('Unexpected synthetic path');
+  }
+  for (final engine in ['pine','nautilus']) {
+    final book = trace[engine] as Map;
+    var cash = 10000 * 10000000;
+    var units = 0;
+    for (var i = 0; i < prices.length; i++) {
+      if (kind != 'cancel' && (i == entry || i == 5)) {
+        final buy = i == entry;
+        final fill = book['fills'][buy ? 0 : 1] as List;
+        var cents = prices[i] * 100 + (buy ? ticks : -ticks);
+        if (buy && engine == 'nautilus') {
+          if (kind == 'limit') cents = 9500;
+          if (kind == 'stop_limit') cents = 10400;
+        }
+        final fee = qty * cents;
+        if (fill[0] != i || fill[1] != (buy ? 'buy' : 'sell') ||
+            _scaled(fill[2], 1) != qty || _scaled(fill[3], 2) != cents ||
+            _scaled(fill[4], 7) != fee) {
+          throw const FormatException('Incorrect synthetic fill');
+        }
+        final delta = buy ? qty : -qty;
+        units += delta;
+        cash -= delta * cents * 10000 + fee;
+      }
+      if (_scaled(book['equity'][i], 7) != cash + units * prices[i] * 1000000) {
+        throw const FormatException('Incorrect equity mark');
+      }
+    }
+    if (units != 0 || _scaled(book['cash'], 7) != cash) {
+      throw const FormatException('Unreconciled final cash');
+    }
+  }
+}
+
+class _GapImpact extends StatelessWidget {
+  const _GapImpact(this.trace);
+  final Map trace;
+
+  @override
+  Widget build(BuildContext context) {
+    final net = _scaled(trace['pine']['cash'], 7) -
+        _scaled(trace['nautilus']['cash'], 7);
+    final fees = _scaled(trace['nautilus']['fills'][0][4], 7) -
+        _scaled(trace['pine']['fills'][0][4], 7);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Pine − Nautilus · USDT', textDirection: TextDirection.ltr),
+          for (final item in [
+            (l('فرق سعر التنفيذ', 'Fill impact'), net - fees),
+            (l('توفير الرسوم', 'Fees saved'), fees),
+            (l('صافي الفرق', 'Net difference'), net),
+          ])
+            Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
+              Text(item.$1),
+              Text('+${(item.$2 / 10000000).toStringAsFixed(5)}',
+                  textDirection: TextDirection.ltr,
+                  style: Theme.of(context).textTheme.titleSmall),
+            ]),
+        ]),
+      ),
+    );
+  }
+}
