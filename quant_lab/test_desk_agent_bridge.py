@@ -95,6 +95,27 @@ class DeskAgentBridgeTest(TestCase):
             self.assertEqual(len(rpc(process, 6, "list", {})["jobs"]), 1)
             process.stdin.close()
 
+    def test_cash_poll_observes_state_before_a_concurrent_publication(self):
+        with bridge.prepared(self.folder / "sqlite", self.provider, self.kind) as run:
+            job = run.submit("start", self.args)["intent"]
+            self.assertEqual(wait(run, job)["state"], "complete")
+            run.worker.join(5)
+            run._cash_state(job, "running")
+            def during_read(*_):
+                # Completion lands after the report read's absence snapshot.
+                run._cash_state(job, "complete")
+                return None
+            with mock.patch("desk_cash_comparison.read", side_effect=during_read):
+                self.assertEqual(run.submit("cash_read", {"intent": job})["state"], "running")
+            with mock.patch("desk_cash_comparison.read", return_value=None):
+                with self.assertRaisesRegex(bridge.BridgeError, "corrupt_state"):
+                    run.submit("cash_read", {"intent": job})
+            report = {"scope": "owner_local_development_comparison_only"}
+            with mock.patch("desk_cash_comparison.read", return_value=report):
+                result = run.submit("cash_read", {"intent": job})
+                self.assertEqual(result["state"], "complete")
+                self.assertEqual(result["cash_comparison"], report)
+
     def test_missing_mismatched_or_beyond_archive_never_starts_analytics(self):
         with bridge.prepared(self.folder / "sqlite", self.provider) as run:
             with self.assertRaisesRegex(bridge.BridgeError, "invalid_request"):

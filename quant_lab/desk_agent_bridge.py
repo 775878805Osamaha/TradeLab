@@ -323,9 +323,12 @@ class DeskBridge:
             return {**ledger_page(self.lab, experiment, args["arm"], args["kind"],
                                   args["offset"], args["limit"]), "intent": job,
                     "experiment_sha256": experiment}
-        report = read(self.lab, experiment)
         with self.lab.queue._transaction() as db:
             row = db.execute("SELECT state,error FROM app_desk_cash_job_v2 WHERE job=?", (job,)).fetchone()
+        # The worker publishes the report before writing its terminal state.
+        # Observe the state first: reading an absent report before a concurrent
+        # completion otherwise yields a false corrupt_state during polling.
+        report = read(self.lab, experiment)
         state, error = (row["state"], row["error"]) if row else ("not_started", None)
         if report is not None:
             state, error = "complete", None
