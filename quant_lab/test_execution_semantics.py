@@ -48,3 +48,25 @@ class SemanticsTests(unittest.TestCase):
                 self.assertEqual(cash,D(t[k]["cash"]))
             if not r["difference"]:
                 self.assertEqual(list(map(D,t["pine"]["equity"])),list(map(D,t["nautilus"]["equity"])))
+
+    def test_cancel_precedes_gap_and_stop_is_not_a_limit(self):
+        for r in self.rows:
+            trace = r["trace"]
+            for engine in ("pine","nautilus"):
+                fills = trace[engine]["fills"]
+                if r["kind"]=="cancel":
+                    self.assertEqual(trace["events"],[["accepted",0],["canceled",1]])
+                    self.assertEqual(fills,[])
+                    self.assertLess(min(trace["prices"][2:]),95)
+                else:
+                    self.assertEqual([f[1] for f in fills],["buy","sell"])
+                    self.assertEqual(fills[-1][0],5)
+                    self.assertEqual([D(f[2]) for f in fills],[D(r["qty"])]*2)
+                    if r["kind"]=="stop":
+                        self.assertEqual(fills[0][0],2)
+                        self.assertEqual(D(fills[0][3]),109)
+                    if r["kind"]=="market":
+                        self.assertEqual(fills[0][0],0)
+                        tick = D("0.01") * r["ticks"]
+                        self.assertEqual(D(fills[0][3]),100+tick)
+                        self.assertEqual(D(fills[1][3]),105-tick)

@@ -140,7 +140,9 @@ class _ResearchState extends State<ChartResearch> {
       final models = data['first_forecast']['models'] as Map;
       final frames = data['confluence']['frames'] as Map;
       final fits = data['regime']['diagnostics'] as List;
-      final state = data['regime']['status']=='ok' ? data['validation']?['last_posterior'] as List? : null;
+      final List? state = data['regime']['status'] == 'ok'
+          ? (data['validation']['last_posterior'] as List)
+          : null;
       final response = <String>[
         t('أرشيف مستقل عن الشارت الحالي · يناير 2025','Separate historical study · January 2025'),
         t('تذبذب أول شمعة بعد التدريب','First post-training volatility'),
