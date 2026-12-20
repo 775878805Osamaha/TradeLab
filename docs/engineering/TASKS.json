@@ -152,10 +152,11 @@
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "evidence/catalog-routing.txt",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404623"
     ],
     "acceptance": "all sources and persistence",
-    "remaining": "Phone touch targets, persistence after process death and pane interaction"
+    "remaining": "Phone touch targets, persistence after process death and pane interaction; check truncated Arabic source label at 320×440"
   },
   {
     "id": "P06-09",
