@@ -1,3 +1,5 @@
 # BLOCKERS
 
 AHV10 BLOCKED_SOURCE_MISSING. Required SHA-256 c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7. No substitute or holdout. Vercel tradelab-ctrader-preview-ro metadata returned zero Preview-target variables. Need isolated configuration, verified origin, owner registration and App Links before accounts-only consent. No secrets here.
+
+AHV10 study queue: validate the original bytes against quant_lab/ahv10_acceptance.py PIN before loading data. Stop on missing source or mismatch. Use only authorized BTCUSDT Spot 2025 development segments at 3 minutes UTC. Exclude protected intervals before reading. Check monotonic unique timestamps, gaps and warmup. Preserve original inputs and broker rules, record fee/slippage assumptions separately, compare orders and equity, then walk-forward and seeded trade resampling. No objective of forcing any historical return.

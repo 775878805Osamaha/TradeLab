@@ -293,7 +293,21 @@ class FullContextIpcTests(unittest.TestCase):
             timings.append(perf_counter_ns() - start)
             self.frame(frame, cursor)
         timings.sort()
+        # Linux high-water mark of the original child only, sampled outside
+        # the timed loop and before the separate repair process is created.
+        peak_kib = None
+        try:
+            for line in Path(f"/proc/{child.process.pid}/status").read_text().splitlines():
+                if line.startswith("VmHWM:") and line.endswith(" kB"):
+                    peak_kib = int(line.split()[1])
+                    break
+        except OSError:
+            pass  # Non-procfs hosts still report timings.
         print(json.dumps({"scope": "fixed synthetic process IPC on host",
+            "worker_peak_rss_kib": peak_kib,
+            "p50_indexed_ipc_ms": round(timings[ceil(.50 * len(timings))-1] / 1e6, 3),
+            "p95_indexed_ipc_ms": round(timings[ceil(.95 * len(timings))-1] / 1e6, 3),
+            "indexed_at_least_1s": sum(t >= 1_000_000_000 for t in timings),
             "cold_unindexed_6000_ms": round(cold_ns / 1e6, 3),
             "indexed_request_count": len(timings),
             "p99_indexed_ipc_ms": round(timings[ceil(.99 * len(timings))-1] / 1e6, 3),

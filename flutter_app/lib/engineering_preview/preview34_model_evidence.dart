@@ -67,6 +67,9 @@ class _ModelState extends State<_ModelPage> {
       Text(data['through_exclusive'], textDirection: TextDirection.ltr),
       Text(l('تاريخي فقط · نهاية مستبعدة · لا يغيّر حدود المخاطر',
           'Historical only · exclusive end · risk limits unchanged')),
+      Text(l('تدريب · فاصل · تحقق (شموع)', 'Training · embargo · validation (bars)')),
+      Text('${data["training_bars"]} · ${data["embargo"]} · ${data["validation_bars"]}',
+          key: const Key('model-split'), textDirection: TextDirection.ltr),
       const Divider(height: 24),
       Text(l('التذبذب بعد التدريب · أول تقدير','First post-training volatility'), style: title),
       Text('${data["training_bars"]} / ${data["validation_bars"]} · ${l("تدريب / تحقق","train / validation")}'),
@@ -120,12 +123,43 @@ Map validateModelArchive(String raw) {
     final forecast = data['first_forecast'];
     final frames = data['confluence']['frames'] as Map;
     final regime = data['regime'];
+    // This archive is a fixed January study. A shifted cutoff must not
+    // re-label an older forecast as a more recent market observation.
+    const intervals = {'3m': 3, '15m': 15, '30m': 30, '1h': 60};
+    final origin = DateTime.utc(2025);
+    final end = DateTime.utc(2025, 1, 25, 19, 12);
+    final minutes = end.difference(origin).inMinutes;
+    final confluence = data['confluence'];
+    bool sameUtc(dynamic raw, DateTime expected) {
+      final time = raw is String ? DateTime.tryParse(raw) : null;
+      return time != null && time.isUtc && time == expected &&
+          (raw == expected.toIso8601String() ||
+           raw == expected.toIso8601String().replaceFirst('.000Z', 'Z') ||
+           raw == expected.toIso8601String().replaceFirst('.000Z', '+00:00'));
+    }
+    if (data['instrument'] != 'BINANCE:BTCUSDT spot 3m' ||
+        data['role'] != 'research_only' ||
+        jsonEncode(confluence['market']) != '["binance","BTCUSDT","spot"]' ||
+        !sameUtc(data['through_exclusive'], end) ||
+        !sameUtc(confluence['as_of'], end) ||
+        data['training_bars'] != 8928 || data['embargo'] != 3 ||
+        data['validation_bars'] != 2973 || forecast['observations'] != 8927 ||
+        frames.length != intervals.length ||
+        intervals.entries.any((entry) {
+          final frame = frames[entry.key];
+          final count = minutes ~/ entry.value;
+          return frame is! Map || frame['bars'] != count ||
+              !sameUtc(frame['last_close'],
+                  origin.add(Duration(minutes: count * entry.value)));
+        })) {
+      throw const FormatException('Inconsistent study scope');
+    }
     bool valid(dynamic x) => x is num && x.isFinite;
     if (data['archive_sha256'] != 'ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3' ||
         forecast['unit'] != 'decimal_return' || !valid(forecast['baseline_sigma']) ||
         forecast['baseline_sigma'] <= 0 || frames.isEmpty ||
         frames.values.any((f) => f['provenance'] != data['archive_sha256'] || f['status'] != 'closed' || !valid(f['filtered_level']) ||
-            !valid(f['slope']) || DateTime.parse(f['last_close']).isAfter(DateTime.parse(data['through_exclusive']))) ||
+            !valid(f['slope'])) ||
         (forecast['models'] as Map).values.any((m) => m['status'] == 'ok' &&
             (!valid(m['next_sigma']) || m['next_sigma'] < 0)) ||
         regime['diagnostics'] is! List) {

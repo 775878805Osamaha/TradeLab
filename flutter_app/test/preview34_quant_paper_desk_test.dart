@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
@@ -22,6 +23,7 @@ import 'package:tradelab_flutter/paper/paper_trade_service.dart';
 
 class _QuoteFixture implements PaperQuoteProvider {
   int calls = 0;
+  Completer<MarketQuote>? deferred;
   bool unavailable = false;
   double bid = 99.90;
   double ask = 100;
@@ -32,6 +34,11 @@ class _QuoteFixture implements PaperQuoteProvider {
     expect(symbol.source, TradeSource.binance);
     expect(symbol.code, 'BTCUSDT');
     calls++;
+    final pending = deferred;
+    if (pending != null) {
+      deferred = null;
+      return pending.future;
+    }
     if (unavailable) throw StateError('injected offline fixture');
     return MarketQuote(
       symbol: symbol.code,
@@ -342,7 +349,34 @@ void main() {
       await tap('portfolio-ask-pnl');
       expect(tester.widget<Text>(by('portfolio-answer')).data, contains('+2.45'));
       await capture('portfolio-assistant', 'portfolio-answer');
+      final pending = Completer<MarketQuote>();
+      fixture.deferred = pending;
+      await tap('quant-portfolio-refresh');
+      await until(() => fixture.deferred == null);
+      final beforeResume = fixture.calls;
+      final beforeLedger = journal.entries.length;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(by('quant-portfolio-equity'), findsNothing);
+      expect(by('portfolio-answer'), findsNothing);
+      expect(enabled('quant-portfolio-refresh'), isFalse);
       fixture.unavailable = true;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await until(() => by('quant-portfolio-missing').evaluate().isNotEmpty);
+      expect(fixture.calls, greaterThan(beforeResume));
+      pending.complete(MarketQuote(
+        symbol: 'BTCUSDT', source: TradeSource.binance,
+        bid: 111, ask: 112, timestampMs: fixture.now, bidUnits: 20, askUnits: 20,
+      ));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+      expect(by('quant-portfolio-missing'), findsOneWidget);
+      expect(tester.widget<Text>(by('quant-portfolio-equity')).data, '—');
+      await capture('portfolio-resumed-offline', 'quant-portfolio-missing');
+      expect(visits, 1);
+      expect(journal.entries.length, beforeLedger);
+      expect(by('portfolio-answer'), findsNothing);
+      expect(enabled('quant-portfolio-refresh'), isTrue);
       await tap('quant-portfolio-refresh');
       await until(() => by('quant-portfolio-missing').evaluate().isNotEmpty);
       expect(tester.widget<Text>(by('quant-portfolio-equity')).data, '—');

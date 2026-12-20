@@ -203,17 +203,21 @@
     "priority": 1,
     "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "quant_lab/replay_lab/test_full_context_ipc.py"
+    ],
     "commits": [],
     "required": [
       "S20 recovery"
     ],
-    "executed": [],
+    "executed": [
+      "local full_context_ipc 11/11"
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "evidence/replay-ipc-linux.txt"
     ],
     "acceptance": "S20 recovery",
-    "remaining": "S20 recovery"
+    "remaining": "Compare CI distribution and test S20 lifecycle"
   },
   {
     "id": "P06-13",
@@ -273,37 +277,43 @@
     "id": "P06-16",
     "system": "Portfolio",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
+      "flutter_app/test/preview34_quant_paper_desk_test.dart"
+    ],
     "commits": [],
     "required": [
-      "exposure and correlation"
+      "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation"
     ],
     "executed": [],
     "evidence": [
       "INTEGRATION-MATRIX.md"
     ],
     "acceptance": "exposure and correlation",
-    "remaining": "exposure and correlation"
+    "remaining": "Check both locales on Linux and verify on device"
   },
   {
     "id": "P06-17",
     "system": "Paper",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
+      "flutter_app/test/preview34_quant_paper_desk_test.dart"
+    ],
     "commits": [],
     "required": [
-      "partial fills and reconnection"
+      "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation"
     ],
     "executed": [],
     "evidence": [
       "INTEGRATION-MATRIX.md"
     ],
     "acceptance": "partial fills and reconnection",
-    "remaining": "partial fills and reconnection"
+    "remaining": "Check both locales on Linux and verify on device"
   },
   {
     "id": "P06-18",
@@ -363,42 +373,51 @@
     "id": "P06-21",
     "system": "Engine comparison",
     "priority": 1,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_execution_audit.dart",
       "flutter_app/test/preview34_quant_visual_evidence_test.dart"
     ],
-    "commits": [],
+    "commits": [
+      "8f2feca5d5a80abc2a38308f90acbc87efc43e17"
+    ],
     "required": [
       "verify fees and event balances in UI"
     ],
     "executed": [
-      "python -m unittest -v quant_lab.test_execution_semantics (4 passed)"
+      "python -m unittest -v quant_lab.test_execution_semantics (4 passed)",
+      "PR bilingual visual route and seven malformed receipt cases"
     ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "EVIDENCE-INDEX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50687823743/artifacts/17390578982"
     ],
     "acceptance": "verify fees and event balances in UI",
-    "remaining": "PR #761 Flutter render, rejection and regression gates"
+    "remaining": "Independent Native and Freqtrade gates remain open"
   },
   {
     "id": "P06-22",
     "system": "Regimes",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_model_evidence.dart",
+      "flutter_app/test/preview34_chart_research_test.dart"
+    ],
     "commits": [],
     "required": [
-      "causal cutoffs"
+      "Reject stale or incomplete interval evidence and inconsistent training boundary"
     ],
-    "executed": [],
+    "executed": [
+      "Independent UTC cutoff arithmetic on 3m, 15m, 30m and 1h"
+    ],
     "evidence": [
       "INTEGRATION-MATRIX.md"
     ],
     "acceptance": "causal cutoffs",
-    "remaining": "causal cutoffs"
+    "remaining": "Run Flutter archive negative controls and bilingual dashboard"
   },
   {
     "id": "P06-23",

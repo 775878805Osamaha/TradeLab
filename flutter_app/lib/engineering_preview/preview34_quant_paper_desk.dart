@@ -409,7 +409,6 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
 
   Future<void> _showPortfolio() async {
     if (!_current || _portfolioOpen) return;
-    final epoch = _confirmationEpoch;
     _portfolioOpen = true;
     try {
       await showPreviewPanel<void>(
@@ -417,7 +416,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
         _l('المحفظة الافتراضية', 'Paper portfolio'),
         _PaperPortfolioDashboard(
           load: widget.service.paperPortfolio,
-          current: () => _currentAt(epoch),
+          current: () => _current,
         ),
         fitContent: true,
         waitForDismissal: true,
@@ -1086,7 +1085,8 @@ class _PaperPortfolioDashboard extends StatefulWidget {
       _PaperPortfolioDashboardState();
 }
 
-class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
+class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard>
+    with WidgetsBindingObserver {
   PaperPortfolioSnapshot? _snapshot;
   String? _question;
 
@@ -1163,15 +1163,42 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
   }
   bool _loading = false;
   bool _failed = false;
+  bool _paused = false;
+  int _generation = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_refresh());
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Only the read-only valuation may resume. A confirmation on the desk
+  // remains bound to the original epoch and cannot inherit this refresh.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final paused = state != AppLifecycleState.resumed;
+    if (!mounted || paused == _paused) return;
+    setState(() {
+      _paused = paused;
+      _generation++;
+      _loading = false;
+      _failed = false;
+      _snapshot = null;
+      _question = null;
+    });
+    if (!paused) scheduleMicrotask(_refresh);
+  }
+
   Future<void> _refresh() async {
-    if (!mounted || _loading || !widget.current()) return;
+    if (!mounted || _paused || _loading || !widget.current()) return;
+    final generation = ++_generation;
     setState(() {
       _loading = true;
       _failed = false;
@@ -1180,11 +1207,13 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
     });
     try {
       final snapshot = await widget.load();
-      if (mounted && widget.current()) setState(() => _snapshot = snapshot);
+      if (mounted && generation == _generation && widget.current()) {
+        setState(() => _snapshot = snapshot);
+      }
     } on Object {
-      if (mounted) setState(() => _failed = true);
+      if (mounted && generation == _generation) setState(() => _failed = true);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _generation) setState(() => _loading = false);
     }
   }
 
@@ -1339,7 +1368,7 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard> {
             label: _l('حدّث تقييم المحفظة', 'Refresh portfolio marks'),
             icon: Icons.refresh,
             showLabel: true,
-            onPressed: _loading || !widget.current()
+            onPressed: _paused || _loading || !widget.current()
                 ? null
                 : () => unawaited(_refresh()),
           ),

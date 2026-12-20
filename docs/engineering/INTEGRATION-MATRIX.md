@@ -29,3 +29,7 @@ Regimes|filtered models|causal cutoffs
 Model manager|provider tests|timeouts and budgets
 On-chain|rug and whale fixtures|public provenance
 cTrader|mock gateway|protected preview and S20
+
+P06-21 · Flutter now checks entry, exit, commissions and all marks for both engines on the exact 11 synthetic paths. Arabic dark and English light screenshots for two gap types. 0.2 ETH limit gross 0.40000 + fees saved 0.00004 = 0.40004 USDT. Stop-limit 0.20000 + 0.00002 = 0.20002. No inference about live execution.
+
+P06-22 · Archived research only. BTCUSDT Spot 3m ends 2025-01-25 19:12 UTC exclusive. Higher timeframes 15m, 30m and 1h each end at 19:00 UTC. Reject missing or stale buckets and scope changes. No live signal.

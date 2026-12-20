@@ -3,3 +3,7 @@
 2026-12-21 · Recovered 208c48ea, indexed historical evidence and created Phase 06 ledger.
 
 P06-21 · Reconcile fill price, quantity, fees, event timing, all six marks and cash. Show gross, savings and net. No broker change.
+
+P06-16/17 · Invalidate portfolio marks and assistant context during suspension. Reload a read-only valuation on return and discard previous responses. P06-12 · Add Linux worker peak RSS, p50, p95 and slow request count without changing runtime.
+
+P06-22 · Bind the fixed archived risk report to its instrument, closed UTC time buckets, sample counts and three-bar embargo. Display the training split.

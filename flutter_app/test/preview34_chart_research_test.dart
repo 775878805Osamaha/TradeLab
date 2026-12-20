@@ -99,6 +99,13 @@ void main() {
     for (final edit in <void Function(Map)>[
       (d) => d['confluence']['frames']['1h']['last_close'] = '2026-01-01T00:00:00Z',
       (d) => d['confluence']['frames']['1h']['provenance'] = 'other',
+      (d) => d['confluence']['frames']['1h']['last_close'] = '2025-01-25T18:00:00Z',
+      (d) => d['confluence']['frames']['15m']['bars'] = 2381,
+      (d) => d['confluence']['frames'].remove('30m'),
+      (d) => d['confluence']['market'][1] = 'ETHUSDT',
+      (d) => d['confluence']['as_of'] = '2025-01-25T19:15:00Z',
+      (d) => d['embargo'] = 0,
+      (d) => d['first_forecast']['observations'] = 8928,
       (d) => d['validation']['last_posterior'][0] = -1,
       (d) => d['regime']['checkpoint']['transition'][0][0] = 0,
       (d) => d['regime']['seed'] = 61,
@@ -309,6 +316,9 @@ void main() {
         await record(24);
         await tester.pumpAndSettle();
         expect(find.text('GJR-GARCH'), findsWidgets);
+        final split = tester.widget<Text>(keyed('model-split'));
+        expect(split.data, '8928 · 3 · 2973');
+        expect(split.textDirection, TextDirection.ltr);
         await _capture(tester,'risk-dashboard-$lang');
         await tester.tap(keyed('model-back'));
         await tester.pumpAndSettle();
