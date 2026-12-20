@@ -220,6 +220,14 @@ void main() {
         await capture(25);
         await tap('quant-agent-back');
         await until(() => buttonReady('quant-local-refresh-dashboard'));
+        // The refreshed overview can push the action beyond ListView's cache.
+        final setup = find.descendant(
+          of: by('quant-app-research-setup'),
+          matching: find.byType(Scrollable),
+        ).first;
+        await tester.scrollUntilVisible(by('quant-local-open-run'), 180,
+            scrollable: setup);
+        await until(() => buttonReady('quant-local-open-run'));
         await tap('quant-local-open-run');
         await until(saved);
         await capture(35, '06-reopened');
