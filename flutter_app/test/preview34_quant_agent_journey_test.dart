@@ -200,15 +200,16 @@ void main() {
         expect(find.textContaining('Freqtrade'), findsOneWidget);
         await capture(25);
         await tap('quant-agent-back');
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+        await until(() => buttonReady('quant-local-refresh-dashboard'));
         await tap('quant-local-open-run');
         await until(saved);
         await capture(35, '06-reopened');
         expect(by('quant-agent-start'), findsNothing);
         await tap('quant-agent-back');
-        await tester.pumpAndSettle();
+        // Let the real worker process return and release its progress indicator.
+        await until(() => buttonReady('quant-local-refresh-dashboard') &&
+            by('quant-agent-scroll').evaluate().isEmpty);
         expect(by('quant-agent-scroll'), findsNothing);
-        await Future<void>.delayed(const Duration(milliseconds: 350));
       } catch (e, stack) {
         fail('$e\n$stack');
       }
