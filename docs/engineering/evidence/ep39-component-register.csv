@@ -1,56 +1,56 @@
 component group,name,version,sha256,license signal or required review,disposition,scope
-Maven,androidx.activity:activity,1.9.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.annotation:annotation-experimental,1.4.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.annotation:annotation-jvm,1.10.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.annotation:annotation,1.10.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.arch.core:core-common,2.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.arch.core:core-runtime,2.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.browser:browser,1.9.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.collection:collection-jvm,1.4.2,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.collection:collection,1.4.2,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.concurrent:concurrent-futures,1.1.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.core:core-ktx,1.17.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.core:core-viewtree,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.core:core,1.17.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.customview:customview,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.exifinterface:exifinterface,1.4.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.fragment:fragment,1.7.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.interpolator:interpolator,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-common-java8,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-common,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-livedata-core-ktx,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-livedata-core,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-livedata,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-process,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-runtime,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-viewmodel-savedstate,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.lifecycle:lifecycle-viewmodel,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.loader:loader,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.profileinstaller:profileinstaller,1.3.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.savedstate:savedstate,1.2.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.security:security-crypto,1.1.0-alpha06,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.startup:startup-runtime,1.1.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.tracing:tracing,1.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.versionedparcelable:versionedparcelable,1.1.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.viewpager:viewpager,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.window.extensions.core:core,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.window:window-java,1.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,androidx.window:window,1.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,com.getkeepsafe.relinker:relinker,1.4.5,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,com.google.code.findbugs:jsr305,3.0.2,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,com.google.code.gson:gson,2.10.1,,Apache-2.0,Review binary notices,transitive / profile metadata only
-Maven,com.google.crypto.tink:tink-android,1.9.0,,"Apache License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,com.google.errorprone:error_prone_annotations,2.18.0,,Apache 2.0,Review binary notices,transitive / profile metadata only
-Maven,com.google.guava:listenablefuture,1.0,,"Apache-2.0 / guava-parent 26.0-android, Maven Central",Review binary notices,transitive / profile metadata only
-Maven,io.flutter:arm64_v8a_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,,Flutter SDK license and engine third-party notices pending,Review binary notices,direct / profile metadata only
-Maven,io.flutter:flutter_embedding_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,,Flutter SDK license and engine third-party notices pending,Review binary notices,transitive / profile metadata only
-Maven,org.jetbrains.kotlin:kotlin-stdlib,2.4.20,,Apache-2.0,Review binary notices,direct / profile metadata only
-Maven,org.jetbrains.kotlinx:kotlinx-coroutines-android,1.8.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,org.jetbrains.kotlinx:kotlinx-coroutines-bom,1.8.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm,1.8.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,org.jetbrains.kotlinx:kotlinx-coroutines-core,1.8.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,org.jetbrains:annotations,23.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
-Maven,org.jspecify:jspecify,1.0.0,,"The Apache License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.activity:activity,1.9.0,46fc8e842d9a4e030dfd9e108c3bc08310f922bd7421f29f67dcaaa4adac3764,"The Apache Software License, Version 2.0",Review external notices,transitive / activity-1.9.0.aar
+Maven,androidx.annotation:annotation-experimental,1.4.1,6bd4c7c7476f8260cd3bdbb81183583e93fc9f790c27dea7dc314181cbf87aa0,"The Apache Software License, Version 2.0",Review external notices,transitive / annotation-experimental-1.4.1.aar
+Maven,androidx.annotation:annotation-jvm,1.10.0,ddd072ddbb553178e205517ce777b2f05aa9e412982d9ecb4eedc74f1212f697,"The Apache Software License, Version 2.0",Review embedded text,transitive / annotation-jvm-1.10.0.jar
+Maven,androidx.annotation:annotation,1.10.0,,"The Apache Software License, Version 2.0",Metadata only,transitive / Metadata → androidx.annotation:annotation-jvm:1.10.0
+Maven,androidx.arch.core:core-common,2.2.0,65308a06b1c00ee186cb9e19321383f043b993813f1522c47f4a3e3303bdba41,"The Apache Software License, Version 2.0",Review external notices,transitive / core-common-2.2.0.jar
+Maven,androidx.arch.core:core-runtime,2.2.0,a1be5e0caa2b07623862af6ae21b3ab0718123245184d0e30dea81b53f990a47,"The Apache Software License, Version 2.0",Review external notices,transitive / core-runtime-2.2.0.aar
+Maven,androidx.browser:browser,1.9.0,b6aa2d575d27252233aee98fd93575e8327715f2ebd1dc14ad7ea4a7d2ec4592,"The Apache Software License, Version 2.0",Review embedded text,transitive / browser-1.9.0.aar
+Maven,androidx.collection:collection-jvm,1.4.2,984ce9bd780055eafb8a105aca3f514686bf7b1b6272ec7c645a98ce40fc7db4,"The Apache Software License, Version 2.0",Review external notices,transitive / collection-jvm-1.4.2.jar
+Maven,androidx.collection:collection,1.4.2,,"The Apache Software License, Version 2.0",Metadata only,transitive / Metadata → androidx.collection:collection-jvm:1.4.2
+Maven,androidx.concurrent:concurrent-futures,1.1.0,0ce067c514a0d1049d1bebdf709e344ed3266fe9744275682937cdcb13334e9e,"The Apache Software License, Version 2.0",Review external notices,transitive / concurrent-futures-1.1.0.jar
+Maven,androidx.core:core-ktx,1.17.0,4d23190b8623b8abb3c5247a0a7727eca347062d026335c427a09e82711b15f8,"The Apache Software License, Version 2.0",Review embedded text,transitive / core-ktx-1.17.0.aar
+Maven,androidx.core:core-viewtree,1.0.0,dc1b678d58ebcf2bfa1587be68ff826694ce3d221251b9ef30d4d4b36297e6de,"The Apache Software License, Version 2.0",Review embedded text,transitive / core-viewtree-1.0.0.aar
+Maven,androidx.core:core,1.17.0,e1bd22bbcf5cee3a992dedb7d2d3c3b31c9f761c01e56d00ea443c8aaa981182,"The Apache Software License, Version 2.0",Review embedded text,transitive / core-1.17.0.aar
+Maven,androidx.customview:customview,1.0.0,20e5b8f6526a34595a604f56718da81167c0b40a7a94a57daa355663f2594df2,"The Apache Software License, Version 2.0",Review external notices,transitive / customview-1.0.0.aar
+Maven,androidx.exifinterface:exifinterface,1.4.1,17e17a6b86bb54074d3a7ecfa695ab920eaff4cf667a8371ed82e377580cfcf6,"The Apache Software License, Version 2.0",Review embedded text,transitive / exifinterface-1.4.1.aar
+Maven,androidx.fragment:fragment,1.7.1,7ddebe9d830a04963733dcb340cab4bac1e69dfca797a6d59aa7bc56282150af,"The Apache Software License, Version 2.0",Review external notices,transitive / fragment-1.7.1.aar
+Maven,androidx.interpolator:interpolator,1.0.0,33193135a64fe21fa2c35eec6688f1a76e512606c0fc83dc1b689e37add7732a,"The Apache Software License, Version 2.0",Review external notices,transitive / interpolator-1.0.0.aar
+Maven,androidx.lifecycle:lifecycle-common-java8,2.7.0,c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-common-java8-2.7.0.jar
+Maven,androidx.lifecycle:lifecycle-common,2.7.0,533ded8ee0645a18f6653da53fe1ec5a15430e7f36a737d45e410531f30f3318,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-common-2.7.0.jar
+Maven,androidx.lifecycle:lifecycle-livedata-core-ktx,2.7.0,a97f4c2191ebdd32f99ac229597bd1a92446b01cd1a088d13494cc05cabf0def,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-livedata-core-ktx-2.7.0.aar
+Maven,androidx.lifecycle:lifecycle-livedata-core,2.7.0,af8e11b87e030d6e3107ed39adcf01fa10d6259eb15c43cba6e7b4e3ffaedf27,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-livedata-core-2.7.0.aar
+Maven,androidx.lifecycle:lifecycle-livedata,2.7.0,9affa24c6160dc8cadaac9422d4f714e5009537d0243afc4bc74b5b7cf0de4ad,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-livedata-2.7.0.aar
+Maven,androidx.lifecycle:lifecycle-process,2.7.0,6fb33d9473a4933da9d98a0b12b606127e80681bd9b90309ccd2c2230863b939,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-process-2.7.0.aar
+Maven,androidx.lifecycle:lifecycle-runtime,2.7.0,81c6fb1dbb6a3cd7dc827d7b08e1c8142ed3a400a3422441108480e22f8937c4,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-runtime-2.7.0.aar
+Maven,androidx.lifecycle:lifecycle-viewmodel-savedstate,2.7.0,57c578862e219e360c6957ff0bca6f169707b1e5582d4fa593e284f7f63e33f6,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-viewmodel-savedstate-2.7.0.aar
+Maven,androidx.lifecycle:lifecycle-viewmodel,2.7.0,4e1d92e289920cd7b50e3671b9191bd413407349cda6f602b0285464f41c1c82,"The Apache Software License, Version 2.0",Review external notices,transitive / lifecycle-viewmodel-2.7.0.aar
+Maven,androidx.loader:loader,1.0.0,11f735cb3b55c458d470bed9e25254375b518b4b1bad6926783a7026db0f5025,"The Apache Software License, Version 2.0",Review external notices,transitive / loader-1.0.0.aar
+Maven,androidx.profileinstaller:profileinstaller,1.3.1,d0e402ec31f24028a1dc7eb6a0a3f9d9635c1459392cd734396343b73d673948,"The Apache Software License, Version 2.0",Review external notices,transitive / profileinstaller-1.3.1.aar
+Maven,androidx.savedstate:savedstate,1.2.1,21a7d4bcf6bdb94ad7b9283801529300b4fbb8808ca4f191e0cdce6fd8e4705a,"The Apache Software License, Version 2.0",Review external notices,transitive / savedstate-1.2.1.aar
+Maven,androidx.security:security-crypto,1.1.0-alpha06,976111170b3f13d2f0f9457d9f9f579347143cb65c054265906d33c7618a4c2a,"The Apache Software License, Version 2.0",Review external notices,transitive / security-crypto-1.1.0-alpha06.aar
+Maven,androidx.startup:startup-runtime,1.1.1,e0a6329a371262fe4c450372b70fdaf33b769ef6917094723787cfce896b1dd3,"The Apache Software License, Version 2.0",Review external notices,transitive / startup-runtime-1.1.1.aar
+Maven,androidx.tracing:tracing,1.2.0,6faa90390d1fdbf0adb9a99bf99de67b94c6c6f35aea9510593a9d17973736a2,"The Apache Software License, Version 2.0",Review external notices,transitive / tracing-1.2.0.aar
+Maven,androidx.versionedparcelable:versionedparcelable,1.1.1,57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4,"The Apache Software License, Version 2.0",Review external notices,transitive / versionedparcelable-1.1.1.aar
+Maven,androidx.viewpager:viewpager,1.0.0,147af4e14a1984010d8f155e5e19d781f03c1d70dfed02a8e0d18428b8fc8682,"The Apache Software License, Version 2.0",Review external notices,transitive / viewpager-1.0.0.aar
+Maven,androidx.window.extensions.core:core,1.0.0,3100854b2dc0de5c4d88b47e1c5db30801770c821dca28189443b7624f4008ae,"The Apache Software License, Version 2.0",Review external notices,transitive / core-1.0.0.aar
+Maven,androidx.window:window-java,1.2.0,e3defb5ee3857757505d7ad66275dc3a0b014169301b89d6e4eec03b0e45bcab,"The Apache Software License, Version 2.0",Review external notices,transitive / window-java-1.2.0.aar
+Maven,androidx.window:window,1.2.0,a834c217d973112777533daf1281dab33bd778fadd2d66bebc39b5fe81a890ac,"The Apache Software License, Version 2.0",Review external notices,transitive / window-1.2.0.aar
+Maven,com.getkeepsafe.relinker:relinker,1.4.5,b03b4d113a9fef79400ae854c17757c2915725e6ffd1d61116eadaeb5613374a,"The Apache Software License, Version 2.0",Review external notices,transitive / relinker-1.4.5.aar
+Maven,com.google.code.findbugs:jsr305,3.0.2,766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7,"The Apache Software License, Version 2.0",Review external notices,transitive / jsr305-3.0.2.jar
+Maven,com.google.code.gson:gson,2.10.1,4241c14a7727c34feea6507ec801318a3d4a90f070e4525681079fb94ee4c593,Apache-2.0,Review external notices,transitive / gson-2.10.1.jar
+Maven,com.google.crypto.tink:tink-android,1.9.0,d49bdd9ac249e09a717d51dfa36a54ff25f09ff90e0fbc309f53879e69cb7889,"Apache License, Version 2.0",Review external notices,transitive / tink-android-1.9.0.jar
+Maven,com.google.errorprone:error_prone_annotations,2.18.0,9e6814cb71816988a4fd1b07a993a8f21bb7058d522c162b1de849e19bea54ae,Apache 2.0,Review external notices,transitive / error_prone_annotations-2.18.0.jar
+Maven,com.google.guava:listenablefuture,1.0,e4ad7607e5c0477c6f890ef26a49cb8d1bb4dffb650bab4502afee64644e3069,"Apache-2.0 / guava-parent 26.0-android, Maven Central",Review external notices,transitive / listenablefuture-1.0.jar
+Maven,io.flutter:arm64_v8a_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,2457f188f3d765c16e38f6de59cae5e2884d7e3057a264699ba07d42102cf1bc,Flutter SDK license and engine third-party notices pending,Review external notices,direct / arm64_v8a_profile-1.0.0-95122026668d749d712dbdb069255e7385e5029f.jar
+Maven,io.flutter:flutter_embedding_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,ebcc4cca64373efba4603f61d3fe2626aa5b5aa2b0154db9bd30a9acf3050f9f,Flutter SDK license and engine third-party notices pending,Review external notices,transitive / flutter_embedding_profile-1.0.0-95122026668d749d712dbdb069255e7385e5029f.jar
+Maven,org.jetbrains.kotlin:kotlin-stdlib,2.4.20,2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f,Apache-2.0,Review external notices,direct / kotlin-stdlib-2.4.20.jar
+Maven,org.jetbrains.kotlinx:kotlinx-coroutines-android,1.8.1,a134dacf4e6578b29b32e97aa50548d09cb45e3cb3551ce77ac27e55e265d8f5,"The Apache Software License, Version 2.0",Review external notices,transitive / kotlinx-coroutines-android-1.8.1.jar
+Maven,org.jetbrains.kotlinx:kotlinx-coroutines-bom,1.8.1,,"The Apache Software License, Version 2.0",Metadata only,transitive / Metadata → platform
+Maven,org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm,1.8.1,f3d4f5de1c391bbcc20f3b3435ccbac013521e76b6902d7d59635ec15c1f797e,"The Apache Software License, Version 2.0",Review external notices,transitive / kotlinx-coroutines-core-jvm-1.8.1.jar
+Maven,org.jetbrains.kotlinx:kotlinx-coroutines-core,1.8.1,,"The Apache Software License, Version 2.0",Metadata only,transitive / Metadata → org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1
+Maven,org.jetbrains:annotations,23.0.0,7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05,"The Apache Software License, Version 2.0",Review external notices,transitive / annotations-23.0.0.jar
+Maven,org.jspecify:jspecify,1.0.0,1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab,"The Apache License, Version 2.0",Review external notices,transitive / jspecify-1.0.0.jar
 Pub,app_links,7.2.2,08ba88bf19d9edea33130cb71c8ced2cb982b4e00b82efef4a434d1357bc69c3,Apache-2.0-like,Prior notice hash matched,direct main / archive digest in lock
 Pub,app_links_linux,1.0.5,734aa57a2f65d1b35c3643384ccfbe668730157a08479bfa488e10a9da847853,Apache-2.0-like,Prior notice hash matched,transitive / archive digest in lock
 Pub,app_links_platform_interface,2.0.4,7546f09a6e93f4a2df2fe2bd40a5c6c64310ac461b036d82b43033be7a59f809,Apache-2.0-like,Prior notice hash matched,transitive / archive digest in lock

@@ -98,3 +98,7 @@ Build blocked. Preserve brokerPreview signing checks and require owner approval 
 ## P06-27 · external artifact identity
 
 [02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.
+
+## 5d10ac38 · verified external files
+
+**Pre-build blocked** until redistribution notices and actual private build input binding are reviewed. The source host, expected 592001 code, historical EP38 signer, scoped Maven and Pub inventory, ARM64 inputs and Android service declarations are evidenced. **Post-build only** verify actual signed APK, upgraded data, Binder and App Links, phone performance and restart. No approval requested, no package produced.

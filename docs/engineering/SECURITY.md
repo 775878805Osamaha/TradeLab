@@ -117,3 +117,7 @@ No credential provided. Preserve the final source template checks and the privat
 ## P06-27 · external artifact identity
 
 [02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.
+
+## 5d10ac38 · verified external files
+
+[Binary inventory](evidence/5d10ac38-binaries.json) includes 48 SHA256 values with 6613 class entries. Duplicate references to identical core and lifecycle-viewmodel files confirmed. No match for the tested test-class prefixes. Six files had a notice match. Remaining 42 need separate coverage. [Distribution boundaries](evidence/EP39-DISTRIBUTION.md) remain in force.

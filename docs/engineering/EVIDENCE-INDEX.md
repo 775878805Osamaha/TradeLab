@@ -145,3 +145,10 @@ b94a48ad artifact SHA256
 ## P06-27 · external artifact identity
 
 [02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.
+
+## 5d10ac38 · verified external files
+
+[External receipt](evidence/5d10ac38-binaries.json) · [OSV](evidence/5d10ac38-osv.json) · [Checksums](evidence/5d10ac38-SHA256SUMS) · [Workflow](https://github.com/775878805Osamaha/TradeLab/actions/runs/50847842046). Review with python docs/engineering/evidence/ep39_review.py PROFILE_DIR NATIVE_DIR.
+
+- 17456549248 e5ad49957f91fe24897a050b7022f2a4aa01599fffa5fe874ff4d1d309d2777b
+- 17458535895 cfaa2ed9b905b3b3854271554ce5daab5a1d37dcf6019ad4b2f2f4845e0f2f4f

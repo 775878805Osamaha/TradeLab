@@ -22,3 +22,11 @@ This record covers generated profile inputs only. No distribution permission or 
 Reconcile resolved binaries and SDK notices against an approved bundle, bind the actual private workflow to the reviewed host, strict locks, archive digests, signing certificate and exact source, and review downloaded tools. All 118 direct external action uses in the 16-workflow sample are commit-pinned. Six JavaScript actions reference bundled Node entrypoints. The pinned Flutter composite references actions/cache@v5 twice conditionally. The EP39 profile sets cache false and leaves pub-cache unset. Other workflows enable cache. Do not rely on cache conditions to attest nested code or on static workflow checks to attest the SDK.
 
 Recheck trusted extracted artifacts with `python docs/engineering/evidence/ep39_review.py PROFILE_DIR NATIVE_DIR`. Verify the artifact archive SHA256 and producer first. This script performs offline comparisons. Refresh OSV and development advisories separately before promotion.
+
+## External binaries · 5d10ac38
+
+[Artifact receipt](5d10ac38-binaries.json) covers 30 AAR and 18 JAR inputs plus three platform selectors and one BOM. It supersedes metadata-only coverage for these Maven files. Same-file references for core 1.17.0 and lifecycle-viewmodel 2.7.0 occur twice each. Conflicting file paths are rejected. The 48 distinct hashes now appear in the SBOM. Network and warmed-cache offline resolution matched. The final gate also compares to the recorded receipt.
+
+The scan counted 6613 class entries, not unique classes. It checked archive CRCs, one level of nested JARs, common test package prefixes and ELF class, byte order and machine of two shared object entries in the Flutter ARM64 input. No test class prefix matched. This does not inspect merged DEX, plugin project outputs, Android resources or every nested format.
+
+Six files contained a matching notice filename. For the remaining 42 files, collect external terms, applicable copyrights and NOTICE text separately. A missing filename is not proof that redistribution is forbidden or allowed. Do not approve a private package from this receipt alone. Binary contents in the Flutter and native research profiles are separate inputs and may overlap in the final package.

@@ -33,3 +33,7 @@ Repeat binary resolution on the locked graph, compare offline, then inspect sign
 ## P06-27 · external artifact identity
 
 [02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.
+
+## 5d10ac38 · verified external files
+
+P06-27 move from external inventory to notice assembly, exact SDK attestation and locked private workflow. P06-29 live read-only qualification and P06-08 process restart remain separate.

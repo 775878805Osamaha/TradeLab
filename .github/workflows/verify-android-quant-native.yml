@@ -65,6 +65,7 @@ jobs:
             "$gate/android-ndk-r27d" "$gate/prefix" "$gate/evidence" | tee "$gate/compile-and-audit.log"
           python flutter_app/tool/engineering_preview/ep39_native.py "$gate/evidence"
           python flutter_app/tool/engineering_preview/ep39_notices.py native "$gate/prefix" "$gate/native-origin.json"
+          cmp docs/engineering/evidence/884ff862-native-origin.json "$gate/native-origin.json"
       - name: Upload static ABI and host-side audit evidence only
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -136,6 +137,9 @@ jobs:
           ./gradlew --offline --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39ExternalFiles
           python -m ep39_binaries app/ep39-files.tsv "$stage/binaries-offline.json"
           cmp "$out/binaries.json" "$stage/binaries-offline.json"
+          baseline="$GITHUB_WORKSPACE/docs/engineering/evidence/5d10ac38-binaries.json"
+          echo "8b69fcfec7e961092db5fed98fef95e3c873e0797b728e722d52389c2c8ae2ef  $baseline" | sha256sum -c -
+          cmp "$baseline" "$out/binaries.json"
           # Only after all unsigned resolution tasks, inspect the final signing template.
           python -m ep39_source "$stage" "$out"
           test -z "$(find "$stage" -name '*.apk' -print -quit)"

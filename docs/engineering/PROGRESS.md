@@ -101,3 +101,7 @@ Moved final template inspection after all unsigned Gradle tasks.
 ## P06-27 · external artifact identity
 
 [02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.
+
+## 5d10ac38 · verified external files
+
+Verified 48 distinct external binaries across online and offline resolution. Four additional records are three selectors and a BOM. Matched both native archive identities. Rechecked 119 advisory rows. See the evidence index for receipts.

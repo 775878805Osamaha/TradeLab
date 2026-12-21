@@ -169,3 +169,7 @@ No product UI changes since verified b94a48ad. P06-27 binary report pending.
 ## P06-27 · external artifact identity
 
 [02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.
+
+## 5d10ac38 · verified external files
+
+Product routes retain b94a48ad scope. The Android profile now has external file evidence. No plugin project build or installed app evidence.

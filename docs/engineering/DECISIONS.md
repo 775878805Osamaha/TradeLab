@@ -73,3 +73,7 @@ All unsigned Gradle work precedes the signing configuration inspection. Never su
 ## P06-27 · external artifact identity
 
 [02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.
+
+## 5d10ac38 · verified external files
+
+Pin the entire externally resolved file receipt across runs in addition to comparing online and offline results in one run. Reject unexplained hash drift. Separate same-path references from conflicting files. Preserve explicit metadata-only records.
