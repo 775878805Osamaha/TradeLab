@@ -93,3 +93,7 @@ Correct assistant port, remove installer from generated runtime, restrict DOM to
 ## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
 
 845ad6da · Staged pubspec and profile SBOM. Follow-up · OSV graph comparison, native notice fingerprints, stricter signer parsing, historical publication boundary, indicator removal and scope reset.
+
+## 3078181d · 2026-12-21
+
+3078181d · verified OSV response coverage, added upstream notices, rejected disguised payloads, pinned expected registered signer on attest, fixed buffered quote publication and stale study selection. Offline EP39 fixture and audit receipts indexed here.

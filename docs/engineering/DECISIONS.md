@@ -45,3 +45,7 @@ Reuse the Desk saved-job decoder, source hash, CPython read and debate UI. Assis
 ## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
 
 Keep original Flutter test manifest. Generate only the isolated product graph without dev_dependencies, never filter Gradle output. Treat profile, APK and handset as separate evidence. Keep live publication and historical read cutoffs identical for quotes and depth.
+
+## 3078181d · 2026-12-21
+
+Protect current quotes with the same time barrier as depth. Out-of-window reads do not retire a live generation. Removing a study retires selection and hidden state, preserving unrelated active styles. Treat profile advisory clearance and development/test tool exposure independently.

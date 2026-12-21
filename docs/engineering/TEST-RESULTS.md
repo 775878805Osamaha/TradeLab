@@ -279,3 +279,25 @@ db55317742921f5b3315ec18a103c8fa982c3ece · 7/7 workflows, 18/18 jobs, 13 skippe
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50830909660) success
 
 Local Python unittest · test_ep39_payload and test_ep39_profile 8 passed. test_preview_ctrader_android 6 passed. test_spot_feed 16 passed, Cryptofeed skipped. Flutter tests delegated to repository CI. No Android runtime.
+
+## 3078181d · Phase 06 closure evidence
+
+845ad6da finished with four successful runs and the superseded Flutter Range cancelled, not counted. The following product revision passed both events. 10 workflows, 29 successful jobs. 16 skipped steps are not passes. [Job breakdown](evidence/3078181d-ci.json).
+
+- [Qualify research infrastructure (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105594) success
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105340) success
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394) success
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105381) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105471) success
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114927) success
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114928) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114849) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114837) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964) success
+
+Selected job log counts (overlap, do not sum)
+- 50832105471 Python discovery 2126 run, 50 skipped, 2076 passed. Quote boundary and heatmap cases passed, optional Cryptofeed skipped.
+- 50832105394 Python Pine 961 run / 4 skipped, mixed desk and signer 56 run / 1 skipped, synthetic IPC 14 passed. Flutter 65 passed / 1 skipped.
+- 50832105381 math 15 passed, conditional risk 19 passed, paper suites 2 and 6 passed.
+- 50832114964 editor / strategy / Replay / studies 550 passed, 9 skipped including no credit for skips. New removed-study cases logged in both directions. Chart / drawings / cTrader 311 passed, 6 skipped. Deep report 11 passed, 1 skipped.
+- No new 896 VectorBT comparison run or Samsung timing. No APK.

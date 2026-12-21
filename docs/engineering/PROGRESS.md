@@ -73,3 +73,7 @@ Assistant, provider, native extension and profile dependency checks in progress.
 ## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
 
 58a9c3dd recovered. Assistant to saved report verified on synthetic Linux journey. 845ad6da native and profile jobs passed. New regression tests reproduce early quotes and ambiguous signer acceptance before correction. Study lane retirement now clears stale visibility and selection.
+
+## 3078181d · 2026-12-21
+
+3078181d product and tests. Confirmed 4 former-only advisory IDs and no current OSV matches in isolated 119-coordinate profile, 8 ARM64 host libraries and 54 extension hashes. Retired study state, buffered quote and signer regressions covered. Keep Phase 06 open.

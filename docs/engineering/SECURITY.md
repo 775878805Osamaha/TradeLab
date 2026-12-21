@@ -85,3 +85,11 @@ Official archive 7d4ee789 contains pip-26.3 wheel. Exclude ensurepip during embe
 ## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
 
 Generated profile only. 16 Maven coordinates removed, including Guava 28.1-android, JUnit 4.12 and test runners. listenablefuture changed from empty placeholder to 1.0. Reviewed hashes and CRC, no current advisory clearance until OSV results reviewed. Preserve development dependencies. Added separate former-only OSV bucket and strict response count. Native exclusions extended to NautilusTrader, pip, ensurepip and disguised containers. Static host SQLite import 3.45.1 does not identify Android SQLite runtime. Review distribution notices and transitive action pins. Vercel returned zero Preview entries with decryption disabled.
+
+## 3078181d · 2026-12-21
+
+OSV 2026-12-21T15:21:15Z · 52 Maven and 67 hosted Pub versions, zero returned IDs. Excludes four SDK packages, build tooling, final DEX, native and vendor binaries. Former-only set 17 includes Guava 28.1-android (GHSA-5mg8-w23w-74h3, GHSA-7g45-4rm6-3mm3, GHSA-xxph-c9ww-hj94) and JUnit 4.12 (GHSA-269g-pwp5-87pp). Removed from product graph only. Development exposure requires independent follow-up. Four optional orjson reports distinct from those alerts. No new clearance for Freqtrade.
+
+Matched both npm locks (26 distinct, registry HTTPS and SHA512 fields) and 66 PyPI pins across eleven declaration files against prior 0dd7bd84 scan coordinates. No fresh npm/Python advisory query or installation implied. Sixteen selected workflows contain 119 uses, 52 direct full SHA pins, one local workflow and 66 mutable references. Nested actions not qualified.
+
+CPython 3.14.11 archive lists one LICENSE.txt (13804 bytes, see receipt). Preserve [Python notices](https://docs.python.org/3.14/license.html) and review included libraries, modified SQLite loader metadata, OpenSSL and project JNI sources before distribution. [VectorBT](https://github.com/polakowo/vectorbt/blob/master/LICENSE.md) Commons Clause and [NautilusTrader](https://github.com/nautechsystems/nautilus_trader/blob/develop/LICENSE) LGPL markers require exact version and use review. Keep both out of the embedded runtime. No legal clearance inferred.

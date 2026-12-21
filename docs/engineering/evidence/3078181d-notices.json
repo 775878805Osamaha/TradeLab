@@ -1,0 +1,9 @@
+{
+  "scope": "CPython upstream Android archive only, not distribution clearance",
+  "notices": {
+    "./prefix/lib/python3.14/LICENSE.txt": {
+      "sha256": "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231",
+      "bytes": 13804
+    }
+  }
+}

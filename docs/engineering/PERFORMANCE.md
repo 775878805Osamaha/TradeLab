@@ -91,3 +91,7 @@ Local synthetic 20k depth updates, 1k levels/side. Same quote digest all 6 trial
 ## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
 
 Prior 638 anchors, 4170 transitions and 896 comparisons remain scoped to prior receipts. No new handset or speed assertion. 68 to 52 resolved Maven coordinates is inventory only.
+
+## 3078181d · 2026-12-21
+
+Three paired Linux runs of 20000 contiguous synthetic updates, 1000 levels each side, quote on every update, 20 levels sampled every 100, 120 retained. Identical quote digest over six trials. Prior 0.324–0.353 s, updated 0.273–0.356 s. No speedup claim. Host Replay log reports 638 authenticated anchors, 4170 synthetic frames, 24 packs, 524159 bytes total, 28341 largest. No Samsung measurement.

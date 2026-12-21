@@ -1,0 +1,54 @@
+{
+  "android_verified": false,
+  "capture_environment": "flutter_widget_test_linux",
+  "checkout": "ccfbf8b66f1f5a19da8baf5e9319f213e05df86e",
+  "device_fps_verified": false,
+  "head_matches_checkout": false,
+  "images": [
+    {
+      "bytes": 33943,
+      "file": "ar-390-semantic-inspection.png",
+      "height": 844,
+      "sha256": "b9cd0b08539fdb20e7e41076b483530d6bd192303d3590e8d588157f1e3e1f75",
+      "width": 390
+    },
+    {
+      "bytes": 33547,
+      "file": "ar-failed-rewind.png",
+      "height": 820,
+      "sha256": "8a04bdfb29e38721ffa566d481d500d10b935321c458d02e8449f156c502d1dd",
+      "width": 390
+    },
+    {
+      "bytes": 40929,
+      "file": "ar-reverified-close.png",
+      "height": 820,
+      "sha256": "cf61d5a0ca1c72fa6941aaea50ea58f096e34494b7066593c04f16ecfe1c6f8c",
+      "width": 390
+    },
+    {
+      "bytes": 33781,
+      "file": "en-390-semantic-inspection.png",
+      "height": 844,
+      "sha256": "e21fe59cbb924c88f88752535bc84a7d9626e56fe3f9b9f4ef9eebad0f44d161",
+      "width": 390
+    },
+    {
+      "bytes": 32086,
+      "file": "en-failed-rewind.png",
+      "height": 820,
+      "sha256": "3a6ea9e678ec4e786a02c1868edc444ee2ea043062b020f208ba6314431a5d45",
+      "width": 390
+    },
+    {
+      "bytes": 39672,
+      "file": "en-reverified-close.png",
+      "height": 820,
+      "sha256": "d8a420012e0fc56e650d0e38b3a764239f31f7fcb0160aa34d67d138f0c40e7d",
+      "width": 390
+    }
+  ],
+  "schema": "tradelab.flutter-evidence.v1",
+  "tradingview_parity_verified": false,
+  "workflow_head": "3078181d6b467e6d12708b41c825c92fb86f3341"
+}

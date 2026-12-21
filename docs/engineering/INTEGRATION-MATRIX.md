@@ -141,3 +141,7 @@ P06-29 · Engine PARTIAL, UI NOT_IMPLEMENTED for sparse samples, integration PAR
 ## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
 
 P06-13/14/15 synthetic Linux ar/en assistant reopens exact saved intent, end minus one ms rejected. P06-08 stale study selection and hide reset pending Flutter CI. P06-29 quote and ladder cutoff tested locally. No stream transport or phone evidence.
+
+## 3078181d · 2026-12-21
+
+P06-01/08 · Android unverified. Flutter CI includes removal, re-addition, stale visibility and scope change (ar/en), appearance, drawings, and restoration. P06-12 · no candle disclosed after failed rewind in Linux fixture. P06-13/14/15 · saved-intent assistant journey on synthetic archive. P06-26 · temporary source only. P06-27 · generated Maven/Pub graph audited. P06-29 · quote cutoff verified, live chart feed open.

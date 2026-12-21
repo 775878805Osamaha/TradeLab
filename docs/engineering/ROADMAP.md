@@ -5,3 +5,7 @@ Phase 06 · Check both CI events. Verify assistant to ten-agent saved report at 
 ## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
 
 Review OSV and notices, verify restored layout source and length edits, then bridge observed depth to the existing chart. Preserve active Replay and device gates.
+
+## 3078181d · 2026-12-21
+
+P06-27 bind the exact product lock, Maven graph and native notices to release inputs. P06-01/08 test source and length edits over restored layouts. P06-29 bridge observed depth to the chart with generation and timestamp controls. No build approval.
