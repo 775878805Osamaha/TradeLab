@@ -192,6 +192,10 @@ jobs:
           mkdir "$TRADELAB_COMPACT_MARKETS_RENDER"
           export TRADELAB_SPOT_STREAM_RENDER="$RUNNER_TEMP/spot-stream-render"
           mkdir "$TRADELAB_SPOT_STREAM_RENDER"
+          export TRADELAB_SCRUB_RENDER="$RUNNER_TEMP/preview-scrub"
+          mkdir -p "$TRADELAB_SCRUB_RENDER"
+          export SCRUB_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export SCRUB_EN_FONT="$(fc-match -f '%{file}' 'Noto Sans:style=Regular')"
           export TRADELAB_STAGE45_CHART_RENDER="$RUNNER_TEMP/product-quick-chart"
           export TRADELAB_CHART_APPEARANCE_FONTS=/usr/share/fonts/truetype/noto
           export TRADELAB_DRAWING_COORDINATES_FULL_RENDER="$RUNNER_TEMP/product-quick-drawings"
@@ -294,6 +298,7 @@ jobs:
           out="$RUNNER_TEMP/product-chart-account"
           mkdir "$out"
           for lang in ar en; do
+            cp "$RUNNER_TEMP/preview-scrub/scrub-$lang.png" "$out/"
             cp "$RUNNER_TEMP/product-interval-tape/tape-$lang.png" "$out/"
             cp "$RUNNER_TEMP/product-quick-chart/chart-appearance-320-$lang.png" "$out/"
             cp "$RUNNER_TEMP/product-quick-drawings/$lang-390-drawings-direct.png" "$out/"

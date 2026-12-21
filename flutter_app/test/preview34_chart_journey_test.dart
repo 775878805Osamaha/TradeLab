@@ -418,6 +418,23 @@ void main() {
     expect(chart.playback?.cursor, 60);
     expect(chart.playback!.drawings, isEmpty);
     expect(chart.playback!.frame['time_close'], chart.supplied[59].closeUtcMs);
+    final slider = tester.widget<Slider>(
+      find.byKey(const Key('preview34-replay-slider')),
+    );
+    PineWorkspaceChart visible() =>
+        tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    slider.onChangeStart!(60);
+    slider.onChanged!(12);
+    await tester.pump();
+    expect(find.text('12/256'), findsOneWidget);
+    expect(visible().playback, isNull);
+    expect(visible().historicalCandles, hasLength(12));
+    expect(visible().historicalCandles.last.closeUtcMs, chart.supplied[11].closeUtcMs);
+    slider.onChanged!(95);
+    await tester.pump();
+    expect(visible().playback?.cursor, 60);
+    slider.onChangeEnd!(60);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('preview34-replay-previous')));
     await tester.pumpAndSettle();
     final rewind = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
@@ -451,8 +468,96 @@ void main() {
     final first = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
     expect(first.playback?.cursor, 1);
     expect(first.playback!.frame['time_close'], first.supplied.first.closeUtcMs);
+    await tester.tap(find.byKey(const Key('preview34-replay')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-replay')));
+    await tester.pumpAndSettle();
+    slider.onChanged!(3);
+    await tester.pump();
+    expect(visible().playback?.cursor, 60);
+    slider.onChangeEnd!(3);
+    await tester.pumpAndSettle();
+    expect(find.text('60/256'), findsOneWidget);
+    expect(visible().playback?.cursor, 60);
     expect(tester.takeException(), isNull);
   });
+
+  for (final lang in ['ar', 'en']) {
+    testWidgets('scrub limits visible candles before release and retires on symbol change ($lang)', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 840);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      addTearDown(symbols.dispose);
+      final output = env['TRADELAB_SCRUB_RENDER'];
+      if (output != null) {
+        await tester.runAsync(() async {
+          final fonts = FontLoader('ReplayEvidence$lang');
+          for (final key in ['SCRUB_EN_FONT', 'SCRUB_AR_FONT']) {
+            final bytes = File(env[key]!).readAsBytesSync();
+            fonts.addFont(Future.value(ByteData.sublistView(bytes)));
+          }
+          await fonts.load();
+        });
+      }
+      const frame = Key('scrub-frame');
+      await tester.pumpWidget(RepaintBoundary(key: frame, child: MaterialApp(
+        locale: Locale(lang),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: ThemeData(brightness: lang == 'ar' ? Brightness.dark : Brightness.light,
+            fontFamily: output == null ? null : 'ReplayEvidence$lang'),
+        home: Scaffold(body: Preview34ChartScreen(
+          active: true, symbols: symbols, onAccount: () {}, onImmersive: (_) {},
+          openPine: () async => throw StateError('price only'),
+          loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
+        )),
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('preview34-replay')));
+      await tester.pumpAndSettle();
+      final timeline = find.byKey(const Key('preview34-replay-slider'));
+      final old = tester.widget<Slider>(timeline);
+      final rect = tester.getRect(timeline);
+      final finger = await tester.startGesture(rect.centerLeft + Offset(rect.width * .24, 0));
+      await tester.pump();
+      await finger.moveTo(rect.centerLeft + Offset(rect.width * .13, 0));
+      await tester.pump(const Duration(milliseconds: 250));
+      final limit = tester.widget<Slider>(timeline).value.round();
+      expect(limit, inInclusiveRange(1, 59));
+      PineWorkspaceChart plot() => tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+      expect(plot().playback, isNull);
+      expect(plot().historicalCandles, hasLength(limit));
+      expect(find.text('$limit/256'), findsOneWidget);
+      if (output != null) {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frame));
+        await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            File('$output/scrub-$lang.png').writeAsBytesSync(
+              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(plot().playback?.cursor, limit);
+      symbols.value = tradeSymbols.firstWhere((symbol) => symbol.code == 'ETHUSDT');
+      await tester.pumpAndSettle();
+      old.onChanged!(2);
+      old.onChangeEnd!(2);
+      await tester.pumpAndSettle();
+      expect(plot().fullWitnessLabel, contains('ETHUSDT'));
+      expect(plot().playback, isNull);
+      expect(timeline, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('opening failure on 256 candles keeps only the selected prefix', (
     tester,

@@ -26,3 +26,8 @@ Latest requested close wins on a shared driver only after retirement. Replaced d
 ## Phase 06 · 2026-12-21
 
 Commit one height after gesture completion. Serialize writes and reject late restores after local changes. Scroll lazy lists until controls exist, retain hit tests and numeric checks.
+
+
+## Phase 06 · 2026-12-21
+
+A backward drag reduces the visible candle window immediately. Forward preview cannot grant access beyond the requested cursor. Issue worker seek on release only.

@@ -44,3 +44,8 @@ Pinned 38 direct action uses across verify-phase06, verify-flutter-range and qua
 ## Phase 06 · 2026-12-21
 
 [CI CycloneDX supplement](evidence/ci-actions.cdx.json) and [license register](evidence/ci-licenses.csv) cover 38 direct uses in three workflows at 632397af. All four root LICENSE files declare MIT. The Flutter composite references actions/cache@v5 twice. These floating nested references and bundled dependencies remain outside direct pin coverage. No runtime package change. Store only bounded layout height, never market values.
+
+
+## Phase 06 · 2026-12-21
+
+084bff1e · [CI action SBOM](evidence/ci-actions.cdx.json) and [CI licenses](evidence/ci-licenses.csv) supplement the runtime inventory. Scrub captures use local synthetic candles. No private strategy, token, trade endpoint or additional dependency.

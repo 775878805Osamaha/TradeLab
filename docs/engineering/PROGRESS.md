@@ -39,3 +39,8 @@ P06-12 and P06-01 · coverage for restore ordering and manual step cancellation 
 ## Phase 06 · 2026-12-21
 
 P06-13 isolated context test passed at 632397af. Bilingual route acceptance withheld pending the correction. P06-01 height restoration under test.
+
+
+## Phase 06 · 2026-12-21
+
+084bff1e · corrected both bilingual archive test failures. Next verify pre-release rewinds, late events from retired sliders and market switch.

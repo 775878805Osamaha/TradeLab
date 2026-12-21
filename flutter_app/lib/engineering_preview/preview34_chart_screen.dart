@@ -425,6 +425,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     _cancelIndex();
   }
 
+  // A rewind is visible as soon as the slider moves. A forward drag is
+  // never permission to view candles beyond the last requested position.
+  int _visibleReplayLimit(PineReplayPlayback lane) {
+    final requested = lane.requestedCursor ?? 0;
+    final preview = _scrub?.round();
+    return preview != null && preview < requested ? preview : requested;
+  }
+
   void _discardReplay() {
     _stopPlaying();
     _replay?.dispose();
@@ -2462,7 +2470,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         final visible = fixture.previewCandles;
         if (visible.isNotEmpty && visible.last.confirmed) closed = visible.last;
       } else {
-        final requested = replay.requestedCursor ?? 0;
+        final requested = _visibleReplayLimit(replay);
         final rendered = replay.frame?.cursor ?? requested;
         final cursor = requested < rendered ? requested : rendered;
         if (cursor > 0 && cursor <= fixture.candles.length) {
@@ -3565,7 +3573,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       final frame = replay.frame;
       // An opening or a rewind never paints provider candles past the
       // requested cursor, even if the script worker subsequently fails.
-      final requested = replay.requestedCursor ?? 0;
+      final requested = _visibleReplayLimit(replay);
       if (requested == 0) {
         return Center(
           child: Text(
@@ -3768,6 +3776,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             fixture.candles[cursor - 1].openUtcMs,
             isUtc: true,
           ).toIso8601String().substring(0, 16).replaceFirst('T', ' ');
+    bool stillActive() => mounted && widget.active && identical(_replay, lane);
     final seek = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3776,9 +3785,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           length: length,
           minimumCursor: 1,
           value: _scrub ?? selected.toDouble(),
-          onChangeStart: (_) => setState(_stopPlaying),
-          onChanged: (value) => setState(() => _scrub = value),
+          onChangeStart: (_) {
+            if (stillActive()) setState(_stopPlaying);
+          },
+          onChanged: (value) {
+            if (stillActive()) setState(() => _scrub = value);
+          },
           onChangeEnd: (value) {
+            if (!stillActive()) return;
             setState(() => _scrub = null);
             lane.seek(value.round());
           },
@@ -3825,13 +3839,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           key: const Key('preview34-replay-date'),
           label: l('التاريخ', 'Date'),
           icon: Icons.calendar_today_outlined,
-          onPressed: () => _chooseReplayTime(lane, fixture),
+          onPressed: _scrub == null ? () => _chooseReplayTime(lane, fixture) : null,
         ),
         PreviewAction(
           key: const Key('preview34-replay-previous'),
           label: l('الشمعة السابقة', 'Previous candle'),
           icon: Icons.skip_previous,
-          onPressed: cursor <= 1
+          onPressed: _scrub != null || cursor <= 1
               ? null
               : () {
                   setState(_stopPlaying);
@@ -3844,7 +3858,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           icon: _playing ? Icons.pause : Icons.play_arrow,
           selected: _playing,
           flatSelection: true,
-          onPressed: cursor > 0 && cursor < length
+          onPressed: _scrub == null && cursor > 0 && cursor < length
               ? () => _play(lane, length)
               : null,
         ),
@@ -3852,7 +3866,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           key: const Key('preview34-replay-next'),
           label: l('الشمعة التالية', 'Next candle'),
           icon: Icons.skip_next,
-          onPressed: cursor >= length
+          onPressed: _scrub != null || cursor >= length
               ? null
               : () {
                   setState(_stopPlaying);

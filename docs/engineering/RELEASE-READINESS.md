@@ -39,3 +39,8 @@ Before build · complete source-level causal tests, unresolved supply-chain revi
 ## Phase 06 · 2026-12-21
 
 Hold EP39 until bilingual route and pane regression checks pass alongside remaining source and supply-chain gates.
+
+
+## Phase 06 · 2026-12-21
+
+084bff1e · bilingual assistant recovery passed. Pre-release scrubbing, remaining supply chain, multi-pane and lifecycle gates outstanding.

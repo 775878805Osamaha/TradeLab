@@ -170,3 +170,17 @@ P06-12 in CI. Baseline f9fee9a4 rechecked, 5 runs and 12 jobs green. No local Fl
 - [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790157399) · success · 1 jobs · 0 skipped steps
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790157360) · success · 1 jobs · 0 skipped steps
 - [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790157372) · success · 6 jobs · 3 skipped steps
+
+
+## Phase 06 · 2026-12-21
+
+084bff1e9b70b6adf051d65af5914cf2c4a66efa · 8/8 workflows, 21/21 jobs, 13 skipped steps. Linux chart pane restore and rewind legend passed. Assistant 6/6, paper suite 2/2 in the evidence job. Quant discovery 2072 passed, 50 skipped.
+
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011063) · success · 3 jobs · 0 skipped steps
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110) · success · 3 jobs · 0 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011132) · success · 3 jobs · 0 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019370) · success · 1 jobs · 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019474) · success · 1 jobs · 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019333) · success · 1 jobs · 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019252) · success · 6 jobs · 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019511) · success · 3 jobs · 10 skipped steps

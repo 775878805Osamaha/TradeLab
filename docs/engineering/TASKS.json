@@ -13,24 +13,30 @@
       "flutter_app/test/preview34_deep_replay_test.dart",
       "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
       "flutter_app/lib/engineering_preview/preview34_study_frame.dart",
-      "flutter_app/test/preview34_indicator_studies_test.dart"
+      "flutter_app/test/preview34_indicator_studies_test.dart",
+      "flutter_app/test/preview34_chart_journey_test.dart",
+      ".github/workflows/verify-flutter-range.yml"
     ],
     "commits": [
       "517cc5274634336c86563ef60aa1c302604f9535",
-      "6175932c32f6ba5223c539ea03bbc8cb17c0a415"
+      "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
       "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard",
-      "Remount scoped study divider and reject invalid heights, clear RSI on rewind"
+      "Remount scoped study divider and reject invalid heights, clear RSI on rewind",
+      "Pre-release drag candle limit, forward drag ceiling, stale slider callbacks, symbol change in both locales"
     ],
     "executed": [
       "P06-28 selected interval tape, synthetic only",
-      "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension"
+      "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
+      "084bff1e · scoped study height across remount, geometry bounds, invalid storage and future RSI after rewind"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019511"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Multi-pane drawings, price source and symbol switches under Replay, device restart"
@@ -247,7 +253,9 @@
       "quant_lab/replay_lab/test_full_context_ipc.py",
       "flutter_app/lib/engineering_preview/preview34_deep_replay.dart",
       "flutter_app/test/preview34_deep_replay_test.dart",
-      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart"
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
+      "flutter_app/test/preview34_chart_journey_test.dart",
+      ".github/workflows/verify-flutter-range.yml"
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
@@ -255,7 +263,8 @@
     ],
     "required": [
       "S20 recovery",
-      "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard"
+      "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard",
+      "Pre-release drag candle limit, forward drag ceiling, stale slider callbacks, symbol change in both locales"
     ],
     "executed": [
       "local full_context_ipc 11/11",
@@ -276,7 +285,7 @@
     "id": "P06-13",
     "system": "Assistant",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
@@ -287,7 +296,8 @@
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
-      "632397af65fe150ebb201c3a3f92ff5ecbc996c7"
+      "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -296,15 +306,17 @@
     ],
     "executed": [
       "Deterministic coverage, targets, trailing count and remaining fees, ar/en including unavailable marks",
-      "632397af scope isolation passed, two bilingual lazy list navigation failures under correction"
+      "632397af scope isolation passed, two bilingual lazy list navigation failures under correction",
+      "084bff1e · six assistant tests including ar/en archive and gap receipt, replay isolation and live history remount"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110"
     ],
     "acceptance": "conversation restore, model budgets",
-    "remaining": "Conversation restore across scoped sessions and timeout budgets"
+    "remaining": "Process restart on device, model budgets, timeouts and provider availability"
   },
   {
     "id": "P06-14",
@@ -661,7 +673,8 @@
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
-      "632397af65fe150ebb201c3a3f92ff5ecbc996c7"
+      "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",

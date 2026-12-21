@@ -52,3 +52,8 @@ No IPC worker or fixture changes. Compare CI on current HEAD before drawing conc
 ## Phase 06 · 2026-12-21
 
 632397af · Same synthetic IPC fixture and Linux image as 6175932c. Push job 156738036789 p99 1.785 ms, PR job 156738068341 p99 2.402 ms. Same source spread 0.617 ms. Nearest difference to 2.389 ms is 0.013 ms. Both 638/4170, no requests ≥1 s. Cold 191.082 and 341.906 ms. Host CPU not fixed. [Raw extracts](evidence/632397af-results.txt).
+
+
+## Phase 06 · 2026-12-21
+
+084bff1e · [156744343549](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019252/job/156744343549). Same Linux fixture, p50 1.824 ms, p95 2.341 ms, p99 2.439 ms, cold 341.188 ms, peak 66168 KiB, 638 anchors, 4170 projections. No indexed requests ≥1s. This is process IPC only. Drag preview uses the existing closed-candle prefix without per-move worker seeks.

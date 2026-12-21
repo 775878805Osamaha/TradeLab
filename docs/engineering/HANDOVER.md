@@ -2,17 +2,16 @@
 
 Phase 06 · Final Product Completion & EP39 Readiness · 2026-12-21 Asia/Aden · integration/ai-quant-lab · [PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761)
 
-Last fully passing product 6175932c32f6ba5223c539ea03bbc8cb17c0a415. Previous product 632397af65fe150ebb201c3a3f92ff5ecbc996c7 passed 26 of 27 jobs. The English and Arabic assistant routes failed to find off-screen controls. This commit contains the scroll correction and P06-01/12 study persistence. Check both CI events for this HEAD before promotion. Next inspect paper captures and the legend rewind and remount tests. Prior docs-only commit f9fee9a406bf6204f18cb3242ebed5f4131b8eb9. No local Flutter or device run. Synthetic Linux IPC p99 1.785 and 2.402 ms.
+Latest verified product and tests 084bff1e9b70b6adf051d65af5914cf2c4a66efa. 8 workflows, 21 jobs passed after the assistant correction. Last docs-only f9fee9a406bf6204f18cb3242ebed5f4131b8eb9. This product commit adds pre-release scrub fencing and bilingual touch tests. Read both workflow events for HEAD and check the scrub PNGs in chart-account. Then verify drawing restore and timeframe transitions. 638 anchors, 4170 projections, synthetic Linux IPC p99 2.439 ms. No local Flutter or S20 run.
 
-- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148087) · success · 3 jobs · 0 skipped steps
-- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148167) · success · 3 jobs · 0 skipped steps
-- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095) · failure · 3 jobs · 1 skipped steps
-- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148158) · success · 6 jobs · 3 skipped steps
-- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790157438) · success · 3 jobs · 10 skipped steps
-- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790157561) · success · 1 jobs · 0 skipped steps
-- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790157399) · success · 1 jobs · 0 skipped steps
-- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790157360) · success · 1 jobs · 0 skipped steps
-- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50790157372) · success · 6 jobs · 3 skipped steps
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011063) · success · 3 jobs · 0 skipped steps
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110) · success · 3 jobs · 0 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011132) · success · 3 jobs · 0 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019370) · success · 1 jobs · 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019474) · success · 1 jobs · 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019333) · success · 1 jobs · 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019252) · success · 6 jobs · 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019511) · success · 3 jobs · 10 skipped steps
 
 [Tests](TEST-RESULTS.md) · [Evidence](EVIDENCE-INDEX.md) · [Tasks](TASKS.json) · [Matrix](INTEGRATION-MATRIX.md) · [Security](SECURITY.md) · [Performance](PERFORMANCE.md)
 

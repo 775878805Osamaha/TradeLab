@@ -54,3 +54,8 @@ Drain replaced selections before worker reuse. Clear invalid restored targets, c
 ## Phase 06 · 2026-12-21
 
 632397af · assistant scoped sessions, 38 direct pins. Follow-up · lazy list navigation correction, study geometry and rewind tests, CI SBOM supplement.
+
+
+## Phase 06 · 2026-12-21
+
+084bff1e · scoped study height, assistant navigation, CI inventory. Follow-up · cap Replay during drag and capture both locales.

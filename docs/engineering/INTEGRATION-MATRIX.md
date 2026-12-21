@@ -16,7 +16,7 @@ Pine editor|editor + diagnostics|v5/v6 coverage
 Strategy tester|cost audit|cross-engine fills
 Deep backtest|worker receipt|long lifecycle
 Deep Replay|synthetic IPC|S20 recovery
-Assistant|local archive and gap evidence|conversation restore, model budgets
+Assistant|local archive, gap receipts, scoped remount and Replay isolation on Linux|device restart, model budgets
 Quant Lab|historical reports|full configuration roundtrip
 Agent desk|synthetic veto|seven and ten agent evidence freshness
 Portfolio|paper levels|exposure and correlation
@@ -70,3 +70,8 @@ P06-12 · Linux restore and suspension regressions covered. P06-13 · scope live
 ## Phase 06 · 2026-12-21
 
 P06-13 · market/timeframe scoped assistant remount test passed. Two off-screen controls in bilingual tests need scroll recovery. P06-01/12 · study divider persistence for raw Spot, compact current-only Replay and rewind legend pending CI.
+
+
+## Phase 06 · 2026-12-21
+
+P06-13 · 084bff1e both routes passed with the history scope heading. P06-12/01 · bound chart and symbol details to backward scrub before release and retire callbacks with their lane. Bilingual touch and captures pending.
