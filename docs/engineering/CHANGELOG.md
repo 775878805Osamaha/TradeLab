@@ -69,3 +69,8 @@ Drain replaced selections before worker reuse. Clear invalid restored targets, c
 ## Phase 06 · 2026-12-21
 
 6aed09a7 · font aliases. Follow-up · move capture to an independent Flutter test file using the same synthetic fixture.
+
+
+## Phase 06 · 2026-12-21
+
+95a47248 · independent Replay capture test and shared candle fixture. Documentation checkpoint records final evidence, previously failed checks and next recovery scenario.

@@ -210,3 +210,16 @@ P06-12 in CI. Baseline f9fee9a4 rechecked, 5 runs and 12 jobs green. No local Fl
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50795956570) · success · 1 jobs · 0 skipped steps
 - [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50795956421) · success · 6 jobs · 3 skipped steps
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50795956201) · failure · 3 jobs · 35 skipped steps
+
+
+## Phase 06 · 2026-12-21
+
+95a472487b5b563758c4c6987c24cd04d443853a · 7/7 workflows, 18/18 jobs, 13 skipped steps. Chart group 544 passed, 9 skipped. Private fixture failure/cancel preflight, both scrub journeys, same driver rewind, study remount and legend checks passed. Python discovery 2072 passed, 50 skipped. [Excerpts](evidence/95a47248-results.txt). No phone run.
+
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50797345480) · success · 3 jobs · 0 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50797345448) · success · 3 jobs · 0 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357247) · success · 1 jobs · 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357156) · success · 1 jobs · 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357256) · success · 1 jobs · 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357190) · success · 6 jobs · 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250) · success · 3 jobs · 10 skipped steps

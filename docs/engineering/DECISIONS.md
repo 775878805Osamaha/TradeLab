@@ -31,3 +31,8 @@ Commit one height after gesture completion. Serialize writes and reject late res
 ## Phase 06 · 2026-12-21
 
 A backward drag reduces the visible candle window immediately. Forward preview cannot grant access beyond the requested cursor. Issue worker seek on release only.
+
+
+## Phase 06 · 2026-12-21
+
+Use a separate widget test file to contain global capture font aliases. Keep fixture generation shared with the chart journey. A passing touch test alone does not qualify screenshot typography.

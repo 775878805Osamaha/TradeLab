@@ -67,3 +67,8 @@ No IPC worker or fixture changes. Compare CI on current HEAD before drawing conc
 ## Phase 06 · 2026-12-21
 
 6aed09a7 · same Linux IPC sample p99 2.362 ms, cold 298.286 ms, 638 anchors, 4170 frames. Flutter preflight failed independently.
+
+
+## Phase 06 · 2026-12-21
+
+95a47248 · job 156762499247, same Linux image and Python version. IPC p50 1.003 ms, p95 1.269 ms, p99 1.322 ms, cold 173.267 ms, 66048 KiB, zero ≥1s. Seven samples including both 632397af events span 1.322–2.439 ms. The source worker is unchanged. CPU identity and contention are uncontrolled. No causal speedup claim.

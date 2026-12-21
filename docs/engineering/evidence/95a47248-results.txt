@@ -1,0 +1,23 @@
+2026-12-21T12:10:48.2684962Z 🎉 6 tests passed, 2 skipped.
+2026-12-21T12:12:04.9548764Z 🎉 56 tests passed, 6 skipped.
+2026-12-21T12:12:23.5394846Z ✅ flutter_app/test/preview34_chart_journey_test.dart: BTCUSDT 256 closed bars replay without a Pine runtime
+2026-12-21T12:12:25.4555983Z ✅ flutter_app/test/preview34_chart_journey_test.dart: private preflight keeps the previous chart on failure or cancel
+2026-12-21T12:12:32.2209474Z ✅ flutter_app/test/preview34_replay_scrub_test.dart: scrub limits visible candles before release and retires on symbol change (ar)
+2026-12-21T12:12:32.5438287Z ✅ flutter_app/test/preview34_replay_scrub_test.dart: scrub limits visible candles before release and retires on symbol change (en)
+2026-12-21T12:13:39.3902786Z ✅ flutter_app/test/preview34_indicator_studies_test.dart: study height restores per market and never overrides Replay
+2026-12-21T12:13:39.5076730Z ✅ flutter_app/test/preview34_indicator_studies_test.dart: rewind drops the future legend while keeping the price element
+2026-12-21T12:14:26.6539698Z ✅ flutter_app/test/preview34_deep_replay_test.dart: same driver rewind drains once and admits only the latest close
+2026-12-21T12:15:37.0975721Z 🎉 544 tests passed, 9 skipped.
+2026-12-21T12:19:50.0294710Z 🎉 311 tests passed, 6 skipped.
+2026-12-21T12:20:14.1682558Z 🎉 11 tests passed, 1 skipped.
+2026-12-21T12:09:24.0980370Z Version: 20261207.648
+2026-12-21T12:09:24.0985857Z Image: ubuntu-26.04
+2026-12-21T12:09:24.0986190Z Version: 20261214.36.1
+2026-12-21T12:09:26.4789485Z Successfully set up CPython (3.12.16)
+2026-12-21T12:12:35.7130134Z Ran 2122 tests in 177.789s
+2026-12-21T12:12:35.7130277Z OK (skipped=50)
+2026-12-21T12:12:52.2275370Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 66048, "p50_indexed_ipc_ms": 1.003, "p95_indexed_ipc_ms": 1.269, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 173.267, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 1.322, "max_indexed_ipc_ms": 1.89}
+2026-12-21T12:12:53.9859534Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T12:13:02.1752822Z Ran 27 tests in 26.004s
+2026-12-21T12:13:07.4448937Z Ran 64 tests in 4.882s
+2026-12-21T12:13:08.2287929Z Ran 5 tests in 0.032s

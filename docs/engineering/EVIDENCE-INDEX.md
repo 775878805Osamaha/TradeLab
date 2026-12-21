@@ -88,3 +88,8 @@ aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https:
 ## Phase 06 · 2026-12-21
 
 [6aed09a7 preflight failure and IPC excerpts](evidence/6aed09a7-results.txt).
+
+
+## Phase 06 · 2026-12-21
+
+[95a47248 scrub](https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250/artifacts/17438005491) · sha256:f24962ab92e808db53915e660e33b1febb60e2936740024ebbee364f3430fb0b · expires 2027-01-04T12:19:50Z. Tested PR checkout 0df4ed9dab1cbb928c5da7acfd62fe52de8e4863 includes 95a472487b5b563758c4c6987c24cd04d443853a. ZIP SHA and CRC verified. Both screenshots matched capture-provenance.json. Arabic SHA-256 d4da7a39d33f8715cb0750cb9ccef7723b846a8afbe1624e1f768910b847c44a and English 4fe5f6484c94daf679defd46f52deaa46be086790f5f589e49585d5fb92ff505. [Job excerpts](evidence/95a47248-results.txt).

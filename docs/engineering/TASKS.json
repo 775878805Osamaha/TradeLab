@@ -23,7 +23,8 @@
       "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
       "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
       "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
-      "6aed09a73e5f49f7805fc6e16566a1d71e5f87ad"
+      "6aed09a73e5f49f7805fc6e16566a1d71e5f87ad",
+      "95a472487b5b563758c4c6987c24cd04d443853a"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
@@ -36,13 +37,16 @@
       "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
       "084bff1e · scoped study height across remount, geometry bounds, invalid storage and future RSI after rewind",
       "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling",
-      "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance."
+      "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance.",
+      "95a47248 · private fixture preflight and both isolated drag tests passed. Images reviewed and hashes matched."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019511",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267",
+      "evidence/95a47248-results.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250/artifacts/17438005491"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Timeframe and indicator source changes with pending worker, drawing anchor visibility through restore, S20 restart"
@@ -268,7 +272,8 @@
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
       "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
       "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
-      "6aed09a73e5f49f7805fc6e16566a1d71e5f87ad"
+      "6aed09a73e5f49f7805fc6e16566a1d71e5f87ad",
+      "95a472487b5b563758c4c6987c24cd04d443853a"
     ],
     "required": [
       "S20 recovery",
@@ -281,14 +286,17 @@
       "Six unchanged IPC controls and CI p99 2.403, 2.413 ms vs 2.389 ms reference",
       "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
       "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling",
-      "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance."
+      "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance.",
+      "95a47248 · private fixture preflight and both isolated drag tests passed. Images reviewed and hashes matched."
     ],
     "evidence": [
       "evidence/replay-ipc-linux.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328/job/156411764220",
       "evidence/ipc-controls.json",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267",
+      "evidence/95a47248-results.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250/artifacts/17438005491"
     ],
     "acceptance": "S20 recovery",
     "remaining": "Timeframe and indicator source changes with pending worker, drawing anchor visibility through restore, S20 restart"

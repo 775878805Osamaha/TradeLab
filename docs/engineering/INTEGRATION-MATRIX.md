@@ -85,3 +85,8 @@ P06-13 · 084bff1e both routes passed with the history scope heading. P06-12/01 
 ## Phase 06 · 2026-12-21
 
 6aed09a7 · retain previous product status. Capture aliases may interfere with other journeys. Isolate widget test processes.
+
+
+## Phase 06 · 2026-12-21
+
+95a47248 · Linux synthetic ar/dark and en/light chart, 390×840 viewport. Captured during touch at 32/256, before release. Verified touch limit, release and retired callback isolation. Device gesture performance and process restoration open.

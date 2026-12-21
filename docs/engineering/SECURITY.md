@@ -61,3 +61,8 @@ Pinned 38 direct action uses across verify-phase06, verify-flutter-range and qua
 ## Phase 06 · 2026-12-21
 
 6aed09a7 · test-only font change. Shared fixture remains synthetic. No runtime, package or permission changes.
+
+
+## Phase 06 · 2026-12-21
+
+95a47248 · no dependency changes. Test fonts isolated. Capture provenance identifies the PR merge checkout and source separately. OSV and license scope unchanged.

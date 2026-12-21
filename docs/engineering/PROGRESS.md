@@ -54,3 +54,8 @@ P06-01/12 · bilingual scrub functional checks passed. Recheck PNG text before a
 ## Phase 06 · 2026-12-21
 
 6aed09a7 · isolated chart test follow-up required due to off-screen hit.
+
+
+## Phase 06 · 2026-12-21
+
+95a47248 · isolated font fixture and private preflight pass. Both chart images readable and checked. Remaining source, timeframe and drawing recovery combinations stay partial.
