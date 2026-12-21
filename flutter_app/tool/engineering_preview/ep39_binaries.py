@@ -55,10 +55,23 @@ def inspect(archive, label="", inner=False):
 def review(tsv, cache):
     approved = {key for key in expected() if not key.startswith("project ")}
     rows = {}
-    for line in tsv.read_text().splitlines():
+    inputs = tsv.read_text().splitlines()
+    for line in inputs:
         key, path = line.split("\t")
-        if key not in approved or key in rows:
-            raise ValueError("unknown or duplicate binary")
+        # Gradle can surface the same physical file through multiple variants.
+        # Never merge distinct files or accept unknown components.
+        print("External input", key, Path(path).name, flush=True)
+    sources = {}
+    for line in inputs:
+        key, path = line.split("\t")
+        if key not in approved:
+            raise ValueError("unreviewed coordinate: " + key)
+        if key in sources:
+            if sources[key] != path:
+                raise ValueError("different files for same coordinate: " + key)
+            rows[key]["references"] += 1
+            continue
+        sources[key] = path
         path = Path(path).resolve(strict=True)
         folder = cache.resolve(strict=True).joinpath(*key.split(":"))
         if not path.is_relative_to(folder) or path.suffix not in (".aar", ".jar"):
@@ -68,7 +81,7 @@ def review(tsv, cache):
             digest = sha256()
             for chunk in iter(lambda: stream.read(1 << 20), b""):
                 digest.update(chunk)
-        rows[key] = dict(file=path.name, sha256=digest.hexdigest(), bytes=path.stat().st_size,
+        rows[key] = dict(references=1, file=path.name, sha256=digest.hexdigest(), bytes=path.stat().st_size,
                          notices=notices, **counts)
     # Kotlin multiplatform selectors delegate to the platform module.
     selectors = {

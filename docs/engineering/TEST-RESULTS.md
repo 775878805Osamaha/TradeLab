@@ -350,3 +350,7 @@ Earlier integration runs
 ## P06-27 · separate resolution and signing inspection
 
 [f091f234](https://github.com/775878805Osamaha/TradeLab/actions/runs/50845627789/job/156928987020) failed at configuration before external file resolution because the final signing template requires an unavailable keystore. ARM64 job passed. Reordered the unsigned inspection, rerun pending.
+
+## P06-27 · external artifact identity
+
+[02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.

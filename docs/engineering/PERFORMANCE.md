@@ -115,3 +115,7 @@ Linux synthetic Replay run reported 24 packs totaling 524159 bytes, largest 2834
 ## P06-27 · separate resolution and signing inspection
 
 No performance conclusions from failed configuration.
+
+## P06-27 · external artifact identity
+
+[02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.

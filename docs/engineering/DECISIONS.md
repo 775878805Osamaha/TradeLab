@@ -69,3 +69,7 @@ Pin both whole archive hashes in addition to extension, library and module recei
 ## P06-27 · separate resolution and signing inspection
 
 All unsigned Gradle work precedes the signing configuration inspection. Never supply secrets or dummy signing values to PR verification.
+
+## P06-27 · external artifact identity
+
+[02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.

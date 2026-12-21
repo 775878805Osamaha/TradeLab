@@ -94,3 +94,7 @@ Source clearance pending. EP38 certificate is a trusted historical reference onl
 ## P06-27 · separate resolution and signing inspection
 
 Build blocked. Preserve brokerPreview signing checks and require owner approval after preflight.
+
+## P06-27 · external artifact identity
+
+[02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.

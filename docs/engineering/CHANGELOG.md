@@ -117,3 +117,7 @@ Product 884ff8629240f5bc44c03a3981488b5e0443ca40 added the chart depth route, pr
 ## P06-27 · separate resolution and signing inspection
 
 Run ep39_source after external binary inventory and offline comparison.
+
+## P06-27 · external artifact identity
+
+[02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.

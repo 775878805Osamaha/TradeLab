@@ -141,3 +141,7 @@ b94a48ad artifact SHA256
 ## P06-27 · separate resolution and signing inspection
 
 [Failed configuration](https://github.com/775878805Osamaha/TradeLab/actions/runs/50845627789) incomplete inventory excluded.
+
+## P06-27 · external artifact identity
+
+[02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.

@@ -74,3 +74,27 @@ class LockTests(unittest.TestCase):
             path.write_text("")
             with self.assertRaises(ValueError):
                 review(path, Path(tmp))
+
+    def test_binary_references_require_identical_paths(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from zipfile import ZipFile
+        from ep39_binaries import review
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            root = Path(tmp)
+            rows = []
+            for key in lock.expected():
+                if key.startswith("project "):
+                    continue
+                jar = root.joinpath(*key.split(":"), "cache", "sample.jar")
+                jar.parent.mkdir(parents=True)
+                with ZipFile(jar, "w") as z:
+                    z.writestr("sample.class", b"abc")
+                rows.append(key + "\t" + str(jar))
+            tsv = root/"list"
+            tsv.write_text("\n".join(rows + rows))
+            self.assertEqual({r["references"] for r in review(tsv, root).values()}, {2})
+            for row in [rows[-1] + ".other", "other:lib:1\t" + str(jar)]:
+                tsv.write_text("\n".join(rows + [row]))
+                with self.assertRaises(ValueError):
+                    review(tsv, root)

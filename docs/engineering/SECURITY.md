@@ -113,3 +113,7 @@ Both archive receipts identical across 55e067d5 and 884ff862. Pin reviewed manif
 ## P06-27 · separate resolution and signing inspection
 
 No credential provided. Preserve the final source template checks and the private signing requirements.
+
+## P06-27 · external artifact identity
+
+[02842445](https://github.com/775878805Osamaha/TradeLab/actions/runs/50846726374) ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.
