@@ -51,3 +51,10 @@ aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https:
 [Migration dry run](evidence/migration.log) · [Node](evidence/gateway-final.log) · [SBOM](evidence/phase06-sbom.cdx.json) · [Licenses](evidence/licenses.csv)
 
 [preview-indicators-stage46](https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720/artifacts/17395536328) · sha256:91dda837c3902ca0ca0982838aa3cdd486807539bfbfaf24678c0f4fdec85244 · expires 2027-01-04T00:03:07Z · PR test merge 99817eca2d4c573be2bfdc90e2699a515c2663c3 includes a45520c1. Arabic source wraps correctly. Reset label still clipped in this image, shortened in the following batch.
+
+
+## 2026-12-21 · 67cc9276 and next batch
+
+[phase06-paper-Linux-fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131/artifacts/17395147147) · sha256:8fa02a1bb47c98604dc71961906e8bd532b74c2ec76a6ffa05d96ee5ba20f3ec · expires 2027-03-21T00:04:28Z · synthetic Flutter paper footage and protection cards, both locales. [Upgrade and price regressions](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182/job/156441445720).
+
+[preview-indicators-stage46](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182/artifacts/17395384501) · sha256:1e0fe68f77d49c40847874848d8585da4c009cb1ea45153e50337fa02ef9522f · expires 2027-01-04T00:17:15Z · PR checks on 67cc9276, after/indicators-ar-settings.png and en settings.

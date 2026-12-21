@@ -392,6 +392,14 @@ void main() {
     final split = first.levels.last;
     final address =
         view.tape.addressAt(0, revealedSourceCount: snapshot.trades.length)!;
+    final prints = view.intervalTrades(address, revealedSourceCount: 7);
+    expect(prints.map((p) => p.id), [1002, 1003, 1004, 1005]);
+    expect(prints.first.utcMs, prints[1].utcMs);
+    expect(() => prints.clear(), throwsUnsupportedError);
+    expect(() => view.intervalTrades(address, revealedSourceCount: 6),
+        throwsFormatException);
+    expect(view.intervalTrades(address, revealedSourceCount: snapshot.trades.length)
+        .map((p) => p.id), [1002, 1003, 1004, 1005]);
     final shown = view.bandTrades(address, split,
         revealedSourceCount: snapshot.trades.length);
     expect(shown.map((trade) => trade.id), [1002, 1003]);
@@ -401,6 +409,8 @@ void main() {
         throwsFormatException);
     final another = BinanceTradeFootprint.fromSnapshot(snapshot,
         intervalMs: 1000, ticksPerLevel: 1);
+    expect(() => another.intervalTrades(address, revealedSourceCount: 10),
+        throwsFormatException);
     expect(
         () => another.bandTrades(address, split,
             revealedSourceCount: snapshot.trades.length),
@@ -494,6 +504,105 @@ void main() {
   });
 
   var registeredTimelineFonts = false;
+  Future<void> registerTimelineFonts() async {
+      if (!registeredTimelineFonts) {
+        final sdk = Platform.environment['FLUTTER_ROOT'];
+        final paths = {
+          'FootprintTimelineLatin':
+              '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+          'FootprintTimelineArabic':
+              '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
+          'sans-serif': '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+          'MaterialIcons':
+              '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+        };
+        for (final entry in paths.entries) {
+          final bytes = File(entry.value).readAsBytesSync();
+          await (FontLoader(entry.key)
+                ..addFont(Future.value(ByteData.sublistView(bytes))))
+              .load();
+        }
+        registeredTimelineFonts = true;
+      }
+  }
+
+  for (final code in ['en', 'ar']) {
+    testWidgets('$code interval tape preserves ties and excludes the closing witness',
+        (t) async {
+      await t.binding.setSurfaceSize(const Size(390, 840));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final directory = Platform.environment['TRADELAB_TAPE_RENDER'];
+      if (directory != null) await registerTimelineFonts();
+      final snapshot = _admit([
+        _trade(0, 0, 10001, '99', false),
+        _trade(1, 1000, 10001, '2', false),
+        _trade(2, 1100, 10041, '3', true),
+        _trade(3, 2000, 10001, '4', false),
+        _trade(4, 2000, 10041, '5', true),
+        _trade(5, 3000, 10001, '999', false),
+      ]);
+      const root = Key('interval-tape-capture');
+      await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(code),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: directory == null ? null : ThemeData(
+            fontFamily: 'FootprintTimelineLatin',
+            fontFamilyFallback: const ['FootprintTimelineArabic'],
+            brightness: code == 'ar' ? Brightness.dark : Brightness.light,
+          ),
+          home: Preview34BinanceFootprint(snapshot: snapshot),
+        ),
+      ));
+      await t.pumpAndSettle();
+      Finder key(String id) => find.byKey(Key(id));
+      Future<void> tap(String id) async {
+        final target = key(id);
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+
+      await tap('footprint-interval-prints');
+      const prefix = 'preview34-footprint-band-';
+      final first = key('${prefix}trade-1003');
+      final second = key('${prefix}trade-1004');
+      expect(t.getTopLeft(first).dy, lessThan(t.getTopLeft(second).dy));
+      expect(key('${prefix}trade-1002'), findsNothing);
+      expect(key('${prefix}trade-1005'), findsNothing);
+      if (directory != null) {
+        final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+        await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final png = await image.toByteData(format: ui.ImageByteFormat.png);
+            await Directory(directory).create(recursive: true);
+            await File('$directory/tape-$code.png').writeAsBytes(
+                png!.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      await tap('${prefix}side-buy');
+      expect(first, findsOneWidget);
+      expect(second, findsNothing);
+      await tap('${prefix}side-sell');
+      expect(first, findsNothing);
+      expect(second, findsOneWidget);
+      await tap('${prefix}back');
+      await tap('preview34-binance-footprint-interval-0');
+      await tap('footprint-interval-prints');
+      expect(key('${prefix}trade-1001'), findsOneWidget);
+      expect(key('${prefix}trade-1002'), findsOneWidget);
+      expect(first, findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
   for (final code in ['en', 'ar']) {
     testWidgets(
         '$code Footprint goes to newest time without replacing an older witness',
@@ -521,25 +630,7 @@ void main() {
       final captureDir = actual == null
           ? Platform.environment['TRADELAB_FOOTPRINT_CUMULATIVE_EVIDENCE']
           : Platform.environment['TRADELAB_FOOTPRINT_TIMELINE_EVIDENCE'];
-      if (captureDir != null && !registeredTimelineFonts) {
-        final sdk = Platform.environment['FLUTTER_ROOT'];
-        final paths = {
-          'FootprintTimelineLatin':
-              '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
-          'FootprintTimelineArabic':
-              '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
-          'sans-serif': '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
-          'MaterialIcons':
-              '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-        };
-        for (final entry in paths.entries) {
-          final bytes = File(entry.value).readAsBytesSync();
-          await (FontLoader(entry.key)
-                ..addFont(Future.value(ByteData.sublistView(bytes))))
-              .load();
-        }
-        registeredTimelineFonts = true;
-      }
+      if (captureDir != null) await registerTimelineFonts();
       const root = Key('footprint-timeline-evidence');
       await t.pumpWidget(RepaintBoundary(
         key: root,

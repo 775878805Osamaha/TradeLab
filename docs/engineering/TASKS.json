@@ -140,7 +140,8 @@
     ],
     "commits": [
       "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a",
-      "a45520c163dfc0790d1379d6a57e419266adb1b2"
+      "a45520c163dfc0790d1379d6a57e419266adb1b2",
+      "67cc92769abdd711afb64817e10ffc28ef9768c1"
     ],
     "required": [
       "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source",
@@ -150,14 +151,16 @@
       "Local 84 price routing and prefix cases",
       "Six independent controls",
       "Flutter keyboard and compact price source including saved EMA(hlc3)",
-      "320×440 HLC3, double direction labels, helper range and minimum 48 logical pixels"
+      "320×440 HLC3, double direction labels, helper range and minimum 48 logical pixels",
+      "Bilingual reset fits after label change"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "evidence/catalog-routing.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404623",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182"
     ],
     "acceptance": "all sources and persistence",
     "remaining": "Phone interaction and pane persistence after process death"
@@ -248,23 +251,28 @@
     "id": "P06-13",
     "system": "Assistant",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
       "flutter_app/test/preview34_quant_paper_desk_test.dart"
     ],
-    "commits": [],
+    "commits": [
+      "67cc92769abdd711afb64817e10ffc28ef9768c1"
+    ],
     "required": [
       "conversation restore, model budgets",
       "Read-only recorded protection coverage and remaining fees even when marks disappear"
     ],
-    "executed": [],
+    "executed": [
+      "Deterministic coverage, targets, trailing count and remaining fees, ar/en including unavailable marks"
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131"
     ],
     "acceptance": "conversation restore, model budgets",
-    "remaining": "conversation restore, model budgets"
+    "remaining": "Conversation restore across scoped sessions and timeout budgets"
   },
   {
     "id": "P06-14",
@@ -306,7 +314,7 @@
     "id": "P06-16",
     "system": "Portfolio",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
@@ -315,27 +323,30 @@
       "flutter_app/lib/paper/paper_portfolio_db.dart"
     ],
     "commits": [
-      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
+      "67cc92769abdd711afb64817e10ffc28ef9768c1"
     ],
     "required": [
       "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
       "No pre-entry mark or false high water"
     ],
     "executed": [
-      "SQLite suspend/resume, pending quote and offline marks in ar/en"
+      "SQLite suspend/resume, pending quote and offline marks in ar/en",
+      "Pre-entry mark withheld, no invalid high water, fresh recovery"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182"
     ],
     "acceptance": "exposure and correlation",
-    "remaining": "Device lifecycle and partial fill coverage"
+    "remaining": "Reconcile exposure after actual device process death"
   },
   {
     "id": "P06-17",
     "system": "Paper",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
@@ -346,7 +357,8 @@
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
-      "aad482b7cc376325c8b3538914686da08d8c9df6"
+      "aad482b7cc376325c8b3538914686da08d8c9df6",
+      "67cc92769abdd711afb64817e10ffc28ef9768c1"
     ],
     "required": [
       "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
@@ -355,15 +367,17 @@
     ],
     "executed": [
       "SQLite suspend/resume, pending quote and offline marks in ar/en",
-      "SQLite partial close 0.2, suspend during bid, retry once, remaining 0.3, offline reopen, quote predating entry rejected"
+      "SQLite partial close 0.2, suspend during bid, retry once, remaining 0.3, offline reopen, quote predating entry rejected",
+      "Stop, trail and partial reductions reject a pre-entry bid. Prior operation receipts survive migration."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50695558769"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50695558769",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182"
     ],
     "acceptance": "partial fills and reconnection",
-    "remaining": "Device process death, partial fills under reconnect and exposure reconciliation."
+    "remaining": "Reconnect partial fills and device restart"
   },
   {
     "id": "P06-18",
@@ -572,7 +586,8 @@
       "vercel-gateway/scripts/package-private-owner-passkey-fixture.mjs"
     ],
     "commits": [
-      "a45520c163dfc0790d1379d6a57e419266adb1b2"
+      "a45520c163dfc0790d1379d6a57e419266adb1b2",
+      "67cc92769abdd711afb64817e10ffc28ef9768c1"
     ],
     "required": [
       "Offline signing, ABI and code gates",
@@ -580,20 +595,22 @@
     ],
     "executed": [
       "6 metadata and CLI tests passed with synthetic inputs",
-      "OSV and PyPI additional 27 pip pairs, eight ARM64 hashes, CycloneDX 1.5 schema, Node with isolated Redis 201/201 local"
+      "OSV and PyPI additional 27 pip pairs, eight ARM64 hashes, CycloneDX 1.5 schema, Node with isolated Redis 201/201 local",
+      "SQLite EP38 v3 to v4 with latched halt and offline reopen twice, original rows retained"
     ],
     "evidence": [
       "evidence/android-source.txt",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182"
     ],
     "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
-    "remaining": "No device or build approval"
+    "remaining": "S20 certificate, version and data-preserving in-place upgrade remain unverified"
   },
   {
     "id": "P06-27",
     "system": "Dependency audit",
     "priority": 1,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "vercel-gateway/package.json",
@@ -605,7 +622,9 @@
       "docs/engineering/evidence/licenses.csv",
       "docs/engineering/evidence/security-audit.json"
     ],
-    "commits": [],
+    "commits": [
+      "67cc92769abdd711afb64817e10ffc28ef9768c1"
+    ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph"
     ],
@@ -613,13 +632,40 @@
       "OSV 179 before/after",
       "PyPI release metadata 66",
       "6 owner entry tests",
-      "18 runtime byte checks"
+      "18 runtime byte checks",
+      "CI read-only gateway 197 pass and 4 conditional Redis skips, isolated Redis exercised locally"
     ],
     "evidence": [
       "SECURITY.md",
-      "evidence/security-audit.json"
+      "evidence/security-audit.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409126"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Gateway CI, Gradle, native payload, optional profiles, license review and orjson remediation"
+    "remaining": "Gradle transitives, embedded profiles, native advisories, license review, immutable action pins and orjson remediation"
+  },
+  {
+    "id": "P06-28",
+    "priority": 1,
+    "system": "Footprint interval trade tape",
+    "status": "TESTING",
+    "files": [
+      "flutter_app/lib/data/binance_trade_footprint.dart",
+      "flutter_app/lib/engineering_preview/preview34_binance_footprint.dart",
+      "flutter_app/test/preview34_binance_footprint_test.dart",
+      ".github/workflows/verify-flutter-range.yml"
+    ],
+    "dependencies": [
+      "P06-01"
+    ],
+    "commits": [],
+    "required": [
+      "Exclude boundary witnesses, preserve tied trade IDs, reject hidden and retired projections, verify both locales and side filters"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "Only admitted prints from one closed interval in original order with exact directional totals",
+    "remaining": "Verify CI and review captures. No DOM or continuous stream claim."
   }
 ]

@@ -296,9 +296,20 @@ final class BinanceTradeFootprint {
   List<BinanceRangeTrade> bandTrades(
       MarketEventAddress address, FootprintLevel band,
       {required int revealedSourceCount}) {
+    return _prints(address, band, revealedSourceCount);
+  }
+
+  /// Full closed interval in admitted trade order, excluding its right witness.
+  List<BinanceRangeTrade> intervalTrades(MarketEventAddress address,
+          {required int revealedSourceCount}) =>
+      _prints(address, null, revealedSourceCount);
+
+  List<BinanceRangeTrade> _prints(MarketEventAddress address,
+      FootprintLevel? band, int revealedSourceCount) {
     final resolved =
         tape.resolve(address, revealedSourceCount: revealedSourceCount);
-    if (resolved == null || !resolved.display.levels.contains(band)) {
+    if (resolved == null ||
+        (band != null && !resolved.display.levels.contains(band))) {
       throw const FormatException('Unverified Footprint source band');
     }
     final interval = resolved.display;
@@ -309,8 +320,9 @@ final class BinanceTradeFootprint {
         ordinal <= interval.lastTradeOrdinal;
         ordinal++) {
       final trade = tape.source[ordinal];
-      if (trade.priceUnits < band.priceFloor ||
-          trade.priceUnits > band.priceCeiling) continue;
+      if (band != null &&
+          (trade.priceUnits < band.priceFloor ||
+              trade.priceUnits > band.priceCeiling)) continue;
       selected.add(trade);
       final quantity =
           BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
@@ -322,10 +334,11 @@ final class BinanceTradeFootprint {
         buyCount++;
       }
     }
-    if (buy != band.buy ||
-        sell != band.sell ||
-        buyCount != band.buyTrades ||
-        sellCount != band.sellTrades) {
+    if (buy != (band?.buy ?? interval.buy) ||
+        sell != (band?.sell ?? interval.sell) ||
+        (band == null
+            ? selected.length != interval.lastTradeOrdinal - interval.firstTradeOrdinal + 1
+            : buyCount != band.buyTrades || sellCount != band.sellTrades)) {
       throw const FormatException('Footprint trade conservation failed');
     }
     return List.unmodifiable(selected);

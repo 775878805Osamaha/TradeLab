@@ -29,3 +29,8 @@ aad482b7 · P06-17 suspend and retry guards plus bilingual SQLite journeys. This
 P06-13/16/17 · add position protection and remaining entry fees to deterministic paper assistant and pre-entry price fences. P06-26 · exercise EP38 schema upgrade. P06-27 · repair offline fixture lock and extend dependency review.
 
 P06-08 · shorten bilingual reset label and assert it fits beside price source.
+
+
+## 2026-12-21 · 67cc9276 and next batch
+
+P06-28 · expose a closed interval through the existing price-band viewer, with original source ordering and side filters. Keep boundary records out of volume and print counts.

@@ -25,3 +25,8 @@ GitHub [8f2feca5 Python job](https://github.com/775878805Osamaha/TradeLab/action
 ## Phase 06 · 2026-12-21 · Recovery checks
 
 [a45520c1 Linux IPC](https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851729/job/156436534658) · 638 anchors, 4170 projections. p50 1.826 ms, p95 2.344 ms, p99 2.413 ms, max 8.203 ms, cold 342.743 ms, worker peak 65956 KiB. Zero indexed ≥1 s.
+
+
+## 2026-12-21 · 67cc9276 and next batch
+
+[67cc9276](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409134/job/156441445424) synthetic Linux IPC · 638 anchors, 4170 independent projections, p50 1.208 ms, p95 1.581 ms, p99 1.768 ms, max 2.181 ms, cold 223.511 ms, worker peak 66268 KiB. Zero indexed ≥1 s. Different runners and unchanged Replay implementation preclude a speedup claim.

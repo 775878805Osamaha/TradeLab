@@ -19,3 +19,8 @@ P06-17 simulated reduction across suspend and explicit retry exercised on Linux 
 ## Phase 06 · 2026-12-21 · Recovery checks
 
 a45520c1 did not qualify because four workflows rejected the old lock digest. New changes await workflow results. Local offline gateway 201/201. SQLite upgrade dry run succeeded.
+
+
+## 2026-12-21 · 67cc9276 and next batch
+
+New evidence for P06-13/16/17/26 and restored gateway qualification. Interval tape in progress on the existing Footprint route.

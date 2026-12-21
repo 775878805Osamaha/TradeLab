@@ -45,3 +45,8 @@ P06-22 · Archived research only. BTCUSDT Spot 3m ends 2025-01-25 19:12 UTC excl
 P06-08 · 84 local Pine catalog routing pairs compared to independently reprojected closes over 96 synthetic bars, with 53-bar prefix parity. Includes multiline MACD catalog parsing. This checks routing and causality, not independent formula parity.
 
 P06-08 · 84 price routes and prefixes passed in CI. The comparison uses an independently reprojected close with the same Pine runtime. P06-26 tested with synthetic badging and mocked CLI only.
+
+
+## 2026-12-21 · 67cc9276 and next batch
+
+P06-01/28 · preview34_chart_screen.dart gates Range, traditional Renko, volume candles, Footprint and TPO. Existing Footprint provides contiguous cumulative delta reset after gaps, fixed-range Volume Profile and price-band drilldown. Interval tape under test. Standalone depth ladder, liquidity history and continuous trade streaming remain unqualified. No depth estimate from trades. P06-13/16/17 · recorded stops and entry fees are available when valuation is incomplete. A bid predating entry no longer sets equity or triggers a protective exit.

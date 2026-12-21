@@ -11,3 +11,8 @@ P06-17 · Require a live confirmation epoch through the transaction. A quote bef
 ## Phase 06 · 2026-12-21 · Recovery checks
 
 Treat mark time before entry as unavailable for valuation and unsafe for stop changes or exits. Keep recorded protection and fees visible without estimating missing quotes. Store the v3 test fixture in test/fixtures only. No production data in it.
+
+
+## 2026-12-21 · 67cc9276 and next batch
+
+Use the current causal tape address and its admission count. Inspect one selected interval, without a new quote API, duplicated trade viewer or reconstructed trades. Verify both directional totals with integer base quantities.

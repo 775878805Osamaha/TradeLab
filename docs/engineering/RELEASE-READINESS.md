@@ -19,3 +19,8 @@ Hold EP39. Bilingual Linux paper recovery covers logical suspension. Require an 
 ## Phase 06 · 2026-12-21 · Recovery checks
 
 The EP38 reference a9a8f9896fac0c9ede634827d9f68942d01e0b95 installed SQLite schema 3 in source. Synthetic fixture contains its DDL with a latched stop and partial receipt. Local SQLite 3.55 applied the two current ALTERs, retained rows and IDs, and rejected an open under halt and a repeated receipt. Verify through Flutter and later on device. ARM64 job 156436534286 reports integrated ID com.tradelab.integratedpreview.ctrader and accounts scope. No installed signature or Android execution evidence.
+
+
+## 2026-12-21 · 67cc9276 and next batch
+
+Flutter Linux job 156441445720 passed migration and restart with synthetic EP38 schema, including exact comparison of all prior row values and nullable trailing fields. Pending Android device install, signature and real migration for non-paper stores.

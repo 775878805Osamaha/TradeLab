@@ -275,6 +275,7 @@ jobs:
           retention-days: 14
       - name: Verify chart style, drawing storage, and cTrader owner entry without building APK
         run: |
+          export TRADELAB_TAPE_RENDER="$RUNNER_TEMP/product-interval-tape"
           export TRADELAB_ACCOUNT_EVIDENCE="$RUNNER_TEMP/product-owner-status"
           export TRADELAB_ACCOUNT_FONT_AR="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
           export TRADELAB_ACCOUNT_FONT_EN="$(fc-match -f '%{file}' 'Roboto:style=Regular')"
@@ -293,6 +294,7 @@ jobs:
           out="$RUNNER_TEMP/product-chart-account"
           mkdir "$out"
           for lang in ar en; do
+            cp "$RUNNER_TEMP/product-interval-tape/tape-$lang.png" "$out/"
             cp "$RUNNER_TEMP/product-quick-chart/chart-appearance-320-$lang.png" "$out/"
             cp "$RUNNER_TEMP/product-quick-drawings/$lang-390-drawings-direct.png" "$out/"
             cp "$RUNNER_TEMP/product-owner-status/TradeLab-OwnerReadiness-$lang-missing-404-Linux.png" "$out/"

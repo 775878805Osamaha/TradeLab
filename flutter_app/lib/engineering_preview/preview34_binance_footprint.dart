@@ -192,15 +192,16 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
   }
 
   void _openBand(
-      FootprintInterval interval, FootprintLevel band, String label) {
+      FootprintInterval interval, FootprintLevel? band, String? label) {
     if (!identical(_selection, interval)) return;
     final tape = _model.tape;
     final address =
         tape.addressAt(_selected, revealedSourceCount: tape.source.length);
     if (address == null || !identical(tape.events[_selected], interval)) return;
     try {
-      final prints = _model.bandTrades(address, band,
-          revealedSourceCount: tape.source.length);
+      final prints = band == null
+          ? _model.intervalTrades(address, revealedSourceCount: tape.source.length)
+          : _model.bandTrades(address, band, revealedSourceCount: tape.source.length);
       final symbol = widget.snapshot.symbol;
       final base = widget.snapshot.assets?.base;
       final quote = widget.snapshot.assets?.quote;
@@ -910,6 +911,15 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                       'Trades #${snapshot.trades[selected.firstTradeOrdinal].id}–${snapshot.trades[selected.lastTradeOrdinal].id} · right witness #${snapshot.trades[selected.boundaryWitnessOrdinal].id}'),
                   key: const Key('preview34-binance-footprint-witness'),
                   style: TextStyle(color: palette.muted, fontSize: 11)),
+              if (selectedAddress != null)
+                PreviewAction(
+                  key: const Key('footprint-interval-prints'),
+                  icon: Icons.receipt_long_outlined,
+                  label: l('شريط صفقات الفترة', 'Interval trade tape'),
+                  size: 48,
+                  showLabel: true,
+                  onPressed: () => _openBand(selected, null, null),
+                ),
             ],
             const SizedBox(height: 6),
             Text(
@@ -957,7 +967,8 @@ class _FootprintBandRoute extends StatefulWidget {
       this.quoteAsset,
       this.inlineExit});
 
-  final String symbol, band;
+  final String symbol;
+  final String? band;
   final int start, end;
   final List<BinanceRangeTrade> trades;
   final VoidCallback? inlineExit;
@@ -1012,7 +1023,9 @@ class _FootprintBandRouteState extends State<_FootprintBandRoute> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           PreviewChromeBar(
-              title: l('صفقات نطاق السعر', 'Price-band trades'),
+              title: widget.band == null
+                  ? l('شريط صفقات الفترة', 'Interval trade tape')
+                  : l('صفقات نطاق السعر', 'Price-band trades'),
               actions: [
                 PreviewAction(
                   key: const Key('preview34-footprint-band-back'),
@@ -1027,7 +1040,9 @@ class _FootprintBandRouteState extends State<_FootprintBandRoute> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('BINANCE:${widget.symbol} · ${widget.band}',
+                  Text(widget.band == null
+                      ? 'BINANCE:${widget.symbol} · UTC'
+                      : 'BINANCE:${widget.symbol} · ${widget.band}',
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
                           color: palette.ink, fontWeight: FontWeight.w700)),

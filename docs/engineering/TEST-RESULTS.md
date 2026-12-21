@@ -111,3 +111,17 @@ aad482b7 · Phase 06 paper 2 and chart research 5 passed. Python discovery 2072 
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851762) success · 1 jobs · 0 skipped steps
 - [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851729) success · 6 jobs · 3 skipped steps
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720) success · 3 jobs · 10 skipped steps
+
+## 67cc92769abdd711afb64817e10ffc28ef9768c1
+
+9/9 workflows, 24/24 jobs. Conditional skips are not passes. Python 2072 passed and 50 skipped, IPC opt-in 27 separately. Linux paper 2 and chart research 5. Local Redis 201/201 separate from gateway CI 197 passed and four skipped. See [test excerpts](evidence/67cc9276-results.txt).
+
+- [Verify Phase 05 EP38 journeys (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404116) success · 3 jobs · 0 skipped steps
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404736) success · 3 jobs · 0 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404156) success · 3 jobs · 0 skipped steps
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131) success · 3 jobs · 0 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409126) success · 1 jobs · 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409135) success · 1 jobs · 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409132) success · 1 jobs · 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409134) success · 6 jobs · 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182) success · 3 jobs · 10 skipped steps

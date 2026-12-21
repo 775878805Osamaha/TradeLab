@@ -17,3 +17,8 @@ Static inventory at aad482b7 of 16 workflows changed in PR #761 found explicit p
 ## Phase 06 · 2026-12-21 · Recovery checks
 
 Extended to 206 distinct versioned coordinates by including 27 extra packages from five successful pip job logs at a45520c1. OSV returned no matching advisories in the added set and PyPI returned no active records there. Added 8 distinct ARM64 binary hashes from Replay and Research evidence. These hashes do not establish native vulnerability or licensing status. [Schema validation](evidence/validation.log). The ws-only root lock change invalidated a separate offline fixture pin. Compared old and new manifests, updated only the expected lock SHA-256, retained the 742-file SDK seal. Local Node 24, isolated Redis 8.0.2 on loopback, no external accounts. [201 passed](evidence/gateway-final.log) including four conditional cases. No change to authorization or production.
+
+
+## 2026-12-21 · 67cc9276 and next batch
+
+All four previously failing gateway jobs recovered. [Read-only job](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409126/job/156441445463) had 197 passes and 4 Redis skips. See earlier independent 201-test run for Redis coverage.
