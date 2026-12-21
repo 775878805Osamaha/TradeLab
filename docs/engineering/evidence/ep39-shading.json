@@ -1,0 +1,43 @@
+{
+  "scope": "Public declarations excluding compiler bridges. Not method bodies or unique provenance.",
+  "pins": {
+    "old.jar": "d49bdd9ac249e09a717d51dfa36a54ff25f09ff90e0fbc309f53879e69cb7889",
+    "next.jar": "86ff5d879d4ac5e827ae3974c90fce1a25e7c2698538af833ed824efbfe4c06e",
+    "3.19.6.jar": "2343df3930e987ff937f0ed58f51d07b5f40b0397f5ae00d30d8ab3af48ec4cc",
+    "3.21.9.jar": "70e3f2b78c3ac41d93dec0433aec4c005b327c502861b8ecec4973a7f80b197d",
+    "4.33.6.jar": "eb6c82249573b12e2029ca0a9c25c6220cd3d243cb030882027b5f8ef8640b8a"
+  },
+  "comparisons": [
+    {
+      "jar": "old.jar",
+      "reference": "3.19.6",
+      "classes": 360,
+      "class_delta": [
+        "CompileTimeConstant.class",
+        "InlineMe.class"
+      ],
+      "member_delta": [
+        "ByteString.class",
+        "InvalidProtocolBufferException.class",
+        "Utf8.class"
+      ],
+      "normalized_api_sha256": "8d0973bc89afdd431880fed08f84e04f2a182a47f27a1ff6345dbe51661e0d57"
+    },
+    {
+      "jar": "old.jar",
+      "reference": "3.21.9",
+      "classes": 360,
+      "class_delta": [],
+      "member_delta": [],
+      "normalized_api_sha256": "8d0973bc89afdd431880fed08f84e04f2a182a47f27a1ff6345dbe51661e0d57"
+    },
+    {
+      "jar": "next.jar",
+      "reference": "4.33.6",
+      "classes": 539,
+      "class_delta": [],
+      "member_delta": [],
+      "normalized_api_sha256": "e7d0b36c9551ad1db0096135fb886b0a1aef797c4ceb4a31868b30997a26e2f3"
+    }
+  ]
+}

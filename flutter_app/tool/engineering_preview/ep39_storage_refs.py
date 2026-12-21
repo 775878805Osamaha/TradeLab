@@ -7,7 +7,7 @@ import sys
 from zipfile import ZipFile
 
 
-def parse(raw):
+def parse(raw, *, omit_bridge=False):
     stream = io.BytesIO(raw)
     def read(size=2):
         data = stream.read(size)
@@ -43,7 +43,7 @@ def parse(raw):
     for kind in ("field", "method"):
         for _ in range(read()):
             access, name, sig = read(), read(), read()
-            if access & 1:
+            if access & 1 and not (omit_bridge and kind == "method" and access & 0x40):
                 members.add((kind, pool[name], pool[sig]))
             for _ in range(read()):
                 read()
