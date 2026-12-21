@@ -3,18 +3,22 @@
     "id": "P06-01",
     "system": "Chart",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
     "files": [
       "flutter_app/lib/data/binance_trade_footprint.dart",
       "flutter_app/lib/engineering_preview/preview34_binance_footprint.dart",
-      "flutter_app/test/preview34_binance_footprint_test.dart"
+      "flutter_app/test/preview34_binance_footprint_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_deep_replay.dart",
+      "flutter_app/test/preview34_deep_replay_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart"
     ],
     "commits": [
       "517cc5274634336c86563ef60aa1c302604f9535"
     ],
     "required": [
-      "Replay fence and persisted multi-pane changes"
+      "Replay fence and persisted multi-pane changes",
+      "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard"
     ],
     "executed": [
       "P06-28 selected interval tape, synthetic only"
@@ -231,16 +235,20 @@
     "id": "P06-12",
     "system": "Deep Replay",
     "priority": 1,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
     "files": [
-      "quant_lab/replay_lab/test_full_context_ipc.py"
+      "quant_lab/replay_lab/test_full_context_ipc.py",
+      "flutter_app/lib/engineering_preview/preview34_deep_replay.dart",
+      "flutter_app/test/preview34_deep_replay_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart"
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
     ],
     "required": [
-      "S20 recovery"
+      "S20 recovery",
+      "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard"
     ],
     "executed": [
       "local full_context_ipc 11/11",

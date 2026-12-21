@@ -1066,7 +1066,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         !widget.active ||
         _saving ||
         _fixture?.script != null ||
-        _replay != null)
+        _deepReplay != null || _fullSynthetic || _replay != null)
       return;
     final stamp = _context;
     final selected = await showPreviewIndicatorLibrary(context, workspace);
@@ -1075,7 +1075,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         !widget.active ||
         _saving ||
         _fixture?.script != null ||
-        _replay != null)
+        _deepReplay != null || _fullSynthetic || _replay != null)
       return;
     final current = _workspace!;
     final updated = mergePreviewIndicatorSelection(
@@ -1106,7 +1106,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _saving ||
         _fixture?.script != null ||
         _replay != null ||
-        _fullSynthetic)
+        _deepReplay != null || _fullSynthetic)
       return;
     final stamp = _context;
     final changed = await showPreviewPanel<Preview34IndicatorChanges>(
@@ -1124,7 +1124,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         !identical(_workspace, workspace) ||
         _fixture?.script != null ||
         _replay != null ||
-        _fullSynthetic)
+        _deepReplay != null || _fullSynthetic)
       return;
     if (changed.height != _studyHeight) {
       setState(() => _studyHeight = changed.height);

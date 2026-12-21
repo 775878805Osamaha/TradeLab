@@ -40,6 +40,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   bool _busy = false, _failed = false, _visible = false, _choosing = false;
 
   bool _retiring = false;
+  bool _initialPending = false;
   bool _saving = false;
   bool _saveFailed = false;
   bool _reopenFailed = false;
@@ -63,6 +64,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   }
 
   void _openInitialClose() {
+    _initialPending = false;
     final close = widget.initialCloseUtcMs;
     final driver = widget.driver;
     if (close == null || driver is! Preview34BoundedDeepReplayDriver) return;
@@ -70,11 +72,16 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     final difference = close - driver.firstOpenUtcMs;
     if (step <= 0 || difference < step || difference % step != 0 ||
         close > driver.sealedThroughMs) return;
+    _initialPending = true;
+    if (!_foreground || _retiring) return;
     final generation = _generation;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !identical(widget.driver, driver) ||
           widget.initialCloseUtcMs != close || _generation != generation || _target != null) return;
-      if (_foreground) unawaited(_seek(close));
+      if (_initialPending && _foreground && !_retiring) {
+        _initialPending = false;
+        unawaited(_seek(close));
+      }
     });
   }
 
@@ -84,19 +91,15 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     if (_foreground == foreground) return;
     setState(() {
       _foreground = foreground;
-      // Ordinary seeks may retire normally. No playback can start while
-      // backgrounded, and foregrounding never restarts it automatically.
       if (!_foreground) {
         if (_playing || _playbackSeek) _manualResume = true;
         _stopPlayback();
       }
     });
-    // A late autoplay frame must not move the last visible cursor. This
-    // uses the same worker retirement as the explicit Pause action and
-    // leaves ordinary user-initiated seeks unchanged.
-    if (!foreground && (_playbackSeek || _saving || _reopening || _comparing)) {
-      _cancel();
-    }
+    // A response crossing suspension cannot publish a cursor, even for
+    // manual seeks. Only an undispatched initial selection may start on resume.
+    if (!foreground && _busy) _cancel();
+    if (foreground && _initialPending) _openInitialClose();
   }
 
   void _stopPlayback() {
@@ -250,7 +253,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           _retiring &&
           stamp + 1 == _generation &&
           identical(driver, widget.driver)) {
-        setState(() => _retiring = false);
+        _finishRetirement();
       }
     }
   }
@@ -286,10 +289,15 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
         if (stamp == _generation) {
           setState(() => _busy = _comparing = false);
         } else if (_retiring && stamp + 1 == _generation) {
-          setState(() => _retiring = false);
+          _finishRetirement();
         }
       }
     }
+  }
+
+  void _finishRetirement() {
+    setState(() => _retiring = false);
+    if (_initialPending) _openInitialClose();
   }
 
   void _cancel() {
@@ -376,15 +384,25 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   @override
   void didUpdateWidget(covariant Preview34DeepReplayPane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.driver, widget.driver)) {
-      _generation++;
+    final replaced = !identical(oldWidget.driver, widget.driver);
+    if (replaced || oldWidget.initialCloseUtcMs != widget.initialCloseUtcMs) {
+      // One worker must drain before reuse. Several updates during retirement
+      // replace only the desired close and preserve the retiring call's stamp.
+      if (replaced) {
+        _generation++;
+        _retiring = false;
+        oldWidget.driver.close();
+      } else if (_busy) {
+        _cancel();
+      } else if (!_retiring) {
+        _generation++;
+      }
       _stopPlayback();
-      oldWidget.driver.close();
       _rows = const [];
       _outcome = null;
       _target = _playbackStop = null;
       _manualResume = false;
-      _retiring = _busy = _failed = _visible = _saving = _saveFailed =
+      _busy = _failed = _visible = _saving = _saveFailed =
           _reopenFailed = _reopening = _comparing = _compareFailed =
               _playbackSeek = false;
       _comparison = null;

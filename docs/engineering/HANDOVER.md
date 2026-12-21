@@ -2,7 +2,7 @@
 
 Phase 06 · Final Product Completion & EP39 Readiness · 2026-12-21 Asia/Aden · integration/ai-quant-lab · [PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761)
 
-Latest product, test and verified source commit 517cc5274634336c86563ef60aa1c302604f9535. Checkpoint HEAD contains documentation and evidence only. Read it first, resolve branch HEAD and check both push and pull_request events before resuming. Product checks complete. The checkpoint's own automatic PR checks must be queried by HEAD.
+Active P06-12 / P06-01 product and tests on this commit. Previous verified and documentation commit f9fee9a406bf6204f18cb3242ebed5f4131b8eb9 passed 5/5 workflows and 12/12 jobs. Check push and PR runs for current HEAD. Verify same-worker close coalescing and late results, then inspect assistant scope. Previous product and test commit 517cc5274634336c86563ef60aa1c302604f9535.  Read it first, resolve branch HEAD and check both push and pull_request events before resuming. Product checks complete. The checkpoint's own automatic PR checks must be queried by HEAD.
 
 ## Results
 

@@ -113,6 +113,89 @@ final class BoundedDriver extends Driver implements Preview34BoundedDeepReplayDr
 }
 
 void main() {
+  Widget report(BoundedDriver driver, int close) => MaterialApp(
+    home: Scaffold(body: Preview34DeepReplayPane(
+      driver: driver, initialCloseUtcMs: close, onExit: () {},
+    )),
+  );
+  int displayed(WidgetTester tester) => tester
+      .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+      .historicalCandles.last.closeUtcMs;
+
+  testWidgets('same driver rewind drains once and admits only the latest close',
+      (tester) async {
+    final driver = BoundedDriver();
+    await tester.pumpWidget(report(driver, stop));
+    await tester.pumpAndSettle();
+    driver.requests.single.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    expect(displayed(tester), stop);
+    await tester.pumpWidget(report(driver, stop - step));
+    await tester.pumpAndSettle();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    expect(driver.requests.last.$1, stop - step);
+    await tester.pumpWidget(report(driver, stop - 2 * step));
+    await tester.pumpWidget(report(driver, stop - 3 * step));
+    expect(driver.requests, hasLength(2));
+    driver.requests.last.$2.complete([bar(stop - step)]);
+    await tester.pumpAndSettle();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    expect(driver.requests.map((r) => r.$1), [stop, stop - step, stop - 3 * step]);
+    driver.requests.last.$2.complete([bar(stop - 3 * step)]);
+    await tester.pumpAndSettle();
+    expect(displayed(tester), stop - 3 * step);
+    expect(driver.closed, 0);
+    await tester.pumpWidget(report(driver, stop + step));
+    await tester.pumpAndSettle();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    expect(driver.requests, hasLength(3));
+  });
+
+  testWidgets('retired series cannot overwrite a newer series completing first',
+      (tester) async {
+    final old = BoundedDriver();
+    final current = BoundedDriver();
+    await tester.pumpWidget(report(old, stop));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(report(current, stop - step));
+    await tester.pumpAndSettle();
+    expect(old.closed, 1);
+    current.requests.single.$2.complete([bar(stop - step)]);
+    await tester.pumpAndSettle();
+    old.requests.single.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    expect(displayed(tester), stop - step);
+    expect(current.closed, 0);
+  });
+
+  testWidgets('resume cannot publish an outstanding manual step',
+      (tester) async {
+    final driver = BoundedDriver();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await tester.pumpWidget(report(driver, stop - step));
+    await tester.pumpAndSettle();
+    driver.requests.single.$2.complete([bar(stop - step)]);
+    await tester.pumpAndSettle();
+    final next = find.byKey(const Key('preview34-deep-replay-next'));
+    await tester.tap(next);
+    await tester.pump();
+    expect(driver.requests.last.$1, stop);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    driver.requests.last.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    expect(displayed(tester), stop - step);
+    expect(driver.requests, hasLength(2));
+    await tester.tap(next);
+    await tester.pump();
+    expect(driver.requests, hasLength(3));
+    driver.requests.last.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    expect(displayed(tester), stop);
+  });
+
   testWidgets('report Replay selects one exact close and rejects future frames',
       (tester) async {
     final driver = BoundedDriver();

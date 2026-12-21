@@ -37,3 +37,8 @@ GitHub [8f2feca5 Python job](https://github.com/775878805Osamaha/TradeLab/action
 [517cc527 Linux synthetic IPC](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934200/job/156446210975) · 638/638 anchors, 4170/4170 projections, p50 1.270 ms, p95 1.659 ms, p99 1.841 ms, maximum 2.351 ms, cold 229.688 ms, worker peak 66244 KiB. No indexed request ≥1 s.
 
 [Five reports](evidence/linux-ipc-runs.json) · ubuntu-26.04 image 20261214.36.1, CPython 3.12.16, TRADELAB_TEST_FULL_SYNTHETIC_IPC=1. Unchanged quant_lab sources and fixture. p99 series 2.389, 2.403, 2.413, 1.768, 1.841 ms. The nearest repeat differs by 0.014 ms. Exact value not reproduced. No controlled CPU affinity, hardware identity or device interaction timing.
+
+
+## Phase 06 · 2026-12-21
+
+No IPC worker or fixture changes. Compare CI on current HEAD before drawing conclusions.

@@ -39,3 +39,8 @@ P06-28 · expose a closed interval through the existing price-band viewer, with 
 ## 2026-12-21 · 517cc527
 
 517cc527 · integrated interval tape filter and disclosure boundary in Footprint. No new dependencies, permissions, live sockets or engines.
+
+
+## Phase 06 · 2026-12-21
+
+Drain replaced selections before worker reuse. Clear invalid restored targets, coalesce updates and ignore late completions.

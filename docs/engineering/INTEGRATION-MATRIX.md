@@ -55,3 +55,8 @@ P06-01/28 · preview34_chart_screen.dart gates Range, traditional Renko, volume 
 ## 2026-12-21 · 517cc527
 
 P06-28 · model and route connected, bilingual interaction and witness exclusion verified. No continuous order book or live tape qualification. Verify real device latency and source reconciliation independently.
+
+
+## Phase 06 · 2026-12-21
+
+P06-01/12 pending CI · invalidate restored frames on close changes, cancel manual requests on suspension and disallow indicator edits across deep replay entry.
