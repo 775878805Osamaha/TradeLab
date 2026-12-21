@@ -2,10 +2,10 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-21
 
-P06-27 and P06-29 · previous green engineering and documentation revision c4e28fe33c79e29acbab4fc4ce826a6d419afde6. Prior app UI 602932ee, test correction 5a65984f. This commit includes app, test and documentation changes. Obtain its SHA from the current HANDOVER history and verify the PR and push runs at that exact revision. No release SHA approved.
+Latest product, tests and verified source **7ada313d01da8c349fa94911566163d56c831308**. This documentation-only checkpoint records the final Actions outcomes. Use Git history of HANDOVER.md for its exact documentation SHA. Pre-build status **HOLD**. No APK approved, built or published.
 
-The isolated Tink graph passed resolution only. Do not copy its lock to the product. First check generated notice staging, private inert rehearsal and six depth tests. Then verify cross-version secure storage reads with disposable non-user Android data and check the actual shaded protobuf revision before promoting any change. Current notice totals 37 conditional, one manifest-only and four holds. See [distribution](evidence/EP39-DISTRIBUTION.md) and [private path](evidence/EP39-PRIVATE-GATE.md). Samsung checks remain [pending](evidence/EP39-SAMSUNG.md).
+P06-27 · start by matching the embedded protobuf revision of Tink 1.9.0 to upstream build evidence. Review [screen](evidence/protobuf-screen.json) before attempting replacement. Validate old encrypted storage reads using disposable Android data. The isolated 1.24.0 graph resolved online and offline but must not be promoted by resolution alone. The approved product lock is unchanged. [42-component register](evidence/ep39-42.csv) has 37 conditional, one metadata-only and four holds. See [distribution](evidence/EP39-DISTRIBUTION.md), [private gate](evidence/EP39-PRIVATE-GATE.md) and [15 pending checks](evidence/EP39-SAMSUNG.md).
 
-Continue mobile depth recovery under network changes, Hyperliquid transport and workspace restoration. Binance observations cover short public windows only. Previous verified Replay and VectorBT counts remain scoped historical references.
+P06-29 · next verify mobile connectivity loss and resumption, then sustained Hyperliquid. Keep mobile partial ladders separate from observed Python diff-depth and historical Replay. Continue chart workspace persistence and assistant evidence freshness per TASKS.json. Historical reference counts do not constitute new phone tests.
 
 Read [results](TEST-RESULTS.md), [evidence](EVIDENCE-INDEX.md) and [release gate](RELEASE-READINESS.md). Keep AHV10 BLOCKED_SOURCE_MISSING, cTrader accounts only, no holdout, deployment, paid inference or live trading. No APK without separate approval.

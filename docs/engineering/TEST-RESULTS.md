@@ -415,3 +415,16 @@ c4e28fe3 · five successful workflow conclusions. Skipped steps and skipped test
 Isolated online and offline receipt SHA256 dedf8e8bc0fdb313a253a9ece5263e80a1bb034666d686eff9bfbff29d4ff904. Compared 52 Maven coordinates plus six projects. All 48 file hashes match the experimental manifest. Only Tink, Gson and Error Prone annotations changed. Product profile verified separately including 13/13 artifact hashes, native records and 119 scoped advisory rows.
 
 Local follow-up · 19 Python tests passed, zero skipped. Reproduced identical notice package twice and matched all 42 entries with check_ep39_notices.py. New DOM expiry and generated staging checks require fresh Actions results.
+
+## 7ada313d · source verification
+
+Final product 7ada313d · eight workflows and 21 job conclusions successful. 13 skipped workflow steps excluded from coverage. Job counts are not test totals. The first profile attempt failed on HTTP 429 fetching kotlin-gradle-plugins-bom 2.2.20. The failed job was retried on unchanged source. [Retry](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536454/job/157024677786) succeeded. Six Flutter depth cases passed including duplicate expiry and Arabic and English reconnect. Inert rehearsal verified 155 records, 42 binaries, four tests and five rejection scenarios.
+
+- [EP39 private delivery rehearsal (inert only)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872528652) success
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872528486) success
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872528541) success
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536528) success
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536331) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536326) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536454) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536311) success

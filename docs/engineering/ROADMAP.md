@@ -57,3 +57,7 @@ P06-27 resolve candidate graph, storage migration and notice exceptions. P06-29 
 ## EP39 · third-party terms and freshness
 
 P06-27 next qualify storage migration independently of dependency resolution. P06-29 next verify freshness on connectivity loss and resume in the mobile app.
+
+## 7ada313d · source verification
+
+Continue P06-27 from shaded provenance and storage migration. P06-29 needs mobile transport acceptance.

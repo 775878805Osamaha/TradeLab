@@ -125,3 +125,7 @@ Both generated archives match the EP38 public import anchor projections. The dig
 ## EP39 · third-party terms and freshness
 
 Verified Kotlin 2.4.20 JVM and shared source origins and four third-party license texts. Verified two internal coroutine 1.8.1 version markers and upstream attribution. Lifecycle-common-java8 2.7.0 source and binary both contain only a version manifest. No blanket distribution authorization.
+
+## 7ada313d · source verification
+
+Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile.

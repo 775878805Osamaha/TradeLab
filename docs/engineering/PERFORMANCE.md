@@ -143,3 +143,7 @@ Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availabil
 ## EP39 · third-party terms and freshness
 
 Binance public partial depth 20+20 observations on c4e28fe3. Hyperliquid two observations only. The 4 s silence limit and 30 s stability interval are policy values, not measurements. No device performance inferred.
+
+## 7ada313d · source verification
+
+CI completion records source validation only. No new phone timing or memory result.

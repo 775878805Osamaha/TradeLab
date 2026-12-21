@@ -145,3 +145,7 @@ Added isolated Gradle candidate check, BTCUSDT diff-depth observation with recon
 ## EP39 · third-party terms and freshness
 
 Added the Kotlin source attribution map, JVM dependency texts, generated asset pin and reconciliation checks. Extended chart depth expiry and controlled reconnect coverage.
+
+## 7ada313d · source verification
+
+Archived 7ada313d verification and inert receipt with explicit retry and skipped-step accounting.

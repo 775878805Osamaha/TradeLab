@@ -97,3 +97,7 @@ Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 f
 ## EP39 · third-party terms and freshness
 
 Keep Kotlin-derived UnsignedLongs attribution separate from Guava dependency selection. Keep isolated Tink 1.24.0 out of the approved product even though all expected graph and file checks passed.
+
+## 7ada313d · source verification
+
+Accept 7ada313d as a source checkpoint only. Keep the private build inactive.

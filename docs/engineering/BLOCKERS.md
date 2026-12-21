@@ -84,3 +84,7 @@ Do not ship the unresolved shaded runtime. A replacement must retain existing da
 ## EP39 · third-party terms and freshness
 
 Supersedes eight earlier notice holds. Four remain explicit for the reviewed profile, JSR305 mixed terms, Tink shaded provenance and both Flutter engine inputs. Check notice retention in the staged inputs and keep all conditional linkage checks. Replacement profile requires its own notice review and secure storage migration evidence.
+
+## 7ada313d · source verification
+
+Maven Central HTTP 429 recovered on the same source. No mirror, weaker lock or dependency substitution used. Distribution holds remain open.

@@ -141,3 +141,7 @@ Profile hashes reproduced after verified SDK download. 47 source archives checke
 ## EP39 · third-party terms and freshness
 
 The notice candidate SHA256 is 6fcc79a09b8d40eb0ef5de6f4a959f8c1d2775b41d32bb08949b27b8764baa0b. New preflight reconciles the embedded register and 155 records against binary identities and source SBOM. Staging uses exclusive creation only. Keep unresolved shaded protobuf applicability separate from direct advisory checks.
+
+## 7ada313d · source verification
+
+Pinned asset passed inventory reconciliation and the disposable Android host stage. No APK inspected. No signing permission or key change.

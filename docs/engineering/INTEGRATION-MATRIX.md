@@ -193,3 +193,7 @@ DOM · [Arabic](evidence/5a65984f-depth-ar.png) and [English](evidence/5a65984f-
 ## EP39 · third-party terms and freshness
 
 DOM · a dedicated silence deadline closes the stream without waiting for the next chart-context poll. Duplicate IDs cannot extend freshness, revive a retired ladder or replenish retries. A stable run of accepted frames can restore automatic retries after 30 seconds. Mobile transport remains unverified on Samsung.
+
+## 7ada313d · source verification
+
+Six Linux Flutter depth checks passed. No mobile network, lifecycle endurance or Samsung acceptance inferred.

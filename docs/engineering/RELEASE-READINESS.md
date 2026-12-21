@@ -130,3 +130,7 @@ PRE-BUILD BLOCKED · eight attribution holds, final packaging and recipient conf
 **POST-BUILD ACCEPTANCE** · [15 Samsung checks](evidence/EP39-SAMSUNG.md) not run. Verify actual package, signer, version 592001 above 582001, retained notices, archive and in-place state before acceptance.
 
 **FEATURE COMPLETION** · Chart workspaces, market coverage, AI and other product systems continue separately. Isolated cTrader and AHV10 are not build gates.
+
+## 7ada313d · source verification
+
+**PRE-BUILD BLOCKERS** · HOLD unchanged. Successful generated source, inert delivery and isolated graph checks do not clear the four distribution holds, native linkage, toolchain and private recovery requirements. **POST-BUILD ACCEPTANCE** · 0/15 executed. **FEATURE COMPLETION** · ongoing independently.
