@@ -59,3 +59,8 @@ P06-01/12 · bilingual scrub functional checks passed. Recheck PNG text before a
 ## Phase 06 · 2026-12-21
 
 95a47248 · isolated font fixture and private preflight pass. Both chart images readable and checked. Remaining source, timeframe and drawing recovery combinations stay partial.
+
+
+## Phase 06 · 2026-12-21
+
+P06-12 / P06-01 and P06-06 · pending worker, cancellation, close and drawing restoration checks in CI.

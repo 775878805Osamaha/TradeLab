@@ -66,3 +66,8 @@ Pinned 38 direct action uses across verify-phase06, verify-flutter-range and qua
 ## Phase 06 · 2026-12-21
 
 95a47248 · no dependency changes. Test fonts isolated. Capture provenance identifies the PR merge checkout and source separately. OSV and license scope unchanged.
+
+
+## Phase 06 · 2026-12-21
+
+Replay changes introduce no package, authority or remote call. Reject mismatched market and frame timestamps.

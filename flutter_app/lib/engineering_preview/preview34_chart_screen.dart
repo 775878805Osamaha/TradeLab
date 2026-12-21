@@ -311,6 +311,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       });
     }
     if (oldWidget.active && !widget.active) {
+      _captureReplayBoundary();
+      if (_resumeClose != null) _fixture = null;
       _marketSelectionEpoch++;
       _context++;
       _api.cancel();
@@ -433,6 +435,23 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     return preview != null && preview < requested ? preview : requested;
   }
 
+  // Carry a UTC close, never an ordinal, through overlapping market loads.
+  int? _resumeClose;
+  bool _resumePriceOnly = false;
+  bool _noReplayBar = false;
+
+  void _captureReplayBoundary() {
+    final lane = _replay;
+    final fixture = _fixture;
+    if (lane == null || fixture == null || fixture.script != null || _fullSynthetic) return;
+    final requested = _visibleReplayLimit(lane);
+    final rendered = lane.frame?.cursor ?? requested;
+    final limit = requested < rendered ? requested : rendered;
+    _resumeClose = limit > 0 && limit <= fixture.candles.length
+        ? fixture.candles[limit - 1].closeUtcMs : -1;
+    _resumePriceOnly = _replayPriceOnly;
+  }
+
   void _discardReplay() {
     _stopPlaying();
     _replay?.dispose();
@@ -488,11 +507,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   Future<void> _market({TradeSymbol? requested, String? selectedInterval,
       bool restoreInterval = false, bool rememberInterval = false}) async {
+    _captureReplayBoundary();
+    _noReplayBar = false;
     final stamp = ++_context;
     _api.cancel();
     final symbol = requested ?? _symbol;
     final store = symbol.source == TradeSource.binance ? _intervalMemory : null;
-    final readInterval = restoreInterval && selectedInterval == null &&
+    final readInterval = _resumeClose == null && restoreInterval && selectedInterval == null &&
         store != null && _replay == null && _privatePreview == null &&
         _fixture?.script == null && _deepReplay == null && !_fullSynthetic;
     final fallback = selectedInterval ?? (readInterval ? '5m' : _interval);
@@ -545,6 +566,34 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                   preview34LoadMarket(symbol, interval, _api),
             );
       if (!_current(stamp)) return;
+      final cutoff = _resumeClose;
+      if (cutoff != null) {
+        final venue = canLoadBinanceHistory ? 'BINANCE' : 'CTRADER';
+        final minutes = _intervalsFor(symbol)[interval];
+        final frame = interval == '1D' || interval == '1W' ? interval : '$minutes';
+        if (fixture.symbol != '$venue:${symbol.code}' ||
+            (fixture.timeframe != frame && fixture.timeframe != interval) ||
+            fixture.script != null || fixture.feeds.isNotEmpty) {
+          throw const FormatException('Replay market mismatch');
+        }
+        final count = fixture.candles.takeWhile((row) =>
+            row.confirmed && row.closeUtcMs <= cutoff).length;
+        setState(() {
+          _loading = false;
+          _noReplayBar = true;
+          if (count > 0) {
+            _fixture = fixture;
+            _enterReplay(priceOnly: _resumePriceOnly, start: count);
+            if (_replay == null) {
+              _fixture = null;
+            } else {
+              _resumeClose = null;
+              _noReplayBar = false;
+            }
+          }
+        });
+        return;
+      }
       setState(() {
         _fixture = fixture;
         _loading = false;
@@ -1430,6 +1479,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         symbol: fixture.symbol,
         timeframe: fixture.timeframe,
         length: fixture.candles.length,
+        closeAt: (cursor) => fixture.candles[cursor - 1].closeUtcMs,
         openWorker: () async {
           if (priceRoute) return priceSource;
           // A fixture can have an enabled script before the native
@@ -2031,6 +2081,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   };
 
   Future<void> _priceInputSettings() async {
+    final stamp = _context;
+    final lane = _replay;
     final kind = _priceStyle;
     if (!ChartSeriesRenderer.allowsPriceInput(kind)) return;
     final input = await showPreviewPanel<ChartPriceInput>(
@@ -2049,12 +2101,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       )),
       fitContent: true,
     );
-    if (mounted && widget.active && _priceStyle == kind && input != null) {
+    if (_current(stamp) && identical(lane, _replay) && _priceStyle == kind && input != null) {
       setState(() => _priceInputs[kind] = input);
     }
   }
 
   Future<void> _baselineSettings() async {
+    final stamp = _context;
+    final lane = _replay;
     var level = (_baselineLevel * 100).round();
     final result = await showPreviewPanel<int>(
       context,
@@ -2082,7 +2136,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       )),
       fitContent: true,
     );
-    if (mounted && widget.active && _priceStyle == ChartKind.baseline &&
+    if (_current(stamp) && identical(lane, _replay) && _priceStyle == ChartKind.baseline &&
         result != null) setState(() => _baselineLevel = result / 100);
   }
 
@@ -3491,6 +3545,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   Widget _plot() {
+    if (_noReplayBar && _resumeClose != null) {
+      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(previewLabel(context, 'لا تتوفر شمعة مغلقة قبل حد الإعادة.',
+            'No closed candle available at the Replay cutoff.'), textAlign: TextAlign.center),
+        TextButton(key: const Key('preview34-return-to-market'),
+          onPressed: () {
+            _resumeClose = null;
+            unawaited(_market());
+          },
+          child: Text(previewLabel(context, 'إنهاء الإعادة وعرض السوق', 'Exit Replay and show market'))),
+      ]));
+    }
     final fixture = _fixture;
     if (_marketIssue case final issue?) {
       final unavailableCTrader = issue == _PreviewMarketIssue.ctraderDisabled;
@@ -3901,13 +3967,21 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         ),
         if (lane.busy || lane.failed)
           PreviewAction(
+            key: const Key('preview34-replay-cancel-retry'),
             label: lane.busy
                 ? l('إلغاء الانتقال', 'Cancel seek')
                 : l('إعادة المحاولة', 'Retry'),
             icon: lane.busy ? Icons.stop_circle_outlined : Icons.refresh,
             onPressed: () {
+              if (!stillActive()) return;
               setState(_stopPlaying);
               if (lane.busy) {
+                final limit = _visibleReplayLimit(lane);
+                if (limit > 0 && (lane.frame == null || limit < lane.frame!.cursor)) {
+                  // Cancelling a rewind must not resurrect the old future frame.
+                  _enterReplay(priceOnly: true, start: limit);
+                  return;
+                }
                 lane.cancel();
               } else {
                 lane.retry();

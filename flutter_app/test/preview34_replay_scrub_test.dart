@@ -92,8 +92,10 @@ void main() {
       old.onChangeEnd!(2);
       await tester.pumpAndSettle();
       expect(plot().fullWitnessLabel, contains('ETHUSDT'));
-      expect(plot().playback, isNull);
-      expect(timeline, findsNothing);
+      // Symbol changes preserve the last closed instant, never the old lane.
+      expect(plot().playback?.cursor, limit);
+      expect(plot().playback!.frame['time_close'], plot().supplied[limit-1].closeUtcMs);
+      expect(timeline, findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

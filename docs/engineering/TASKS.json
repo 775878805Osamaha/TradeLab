@@ -16,7 +16,9 @@
       "flutter_app/test/preview34_indicator_studies_test.dart",
       "flutter_app/test/preview34_chart_journey_test.dart",
       ".github/workflows/verify-flutter-range.yml",
-      "flutter_app/test/preview34_replay_scrub_test.dart"
+      "flutter_app/test/preview34_replay_scrub_test.dart",
+      "flutter_app/lib/pine_runtime/pine_replay_playback.dart",
+      "flutter_app/test/pine_drawing_batch_visibility_test.dart"
     ],
     "commits": [
       "517cc5274634336c86563ef60aa1c302604f9535",
@@ -30,7 +32,8 @@
       "Replay fence and persisted multi-pane changes",
       "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard",
       "Remount scoped study divider and reject invalid heights, clear RSI on rewind",
-      "Pre-release drag candle limit, forward drag ceiling, stale slider callbacks, symbol change in both locales"
+      "Pre-release drag candle limit, forward drag ceiling, stale slider callbacks, symbol change in both locales",
+      "Hold worker at 5m position 60, map 15m to 20, reject wrong close, hide a partially anchored rectangle and restore identical endpoints"
     ],
     "executed": [
       "P06-28 selected interval tape, synthetic only",
@@ -129,10 +132,13 @@
     "priority": 2,
     "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "flutter_app/test/pine_drawing_batch_visibility_test.dart"
+    ],
     "commits": [],
     "required": [
-      "touch constraints"
+      "touch constraints",
+      "Hold worker at 5m position 60, map 15m to 20, reject wrong close, hide a partially anchored rectangle and restore identical endpoints"
     ],
     "executed": [],
     "evidence": [
@@ -266,7 +272,9 @@
       "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
       "flutter_app/test/preview34_chart_journey_test.dart",
       ".github/workflows/verify-flutter-range.yml",
-      "flutter_app/test/preview34_replay_scrub_test.dart"
+      "flutter_app/test/preview34_replay_scrub_test.dart",
+      "flutter_app/lib/pine_runtime/pine_replay_playback.dart",
+      "flutter_app/test/pine_drawing_batch_visibility_test.dart"
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
@@ -278,7 +286,8 @@
     "required": [
       "S20 recovery",
       "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard",
-      "Pre-release drag candle limit, forward drag ceiling, stale slider callbacks, symbol change in both locales"
+      "Pre-release drag candle limit, forward drag ceiling, stale slider callbacks, symbol change in both locales",
+      "Hold worker at 5m position 60, map 15m to 20, reject wrong close, hide a partially anchored rectangle and restore identical endpoints"
     ],
     "executed": [
       "local full_context_ipc 11/11",
@@ -613,25 +622,18 @@
     "id": "P06-AHV10",
     "system": "AHV10",
     "priority": 1,
-    "status": "TESTING",
+    "status": "BLOCKED",
     "dependencies": [
       "Original Pine"
     ],
-    "files": [
-      "flutter_app/test/paper_desk_position_ops_test.dart",
-      "flutter_app/test/fixtures/ep38_paper_v3.json"
-    ],
-    "commits": [
-      "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a"
-    ],
+    "files": [],
+    "commits": [],
     "required": [
-      "SHA-256 match",
-      "Upgrade schema 3 to 4 and reopen offline twice retaining all stored rows and halt"
+      "Original Pine SHA-256 c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7"
     ],
     "executed": [],
     "evidence": [
-      "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288"
+      "BLOCKERS.md"
     ],
     "acceptance": "Exact source before 3m study",
     "remaining": "BLOCKED_SOURCE_MISSING"

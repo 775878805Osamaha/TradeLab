@@ -133,6 +133,20 @@ void main() {
           overlay().lines as List<PineWitnessTrend>;
       final originals = lines().toList();
       expect(originals, hasLength(3));
+      final first = originals.first;
+      final anchor = series.indexWhere((c) => c.openUtcMs == first.first.openUtcMs);
+      expect(anchor, greaterThanOrEqualTo(0));
+      expect(first.last.openUtcMs, greaterThan(first.first.openUtcMs));
+      cursor.value = anchor + 1;
+      await t.pumpAndSettle();
+      await tools();
+      expect(key('drawing-open-objects'), findsNothing);
+      expect(await t.binding.handlePopRoute(), isTrue);
+      await t.pumpAndSettle();
+      cursor.value = 130;
+      await t.pumpAndSettle();
+      expect(lines().map((d) => (d.first, d.last)),
+          originals.map((d) => (d.first, d.last)));
       final viewport = painter().viewport;
       await manager();
       final batch = key('drawing-object-open-batch');

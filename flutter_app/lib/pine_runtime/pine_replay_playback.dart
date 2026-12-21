@@ -21,6 +21,7 @@ final class PineReplayPlaybackBinding {
     required this.timeframe,
     required this.length,
     required this.openWorker,
+    this.closeAt,
   }) {
     if (length < 1 || length > 100000) throw RangeError.value(length);
     if (symbol.trim().isEmpty || timeframe.trim().isEmpty) {
@@ -31,6 +32,7 @@ final class PineReplayPlaybackBinding {
   }
 
   final String symbol, timeframe;
+  final int Function(int cursor)? closeAt;
   final int length;
   final Future<PineReplayPlaybackWorker> Function() openWorker;
 }
@@ -256,6 +258,11 @@ final class PineReplayPlayback {
             );
           }
           if (_closed || revision != _revision || _pending != null) continue;
+          final closeAt = binding.closeAt;
+          if (frame.cursor != target || (target > 0 && closeAt != null &&
+              frame.frame['time_close'] != closeAt(target))) {
+            throw const PineReplayPlaybackFailure(PineReplayFailureStage.validateFrame);
+          }
           _frame = frame;
           _failureStage = null;
           _failedTarget = null;

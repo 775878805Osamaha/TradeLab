@@ -161,6 +161,7 @@ final class _DelayingPrivateSession implements Preview34PineSession {
 final class _FailingReplaySession implements Preview34PineSession {
   final opening = Completer<PineReplayPlaybackWorker>();
   int opens = 0;
+  PineReplayPlaybackWorker? replacement;
   @override
   Future<PineWorkspaceSnapshot> load() async => PineWorkspaceSnapshot([
     PineWorkspaceScript(
@@ -181,6 +182,7 @@ final class _FailingReplaySession implements Preview34PineSession {
   Future<PineReplayPlaybackWorker> openReplay(PreviewFixture fixture,
       PineWorkspaceSnapshot value) {
     opens++;
+    if (opens > 1 && replacement != null) return Future.value(replacement!);
     return opening.future;
   }
   @override
@@ -189,7 +191,111 @@ final class _FailingReplaySession implements Preview34PineSession {
   Future<void> close() async {}
 }
 
+final class _HeldSeek implements PineReplayPlaybackWorker {
+  final result = Completer<Map<String, Object?>>();
+  int? requested;
+  bool disposed = false;
+
+  @override
+  Future<Map<String, Object?>> seek(int cursor) {
+    requested = cursor;
+    return result.future;
+  }
+
+  void release(int close) {
+    final cursor = requested!;
+    result.complete({
+      'ok': true, 'cursor': cursor, 'length': 256,
+      'frame': <String,Object?>{'cursor': cursor, 'time_close': close},
+      'drawings': <String,Object?>{},
+    });
+  }
+
+  @override
+  Future<void> dispose() async { disposed = true; }
+}
+
 void main() {
+  for (final action in ['interval', 'symbol', 'cancel', 'wrong-close']) {
+    testWidgets('pending Pine seek retires safely on $action', (tester) async {
+    final session = _FailingReplaySession();
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body:
+      Preview34ChartScreen(
+        active: true,
+        symbols: symbols,
+        onAccount: () {},
+        onImmersive: (_) {},
+        openPine: () async => session,
+        loadMarket: (symbol, interval) async => syntheticChartFixture(symbol, interval, count: 256),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    // The library opens the local Pine runtime on demand.
+    await tester.tap(find.byKey(const Key('preview34-pine')));
+    await tester.pumpAndSettle();
+    expect(find.text('EMA witness'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-replay')));
+    await tester.pump();
+    expect(session.opens, 1);
+    PineWorkspaceChart chart() =>
+        tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+
+      final prior = _HeldSeek();
+      final newer = _HeldSeek();
+      session.replacement = newer;
+      session.opening.complete(prior);
+      await tester.pump();
+      await tester.pump();
+      expect(prior.requested, 60);
+      const close = 1700000000000 + 60 * 300000;
+      if (action == 'wrong-close') {
+        prior.release(close + 300000);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('preview34-replay-failure')), findsOneWidget);
+        expect(chart().playback, isNull);
+        expect(chart().historicalCandles, hasLength(60));
+        return;
+      }
+      if (action == 'cancel') {
+        await tester.tap(find.byKey(const Key('preview34-replay-cancel-retry')));
+      } else if (action == 'interval') {
+        await tester.tap(find.byKey(const Key('preview34-interval')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 800));
+        final choice = find.byKey(const Key('preview34-interval-option-15m'));
+        await tester.ensureVisible(choice);
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.tap(choice);
+      } else {
+        symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
+      }
+      for (var i=0; i<8; i++) {
+        await tester.pump(const Duration(milliseconds: 120));
+      }
+      expect(prior.disposed, isTrue);
+      final expected = action == 'interval' ? 20 : 60;
+      if (action != 'cancel') {
+        expect(newer.requested, expected);
+        expect(chart().historicalCandles, hasLength(expected));
+        newer.release(close);
+      }
+      await tester.pumpAndSettle();
+      final accepted = chart().playback!;
+      expect(accepted.cursor, expected);
+      expect(accepted.frame['time_close'], close);
+      prior.release(close);
+      await tester.pumpAndSettle();
+      expect(chart().playback, same(accepted));
+      expect(chart().fullWitnessLabel, contains(action == 'symbol' ? 'ETHUSDT' : 'BTCUSDT'));
+      expect(find.byKey(const Key('preview34-replay-failure')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
 
   testWidgets('Arabic paper audit keeps negative signs and percent with values',
       (tester) async {

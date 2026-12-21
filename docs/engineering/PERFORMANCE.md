@@ -72,3 +72,8 @@ No IPC worker or fixture changes. Compare CI on current HEAD before drawing conc
 ## Phase 06 · 2026-12-21
 
 95a47248 · job 156762499247, same Linux image and Python version. IPC p50 1.003 ms, p95 1.269 ms, p99 1.322 ms, cold 173.267 ms, 66048 KiB, zero ≥1s. Seven samples including both 632397af events span 1.322–2.439 ms. The source worker is unchanged. CPU identity and contention are uncontrolled. No causal speedup claim.
+
+
+## Phase 06 · 2026-12-21
+
+bf033203 Linux IPC p50 1.797 ms, p95 2.302 ms, p99 2.368 ms, cold 345.048 ms, peak 66156 KiB. Cross-market lookup scans the closed prefix once per switch.

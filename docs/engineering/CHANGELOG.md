@@ -74,3 +74,8 @@ Drain replaced selections before worker reuse. Clear invalid restored targets, c
 ## Phase 06 · 2026-12-21
 
 95a47248 · independent Replay capture test and shared candle fixture. Documentation checkpoint records final evidence, previously failed checks and next recovery scenario.
+
+
+## Phase 06 · 2026-12-21
+
+Replay cross-market UTC fence, late frame identity, seek cancellation, presentation dialog retirement and future drawing test. AHV10 ledger corrected from unrelated paper upgrade entries.

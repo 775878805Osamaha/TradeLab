@@ -54,3 +54,8 @@ Pre-build · review native, Gradle and optional component exposure, confirm EP39
 ## Phase 06 · 2026-12-21
 
 95a47248 · two bilingual Linux chart fixtures passed. EP39 remains blocked at pre-build. No APK authorization requested or used.
+
+
+## Phase 06 · 2026-12-21
+
+Block only on target source, payload and update integrity. Advanced depth, research-only engines, AHV10, paid inference and cTrader authorization can stay unavailable for a private preview. Actual installed signer and data upgrade checks follow approval.

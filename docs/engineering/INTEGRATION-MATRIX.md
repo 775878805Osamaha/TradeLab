@@ -90,3 +90,40 @@ P06-13 · 084bff1e both routes passed with the history scope heading. P06-12/01 
 ## Phase 06 · 2026-12-21
 
 95a47248 · Linux synthetic ar/dark and en/light chart, 390×840 viewport. Captured during touch at 32/256, before release. Verified touch limit, release and retired callback isolation. Device gesture performance and process restoration open.
+
+
+## Phase 06 · 2026-12-21
+
+System closure at bf033203. PARTIAL includes incomplete evidence. Android is blocked pending authorized device testing. Release column records remaining checks, only BLOCKED demands pre-build resolution here. P06-26 device checks remain post-build. P06-28 applies only to closed synthetic trades.
+
+|System|Engine|UI|Integration|Security|Functional|Visual|Performance|Android|Release|Acceptance check|
+|---|---|---|---|---|---|---|---|---|---|---|
+|P06-01 Chart|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Keep 60×5m at 20×15m and zero future plots|
+|P06-02 Watchlist|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Reject expired quotes on both locales after restart|
+|P06-03 Markets|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|One reconnect with zero duplicate bars|
+|P06-04 Scanner|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Reject one stale and one incomplete scan|
+|P06-05 Symbol details|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Retire in-flight quote on symbol change|
+|P06-06 Drawing toolbar|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Hide partial anchors and restore both endpoints|
+|P06-07 Object tree|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Restore exact ordered IDs after restart|
+|P06-08 Indicator library|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Restore parameters for 17 supported studies|
+|P06-09 Pine editor|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Roundtrip v5 and v6 source and errors|
+|P06-10 Strategy tester|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Verify fees and fills against saved receipts|
+|P06-11 Deep backtest|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Cancel and restart with identical final ledger|
+|P06-12 Deep Replay|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Reject late, wrong-close and cancelled frames|
+|P06-13 Assistant|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Scope symbol and timeframe, reject late tools|
+|P06-14 Quant Lab|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Run, cancel, reopen and compare paired receipts|
+|P06-15 Agent desk|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Require ten distinct roles and preserve veto|
+|P06-16 Portfolio|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Reconcile positions after partial close|
+|P06-17 Paper|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Preserve SQLite journal on restart|
+|P06-18 Risk|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Persist halt and daily threshold over restart|
+|P06-19 Analytics|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Export and reopen with matching metrics|
+|P06-20 History manager|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Resume import with zero repeated candles|
+|P06-21 Engine comparison|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Preserve 896 comparisons and display gap causes|
+|P06-22 Regimes|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Reject estimates after cutoff|
+|P06-23 Model manager|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Bound all seven provider paths without inference|
+|P06-24 On-chain|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Reject missing, expired and inconsistent provenance|
+|P06-25 cTrader|PARTIAL|PARTIAL|BLOCKED|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Read-only callback and in-app symbol load|
+|P06-26 EP39 update preflight|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|BLOCKED|Require installed ID, signer and version comparison|
+|P06-27 Dependency audit|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|BLOCKED|Resolve packaged dependency and notice list|
+|P06-28 Footprint interval trade tape|VERIFIED|VERIFIED|VERIFIED|PARTIAL|PARTIAL|PARTIAL|PARTIAL|BLOCKED|PARTIAL|Preserve closed-print sequence and volume totals|
+|AHV10|BLOCKED|BLOCKED|BLOCKED|BLOCKED|BLOCKED|BLOCKED|BLOCKED|BLOCKED|PARTIAL|Exact original hash before study|
