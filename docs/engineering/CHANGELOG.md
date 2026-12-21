@@ -133,3 +133,7 @@ Collect exact source notices, embedded JAR identities and public depth timing.
 ## e357e929 · source evidence and private rehearsal
 
 Pin profile tool downloads, rehearse protected delivery with temporary credentials only, add attribution register, Samsung acceptance plan, chart DOM totals and agent freshness.
+
+## 602932ee · owner binding and disclosure
+
+Add linked native terms, CC BY attribution, protobuf terms, header review and private gate. Exercise real generated archive with the pinned public anchor in disposable staging.

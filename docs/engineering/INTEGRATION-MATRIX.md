@@ -181,3 +181,7 @@ Product routes retain b94a48ad scope. The Android profile now has external file 
 ## e357e929 · source evidence and private rehearsal
 
 29 Binance partial book observation succeeded across reconnect on Linux. Hyperliquid did not qualify. Cumulative UI and UTC receipt pending CI. 13/15 suppress pending tools after same timestamp candle corrections and hide invalid context actions.
+
+## 602932ee · owner binding and disclosure
+
+13/15 confirmed same-time input correction and gap handling. 29 cumulative mode and receipt UTC pending corrected disconnect tests. No Hyperliquid UI claim.

@@ -45,3 +45,7 @@ P06-27 match upstream texts to reviewed files and rehearse private handoff. P06-
 ## e357e929 · source evidence and private rehearsal
 
 Next P06-27 resolve linked notices and approve a private recipient only through the existing owner process. P06-29 public Hyperliquid continuity remains open.
+
+## 602932ee · owner binding and disclosure
+
+P06-27 next verify owner-enabled build inputs, track embedded protobuf provenance, reconcile holds and complete the private delivery contract. P06-29 sustained Hyperliquid remains open.

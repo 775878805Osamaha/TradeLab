@@ -17,5 +17,13 @@ class Gate(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.identity(badge+'application-debuggable\n',signer)
 
+    def test_owner_receipt_is_separate(self):
+        receipt = d.owner_contract()
+        self.assertEqual(receipt["runtime_members"], 961)
+        self.assertEqual(receipt["project_hashes"][d.MEMBER], d.sha(bytes.fromhex(d.ANCHOR)))
+        self.assertEqual(len(receipt["extension_sha256"]), 52)
+        with self.assertRaises(ValueError):
+            d.ep39_native.verify(receipt, "research")
+
     def test_inert_round_trip(self):
         self.assertEqual(d.smoke('a'*40)['negative_cases'],5)

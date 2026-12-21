@@ -131,3 +131,7 @@ Local network diagnostic only. Binance first window 20034ms, Hyperliquid 20006ms
 ## e357e929 · source evidence and private rehearsal
 
 [Public probe](evidence/e357e929-public-depth.json) · Binance 19 frames in 20029 ms and 19 in 20002 ms after forced reconnect. Hyperliquid 2 in 20002 ms, unqualified. Receipt and availability times distinct. No inferred exchange timestamp for Binance. Linux only.
+
+## 602932ee · owner binding and disclosure
+
+Second Linux observation Binance 20 and 20 frames over 20027 and 20001 ms. Hyperliquid 2 frames in 20002 ms, unqualified. No handset measurement.

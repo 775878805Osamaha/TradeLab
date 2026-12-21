@@ -1,0 +1,20 @@
+# Private candidate contract
+
+The real build is disabled. No signing secret or public artifact upload is part of the current rehearsal. The separate [workflow](../../../.github/workflows/ep39-private-preflight.yml) only tests non-installable data.
+
+## Profile and source
+
+Only integration/ai-quant-lab is permitted by the observed ctrader-signing branch policy. A named required reviewer exists. Prevention of self-review was off at observation. Confirm the effective policy immediately before any future activation. Do not change it or rely on the EP38 private branch. No build activation until explicit authorization naming the exact reviewed source SHA. Reject an advanced branch, reruns, unsigned alternate inputs and a failed, cancelled or incomplete required run.
+
+The 3.50.3 Linux SDK release index and Temurin 17.0.21.1+2 release provide the pins in ep39_sdk.sh. The Android platform 36 r02 and 35.0.0 verifier tools are independently downloaded. Their presence does not establish the actual selected compile SDK. The NDK r27d, CPython 3.14.11 and Gradle 9.5.0 pins apply to the tested paths. The isolated profile job no longer uses the Flutter composite with a floating cache dependency. Other test workflows still can.
+
+## Future protected step
+
+- Run the protected job only for a one-time reviewed source on the authorized branch with ctrader-signing. Verify an independently confirmed recipient certificate fingerprint and recovery access before signing. Do not reuse an EP38 recipient by assumption.
+- Apply the exact product pubspec and strict locks to the generated source. Inspect merged manifests, verify the actual profile compiler and plugin outputs against the reviewed tools and notices, include the final attribution bundle and verify state preservation. Refuse all unresolved holds.
+- Preserve the public EP38 history anchor separately from APK signing. Compare both neutral and owner-enabled archives. Refuse drift in JNI, source modules, ABI, archive and the signed history trust digest.
+- Check the keystore public certificate against EP38 privately, never print passwords, sign once only after explicit owner approval, then verify the canonical TradeLab-EP39-592001-arm64-v8a.apk via ep39_delivery.verify_apk plus forbidden payload, DEX, merged permissions, owner link and notice review. The checker is unexecuted on APKs.
+- Only the verified bytes may enter private transport. Bind the manifest to the approved source, plaintext and ciphertext SHA256, byte count and recipient. Authenticate the manifest independently. No plaintext artifact, public release, long-lived private key or public storage links. A GitHub login is not access control for this repository.
+- On the authorized private workstation, authenticate the manifest before decryption. Recheck identity and payload after recovery before offering the installable APK directly in a private channel. The encrypted container is never the user deliverable. Stop on any failure and retain the existing installation.
+
+[Post-build acceptance](EP39-SAMSUNG.md) is entirely pending.

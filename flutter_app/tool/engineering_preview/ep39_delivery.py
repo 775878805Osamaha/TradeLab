@@ -3,6 +3,7 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import json
+from copy import deepcopy
 import re
 import subprocess
 import tempfile
@@ -40,8 +41,20 @@ def identity(badging, cert):
             not re.search("^application-debuggable", badging, re.M))
 
 
-def verify_apk(path, sdk, owner_receipt):
+def owner_contract():
+    report = json.loads((ep39_native.EVIDENCE/"55e067d5-research.json").read_text())
+    ep39_native.verify(report, "research")
+    target = deepcopy(report)
+    target["runtime_sha256"] = "090f656a5ff0bb5374b901d0bce2e1443dea00aed28b51965f1921c9900abf8a"
+    target["project_hashes"][MEMBER] = sha(bytes.fromhex(ANCHOR))
+    target["inspected_member_count"] += 1
+    target["runtime_members"] += 1
+    return target
+
+
+def verify_apk(path, sdk):
     """Only for the future authorized private workstation after assembly."""
+    owner_receipt = owner_contract()
     require(path.name == APK and not path.is_symlink())
     def run(tool, *args):
         return subprocess.check_output([sdk/tool, *args, path], text=True)
@@ -51,9 +64,23 @@ def verify_apk(path, sdk, owner_receipt):
     run("zipalign", "-c", "-P", "16", "4")
     with ZipFile(path) as z:
         require(len(z.namelist()) == len(set(z.namelist())) and z.testzip() is None)
+        for member in z.infolist():
+            name = member.filename.lower()
+            require(not name.endswith((".pine", ".jks", ".keystore", ".p12", ".pem", ".env"))
+                    and "holdout" not in name.split("/") and ".." not in name.split("/")
+                    and not name.startswith("/") and not member.flag_bits & 1)
+        notices = z.read("assets/THIRD-PARTY-NOTICES.zip")
+        require(sha(notices) == sha((ep39_native.EVIDENCE/"THIRD-PARTY-NOTICES.zip").read_bytes()))
         expected = owner_receipt["arm64_library_sha256"]
         libs = {n for n in z.namelist() if n.startswith("lib/") and not n.endswith("/")}
-        require(libs == {"lib/arm64-v8a/"+n for n in set(expected) | {"libapp.so","libflutter.so"}})
+        required = {"lib/arm64-v8a/"+n for n in set(expected) | {"libapp.so","libflutter.so"}}
+        require(required <= libs and libs <= required | {"lib/arm64-v8a/libvmservice_snapshot.so"})
+        engine = {"libflutter.so": "1e948464431b81e41a86a960c8a2cc4f424550f10f2b8f7c7e5edae64398f0f8",
+                  "libvmservice_snapshot.so": "8c73bd85b5b02c3e4c82675c469f4efc64cc3f85fec83ab100c3147771c0fd6b"}
+        for name, digest in engine.items():
+            entry = "lib/arm64-v8a/" + name
+            if entry in libs:
+                require(sha(z.read(entry)) == digest)
         for name, pin in expected.items():
             require(sha(z.read("lib/arm64-v8a/"+name)) == pin)
         require(sha(z.read("assets/tl_history_owner_spki.der")) == ANCHOR)

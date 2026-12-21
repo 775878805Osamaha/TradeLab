@@ -113,3 +113,7 @@ Recovered 053b2566 and matched all 13 records. Added source archive and public d
 ## e357e929 · source evidence and private rehearsal
 
 Retrieved 41 matching source archives plus Flutter ARM64 distribution and sky_engine notices. Verified both engine native files against published JAR. Added cumulative DOM, receive time, stale agent fencing and private fixture path.
+
+## 602932ee · owner binding and disclosure
+
+Two independent attribution captures matched. Main assistant withdraws tools on a broken grid and retires an agent lease when candle values change without advancing the timestamp. DOM disconnect test harness corrected.

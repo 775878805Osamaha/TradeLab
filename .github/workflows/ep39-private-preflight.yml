@@ -21,7 +21,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          echo "bf3ae7cd83b527ed65e7e11f766a422a1d714a10e2797b642f5825adcbc56592  docs/engineering/evidence/THIRD-PARTY-NOTICES.zip" | sha256sum -c -
+          echo "87063c0ee55d110f59416b38b9033716bf7e36790834e48b4c28697bfac48502  docs/engineering/evidence/THIRD-PARTY-NOTICES.zip" | sha256sum -c -
           unzip -tq docs/engineering/evidence/THIRD-PARTY-NOTICES.zip
           cd flutter_app/tool/engineering_preview
           python3 -m unittest -v test_ep39_delivery

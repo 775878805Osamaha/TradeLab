@@ -31,7 +31,8 @@
       "db55317742921f5b3315ec18a103c8fa982c3ece",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
-      "b94a48ad007a965f9ff05b551e8d000d6c861374"
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
@@ -365,7 +366,8 @@
       "2c2596f8b72fb63b83ee7313f522627eee34beb6",
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
-      "b94a48ad007a965f9ff05b551e8d000d6c861374"
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -380,7 +382,8 @@
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
       "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
       "Invalidate timed-out research, pending CI.",
-      "Timeout and retry with retained report."
+      "Timeout and retry with retained report.",
+      "Same-close revision and gap tests passed."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -437,7 +440,8 @@
       "2c2596f8b72fb63b83ee7313f522627eee34beb6",
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
-      "b94a48ad007a965f9ff05b551e8d000d6c861374"
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
     ],
     "required": [
       "seven and ten agent evidence freshness",
@@ -754,7 +758,8 @@
       "2c2596f8b72fb63b83ee7313f522627eee34beb6",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "55e067d520d45981ee8727b3b7a7990f95a6ef1d",
-      "b94a48ad007a965f9ff05b551e8d000d6c861374"
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
     ],
     "required": [
       "Offline signing, ABI and code gates",
@@ -770,7 +775,8 @@
       "Observed signing job 156243171630 matches registered signer and version 582001.",
       "Generated host inspected without APK, expected 592001.",
       "Linux v3-to-v4 EP38 fixture passed with partial receipts and fees.",
-      "Non-installable receipt and environment inspection only."
+      "Non-installable receipt and environment inspection only.",
+      "Inert rehearsal passed. Owner-enabled runtime comparison pending."
     ],
     "evidence": [
       "evidence/android-source.txt",
@@ -851,7 +857,8 @@
       "028424456be197f4325bb9327517434f805b6a6e",
       "5d10ac387911f454b4de6eda05c953ea2a59ada3",
       "053b2566a8dcd73d4c87e6ddf9fcd94fcc79d232",
-      "e357e9292755c59c8ec99bd2324042ab1ce836a0"
+      "e357e9292755c59c8ec99bd2324042ab1ce836a0",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -877,7 +884,8 @@
       "ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.",
       "30 AAR, 18 JAR, 4 metadata records. Online and offline checks passed. New reference pinned.",
       "Attribution collector submitted for CI.",
-      "All 42 records mapped. Eight on hold."
+      "All 42 records mapped. Eight on hold.",
+      "Attribution reproduced, mixed licenses flagged."
     ],
     "evidence": [
       "SECURITY.md",
@@ -952,7 +960,8 @@
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
-      "e357e9292755c59c8ec99bd2324042ab1ce836a0"
+      "e357e9292755c59c8ec99bd2324042ab1ce836a0",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
     ],
     "required": [
       "Verified stream reconnect, real archive replay and both UI locales"
@@ -965,7 +974,8 @@
       "Compilation failed before route tests. Parameter fix submitted.",
       "Two public snapshots with test transport, chart entry, duplicate and conflict handling, stale context, reconnection, ar/en width 320.",
       "Initial two-provider observation did not qualify.",
-      "CI Binance partial snapshots 19+19. Hyperliquid failed continuity."
+      "CI Binance partial snapshots 19+19. Hyperliquid failed continuity.",
+      "Two test failures on disconnect, correction pending."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",

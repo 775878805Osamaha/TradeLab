@@ -160,3 +160,7 @@ b94a48ad artifact SHA256
 ## e357e929 · source evidence and private rehearsal
 
 [Environment summary](evidence/e357e929-environment.json) · [Fixture](evidence/e357e929-transport.json) · [Toolchain](evidence/e357e929-tools.json) · [Notices](evidence/THIRD-PARTY-NOTICES.zip). Notice archive SHA256 bf3ae7cd83b527ed65e7e11f766a422a1d714a10e2797b642f5825adcbc56592. Actions 50863359019 profile artifact 17465001774 SHA256 dcdea6141977c26e71f3c4227a70f4c77b8f0e7c548e40b2e16c1d2076d50459.
+
+## 602932ee · owner binding and disclosure
+
+[Fixture](evidence/602932ee-fixture.json) · [Profile](evidence/602932ee-tools.json) · [Probe](evidence/602932ee-public-depth.json). 17465639530 SHA256 ddc9aed80a7b937f2170c75b15049644e49978e8215de474b22139166fa1ae6a. [Notice bundle](evidence/THIRD-PARTY-NOTICES.zip) 148 entries SHA256 87063c0ee55d110f59416b38b9033716bf7e36790834e48b4c28697bfac48502.

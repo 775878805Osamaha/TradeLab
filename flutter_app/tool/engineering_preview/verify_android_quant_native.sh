@@ -133,5 +133,22 @@ for mode in (False, True):
                                                          encoding="utf8")
         subprocess.run([sys.executable, repo / "flutter_app/tool/engineering_preview/ep39_owner.py",
                         out, main / "assets/tl_runtime.zip", name], check=True)
+        if os.environ.get("TL_EP39_PUBLIC_DER"):
+            anchor = Path(os.environ["TL_EP39_PUBLIC_DER"]).read_bytes()
+            projected = out / f"{name}-owner.json"
+            expected = json.loads(projected.read_text())
+            if hashlib.sha256(anchor).hexdigest() != expected["anchor_sha256"]:
+                raise ValueError("owner public identity drift")
+            assets = main / "assets"
+            (assets / "tl_history_owner_spki.der").write_bytes(anchor)
+            prepare.binary(prefix, out / "native", host, repo, full_replay=True, research=mode)
+            raw = assets / "tl_runtime.zip"
+            if hashlib.sha256(raw.read_bytes()).hexdigest() != expected["runtime_sha256"]:
+                raise ValueError("unexpected owner payload")
+            with zipfile.ZipFile(raw) as bundle:
+                if bundle.read("modules/runtime_probe/tl_history_owner_sha256") != hashlib.sha256(anchor).digest():
+                    raise ValueError("owner binding missing")
+            expected["scope"] = "generated with pinned EP38 public anchor, no APK"
+            projected.write_text(json.dumps(expected, indent=2)+"\n")
         print(json.dumps(receipt, sort_keys=True))
 PY

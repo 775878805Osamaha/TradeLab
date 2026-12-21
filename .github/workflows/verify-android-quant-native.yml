@@ -61,6 +61,11 @@ jobs:
         run: |
           set -euo pipefail
           gate="$RUNNER_TEMP/tl-quant-native"
+          curl --proto '=https' -fsS --retry 2 --max-time 30 \
+            https://raw.githubusercontent.com/775878805Osamaha/TradeLab/2dd89f5b95b9b381bb607f68bd9d80b01e027ef0/flutter_app/tool/engineering_preview/ep38-public/tl_history_owner_spki.der \
+            -o "$gate/owner-public.der"
+          echo "a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f  $gate/owner-public.der" | sha256sum -c -
+          export TL_EP39_PUBLIC_DER="$gate/owner-public.der"
           bash flutter_app/tool/engineering_preview/verify_android_quant_native.sh \
             "$gate/android-ndk-r27d" "$gate/prefix" "$gate/evidence" | tee "$gate/compile-and-audit.log"
           python flutter_app/tool/engineering_preview/ep39_native.py "$gate/evidence"

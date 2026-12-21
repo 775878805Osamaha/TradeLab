@@ -378,3 +378,7 @@ e357e929 green 5 runs and 14 jobs, 13 conditional steps excluded. Verified 13 ch
 - [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50863359001) success
 - [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50863359019) success
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50863359100) success
+
+## 602932ee · owner binding and disclosure
+
+602932ee [Flutter job](https://github.com/775878805Osamaha/TradeLab/actions/runs/50865627619/job/156998789177) 3 depth tests passed, 2 failed at first frame after async close. Not qualified. [Phase 06](https://github.com/775878805Osamaha/TradeLab/actions/runs/50865614669) 8 chart research tests passed. [Profile](https://github.com/775878805Osamaha/TradeLab/actions/runs/50865627544) 13 checksums passed. [Rehearsal](https://github.com/775878805Osamaha/TradeLab/actions/runs/50865614754) inert fixture round trip and 5 negative cases passed. 18 local unit tests passed on the correction.

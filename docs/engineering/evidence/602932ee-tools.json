@@ -1,0 +1,14 @@
+{
+  "engine": "95122026668d749d712dbdb069255e7385e5029f",
+  "engine.version": "59128fc7753c4b1b52b102b4c2035a419e624dd570173eb4e4eff08d2fe3a75c",
+  "flutter": "3.50.3",
+  "flutter.version.json": "e5f94a8e5235fba5d6e934f36e6a8541715846ff603cb1ddd8fbcfff767d6a62",
+  "gradle": "https\\://services.gradle.org/distributions/gradle-9.5.0-all.zip",
+  "gradle-wrapper.jar": "16caeaf66d57a0d1d2087fef6a97efa62de8da69afa5b908f40db35afc4342da",
+  "gradle-wrapper.properties": "b9b7b49c408a2840b425aa1e495b9679f520d53e3f298043cd9f8af9f981ede6",
+  "java": [
+    "IMPLEMENTOR=\"Eclipse Adoptium\"",
+    "JAVA_VERSION=\"17.0.21.1\""
+  ],
+  "settings.gradle.kts": "fd28aa10f4f4f4d8adb544e83b8c7c80b27fb4425044f951f6a5434d01d0b8bb"
+}

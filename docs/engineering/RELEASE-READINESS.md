@@ -110,3 +110,7 @@ Pre-build blocked by attribution and signing workflow review. Phone acceptance d
 ## e357e929 · source evidence and private rehearsal
 
 PRE-BUILD BLOCKED · Resolve eight component holds, linked native and SDK terms, owner-enabled archive and private final delivery binding. POST-BUILD · [15 Samsung checks](evidence/EP39-SAMSUNG.md), all pending. FEATURE COMPLETION · isolated AHV10 and cTrader activation, Hyperliquid, agent and chart work are separate.
+
+## 602932ee · owner binding and disclosure
+
+PRE-BUILD BLOCKED · eight attribution holds, final packaging and recipient confirmation. [Private gate](evidence/EP39-PRIVATE-GATE.md). POST-BUILD · all 15 steps pending. FEATURE COMPLETION · no build dependency on isolated cTrader activation, AHV10 or additional provider support.

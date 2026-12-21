@@ -85,3 +85,7 @@ Use two 20-second windows to detect multiple four-second stalls, requiring at le
 ## e357e929 · source evidence and private rehearsal
 
 Keep the private workflow limited to inert rehearsal. Use one canonical basename. Final delivery requires verified decrypted APK on an authorized workstation. Signed history import adds an owner digest to the neutral archive. Compare both identities separately.
+
+## 602932ee · owner binding and disclosure
+
+Keep authorization disabled. Require exact public import identity in both rehearsal and future package. Reject fresh reports after chart correction even if candle close time did not change.

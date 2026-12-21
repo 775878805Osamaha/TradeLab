@@ -129,3 +129,7 @@ Read only public Maven sources, SDK texts and cached artifacts. Source and binar
 ## e357e929 · source evidence and private rehearsal
 
 [42-component review](evidence/ep39-42.csv) and [notice archive](evidence/THIRD-PARTY-NOTICES.zip). 144 entries, 143 content hashes. 34 conditional and eight held. NDK r27d and CPython 3.14.11 retain SHA256 pins. Tool script pins Flutter 3.50.3 and Temurin 17.0.21.1+2. Android platform 36 r02 and build tools 35.0.0 initial downloads disagreed with upstream index. Full curl repeats matched published sizes, SHA1 and ZIP checks, only these SHA256 pins retained. Historical environment review found one required reviewer, self-review prevention off, integration branch only. No settings changed.
+
+## 602932ee · owner binding and disclosure
+
+Profile hashes reproduced after verified SDK download. 47 source archives checked independently. jsr305 includes GuardedBy CC BY 2.5. Tink includes 360 relocated protobuf classes outside the original OSV package count. [Updated distribution review](evidence/EP39-DISTRIBUTION.md).

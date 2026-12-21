@@ -142,8 +142,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(lang == 'ar' ? 'التراكمي' : 'Cumulative'), findsOneWidget);
       unawaited(sockets.single.close());
+      // Deliver the asynchronous done event before rendering the first disconnected frame.
+      await tester.idle();
+      expect(sockets.single.stream.isClosed, isTrue);
       await tester.pump();
       expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
+      expect(find.byKey(const Key('depth-received')), findsNothing);
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
       expect(sockets, hasLength(2));
