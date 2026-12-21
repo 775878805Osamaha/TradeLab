@@ -89,3 +89,7 @@ db553177 · preserve closed market time and reject stale replies. Next · existi
 ## Phase 06 · 2026-12-21
 
 Correct assistant port, remove installer from generated runtime, restrict DOM to covered levels and retain opt-in sequence samples.
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+845ad6da · Staged pubspec and profile SBOM. Follow-up · OSV graph comparison, native notice fingerprints, stricter signer parsing, historical publication boundary, indicator removal and scope reset.

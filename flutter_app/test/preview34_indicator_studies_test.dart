@@ -86,6 +86,48 @@ void main() {
   });
 
   for (final rtl in [false, true]) {
+    testWidgets('removed study cannot reclaim selection or hide on re-add rtl=$rtl', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final rsi = preview34Indicators.firstWhere((item) => item.id == 'rsi');
+      final macd = preview34Indicators.firstWhere((item) => item.id == 'macd');
+      Widget host(int scope, {bool both = true}) => MaterialApp(
+        locale: Locale(rtl ? 'ar' : 'en'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(body: Preview34StudyPane(
+          visibilityScope: scope,
+          studies: [
+            Preview34Study(rsi, [(bar: 0, values: <num?>[45])]),
+            if (both) Preview34Study(macd, [(bar: 0, values: <num?>[3, 1, 2])]),
+          ],
+        )),
+      );
+      final select = find.byKey(const ValueKey('preview34-study-select-macd'));
+      final eye = find.byKey(const ValueKey('preview34-study-visibility-macd'));
+      final series = find.byKey(const ValueKey('preview34-study-axis-and-series'));
+      await tester.pumpWidget(host(1));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(select);
+      await tester.tap(select);
+      await tester.pumpAndSettle();
+      await tester.tap(eye);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(host(1));
+      expect(series, findsNothing);
+      await tester.pumpWidget(host(1, both: false));
+      await tester.pumpWidget(host(1));
+      expect(eye, findsNothing);
+      await tester.ensureVisible(select);
+      await tester.tap(select);
+      await tester.pumpAndSettle();
+      expect(eye, findsOneWidget);
+      expect(series, findsOneWidget);
+      await tester.pumpWidget(host(2));
+      expect(eye, findsNothing);
+      expect(find.byKey(const ValueKey('study-style-rsi')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('compact study eye stays reachable and scope bound: rtl=$rtl', (
       tester,
     ) async {

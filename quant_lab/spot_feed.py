@@ -229,8 +229,6 @@ class SpotDepthGate:
         if type(levels) is not int or not 1 <= levels <= 100:
             raise ValueError("expected 1..100 levels")
         now = _integer(now_ms)
-        if self.reason == "ready" and now < max(self._release_time, self._snapshot_time, self._event, self._received):
-            return None
         quote = self.quote(now_ms=now)
         if quote is None:
             return None
@@ -264,6 +262,10 @@ class SpotDepthGate:
     def quote(self, *, now_ms):
         now=_integer(now_ms)
         if self._publication_blocked or self.reason!="ready":
+            return None
+        # A historical read before publication neither exposes a buffered
+        # diff nor invalidates the live generation or advances its watermark.
+        if now < max(self._release_time, self._snapshot_time, self._event, self._received):
             return None
         if not self.candidate_is_fresh(now_ms=now):
             self.disconnect("heartbeat_expired")

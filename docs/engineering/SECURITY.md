@@ -81,3 +81,7 @@ Local Python payload guard 4/4 including CRC, excluded packages, duplicates and 
 ## Phase 06 · 2026-12-21
 
 Official archive 7d4ee789 contains pip-26.3 wheel. Exclude ensurepip during embedded stdlib selection. Keep nested archive refusal. Profile graph [17444017878](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814984837/artifacts/17444017878) SHA256 7464a5b9c26c80f681f83d22861c578b7e0b3ce2343f28a0eead422a369195dc expires 2027-01-20. Audit pending.
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+Generated profile only. 16 Maven coordinates removed, including Guava 28.1-android, JUnit 4.12 and test runners. listenablefuture changed from empty placeholder to 1.0. Reviewed hashes and CRC, no current advisory clearance until OSV results reviewed. Preserve development dependencies. Added separate former-only OSV bucket and strict response count. Native exclusions extended to NautilusTrader, pip, ensurepip and disguised containers. Static host SQLite import 3.45.1 does not identify Android SQLite runtime. Review distribution notices and transitive action pins. Vercel returned zero Preview entries with decryption disabled.

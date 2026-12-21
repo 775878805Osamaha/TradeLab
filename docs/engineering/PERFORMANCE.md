@@ -87,3 +87,7 @@ db553177 · Linux Ubuntu 26.04 image 20261214.36.1 Python 3.12.16. 638 anchors, 
 ## Phase 06 · 2026-12-21
 
 Local synthetic 20k depth updates, 1k levels/side. Same quote digest all 6 trials, wall 0.368–0.516s before and 0.304–0.461s after. RSS 30080 KiB. No speed claim or UI timing. [Log](evidence/spot-depth-and-stdlib.txt).
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+Prior 638 anchors, 4170 transitions and 896 comparisons remain scoped to prior receipts. No new handset or speed assertion. 68 to 52 resolved Maven coordinates is inventory only.

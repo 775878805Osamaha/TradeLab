@@ -98,3 +98,7 @@ aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https:
 ## Phase 06 · 2026-12-21
 
 [db553177 Flutter and IPC extracts](evidence/db553177-results.txt). [Local Python exclusion tests](evidence/ep39-payload-tests.txt).
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+[Profile before](evidence/58a9c3dd-profile.cdx.json) and [after](evidence/845ad6da-profile.cdx.json). [Profile ZIP](https://github.com/775878805Osamaha/TradeLab/actions/runs/50830909575/artifacts/17450612273) SHA256 0711c9687ae1cdb4867010981a4425820cf3b2fb8322f6776d5c609371d0ec68. [Native](https://github.com/775878805Osamaha/TradeLab/actions/runs/50830909575/artifacts/17451890061) SHA256 bfeb0c731d504648136a5df712989378f7535fbaf9d543a6bd330f8f5761dc22. Eight ARM64 libraries, 54 extensions, 962 members and three JNI exports on host. [Assistant](https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996) SHA256 ce15bc19d480ea77e4d9bbe2097d0df249f97fc8c7cce003b0008cd805664905, CRC checked and frames 11/12 visually inspected in both locales.

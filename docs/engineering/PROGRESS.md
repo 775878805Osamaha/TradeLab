@@ -69,3 +69,7 @@ P06-12 / P06-01 and P06-06 · pending worker, cancellation, close and drawing re
 ## Phase 06 · 2026-12-21
 
 Assistant, provider, native extension and profile dependency checks in progress. No permission changes.
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+58a9c3dd recovered. Assistant to saved report verified on synthetic Linux journey. 845ad6da native and profile jobs passed. New regression tests reproduce early quotes and ambiguous signer acceptance before correction. Study lane retirement now clears stale visibility and selection.

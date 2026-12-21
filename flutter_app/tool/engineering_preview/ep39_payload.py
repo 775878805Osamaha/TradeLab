@@ -5,7 +5,7 @@ import re
 from stat import S_ISLNK
 from zipfile import ZipFile
 
-EXCLUDED = {"orjson", "freqtrade", "vectorbt", "site-packages", "dist-packages"}
+EXCLUDED = {"nautilus_trader", "nautilus-trader", "ensurepip", "pip", "orjson", "freqtrade", "vectorbt", "site-packages", "dist-packages"}
 
 
 def inventory(archive):
@@ -32,8 +32,12 @@ def inventory(archive):
         if payload.testzip() is not None:
             raise ValueError("runtime CRC mismatch")
         for item in items:
+            data = payload.read(item)
+            if data.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+                raise ValueError("nested ZIP signature")
+            if data.startswith(b"\x7fELF") and not item.filename.endswith(".so"):
+                raise ValueError("unexpected ELF location")
             if item.filename.endswith(".so"):
-                data = payload.read(item)
                 if (len(data) < 64 or data[:6] != b"\x7fELF\x02\x01"
                         or int.from_bytes(data[18:20], "little") != 183):
                     raise ValueError("non-ARM64 Python extension")

@@ -137,3 +137,7 @@ Chart / Deep Replay · UTC-bound replacement, cancellation, close identity and d
 ## Phase 06 · 2026-12-21
 
 P06-29 · Engine PARTIAL, UI NOT_IMPLEMENTED for sparse samples, integration PARTIAL, security PARTIAL, functional PARTIAL, visual NOT_IMPLEMENTED, performance PARTIAL (quote path), Android NOT_IMPLEMENTED. Optional for private build. Exact cutoff, reconnect and volume assertions in test_spot_feed.py. P06-13 and P06-27 qualification pending corrective CI.
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+P06-13/14/15 synthetic Linux ar/en assistant reopens exact saved intent, end minus one ms rejected. P06-08 stale study selection and hide reset pending Flutter CI. P06-29 quote and ladder cutoff tested locally. No stream transport or phone evidence.

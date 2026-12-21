@@ -28,3 +28,7 @@ Review the VectorBT 1.2.2 wheel terms including Commons Clause before distributi
 ## Phase 06 · 2026-12-21
 
 Protected Vercel Preview metadata checked again without decrypting values. Zero Preview-target entries. No deployment or new consent. AHV10 remains BLOCKED_SOURCE_MISSING.
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+EP39 needs current advisories, native notices, exact distribution inventory, installed code and signer evidence. AHV10 remains BLOCKED_SOURCE_MISSING. No change to Vercel, no new authorization. Optional DOM transport and pane UX are separate feature scope.

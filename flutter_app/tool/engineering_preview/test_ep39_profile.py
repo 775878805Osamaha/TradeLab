@@ -41,3 +41,12 @@ class ProfileTest(unittest.TestCase):
                 audit(PROFILE, "packages:\n  integration_test:\n", out)
             with self.assertRaises(ValueError):
                 inventory(PROFILE.split("A web")[0])
+
+    def test_advisory_coverage(self):
+        from ep39_advisories import scan
+        packages = [("Maven", "junit:junit", "4.12"), ("Pub", "http", "1.0.0")]
+        for malformed in ([], [{}], [{}, {"next_page_token": "more"}], [{"error": "x"}, {}]):
+            with self.assertRaises(ValueError):
+                scan(packages, lambda _: malformed)
+        result = scan(packages, lambda _: [{"vulns": [{"id": "fixture"}]}, {}])
+        self.assertEqual([row["ids"] for row in result], [["fixture"], []])

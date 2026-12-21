@@ -41,3 +41,7 @@ Use a separate widget test file to contain global capture font aliases. Keep fix
 ## Phase 06 · 2026-12-21
 
 Reuse the Desk saved-job decoder, source hash, CPython read and debate UI. Assistant may open an existing completed session, never start a job or enable model access. Use generated unsigned host for profile dependency resolution only.
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+Keep original Flutter test manifest. Generate only the isolated product graph without dev_dependencies, never filter Gradle output. Treat profile, APK and handset as separate evidence. Keep live publication and historical read cutoffs identical for quotes and depth.

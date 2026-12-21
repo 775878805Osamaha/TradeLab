@@ -93,6 +93,10 @@ class PreviewCTraderAndroidTests(unittest.TestCase):
                         new.replace("versionName", "versionCode")]:
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 host.check_update_reports(old, cert, invalid, cert, SIGN)
+        for invalid in (cert.replace("#1", "#2"), cert + "Signer #2 certificate SHA-256 digest: malformed\n",
+                        cert + "Signer #1 certificate DN: O=Android, CN=Android Debug\n"):
+            with self.assertRaises(ValueError):
+                host.check_update_reports(old, cert, new, invalid, SIGN)
         wrong = cert.replace("000102", "000103")
         for a, b in [(wrong, cert), (cert, wrong), (wrong, wrong)]:
             with self.assertRaises(ValueError):
@@ -121,6 +125,12 @@ class PreviewCTraderAndroidTests(unittest.TestCase):
         arguments = ['preview', '--origin', ORIGIN, '--signer-sha256', SIGN,
                      'attest', '--apk', 'candidate.apk', '--installed-apk', 'installed.apk',
                      '--android-build-tools', 'tools']
+        registered = arguments.copy()
+        registered[2] = "https://" + host.REGISTERED_VERCEL_HOST
+        with patch("sys.argv", registered), patch.object(host.subprocess, "check_output") as probe:
+            with self.assertRaisesRegex(ValueError, "approved public signer"):
+                host.main()
+            probe.assert_not_called()
         out = StringIO()
         with patch('sys.argv', arguments), redirect_stdout(out), \
                 patch.object(host.subprocess, 'check_output', side_effect=inspect) as invoked:

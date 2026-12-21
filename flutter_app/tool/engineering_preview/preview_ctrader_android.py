@@ -111,10 +111,11 @@ def prepare(app, origin, signer):
 
 
 def assert_attestation(badging, certificate_report, signer):
-    digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})\s*$",
+    digests = re.findall(r"^Signer #1 certificate SHA-256 digest: ([a-fA-F0-9]{64})[ \t]*$",
                          certificate_report, re.MULTILINE)
     if (not CERT.fullmatch(signer) or
-            re.search(r"^Signer #\d+ certificate DN: .*CN\s*=\s*Android Debug(?:,|$)",
+            len(re.findall(r"^Signer #\d+ certificate SHA-256 digest:", certificate_report, re.M)) != 1 or
+            re.search(r"^Signer #\d+ certificate DN: .*\bCN\s*=\s*Android Debug(?:,|$)",
                       certificate_report, re.MULTILINE | re.IGNORECASE) or
             [d.lower() for d in digests] != [signer.replace(":", "").lower()] or
             not re.search(r"^package: name='" + re.escape(PACKAGE) + r"'", badging, re.M) or
@@ -262,6 +263,9 @@ def main():
             args.origin, args.signer_sha256, registered_application_id=args.registered_application_id,
             registered_callback=args.registered_callback)))
     else:
+        if (args.origin == "https://" + REGISTERED_VERCEL_HOST and
+                args.signer_sha256 != REGISTERED_VERCEL_SIGNER):
+            raise ValueError("registered preview requires the approved public signer")
         def inspect(apk, tool, *arguments):
             return subprocess.check_output(
                 [args.android_build_tools / tool, *arguments, apk],

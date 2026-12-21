@@ -61,6 +61,25 @@ class MarketDepthTests(unittest.TestCase):
         self.assertFalse(self.gate.sample_liquidity(now_ms=16000))
         self.assertEqual(history(through_ms=16000), ())
 
+    def test_quote_and_ladder_share_visibility_without_retiring_generation(self):
+        for snapshot, received, event, release in (
+                (10020, 10002, 10001, None), (10000, 10002, 10005, None),
+                (10000, 10002, 10001, 10010), (10000, 10002, 10001, None)):
+            gate = self.gate = SpotDepthGate("BTCUSDT")
+            self.gen = gate.begin(hold_publication=release is not None)
+            self.assertTrue(self.snap(t=snapshot))
+            self.assertEqual(self.put(self.event(E=event), now=received), "applied")
+            if release:
+                self.assertTrue(gate.release_bootstrap(self.gen, now_ms=release))
+            visible = max(snapshot, received, event, release or 0)
+            self.assertIsNone(gate.quote(now_ms=visible-1))
+            self.assertIsNone(gate.last_published_sequence)
+            self.assertIsNone(gate.depth(now_ms=visible-1))
+            self.assertEqual(gate.generation, self.gen)
+            quote = gate.quote(now_ms=visible)
+            self.assertEqual(quote.sequence, 22)
+            self.assertEqual(quote, gate.depth(now_ms=visible)["quote"])
+
     def test_samples_are_bounded(self):
         self.assertTrue(self.snap())
         for seq in range(21,151):

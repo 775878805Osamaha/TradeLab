@@ -230,7 +230,14 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.visibilityScope != widget.visibilityScope) {
       _hidden.clear();
+      _selected = null;
+      return;
     }
+    // A removed study must not silently reclaim focus or stay invisible
+    // when it is added again. Keep preferences for still-mounted lanes.
+    final active = widget.studies.map((study) => study.item.id).toSet();
+    _hidden.retainAll(active);
+    if (!active.contains(_selected)) _selected = null;
   }
 
   @override
@@ -267,6 +274,7 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
                     children: [
                       for (final study in widget.studies)
                         PreviewAction(
+                          key: ValueKey('preview34-study-select-${study.item.id}'),
                           label: study.item.name,
                           showLabel: true,
                           size: 34,

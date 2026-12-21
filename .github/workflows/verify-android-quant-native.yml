@@ -43,6 +43,20 @@ jobs:
             -o cpython.tar.gz
           echo '7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  cpython.tar.gz' | sha256sum -c
           tar -xzf cpython.tar.gz
+          python - <<'PYTHON'
+          import hashlib, json, pathlib, re, tarfile
+          notices = {}
+          with tarfile.open("cpython.tar.gz", "r:gz") as archive:
+              for entry in archive:
+                  name = pathlib.PurePosixPath(entry.name).name
+                  if entry.isfile() and re.match(r"(?i)^(licen[cs]e|copying|notice|copyright)([._-]|$)", name):
+                      content = archive.extractfile(entry).read()
+                      notices[entry.name] = {"sha256": hashlib.sha256(content).hexdigest(),
+                                             "bytes": len(content)}
+          pathlib.Path("cpython-notices.json").write_text(json.dumps({
+              "scope": "CPython upstream Android archive only, not distribution clearance",
+              "notices": notices}, indent=2))
+          PYTHON
       - name: Compile and audit the opt-in Android research payload without APK
         run: |
           set -euo pipefail
@@ -55,6 +69,7 @@ jobs:
         with:
           name: android-quant-native-evidence-no-apk
           path: |
+            ${{ runner.temp }}/tl-quant-native/cpython-notices.json
             ${{ runner.temp }}/tl-quant-native/compile-and-audit.log
             ${{ runner.temp }}/tl-quant-native/evidence/*-abi-evidence.json
           if-no-files-found: error
@@ -101,7 +116,8 @@ jobs:
           fi
           test -z "$(find "$stage" -name '*.apk' -print -quit)"
           python -m ep39_profile audit "$out"
-          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json > SHA256SUMS)
+          python -m ep39_advisories "$out" "$GITHUB_WORKSPACE/docs/engineering/evidence/58a9c3dd-profile.cdx.json"
+          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

@@ -340,7 +340,8 @@
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
       "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
-      "2c2596f8b72fb63b83ee7313f522627eee34beb6"
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6",
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -352,13 +353,15 @@
       "Deterministic coverage, targets, trailing count and remaining fees, ar/en including unavailable marks",
       "632397af scope isolation passed, two bilingual lazy list navigation failures under correction",
       "084bff1e · six assistant tests including ar/en archive and gap receipt, replay isolation and live history remount",
-      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996"
     ],
     "acceptance": "conversation restore, model budgets",
     "remaining": "Process restart on device, model budgets, timeouts and provider availability"
@@ -373,14 +376,19 @@
       "flutter_app/lib/engineering_preview/preview34_quant_local_research.dart",
       "flutter_app/test/preview34_quant_agent_journey_test.dart"
     ],
-    "commits": [],
+    "commits": [
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7"
+    ],
     "required": [
       "full configuration roundtrip",
       "Open exact saved intent via assistant and reject one millisecond before its close"
     ],
-    "executed": [],
+    "executed": [
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture"
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996"
     ],
     "acceptance": "full configuration roundtrip",
     "remaining": "full configuration roundtrip"
@@ -397,17 +405,20 @@
       "flutter_app/lib/engineering_preview/preview34_quant_local_research.dart"
     ],
     "commits": [
-      "2c2596f8b72fb63b83ee7313f522627eee34beb6"
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6",
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7"
     ],
     "required": [
       "seven and ten agent evidence freshness",
       "Open exact saved intent via assistant and reject one millisecond before its close"
     ],
     "executed": [
-      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture"
     ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996"
     ],
     "acceptance": "seven and ten agent evidence freshness",
     "remaining": "seven and ten agent evidence freshness"
@@ -740,14 +751,19 @@
       "flutter_app/tool/engineering_preview/verify_android_quant_native.sh",
       ".github/workflows/verify-phase05c.yml",
       "flutter_app/tool/engineering_preview/ep39_payload.py",
-      "flutter_app/tool/engineering_preview/test_ep39_payload.py"
+      "flutter_app/tool/engineering_preview/test_ep39_payload.py",
+      "flutter_app/tool/engineering_preview/ep39_profile.py",
+      "flutter_app/tool/engineering_preview/test_ep39_profile.py",
+      "flutter_app/tool/engineering_preview/ep39_advisories.py"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
       "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
       "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
-      "2c2596f8b72fb63b83ee7313f522627eee34beb6"
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6",
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
+      "845ad6da8e70657e012094b9e9353e53a1e94568"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -762,7 +778,8 @@
       "CI read-only gateway 197 pass and 4 conditional Redis skips, isolated Redis exercised locally",
       "Compared four direct LICENSE files at exact SHA and action definitions for 38 invocations",
       "206 OSV coordinates plus separate orjson, 8 sample wheels, 2 CycloneDX validations and register reconciliation",
-      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "Generated profile 68 to 52 Maven, Guava and integration_test absent. Native host 8 libraries, 54 extensions."
     ],
     "evidence": [
       "SECURITY.md",
@@ -771,7 +788,8 @@
       "evidence/ci-actions.cdx.json",
       "evidence/ci-licenses.csv",
       "evidence/0dd7bd84-osv.json",
-      "evidence/0dd7bd84-wheel-notices.json"
+      "evidence/0dd7bd84-wheel-notices.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50830909575"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "Transitive actions including cache v5, remaining workflows, Gradle, native notices and advisories, embedded profiles and orjson remediation. Review VectorBT Commons Clause and distribution notices."
@@ -819,12 +837,15 @@
       "quant_lab/spot_feed.py",
       "quant_lab/test_spot_feed.py"
     ],
-    "commits": [],
+    "commits": [
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7"
+    ],
     "required": [
       "Verified stream reconnect, real archive replay and both UI locales"
     ],
     "executed": [
-      "15 passed, optional Cryptofeed skipped"
+      "15 passed, optional Cryptofeed skipped",
+      "Local 16 pass / 1 skip including publication time across quote and ladder"
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt"

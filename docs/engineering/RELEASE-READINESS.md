@@ -64,3 +64,7 @@ Block only on target source, payload and update integrity. Advanced depth, resea
 ## Phase 06 · 2026-12-21
 
 Profile graph is a temporary generated host using the app pubspec and research host transformation. It does not apply owner signing inputs or compile the app. Verify final integrated variant and signatory separately.
+
+## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08
+
+BLOCKED. Generated graph is not an APK. Profile preparation must be reused in the authorized build. Registered attestation now requires the approved public signer. EP38 floor 582001, no final candidate code inferred. Recheck preservation of SQLite, drawings, scripts, reports and preferences after approved update.

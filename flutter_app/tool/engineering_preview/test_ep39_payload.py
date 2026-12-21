@@ -15,6 +15,8 @@ class PayloadTests(unittest.TestCase):
 
     def test_excluded(self):
         for path in ("modules/orjson/__init__.py", "modules/VectorBT.py",
+                     "modules/nautilus_trader/__init__.py", "modules/nautilus-trader-1.dist-info/LICENSE",
+                     "python/lib/ensurepip/__init__.py", "modules/PIP/__init__.py",
                      "modules/freqtrade-1.dist-info/METADATA",
                      "python/lib/site-packages/not_allowed.py", "modules/a.whl"):
             with self.subTest(path=path), self.assertRaises(ValueError):
@@ -28,6 +30,11 @@ class PayloadTests(unittest.TestCase):
             warnings.simplefilter("ignore", UserWarning)
             with self.assertRaises(ValueError):
                 inventory(self.archive("modules/x", "modules/x"))
+
+    def test_disguised_containers(self):
+        for data in (self.archive("modules/x.py").getvalue(), b"\x7fELF" + bytes(64)):
+            with self.assertRaises(ValueError):
+                inventory(self.archive("modules/a.dat", data=data))
 
     def test_crc(self):
         bad = self.archive("modules/check.py").getvalue().replace(b"pass", b"fail")
