@@ -47,3 +47,8 @@ No IPC worker or fixture changes. Compare CI on current HEAD before drawing conc
 ## Phase 06 · 2026-12-21
 
 [6175932c](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829809/job/156730260032) · same synthetic process test, ubuntu-26.04 image 20261214.36.1 and CPython 3.12.16. 638 anchors, 4170 projections. p50 1.359 ms, p95 1.672 ms, p99 1.720 ms, cold 188.530 ms, peak 65960 KiB, zero ≥1 s. Linux only.
+
+
+## Phase 06 · 2026-12-21
+
+632397af · Same synthetic IPC fixture and Linux image as 6175932c. Push job 156738036789 p99 1.785 ms, PR job 156738068341 p99 2.402 ms. Same source spread 0.617 ms. Nearest difference to 2.389 ms is 0.013 ms. Both 638/4170, no requests ≥1 s. Cold 191.082 and 341.906 ms. Host CPU not fixed. [Raw extracts](evidence/632397af-results.txt).

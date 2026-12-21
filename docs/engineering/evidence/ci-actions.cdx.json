@@ -1,0 +1,142 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "TradeLab · three CI workflows only",
+      "version": "632397af65fe150ebb201c3a3f92ff5ecbc996c7"
+    }
+  },
+  "components": [
+    {
+      "type": "application",
+      "name": "actions/checkout",
+      "version": "11d5960a326750d5838078e36cf38b85af677262",
+      "bom-ref": "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://github.com/actions/checkout/blob/11d5960a326750d5838078e36cf38b85af677262/LICENSE"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/verify-phase06.yml"
+        },
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/verify-flutter-range.yml"
+        },
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/quant-lab-tests.yml"
+        },
+        {
+          "name": "tradelab:references",
+          "value": "8"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "actions/setup-python",
+      "version": "a26af69be951a213d495a4c3e4e4022e16d87065",
+      "bom-ref": "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://github.com/actions/setup-python/blob/a26af69be951a213d495a4c3e4e4022e16d87065/LICENSE"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/verify-phase06.yml"
+        },
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/verify-flutter-range.yml"
+        },
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/quant-lab-tests.yml"
+        },
+        {
+          "name": "tradelab:references",
+          "value": "7"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "actions/upload-artifact",
+      "version": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "bom-ref": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://github.com/actions/upload-artifact/blob/ea165f8d65b6e75b540449e92b4886f43607fa02/LICENSE"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/verify-phase06.yml"
+        },
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/verify-flutter-range.yml"
+        },
+        {
+          "name": "tradelab:references",
+          "value": "20"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "subosito/flutter-action",
+      "version": "65e5822761c45b7f5db6a348c78e39e77e3ff2dc",
+      "bom-ref": "subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "url": "https://github.com/subosito/flutter-action/blob/65e5822761c45b7f5db6a348c78e39e77e3ff2dc/LICENSE"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/verify-phase06.yml"
+        },
+        {
+          "name": "tradelab:workflow",
+          "value": ".github/workflows/verify-flutter-range.yml"
+        },
+        {
+          "name": "tradelab:references",
+          "value": "3"
+        },
+        {
+          "name": "tradelab:nested-action",
+          "value": "actions/cache@v5"
+        },
+        {
+          "name": "tradelab:nested-action",
+          "value": "actions/cache@v5"
+        }
+      ]
+    }
+  ]
+}

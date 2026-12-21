@@ -1,0 +1,5 @@
+action,revision,license_declared,license_url,uses,transitive_refs
+actions/checkout,11d5960a326750d5838078e36cf38b85af677262,MIT,https://github.com/actions/checkout/blob/11d5960a326750d5838078e36cf38b85af677262/LICENSE,8,
+actions/setup-python,a26af69be951a213d495a4c3e4e4022e16d87065,MIT,https://github.com/actions/setup-python/blob/a26af69be951a213d495a4c3e4e4022e16d87065/LICENSE,7,
+actions/upload-artifact,ea165f8d65b6e75b540449e92b4886f43607fa02,MIT,https://github.com/actions/upload-artifact/blob/ea165f8d65b6e75b540449e92b4886f43607fa02/LICENSE,20,
+subosito/flutter-action,65e5822761c45b7f5db6a348c78e39e77e3ff2dc,MIT,https://github.com/subosito/flutter-action/blob/65e5822761c45b7f5db6a348c78e39e77e3ff2dc/LICENSE,3,actions/cache@v5 actions/cache@v5

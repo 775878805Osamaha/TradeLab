@@ -65,3 +65,8 @@ P06-01/12 pending CI · invalidate restored frames on close changes, cancel manu
 ## Phase 06 · 2026-12-21
 
 P06-12 · Linux restore and suspension regressions covered. P06-13 · scope live answers to market, timeframe and source, clear transient responses when Replay rewinds. Testing.
+
+
+## Phase 06 · 2026-12-21
+
+P06-13 · market/timeframe scoped assistant remount test passed. Two off-screen controls in bilingual tests need scroll recovery. P06-01/12 · study divider persistence for raw Spot, compact current-only Replay and rewind legend pending CI.

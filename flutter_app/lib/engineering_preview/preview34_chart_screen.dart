@@ -3477,6 +3477,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       ),
       replay: _replay != null,
       preset: _studyHeight,
+      layoutScope: studyVisibilityScope == null ? null
+          : (symbol: _symbol.code, interval: _interval),
     );
   }
 

@@ -34,3 +34,8 @@ EP39 remains blocked despite the Linux tape pass. Preserve application ID and si
 ## Phase 06 · 2026-12-21
 
 Before build · complete source-level causal tests, unresolved supply-chain reviews and version/signing configuration checks. Research ABI evidence confirms integrated ID and accounts only. After separate approval · examine signed package, compare device certificate and versionCode, install in place and verify persisted data, S20 cold resume and latency. No device test or build yet.
+
+
+## Phase 06 · 2026-12-21
+
+Hold EP39 until bilingual route and pane regression checks pass alongside remaining source and supply-chain gates.

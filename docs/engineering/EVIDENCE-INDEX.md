@@ -68,3 +68,8 @@ aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https:
 ## Phase 06 · 2026-12-21
 
 [6175932c ARM64 evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829875/artifacts/17431109041) · sha256:e10773c083a2f72c55e0fd650bea1242d556ed7b5d3a598eb986f4e059b34c9b · expires 2027-03-21T11:12:09Z. [Job extracts](evidence/6175932c-results.txt).
+
+
+## Phase 06 · 2026-12-21
+
+[632397af job extracts](evidence/632397af-results.txt) include both Linux IPC samples and paper test failures.

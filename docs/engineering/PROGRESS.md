@@ -34,3 +34,8 @@ P06-28 verified within the closed synthetic interval. Same-timestamp 1003 and 10
 ## Phase 06 · 2026-12-21
 
 P06-12 and P06-01 · coverage for restore ordering and manual step cancellation on Linux. P06-13 history isolation in test.
+
+
+## Phase 06 · 2026-12-21
+
+P06-13 isolated context test passed at 632397af. Bilingual route acceptance withheld pending the correction. P06-01 height restoration under test.

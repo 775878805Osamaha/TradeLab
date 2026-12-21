@@ -329,7 +329,8 @@ void main() {
         await _capture(tester,'assistant-$lang');
         final receipt = await reports.loadString('assets/research/january-risk.json');
         expect(receipt, contains('GJR-GARCH'));
-        await tester.ensureVisible(keyed('archived-risk'));
+        await tester.scrollUntilVisible(keyed('archived-risk'), 140,
+            scrollable: find.byType(Scrollable).first);
         await tester.pumpAndSettle();
         expect(keyed('archived-risk').hitTestable(), findsOneWidget);
         await tester.tap(keyed('archived-risk'));
@@ -453,7 +454,9 @@ void main() {
         expect(find.textContaining('Kalman 105078.50'),findsOneWidget);
         await record(35);
         await _capture(tester,'archive-answer-$lang');
-        await tester.ensureVisible(keyed('ask-gaps'));
+        // A long answer can evict the preceding actions from the lazy list.
+        await tester.scrollUntilVisible(keyed('ask-gaps'), -140,
+            scrollable: find.byType(Scrollable).first);
         await tester.pumpAndSettle();
         expect(keyed('ask-gaps').hitTestable(), findsOneWidget);
         await tester.tap(keyed('ask-gaps'));

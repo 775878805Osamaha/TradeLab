@@ -11,7 +11,9 @@
       "flutter_app/test/preview34_binance_footprint_test.dart",
       "flutter_app/lib/engineering_preview/preview34_deep_replay.dart",
       "flutter_app/test/preview34_deep_replay_test.dart",
-      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart"
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
+      "flutter_app/lib/engineering_preview/preview34_study_frame.dart",
+      "flutter_app/test/preview34_indicator_studies_test.dart"
     ],
     "commits": [
       "517cc5274634336c86563ef60aa1c302604f9535",
@@ -19,7 +21,8 @@
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
-      "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard"
+      "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard",
+      "Remount scoped study divider and reject invalid heights, clear RSI on rewind"
     ],
     "executed": [
       "P06-28 selected interval tape, synthetic only",
@@ -283,7 +286,8 @@
       "flutter_app/lib/engineering_preview/preview34_chart_screen.dart"
     ],
     "commits": [
-      "67cc92769abdd711afb64817e10ffc28ef9768c1"
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "632397af65fe150ebb201c3a3f92ff5ecbc996c7"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -291,11 +295,13 @@
       "Secure store restore after remount, history and delayed report isolation across symbols, intervals and Replay closes"
     ],
     "executed": [
-      "Deterministic coverage, targets, trailing count and remaining fees, ar/en including unavailable marks"
+      "Deterministic coverage, targets, trailing count and remaining fees, ar/en including unavailable marks",
+      "632397af scope isolation passed, two bilingual lazy list navigation failures under correction"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095"
     ],
     "acceptance": "conversation restore, model budgets",
     "remaining": "Conversation restore across scoped sessions and timeout budgets"
@@ -649,10 +655,13 @@
       "docs/engineering/evidence/security-audit.json",
       ".github/workflows/verify-phase06.yml",
       ".github/workflows/verify-flutter-range.yml",
-      ".github/workflows/quant-lab-tests.yml"
+      ".github/workflows/quant-lab-tests.yml",
+      "docs/engineering/evidence/ci-actions.cdx.json",
+      "docs/engineering/evidence/ci-licenses.csv"
     ],
     "commits": [
-      "67cc92769abdd711afb64817e10ffc28ef9768c1"
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "632397af65fe150ebb201c3a3f92ff5ecbc996c7"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -663,15 +672,18 @@
       "PyPI release metadata 66",
       "6 owner entry tests",
       "18 runtime byte checks",
-      "CI read-only gateway 197 pass and 4 conditional Redis skips, isolated Redis exercised locally"
+      "CI read-only gateway 197 pass and 4 conditional Redis skips, isolated Redis exercised locally",
+      "Compared four direct LICENSE files at exact SHA and action definitions for 38 invocations"
     ],
     "evidence": [
       "SECURITY.md",
       "evidence/security-audit.json",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409126"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409126",
+      "evidence/ci-actions.cdx.json",
+      "evidence/ci-licenses.csv"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Gradle transitives, embedded profiles, native advisories, license review, immutable action pins and orjson remediation"
+    "remaining": "Transitive actions including cache v5, remaining workflows, Gradle, native notices and advisories, embedded profiles and orjson remediation"
   },
   {
     "id": "P06-28",

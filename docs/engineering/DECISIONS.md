@@ -21,3 +21,8 @@ Use the current causal tape address and its admission count. Inspect one selecte
 ## Phase 06 · 2026-12-21
 
 Latest requested close wins on a shared driver only after retirement. Replaced drivers have independent lifetimes. Never resume an interrupted manual seek automatically. Replay answers remain transient. Preserve existing secure history keys for non-Replay sessions.
+
+
+## Phase 06 · 2026-12-21
+
+Commit one height after gesture completion. Serialize writes and reject late restores after local changes. Scroll lazy lists until controls exist, retain hit tests and numeric checks.

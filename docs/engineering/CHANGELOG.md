@@ -49,3 +49,8 @@ Drain replaced selections before worker reuse. Clear invalid restored targets, c
 ## Phase 06 · 2026-12-21
 
 6175932c · retire outdated Replay requests and guard indicator commits. Next batch isolates assistant sessions and pins previously observed workflow revisions.
+
+
+## Phase 06 · 2026-12-21
+
+632397af · assistant scoped sessions, 38 direct pins. Follow-up · lazy list navigation correction, study geometry and rewind tests, CI SBOM supplement.

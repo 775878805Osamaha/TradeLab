@@ -1,0 +1,27 @@
+2026-12-21T11:25:39.3348987Z Version: 20261207.648
+2026-12-21T11:25:39.3360038Z Image: ubuntu-26.04
+2026-12-21T11:25:39.3360811Z Version: 20261214.36.1
+2026-12-21T11:25:40.8717938Z Successfully set up CPython (3.12.16)
+2026-12-21T11:29:54.3782193Z Ran 2122 tests in 243.350s
+2026-12-21T11:29:54.3782479Z OK (skipped=50)
+2026-12-21T11:30:17.1412051Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 65968, "p50_indexed_ipc_ms": 1.415, "p95_indexed_ipc_ms": 1.733, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 191.082, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 1.785, "max_indexed_ipc_ms": 2.501}
+2026-12-21T11:30:19.6122574Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T11:30:30.9634594Z Ran 27 tests in 35.986s
+2026-12-21T11:30:38.2794476Z Ran 64 tests in 6.804s
+2026-12-21T11:30:39.2954922Z Ran 5 tests in 0.046s
+2026-12-21T11:25:44.3223757Z Version: 20261207.648
+2026-12-21T11:25:44.3232933Z Image: ubuntu-26.04
+2026-12-21T11:25:44.3233492Z Version: 20261214.36.1
+2026-12-21T11:25:46.9566445Z Successfully set up CPython (3.12.16)
+2026-12-21T11:30:39.3123211Z Ran 2122 tests in 282.323s
+2026-12-21T11:30:39.3123568Z OK (skipped=50)
+2026-12-21T11:31:06.2071328Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 66152, "p50_indexed_ipc_ms": 1.811, "p95_indexed_ipc_ms": 2.33, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 341.906, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 2.402, "max_indexed_ipc_ms": 3.517}
+2026-12-21T11:31:09.2314792Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T11:31:21.7164022Z Ran 27 tests in 41.838s
+2026-12-21T11:31:30.0592333Z Ran 64 tests in 7.780s
+2026-12-21T11:31:31.1928837Z Ran 5 tests in 0.067s
+2026-12-21T11:27:32.2818753Z Bad state: No element
+2026-12-21T11:27:32.2825479Z #3      main.<anonymous closure> (file:///home/runner/work/TradeLab/TradeLab/flutter_app/test/preview34_chart_research_test.dart:332:22)
+2026-12-21T11:27:42.3188403Z Bad state: No element
+2026-12-21T11:27:42.3191675Z #3      main.<anonymous closure> (file:///home/runner/work/TradeLab/TradeLab/flutter_app/test/preview34_chart_research_test.dart:456:22)
+2026-12-21T11:27:42.3617383Z 00:14 +4 -2: Some tests failed.

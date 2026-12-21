@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'preview34_indicator_controls.dart';
 import 'preview34_ui.dart';
@@ -15,12 +17,14 @@ class Preview34StudyFrame extends StatefulWidget {
     required this.study,
     required this.preset,
     required this.replay,
+    this.layoutScope,
   });
 
   final Widget price;
   final Widget? study;
   final Preview34StudyHeight preset;
   final bool replay;
+  final ({String symbol, String interval})? layoutScope;
 
   @override
   State<Preview34StudyFrame> createState() => _Preview34StudyFrameState();
@@ -33,17 +37,69 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
   static const _step = 20.0;
   double? _preferredHeight;
   bool _focused = false;
+  int _revision = 0;
+  bool _dragging = false;
+  static const _storage = FlutterSecureStorage();
+  // Drain completed gestures in order, including across a fast remount.
+  static Future<void> _writes = Future<void>.value();
+
+  String? _keyFor(Preview34StudyFrame frame) {
+    final scope = frame.layoutScope;
+    if (scope == null || frame.replay) return null;
+    return 'preview34.study.height.v1.${scope.symbol}.${scope.interval}.${frame.preset.name}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restore());
+  }
+
+  Future<void> _restore() async {
+    final key = _keyFor(widget);
+    final revision = ++_revision;
+    if (key == null) return;
+    try {
+      await _writes;
+      if (!mounted || revision != _revision) return;
+      final saved = double.tryParse(await _storage.read(key: key) ?? '');
+      if (!mounted || revision != _revision || saved == null ||
+          !saved.isFinite || saved < Preview34StudyHeight.compact.logicalPixels ||
+          saved > _studyCeiling) return;
+      setState(() => _preferredHeight = saved);
+    } on Object {
+      // Optional geometry must never block chart startup.
+    }
+  }
+
+  void _remember() {
+    final key = _keyFor(widget);
+    final height = _preferredHeight;
+    if (key == null || height == null) return;
+    _writes = _writes.then((_) async {
+      try {
+        await _storage.write(key: key, value: height.toString());
+      } on Object {
+        // Keep this resize in memory if secure storage is unavailable.
+      }
+    });
+  }
 
   @override
   void didUpdateWidget(covariant Preview34StudyFrame oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.preset != widget.preset) _preferredHeight = null;
+    if (oldWidget.preset != widget.preset || _keyFor(oldWidget) != _keyFor(widget)) {
+      _dragging = false;
+      _preferredHeight = null;
+      unawaited(_restore());
+    }
   }
 
   void _resize(double desired, double minimum, double maximum) {
     if (!desired.isFinite) return;
     final next = desired.clamp(minimum, maximum).toDouble();
     if (next == _preferredHeight) return;
+    _revision++;
     setState(() => _preferredHeight = next);
   }
 
@@ -76,11 +132,12 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
         final height = resizable
             ? (_preferredHeight ?? fallback).clamp(minimum, maximum).toDouble()
             : fallback;
-        void changeBy(double amount) {
+        void changeBy(double amount, {bool persist = true}) {
           final effective = (_preferredHeight ?? fallback)
               .clamp(minimum, maximum)
               .toDouble();
           _resize(effective + amount, minimum, maximum);
+          if (persist) _remember();
         }
 
         final colors = PreviewPalette.of(context);
@@ -134,8 +191,15 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
                     child: GestureDetector(
                       key: const Key('preview34-study-resize-handle'),
                       behavior: HitTestBehavior.opaque,
-                      onVerticalDragUpdate: (details) =>
-                          changeBy(-(details.primaryDelta ?? 0)),
+                      onVerticalDragStart: (_) => _dragging = true,
+                      onVerticalDragCancel: () => _dragging = false,
+                      onVerticalDragUpdate: (details) {
+                        if (_dragging) changeBy(-(details.primaryDelta ?? 0), persist: false);
+                      },
+                      onVerticalDragEnd: (_) {
+                        if (_dragging) _remember();
+                        _dragging = false;
+                      },
                       child: SizedBox(
                         height: _handleExtent,
                         width: double.infinity,

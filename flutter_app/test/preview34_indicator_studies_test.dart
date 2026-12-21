@@ -151,6 +151,48 @@ void main() {
     });
   }
 
+  testWidgets('study height restores per market and never overrides Replay',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'preview34.study.height.v1.ETHUSDT.5m.balanced': 'Infinity',
+    });
+    const panel = Key('stored-study');
+    final grip = find.byKey(const Key('preview34-study-resize-handle'));
+    double height() => tester.getSize(find.byKey(panel)).height;
+    Future<void> show({String symbol = 'BTCUSDT', String interval = '5m',
+        bool replay = false, double available = 400}) async {
+      await tester.pumpWidget(MaterialApp(home: Center(child: SizedBox(
+        width: 320, height: available,
+        child: Preview34StudyFrame(
+          layoutScope: (symbol: symbol, interval: interval),
+          price: const SizedBox(), study: const SizedBox(key: panel),
+          preset: Preview34StudyHeight.balanced, replay: replay,
+        ),
+      ))));
+      await tester.pumpAndSettle();
+    }
+    await show();
+    expect(height(), 140);
+    await tester.drag(grip, const Offset(0, -125));
+    await tester.pumpAndSettle();
+    expect(height(), 228);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await show();
+    expect(height(), 228);
+    await show(available: 330);
+    expect(height(), 158);
+    await show(replay: true);
+    expect(height(), 57);
+    expect(grip, findsNothing);
+    await show(interval: '1m');
+    expect(height(), 140);
+    await show(symbol: 'ETHUSDT');
+    expect(height(), 140);
+    await show();
+    expect(height(), 228);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('drag adjusts only price/study viewport, bounded both ways', (
     tester,
   ) async {
@@ -237,6 +279,38 @@ void main() {
         ],
       ],
     },
+  });
+
+  testWidgets('rewind drops the future legend while keeping the price element',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const price = Key('rewind-price');
+    Future<void> show(PineReplayPlaybackFrame? frame) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: Preview34StudyFrame(
+          price: const SizedBox(key: price),
+          preset: Preview34StudyHeight.expanded,
+          replay: true,
+          study: frame == null ? null : Preview34StudyPane(
+            studies: [Preview34Study.replay(rsi, frame, candles)],
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('preview34-study-axis-and-series')), findsNothing);
+      expect(find.byKey(const Key('preview34-study-resize-handle')), findsNothing);
+    }
+    await show(reply(3, 2, value: 89.0));
+    final element = tester.element(find.byKey(price));
+    expect(find.textContaining('89.0000'), findsOneWidget);
+    await show(null);
+    expect(find.byKey(const Key('preview34-study-legend')), findsNothing);
+    await show(reply(1, 0, close: 180, value: 89.0));
+    expect(find.textContaining('89.0000'), findsNothing);
+    await show(reply(1, 0, value: 32.0));
+    expect(find.textContaining('32.0000'), findsOneWidget);
+    expect(tester.element(find.byKey(price)), same(element));
+    expect(tester.takeException(), isNull);
   });
 
   test('study pane only gets the confirmed Replay value at its cursor', () {
