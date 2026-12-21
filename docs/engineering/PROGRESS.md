@@ -109,3 +109,7 @@ Verified 48 distinct external binaries across online and offline resolution. Fou
 ## 053b2566 · distribution follow-up
 
 Recovered 053b2566 and matched all 13 records. Added source archive and public data collection without app assembly.
+
+## e357e929 · source evidence and private rehearsal
+
+Retrieved 41 matching source archives plus Flutter ARM64 distribution and sky_engine notices. Verified both engine native files against published JAR. Added cumulative DOM, receive time, stale agent fencing and private fixture path.

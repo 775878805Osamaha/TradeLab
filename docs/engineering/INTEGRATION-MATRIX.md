@@ -177,3 +177,7 @@ Product routes retain b94a48ad scope. The Android profile now has external file 
 ## 053b2566 · distribution follow-up
 
 29 public probes do not feed the product. Existing chart depth remains separate from historical Replay.
+
+## e357e929 · source evidence and private rehearsal
+
+29 Binance partial book observation succeeded across reconnect on Linux. Hyperliquid did not qualify. Cumulative UI and UTC receipt pending CI. 13/15 suppress pending tools after same timestamp candle corrections and hide invalid context actions.

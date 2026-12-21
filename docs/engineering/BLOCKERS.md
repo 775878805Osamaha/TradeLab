@@ -68,3 +68,7 @@ Resolved graph and external file inventory are complete within the selected prof
 ## 053b2566 · distribution follow-up
 
 Neither provider passed sustained reconnect locally. Release requires attribution and private pipeline review.
+
+## e357e929 · source evidence and private rehearsal
+
+Eight attribution holds in the register. No blanket redistribution claim. Keep the complete profile quarantined rather than stripping required Flutter, AndroidX or Kotlin dependencies. Verify real owner-bound archive and private handoff before release.

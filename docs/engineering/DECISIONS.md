@@ -81,3 +81,7 @@ Pin the entire externally resolved file receipt across runs in addition to compa
 ## 053b2566 · distribution follow-up
 
 Use two 20-second windows to detect multiple four-second stalls, requiring at least 10 seconds of observations in each. A completed diagnostic is not a live qualification.
+
+## e357e929 · source evidence and private rehearsal
+
+Keep the private workflow limited to inert rehearsal. Use one canonical basename. Final delivery requires verified decrypted APK on an authorized workstation. Signed history import adds an owner digest to the neutral archive. Compare both identities separately.

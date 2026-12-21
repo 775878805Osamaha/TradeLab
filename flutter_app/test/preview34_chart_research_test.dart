@@ -117,6 +117,38 @@ void main() {
       expect(() => validateModelArchive(jsonEncode(data)), throwsFormatException);
     }
   });
+  testWidgets('same close timestamp correction retires agent read and gaps hide tools', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final delayed = Completer<Widget?>();
+    late bool Function() lease;
+    final bundle = _Reports();
+    Widget host(double last, {bool gap = false}) => MaterialApp(home: DefaultAssetBundle(
+      bundle: bundle, child: ChartResearch(symbol: 'BINANCE:BTCUSDT', interval: '1m',
+        step: 60000, replay: false, source: 'Fixture', studies: const [],
+        bars: [for (var i = 0; i < 3; i++)
+          if (!gap || i != 1) PineChartCandle(TradeCandle(1, 3, 1, i == 2 ? last : 2.0,
+              sourceVolume: 1), i*60000, (i+1)*60000)],
+        readAgents: (current) { lease = current; return delayed.future; },
+        readRuns: () async => const [],
+        readPortfolio: () async => throw StateError('should be hidden'))));
+    await tester.pumpWidget(host(2));
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('research-agents'));
+    await tester.pump();
+    expect(lease(), isTrue);
+    await tester.pumpWidget(host(2.5));
+    await tester.pumpAndSettle();
+    expect(lease(), isFalse);
+    delayed.complete(const Text('obsolete analysis'));
+    await tester.pumpAndSettle();
+    expect(find.text('obsolete analysis'), findsNothing);
+    await tester.pumpWidget(host(2.5, gap:true));
+    await tester.pumpAndSettle();
+    for (final tool in ['agents','runs','portfolio']) {
+      expect(keyed('research-$tool'), findsNothing);
+    }
+  });
+
   testWidgets('agent timeout retires late reader while retry can reopen a report', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     final delayed = Completer<Widget?>();

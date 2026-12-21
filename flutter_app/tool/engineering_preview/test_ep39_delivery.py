@@ -1,0 +1,21 @@
+import unittest
+import ep39_delivery as d
+
+
+class Gate(unittest.TestCase):
+    def test_identity(self):
+        badge = ("package: name='"+d.broker.PACKAGE+"' versionCode='592001' versionName='0.59.0'\n"
+                 "sdkVersion:'24'\nnative-code: 'arm64-v8a'\n")
+        signer = "Signer #1 certificate SHA-256 digest: "+d.ep39_source.EP38_CERT+"\n"
+        d.identity(badge, signer)
+        for k,v in [('592001','582001'),('arm64-v8a','x86'),('ctrader','other'),('24','34')]:
+            with self.assertRaises(ValueError):
+                d.identity(badge.replace(k,v), signer)
+        for text in [signer+signer, signer.replace(d.ep39_source.EP38_CERT,'0'*64)]:
+            with self.assertRaises(ValueError):
+                d.identity(badge,text)
+        with self.assertRaises(ValueError):
+            d.identity(badge+'application-debuggable\n',signer)
+
+    def test_inert_round_trip(self):
+        self.assertEqual(d.smoke('a'*40)['negative_cases'],5)

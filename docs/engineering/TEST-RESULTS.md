@@ -368,3 +368,13 @@ Earlier integration runs
 ## 053b2566 · distribution follow-up
 
 053b2566 · 5 green workflows. New local 15 tests passed. Live 20-second windows saw 15 Binance frames followed by transport failure, 2 Hyperliquid frames. Neither qualified across reconnect.
+
+## e357e929 · source evidence and private rehearsal
+
+e357e929 green 5 runs and 14 jobs, 13 conditional steps excluded. Verified 13 checksums and prior runtime and binary receipts. 17 local tests passed on updated source, including inert encrypted round trip with five rejection cases. No Android runtime claim.
+
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50863359053) success
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50863359024) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50863359001) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50863359019) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50863359100) success

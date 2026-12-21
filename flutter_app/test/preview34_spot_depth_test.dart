@@ -40,6 +40,10 @@ void main() {
     expect(depth.through(499).single.sequence, 105799984164);
     final visible = depth.through(500);
     expect(visible.length, 2);
+    final totals = ObservedSpotDepth.cumulative(visible.first.bids);
+    expect(totals.first, visible.first.bids.first.size);
+    expect(totals.last, BigInt.parse('277794000'));
+    expect(ObservedSpotDepth.cumulative(visible.last.asks).last, BigInt.parse('2995000'));
     expect(visible.last.sequence, 105799988801);
     expect(visible.first.bids.fold<BigInt>(BigInt.zero, (s, l) => s+l.size), BigInt.parse('277794000'));
     expect(visible.last.asks.fold<BigInt>(BigInt.zero, (s, l) => s+l.size), BigInt.parse('2995000'));
@@ -133,6 +137,10 @@ void main() {
       expect(find.text('#105799984164'), findsOneWidget);
       expect(find.text('45189.28'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('depth-received')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('depth-cumulative')));
+      await tester.pumpAndSettle();
+      expect(find.text(lang == 'ar' ? 'التراكمي' : 'Cumulative'), findsOneWidget);
       unawaited(sockets.single.close());
       await tester.pump();
       expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
@@ -158,6 +166,7 @@ void main() {
       await tester.pump();
       expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
       expect(sockets.last.stream.isClosed, isTrue);
+      expect(find.byKey(const Key('depth-received')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       expect(tester.takeException(), isNull);
     });

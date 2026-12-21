@@ -156,3 +156,7 @@ b94a48ad artifact SHA256
 ## 053b2566 · distribution follow-up
 
 [First observation](evidence/053b2566-live-probe.json) · [Prior CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/50851048224).
+
+## e357e929 · source evidence and private rehearsal
+
+[Environment summary](evidence/e357e929-environment.json) · [Fixture](evidence/e357e929-transport.json) · [Toolchain](evidence/e357e929-tools.json) · [Notices](evidence/THIRD-PARTY-NOTICES.zip). Notice archive SHA256 bf3ae7cd83b527ed65e7e11f766a422a1d714a10e2797b642f5825adcbc56592. Actions 50863359019 profile artifact 17465001774 SHA256 dcdea6141977c26e71f3c4227a70f4c77b8f0e7c548e40b2e16c1d2076d50459.

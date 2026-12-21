@@ -106,3 +106,7 @@ Build blocked. Preserve brokerPreview signing checks and require owner approval 
 ## 053b2566 · distribution follow-up
 
 Pre-build blocked by attribution and signing workflow review. Phone acceptance deferred. Live provider coverage is a feature task.
+
+## e357e929 · source evidence and private rehearsal
+
+PRE-BUILD BLOCKED · Resolve eight component holds, linked native and SDK terms, owner-enabled archive and private final delivery binding. POST-BUILD · [15 Samsung checks](evidence/EP39-SAMSUNG.md), all pending. FEATURE COMPLETION · isolated AHV10 and cTrader activation, Hyperliquid, agent and chart work are separate.

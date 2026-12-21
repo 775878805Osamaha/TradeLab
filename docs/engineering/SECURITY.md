@@ -125,3 +125,7 @@ No credential provided. Preserve the final source template checks and the privat
 ## 053b2566 · distribution follow-up
 
 Read only public Maven sources, SDK texts and cached artifacts. Source and binary hashes tracked separately. Missing attribution blocks private packaging.
+
+## e357e929 · source evidence and private rehearsal
+
+[42-component review](evidence/ep39-42.csv) and [notice archive](evidence/THIRD-PARTY-NOTICES.zip). 144 entries, 143 content hashes. 34 conditional and eight held. NDK r27d and CPython 3.14.11 retain SHA256 pins. Tool script pins Flutter 3.50.3 and Temurin 17.0.21.1+2. Android platform 36 r02 and build tools 35.0.0 initial downloads disagreed with upstream index. Full curl repeats matched published sizes, SHA1 and ZIP checks, only these SHA256 pins retained. Historical environment review found one required reviewer, self-review prevention off, integration branch only. No settings changed.

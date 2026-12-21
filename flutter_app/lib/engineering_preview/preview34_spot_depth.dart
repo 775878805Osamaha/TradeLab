@@ -50,6 +50,12 @@ class ObservedSpotDepth {
     return List.unmodifiable(levels);
   }
 
+  // Exchange ordering is nearest quote first for each side.
+  static List<BigInt> cumulative(List<DepthLevel> levels) {
+    var running = BigInt.zero;
+    return [for (final level in levels) running += level.size];
+  }
+
   void disconnect() => _frames.clear();
 
   bool accept(Object? message, int now) {
@@ -113,7 +119,8 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
   Timer? watchdog, retry;
   final scroll = ScrollController();
   int attempts = 0;
-  bool paused = false, failed = false;
+  bool paused = false, failed = false, cumulative = false;
+  DateTime? availableUtc;
   bool get active => mounted && !paused && widget.current() && widget.symbol.code == book.symbol;
   String t(String ar, String en) => previewLabel(context, ar, en);
 
@@ -134,6 +141,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
     unawaited(socket?.close().catchError((Object _) {}));
     socket = null;
     book.disconnect();
+    availableUtc = null;
   }
 
   @override
@@ -186,6 +194,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
                   .clamp(0.0, position.maxScrollExtent).toDouble());
             });
           }
+          availableUtc = DateTime.now().toUtc();
           deadline = now + ObservedSpotDepth.maxSilence;
           setState(() => failed = false);
         } on Object catch (e) {
@@ -209,7 +218,12 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
   Widget build(BuildContext context) {
     final frames = active ? book.through(clock.elapsedMilliseconds) : <DepthFrame>[];
     return Scaffold(
-      appBar: AppBar(title: Text('${widget.symbol.code} · DOM', textDirection: TextDirection.ltr)),
+      appBar: AppBar(title: FittedBox(fit: BoxFit.scaleDown, child:
+          Text('${widget.symbol.code} · DOM', textDirection: TextDirection.ltr)),
+        actions: [IconButton(key: const Key('depth-cumulative'),
+          tooltip: cumulative ? t('كمية المستوى','Level size') : t('الكمية التراكمية','Cumulative size'),
+          onPressed: frames.isEmpty ? null : () => setState(() => cumulative = !cumulative),
+          isSelected: cumulative, icon: const Icon(Icons.functions))]),
       body: SafeArea(child: frames.isEmpty ? Center(child: !active
           ? Text(t('انتهى سياق الشارت', 'Chart context expired'))
           : failed ? TextButton.icon(onPressed: () {
@@ -229,6 +243,8 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
     final buy = total(frame.bids), sell = total(frame.asks);
     final spread = decimal(frame.asks.first.price - frame.bids.first.price);
     final rows = [...frame.asks.reversed, ...frame.bids];
+    final totals = cumulative ? [...ObservedSpotDepth.cumulative(frame.asks).reversed,
+        ...ObservedSpotDepth.cumulative(frame.bids)] : null;
     final peak = visible.expand((f) => [...f.bids, ...f.asks]).map((l) => l.size)
         .reduce((a, b) => a > b ? a : b);
     const bid = Color(0xff00856b), ask = Color(0xffcc4052);
@@ -246,9 +262,12 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
           Text('${t("طلب","Bid")} ${decimal(buy)}', style: const TextStyle(color: bid)),
           Text('${t("عرض","Ask")} ${decimal(sell)}', style: const TextStyle(color: ask)),
           Text('#${frame.sequence}', textDirection: TextDirection.ltr),
+          if (availableUtc != null)
+            Text('${t("استلام","Received")} ${availableUtc!.toIso8601String().substring(11,19)} UTC',
+              key: const Key('depth-received'), style: Theme.of(context).textTheme.labelSmall),
         ])),
       Padding(padding: const EdgeInsets.all(12), child: Row(textDirection: TextDirection.ltr,
-        children: [for (final title in [t('السيولة','Liquidity'),t('السعر','Price'),t('الكمية','Size')])
+        children: [for (final title in [t('السيولة','Liquidity'),t('السعر','Price'),cumulative ? t('التراكمي','Cumulative') : t('الكمية','Size')])
           Expanded(child: Text(title, textAlign: TextAlign.right))])),
       Expanded(child: ListView.builder(controller: scroll, key: const Key('spot-depth-ladder'),
         itemCount: rows.length, itemBuilder: (context, i) {
@@ -268,7 +287,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
                   })),
               ])),
               number(decimal(row.price), color),
-              number(decimal(row.size), Theme.of(context).colorScheme.onSurface),
+              number(decimal(totals == null ? row.size : totals[i]), Theme.of(context).colorScheme.onSurface),
             ])));
         })),
     ]);

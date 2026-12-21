@@ -129,3 +129,7 @@ Added binary hashes to CycloneDX and the register, verified native origin in CI,
 ## 053b2566 · distribution follow-up
 
 Collect exact source notices, embedded JAR identities and public depth timing.
+
+## e357e929 · source evidence and private rehearsal
+
+Pin profile tool downloads, rehearse protected delivery with temporary credentials only, add attribution register, Samsung acceptance plan, chart DOM totals and agent freshness.

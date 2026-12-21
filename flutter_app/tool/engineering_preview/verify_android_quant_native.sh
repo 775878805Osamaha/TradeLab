@@ -131,5 +131,7 @@ for mode in (False, True):
             receipt["integrated_broker_scope"] = public["scope"]
         (out / f"{name}-abi-evidence.json").write_text(json.dumps(receipt, indent=2) + "\n",
                                                          encoding="utf8")
+        subprocess.run([sys.executable, repo / "flutter_app/tool/engineering_preview/ep39_owner.py",
+                        out, main / "assets/tl_runtime.zip", name], check=True)
         print(json.dumps(receipt, sort_keys=True))
 PY

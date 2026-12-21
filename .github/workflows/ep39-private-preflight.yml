@@ -1,0 +1,34 @@
+name: EP39 private delivery rehearsal (inert only)
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - '.github/workflows/ep39-private-preflight.yml'
+      - 'flutter_app/tool/engineering_preview/ep39_delivery.py'
+      - 'docs/engineering/evidence/THIRD-PARTY-NOTICES.zip'
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify checkout, notices and round-trip an inert payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "bf3ae7cd83b527ed65e7e11f766a422a1d714a10e2797b642f5825adcbc56592  docs/engineering/evidence/THIRD-PARTY-NOTICES.zip" | sha256sum -c -
+          unzip -tq docs/engineering/evidence/THIRD-PARTY-NOTICES.zip
+          cd flutter_app/tool/engineering_preview
+          python3 -m unittest -v test_ep39_delivery
+          python3 ep39_delivery.py "$GITHUB_SHA" > "$RUNNER_TEMP/fixture-report.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: EP39-inert-receipt
+          path: ${{ runner.temp }}/fixture-report.json
+          if-no-files-found: error
+          retention-days: 7

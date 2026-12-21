@@ -769,7 +769,8 @@
       "Signer report and CLI guard, 8 offline scaffold checks. No signed binary verification",
       "Observed signing job 156243171630 matches registered signer and version 582001.",
       "Generated host inspected without APK, expected 592001.",
-      "Linux v3-to-v4 EP38 fixture passed with partial receipts and fees."
+      "Linux v3-to-v4 EP38 fixture passed with partial receipts and fees.",
+      "Non-installable receipt and environment inspection only."
     ],
     "evidence": [
       "evidence/android-source.txt",
@@ -849,7 +850,8 @@
       "f091f234b0798819ae59a204d825d862fe4bf38d",
       "028424456be197f4325bb9327517434f805b6a6e",
       "5d10ac387911f454b4de6eda05c953ea2a59ada3",
-      "053b2566a8dcd73d4c87e6ddf9fcd94fcc79d232"
+      "053b2566a8dcd73d4c87e6ddf9fcd94fcc79d232",
+      "e357e9292755c59c8ec99bd2324042ab1ce836a0"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -874,7 +876,8 @@
       "Failed f091f234 preflight sequencing, no credentials supplied. Reordered for CI.",
       "ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.",
       "30 AAR, 18 JAR, 4 metadata records. Online and offline checks passed. New reference pinned.",
-      "Attribution collector submitted for CI."
+      "Attribution collector submitted for CI.",
+      "All 42 records mapped. Eight on hold."
     ],
     "evidence": [
       "SECURITY.md",
@@ -948,7 +951,8 @@
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
-      "b94a48ad007a965f9ff05b551e8d000d6c861374"
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "e357e9292755c59c8ec99bd2324042ab1ce836a0"
     ],
     "required": [
       "Verified stream reconnect, real archive replay and both UI locales"
@@ -960,7 +964,8 @@
       "Bounded partial-depth route submitted for CI.",
       "Compilation failed before route tests. Parameter fix submitted.",
       "Two public snapshots with test transport, chart entry, duplicate and conflict handling, stale context, reconnection, ar/en width 320.",
-      "Initial two-provider observation did not qualify."
+      "Initial two-provider observation did not qualify.",
+      "CI Binance partial snapshots 19+19. Hyperliquid failed continuity."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -34,11 +35,23 @@ class ChartResearch extends StatelessWidget {
     // A rewind must never reuse the previous cursor's State, even on one route.
     return _ResearchSession(this, key: ValueKey((
       symbol, interval, step, source, replay,
-      replay ? bars.firstOrNull?.openUtcMs : null,
-      replay ? bars.lastOrNull?.closeUtcMs : null,
-      replay ? bars.length : null,
+      bars.firstOrNull?.openUtcMs, bars.length, _EvidenceWindow(bars),
     )));
   }
+}
+
+// Freeze the values used by all selectable windows, including corrections
+// at an unchanged timestamp. A later update cannot revive an earlier read.
+class _EvidenceWindow {
+  _EvidenceWindow(List<PineChartCandle> bars)
+      : rows = [for (final b in bars.skip(math.max(0, bars.length - 100)))
+          (b.openUtcMs, b.closeUtcMs, b.confirmed, b.candle.open, b.candle.high,
+            b.candle.low, b.candle.close, b.candle.sourceVolume)];
+  final List<Record> rows;
+  @override
+  bool operator ==(Object other) => other is _EvidenceWindow && listEquals(rows, other.rows);
+  @override
+  int get hashCode => Object.hashAll(rows);
 }
 
 class _ResearchSession extends StatefulWidget {
@@ -262,7 +275,8 @@ class _ResearchState extends State<_ResearchSession> {
   }
 
   Future<void> _readEvidence({required bool portfolio}) async {
-    if (snapshot.replay || _reading) return;
+    if (snapshot.replay || _reading || busy) return;
+    if (portfolio ? snapshot.readPortfolio == null : snapshot.readRuns == null) return;
     setState(() => _reading = true);
     try {
       if (portfolio) {
@@ -328,11 +342,11 @@ class _ResearchState extends State<_ResearchSession> {
             icon: const Icon(Icons.groups_outlined)),
         if (!snapshot.replay && snapshot.readPortfolio != null)
           IconButton(key:const Key('research-portfolio'), tooltip:t('مخاطر المحفظة','Portfolio risk'),
-            onPressed:_reading ? null : ()=>_readEvidence(portfolio:true),
+            onPressed:_reading || busy ? null : ()=>_readEvidence(portfolio:true),
             icon:const Icon(Icons.shield_outlined)),
         if (!snapshot.replay && snapshot.readRuns != null)
           IconButton(key:const Key('research-runs'),tooltip:t('تقارير الاستراتيجيات','Strategy reports'),
-            onPressed:_reading ? null : ()=>_readEvidence(portfolio:false),
+            onPressed:_reading || busy ? null : ()=>_readEvidence(portfolio:false),
             icon:const Icon(Icons.folder_open_outlined)),
       ],
     );
@@ -344,7 +358,8 @@ class _ResearchState extends State<_ResearchSession> {
           [c.open,c.high,c.low,c.close].any((v) => !v.isFinite || v <= 0) ||
           c.high < math.max(c.open,c.close) || c.low > math.min(c.open,c.close);
     })) {
-      return Scaffold(appBar: title, body: Center(child: Text(t(
+      return Scaffold(appBar: AppBar(title: Text(t('مساعد الشارت', 'Chart assistant'))),
+        body: Center(child: Text(t(
         'شموع غير مؤكدة أو فجوة في البيانات', 'Unconfirmed bars or invalid grid'))));
     }
     final last = bars.last.candle.close;
