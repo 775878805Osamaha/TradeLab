@@ -83,3 +83,8 @@ aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https:
 ## Phase 06 · 2026-12-21
 
 [0dd7bd84 raw excerpts](evidence/0dd7bd84-results.txt). [Original capture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267/artifacts/17435377809) · sha256:a0f829806831825dc52047c5820af7d6fbf3790b73a2a20f6fc10afe878ae173 · expires 2027-01-04T11:57:42Z. Excluded as visual acceptance due to missing glyphs. See [security](SECURITY.md) for wheel and OSV evidence.
+
+
+## Phase 06 · 2026-12-21
+
+[6aed09a7 preflight failure and IPC excerpts](evidence/6aed09a7-results.txt).

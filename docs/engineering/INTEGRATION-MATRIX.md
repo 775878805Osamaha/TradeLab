@@ -80,3 +80,8 @@ P06-13 · 084bff1e both routes passed with the history scope heading. P06-12/01 
 ## Phase 06 · 2026-12-21
 
 0dd7bd84 · backward drag immediately constrains main chart and details, forward drag grants no additional bars. Arabic and English tests exercised touch before release, position after release and retired events after symbol switch.
+
+
+## Phase 06 · 2026-12-21
+
+6aed09a7 · retain previous product status. Capture aliases may interfere with other journeys. Isolate widget test processes.

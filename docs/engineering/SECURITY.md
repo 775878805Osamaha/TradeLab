@@ -56,3 +56,8 @@ Pinned 38 direct action uses across verify-phase06, verify-flutter-range and qua
 0dd7bd84 · [OSV results](evidence/0dd7bd84-osv.json). 206 versioned npm, Pub and PyPI queries returned no matches. Separate excluded orjson 3.13.0 query returned PYSEC-2026-4403 through 4406. Do not ship this profile. No drift in the direct ws pin. Both CycloneDX 1.5 inventories passed local schema validation. Matched 214 runtime and 4 direct CI register entries to their respective components. The runtime inventory combines alternative profiles.
 
 [Wheel checks](evidence/0dd7bd84-wheel-notices.json) · matched PyPI SHA-256 and checked ZIP CRC for eight public wheels. Found 19 license or notice files. VectorBT 1.2.2 LICENSE.md includes Apache License and Commons Clause markers. Review terms before any distribution decision. These samples do not establish installed identity or permission. Eight native license entries and Gradle resolution remain open.
+
+
+## Phase 06 · 2026-12-21
+
+6aed09a7 · test-only font change. Shared fixture remains synthetic. No runtime, package or permission changes.

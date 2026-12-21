@@ -64,3 +64,8 @@ Drain replaced selections before worker reuse. Clear invalid restored targets, c
 ## Phase 06 · 2026-12-21
 
 0dd7bd84 · live drag limit, disabled conflicting transport and stale slider retirement. Follow-up · register axis and Arabic fonts for Linux evidence, attach OSV and wheel results.
+
+
+## Phase 06 · 2026-12-21
+
+6aed09a7 · font aliases. Follow-up · move capture to an independent Flutter test file using the same synthetic fixture.

@@ -80,7 +80,7 @@ class _ChartPaperStore implements PaperJournalStore {
 
 const _host = MethodChannel('tradelab.engineering33');
 
-PreviewFixture _fixture(TradeSymbol symbol, String interval, {int count = 80}) {
+PreviewFixture syntheticChartFixture(TradeSymbol symbol, String interval, {int count = 80}) {
   // Synthetic prices only in test. The actual entrypoint always uses Binance
   // or a local user-selected fixture; this generator is not in the app.
   final step = (interval == '15m' ? 15 : 5) * 60000;
@@ -268,7 +268,7 @@ void main() {
       home: Scaffold(body: Preview34ChartScreen(
       active: true, symbols: symbols, onAccount: () {}, onImmersive: (_) {},
       openPine: () async => throw StateError('test disables runtime'),
-      loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
+      loadMarket: (symbol, interval) async => syntheticChartFixture(symbol, interval, count: 256),
       loadOlderMarket: (symbol, interval, endUtcMs) async => throw StateError('no paging requested'),
       paperQuoteProvider: quotes, paperJournalStore: store,
       loadRange: (_) => lateTrade.future,
@@ -406,7 +406,7 @@ void main() {
         onAccount: () {},
         onImmersive: (_) {},
         openPine: () async => throw StateError('test disables runtime'),
-        loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
+        loadMarket: (symbol, interval) async => syntheticChartFixture(symbol, interval, count: 256),
       ),
     )));
     await tester.pumpAndSettle();
@@ -482,88 +482,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final lang in ['ar', 'en']) {
-    testWidgets('scrub limits visible candles before release and retires on symbol change ($lang)', (tester) async {
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 840);
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final symbols = ValueNotifier<TradeSymbol?>(null);
-      addTearDown(symbols.dispose);
-      final output = env['TRADELAB_SCRUB_RENDER'];
-      if (output != null) {
-        await tester.runAsync(() async {
-          // The price axis uses sans-serif directly, outside the Material theme.
-          final latin = File(env['SCRUB_EN_FONT']!).readAsBytesSync();
-          final arabic = File(env['SCRUB_AR_FONT']!).readAsBytesSync();
-          for (final family in ['ReplayLatin$lang', 'sans-serif', 'Roboto', 'monospace']) {
-            await (FontLoader(family)
-                ..addFont(Future.value(ByteData.sublistView(latin)))).load();
-          }
-          await (FontLoader('ReplayArabic$lang')
-              ..addFont(Future.value(ByteData.sublistView(arabic)))).load();
-        });
-      }
-      const frame = Key('scrub-frame');
-      await tester.pumpWidget(RepaintBoundary(key: frame, child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        locale: Locale(lang),
-        supportedLocales: const [Locale('ar'), Locale('en')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        theme: ThemeData(brightness: lang == 'ar' ? Brightness.dark : Brightness.light,
-            fontFamily: output == null ? null : 'ReplayLatin$lang',
-            fontFamilyFallback: output == null ? null : ['ReplayArabic$lang']),
-        home: Scaffold(body: Preview34ChartScreen(
-          active: true, symbols: symbols, onAccount: () {}, onImmersive: (_) {},
-          openPine: () async => throw StateError('price only'),
-          loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
-        )),
-      )));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('preview34-replay')));
-      await tester.pumpAndSettle();
-      final timeline = find.byKey(const Key('preview34-replay-slider'));
-      final old = tester.widget<Slider>(timeline);
-      final rect = tester.getRect(timeline);
-      final finger = await tester.startGesture(rect.centerLeft + Offset(rect.width * .24, 0));
-      await tester.pump();
-      await finger.moveTo(rect.centerLeft + Offset(rect.width * .13, 0));
-      await tester.pump(const Duration(milliseconds: 250));
-      final limit = tester.widget<Slider>(timeline).value.round();
-      expect(limit, inInclusiveRange(1, 59));
-      PineWorkspaceChart plot() => tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
-      expect(plot().playback, isNull);
-      expect(plot().historicalCandles, hasLength(limit));
-      expect(find.text('$limit/256'), findsOneWidget);
-      if (output != null) {
-        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frame));
-        await tester.runAsync(() async {
-          final image = await boundary.toImage(pixelRatio: 2);
-          try {
-            final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
-            File('$output/scrub-$lang.png').writeAsBytesSync(
-              data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-            );
-          } finally {
-            image.dispose();
-          }
-        });
-      }
-      await finger.up();
-      await tester.pumpAndSettle();
-      expect(plot().playback?.cursor, limit);
-      symbols.value = tradeSymbols.firstWhere((symbol) => symbol.code == 'ETHUSDT');
-      await tester.pumpAndSettle();
-      old.onChanged!(2);
-      old.onChangeEnd!(2);
-      await tester.pumpAndSettle();
-      expect(plot().fullWitnessLabel, contains('ETHUSDT'));
-      expect(plot().playback, isNull);
-      expect(timeline, findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-  }
-
   testWidgets('opening failure on 256 candles keeps only the selected prefix', (
     tester,
   ) async {
@@ -577,7 +495,7 @@ void main() {
         onAccount: () {},
         onImmersive: (_) {},
         openPine: () async => session,
-        loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
+        loadMarket: (symbol, interval) async => syntheticChartFixture(symbol, interval, count: 256),
       ),
     )));
     await tester.pumpAndSettle();
@@ -720,7 +638,7 @@ void main() {
     Widget chart(Preview34CTrader connection) => MaterialApp(home:Scaffold(
       body:Preview34ChartScreen(active:true,symbols:symbols,onAccount:(){},
         onImmersive:(_){},cTrader:connection,openPine:() async => throw StateError('No runtime'),
-        loadMarket:(symbol,interval) async => _fixture(symbol,interval)),
+        loadMarket:(symbol,interval) async => syntheticChartFixture(symbol,interval)),
     ));
     await tester.pumpWidget(chart(first));
     await tester.pumpAndSettle();
@@ -780,7 +698,7 @@ void main() {
             onImmersive: (_) {},
             loadMarket: (symbol, interval) => symbol.code == 'BTCUSDT'
                 ? btc.future
-                : Future.value(_fixture(symbol, interval)),
+                : Future.value(syntheticChartFixture(symbol, interval)),
           ),
         ),
       ),
@@ -791,7 +709,7 @@ void main() {
     await tester.pump();
     expect(find.text('ETHUSDT'), findsOneWidget);
     btc.complete(
-      _fixture(
+      syntheticChartFixture(
         tradeSymbols.firstWhere((symbol) => symbol.code == 'BTCUSDT'),
         '5m',
       ),
@@ -835,14 +753,14 @@ void main() {
       for (var i = 0; i < 11; i++) 'var g$i = array.new<int>(10000, 1)',
       'plot(close)',
     ].join('\n');
-    final synthetic = _fixture(
+    final synthetic = syntheticChartFixture(
       tradeSymbols.firstWhere((symbol) => symbol.code == 'BTCUSDT'),
       '5m', count: 300,
     );
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Preview34ChartScreen(
       active: true, symbols: symbols,
       onAccount: () {}, onImmersive: (_) {},
-      loadMarket: (item, interval) async => _fixture(item, interval),
+      loadMarket: (item, interval) async => syntheticChartFixture(item, interval),
       openPine: () async => session =
           _DelayingPrivateSession(await NativePreview34PineSession.start()),
       importLocal: (_) async => PreviewFixture(
@@ -999,7 +917,7 @@ plot(close)
               symbols: symbols,
               onAccount: () {},
               onImmersive: (_) {},
-              loadMarket: (symbol, interval) async => _fixture(symbol, interval),
+              loadMarket: (symbol, interval) async => syntheticChartFixture(symbol, interval),
             ),
           ),
         )));
@@ -1230,7 +1148,7 @@ plot(close)
               onAccount: () {},
               onImmersive: (value) => fullscreen = value,
               loadMarket: (symbol, interval) async =>
-                  _fixture(symbol, interval),
+                  syntheticChartFixture(symbol, interval),
               editScript: (context, snapshot, prior, diagnostic) async =>
                   PineWorkspaceScript(
                 id: 'paper-journey',

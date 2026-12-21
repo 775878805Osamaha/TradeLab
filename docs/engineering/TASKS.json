@@ -15,13 +15,15 @@
       "flutter_app/lib/engineering_preview/preview34_study_frame.dart",
       "flutter_app/test/preview34_indicator_studies_test.dart",
       "flutter_app/test/preview34_chart_journey_test.dart",
-      ".github/workflows/verify-flutter-range.yml"
+      ".github/workflows/verify-flutter-range.yml",
+      "flutter_app/test/preview34_replay_scrub_test.dart"
     ],
     "commits": [
       "517cc5274634336c86563ef60aa1c302604f9535",
       "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
       "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
-      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a"
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
+      "6aed09a73e5f49f7805fc6e16566a1d71e5f87ad"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
@@ -33,7 +35,8 @@
       "P06-28 selected interval tape, synthetic only",
       "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
       "084bff1e · scoped study height across remount, geometry bounds, invalid storage and future RSI after rewind",
-      "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling"
+      "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling",
+      "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -258,12 +261,14 @@
       "flutter_app/test/preview34_deep_replay_test.dart",
       "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
       "flutter_app/test/preview34_chart_journey_test.dart",
-      ".github/workflows/verify-flutter-range.yml"
+      ".github/workflows/verify-flutter-range.yml",
+      "flutter_app/test/preview34_replay_scrub_test.dart"
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
       "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
-      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a"
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
+      "6aed09a73e5f49f7805fc6e16566a1d71e5f87ad"
     ],
     "required": [
       "S20 recovery",
@@ -275,7 +280,8 @@
       "4170 independent projections, 638 anchors and repair",
       "Six unchanged IPC controls and CI p99 2.403, 2.413 ms vs 2.389 ms reference",
       "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
-      "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling"
+      "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling",
+      "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance."
     ],
     "evidence": [
       "evidence/replay-ipc-linux.txt",
