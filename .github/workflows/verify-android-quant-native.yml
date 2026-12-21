@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - name: Check payload exclusions and corrupt archive handling
         working-directory: flutter_app/tool/engineering_preview
-        run: python -m unittest -v test_ep39_payload
+        run: python -m unittest -v test_ep39_payload test_ep39_profile
       - name: Obtain the exact official Android NDK and CPython
         run: |
           set -euo pipefail
@@ -77,9 +77,9 @@ jobs:
           stage="$RUNNER_TEMP/ep39-graph"
           out="$RUNNER_TEMP/ep39-inventory"
           mkdir -p "$stage" "$out"
-          cp flutter_app/pubspec.yaml "$out/pubspec.yaml"
+          python flutter_app/tool/engineering_preview/ep39_profile.py stage < flutter_app/pubspec.yaml > "$out/pubspec.yaml"
           flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
-          cp flutter_app/pubspec.yaml "$stage/pubspec.yaml"
+          cp "$out/pubspec.yaml" "$stage/pubspec.yaml"
           export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
           cd "$stage"
           flutter pub get
@@ -100,7 +100,8 @@ jobs:
             exit 1
           fi
           test -z "$(find "$stage" -name '*.apk' -print -quit)"
-          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt > SHA256SUMS)
+          python -m ep39_profile audit "$out"
+          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
