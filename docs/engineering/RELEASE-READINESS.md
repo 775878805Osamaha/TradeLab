@@ -24,3 +24,8 @@ The EP38 reference a9a8f9896fac0c9ede634827d9f68942d01e0b95 installed SQLite sch
 ## 2026-12-21 · 67cc9276 and next batch
 
 Flutter Linux job 156441445720 passed migration and restart with synthetic EP38 schema, including exact comparison of all prior row values and nullable trailing fields. Pending Android device install, signature and real migration for non-paper stores.
+
+
+## 2026-12-21 · 517cc527
+
+EP39 remains blocked despite the Linux tape pass. Preserve application ID and signing, require candidate code above both 582001 and installed code. Validate in-place transfer without uninstalling. No authorization to build.

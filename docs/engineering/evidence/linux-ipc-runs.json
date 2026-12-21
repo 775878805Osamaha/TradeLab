@@ -1,0 +1,107 @@
+[
+  {
+    "job": 156426959303,
+    "environment": [
+      "Version: 20261207.648",
+      "Ubuntu",
+      "Image: ubuntu-26.04",
+      "Version: 20261214.36.1",
+      "Successfully set up CPython (3.12.16)"
+    ],
+    "report": {
+      "scope": "fixed synthetic process IPC on host",
+      "worker_peak_rss_kib": 66004,
+      "p50_indexed_ipc_ms": 1.81,
+      "p95_indexed_ipc_ms": 2.323,
+      "indexed_at_least_1s": 0,
+      "cold_unindexed_6000_ms": 344.753,
+      "indexed_request_count": 4170,
+      "p99_indexed_ipc_ms": 2.389,
+      "max_indexed_ipc_ms": 2.968
+    }
+  },
+  {
+    "job": 156432414591,
+    "environment": [
+      "Version: 20261207.648",
+      "Ubuntu",
+      "Image: ubuntu-26.04",
+      "Version: 20261214.36.1",
+      "Successfully set up CPython (3.12.16)"
+    ],
+    "report": {
+      "scope": "fixed synthetic process IPC on host",
+      "worker_peak_rss_kib": 66144,
+      "p50_indexed_ipc_ms": 1.818,
+      "p95_indexed_ipc_ms": 2.337,
+      "indexed_at_least_1s": 0,
+      "cold_unindexed_6000_ms": 345.215,
+      "indexed_request_count": 4170,
+      "p99_indexed_ipc_ms": 2.403,
+      "max_indexed_ipc_ms": 2.959
+    }
+  },
+  {
+    "job": 156436534658,
+    "environment": [
+      "Version: 20261207.648",
+      "Ubuntu",
+      "Image: ubuntu-26.04",
+      "Version: 20261214.36.1",
+      "Successfully set up CPython (3.12.16)"
+    ],
+    "report": {
+      "scope": "fixed synthetic process IPC on host",
+      "worker_peak_rss_kib": 65956,
+      "p50_indexed_ipc_ms": 1.826,
+      "p95_indexed_ipc_ms": 2.344,
+      "indexed_at_least_1s": 0,
+      "cold_unindexed_6000_ms": 342.743,
+      "indexed_request_count": 4170,
+      "p99_indexed_ipc_ms": 2.413,
+      "max_indexed_ipc_ms": 8.203
+    }
+  },
+  {
+    "job": 156441445424,
+    "environment": [
+      "Version: 20261207.648",
+      "Ubuntu",
+      "Image: ubuntu-26.04",
+      "Version: 20261214.36.1",
+      "Successfully set up CPython (3.12.16)"
+    ],
+    "report": {
+      "scope": "fixed synthetic process IPC on host",
+      "worker_peak_rss_kib": 66268,
+      "p50_indexed_ipc_ms": 1.208,
+      "p95_indexed_ipc_ms": 1.581,
+      "indexed_at_least_1s": 0,
+      "cold_unindexed_6000_ms": 223.511,
+      "indexed_request_count": 4170,
+      "p99_indexed_ipc_ms": 1.768,
+      "max_indexed_ipc_ms": 2.181
+    }
+  },
+  {
+    "job": 156446210975,
+    "environment": [
+      "Version: 20261207.648",
+      "Ubuntu",
+      "Image: ubuntu-26.04",
+      "Version: 20261214.36.1",
+      "Successfully set up CPython (3.12.16)"
+    ],
+    "report": {
+      "scope": "fixed synthetic process IPC on host",
+      "worker_peak_rss_kib": 66244,
+      "p50_indexed_ipc_ms": 1.27,
+      "p95_indexed_ipc_ms": 1.659,
+      "indexed_at_least_1s": 0,
+      "cold_unindexed_6000_ms": 229.688,
+      "indexed_request_count": 4170,
+      "p99_indexed_ipc_ms": 1.841,
+      "max_indexed_ipc_ms": 2.351
+    }
+  }
+]

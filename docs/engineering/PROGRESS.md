@@ -24,3 +24,8 @@ a45520c1 did not qualify because four workflows rejected the old lock digest. Ne
 ## 2026-12-21 · 67cc9276 and next batch
 
 New evidence for P06-13/16/17/26 and restored gateway qualification. Interval tape in progress on the existing Footprint route.
+
+
+## 2026-12-21 · 517cc527
+
+P06-28 verified within the closed synthetic interval. Same-timestamp 1003 and 1004 retain order and total 9, excluding witness 1005. Side filters restore on opening another interval. No future price admission.

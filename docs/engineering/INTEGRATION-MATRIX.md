@@ -49,4 +49,9 @@ P06-08 · 84 price routes and prefixes passed in CI. The comparison uses an inde
 
 ## 2026-12-21 · 67cc9276 and next batch
 
-P06-01/28 · preview34_chart_screen.dart gates Range, traditional Renko, volume candles, Footprint and TPO. Existing Footprint provides contiguous cumulative delta reset after gaps, fixed-range Volume Profile and price-band drilldown. Interval tape under test. Standalone depth ladder, liquidity history and continuous trade streaming remain unqualified. No depth estimate from trades. P06-13/16/17 · recorded stops and entry fees are available when valuation is incomplete. A bid predating entry no longer sets equity or triggers a protective exit.
+P06-01/28 · preview34_chart_screen.dart gates Range, traditional Renko, volume candles, Footprint and TPO. Existing Footprint provides contiguous cumulative delta reset after gaps, fixed-range Volume Profile and price-band drilldown. Interval tape verified within P06-28. Standalone depth ladder, liquidity history and continuous trade streaming remain unqualified. No depth estimate from trades. P06-13/16/17 · recorded stops and entry fees are available when valuation is incomplete. A bid predating entry no longer sets equity or triggers a protective exit.
+
+
+## 2026-12-21 · 517cc527
+
+P06-28 · model and route connected, bilingual interaction and witness exclusion verified. No continuous order book or live tape qualification. Verify real device latency and source reconciliation independently.

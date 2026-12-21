@@ -30,3 +30,10 @@ GitHub [8f2feca5 Python job](https://github.com/775878805Osamaha/TradeLab/action
 ## 2026-12-21 · 67cc9276 and next batch
 
 [67cc9276](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409134/job/156441445424) synthetic Linux IPC · 638 anchors, 4170 independent projections, p50 1.208 ms, p95 1.581 ms, p99 1.768 ms, max 2.181 ms, cold 223.511 ms, worker peak 66268 KiB. Zero indexed ≥1 s. Different runners and unchanged Replay implementation preclude a speedup claim.
+
+
+## 2026-12-21 · 517cc527
+
+[517cc527 Linux synthetic IPC](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934200/job/156446210975) · 638/638 anchors, 4170/4170 projections, p50 1.270 ms, p95 1.659 ms, p99 1.841 ms, maximum 2.351 ms, cold 229.688 ms, worker peak 66244 KiB. No indexed request ≥1 s.
+
+[Five reports](evidence/linux-ipc-runs.json) · ubuntu-26.04 image 20261214.36.1, CPython 3.12.16, TRADELAB_TEST_FULL_SYNTHETIC_IPC=1. Unchanged quant_lab sources and fixture. p99 series 2.389, 2.403, 2.413, 1.768, 1.841 ms. The nearest repeat differs by 0.014 ms. Exact value not reproduced. No controlled CPU affinity, hardware identity or device interaction timing.

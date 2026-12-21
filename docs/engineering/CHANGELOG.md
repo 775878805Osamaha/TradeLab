@@ -34,3 +34,8 @@ P06-08 · shorten bilingual reset label and assert it fits beside price source.
 ## 2026-12-21 · 67cc9276 and next batch
 
 P06-28 · expose a closed interval through the existing price-band viewer, with original source ordering and side filters. Keep boundary records out of volume and print counts.
+
+
+## 2026-12-21 · 517cc527
+
+517cc527 · integrated interval tape filter and disclosure boundary in Footprint. No new dependencies, permissions, live sockets or engines.

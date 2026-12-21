@@ -5,12 +5,20 @@
     "priority": 2,
     "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
-    "files": [],
-    "commits": [],
+    "files": [
+      "flutter_app/lib/data/binance_trade_footprint.dart",
+      "flutter_app/lib/engineering_preview/preview34_binance_footprint.dart",
+      "flutter_app/test/preview34_binance_footprint_test.dart"
+    ],
+    "commits": [
+      "517cc5274634336c86563ef60aa1c302604f9535"
+    ],
     "required": [
       "Replay fence and persisted multi-pane changes"
     ],
-    "executed": [],
+    "executed": [
+      "P06-28 selected interval tape, synthetic only"
+    ],
     "evidence": [
       "INTEGRATION-MATRIX.md"
     ],
@@ -245,7 +253,7 @@
       "evidence/ipc-controls.json"
     ],
     "acceptance": "S20 recovery",
-    "remaining": "Phone recovery benchmark"
+    "remaining": "S20 restart and seek, chart prefix after rewind across pane edits"
   },
   {
     "id": "P06-13",
@@ -647,7 +655,7 @@
     "id": "P06-28",
     "priority": 1,
     "system": "Footprint interval trade tape",
-    "status": "TESTING",
+    "status": "VERIFIED",
     "files": [
       "flutter_app/lib/data/binance_trade_footprint.dart",
       "flutter_app/lib/engineering_preview/preview34_binance_footprint.dart",
@@ -657,15 +665,21 @@
     "dependencies": [
       "P06-01"
     ],
-    "commits": [],
+    "commits": [
+      "517cc5274634336c86563ef60aa1c302604f9535"
+    ],
     "required": [
       "Exclude boundary witnesses, preserve tied trade IDs, reject hidden and retired projections, verify both locales and side filters"
     ],
-    "executed": [],
+    "executed": [
+      "Hidden, retired and right-boundary guard tests",
+      "Arabic dark and English light synthetic Flutter journeys at 390×840, equal timestamps, bidirectional side filters, prior interval selection"
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934178/artifacts/17396535732"
     ],
     "acceptance": "Only admitted prints from one closed interval in original order with exact directional totals",
-    "remaining": "Verify CI and review captures. No DOM or continuous stream claim."
+    "remaining": "None for closed fixture scope. Continuous feed, DOM and S20 are separate qualifications."
   }
 ]

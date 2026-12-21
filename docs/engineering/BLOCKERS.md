@@ -8,3 +8,8 @@ AHV10 study queue: validate the original bytes against quant_lab/ahv10_acceptanc
 ## 2026-12-21 · Phase 06
 
 P06-27 · Exclusion of orjson 3.13.0 is containment only. See [scope gaps](SECURITY.md).
+
+
+## 2026-12-21 · 517cc527
+
+EP39 cannot be certified by Linux media or source preflight. Require S20 installation comparison and process restart. Historical closed prints cannot certify order book depth, liquidity or stream recovery.

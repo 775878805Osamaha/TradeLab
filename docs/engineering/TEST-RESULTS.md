@@ -125,3 +125,15 @@ aad482b7 · Phase 06 paper 2 and chart research 5 passed. Python discovery 2072 
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409132) success · 1 jobs · 0 skipped steps
 - [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409134) success · 6 jobs · 3 skipped steps
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182) success · 3 jobs · 10 skipped steps
+
+## 517cc5274634336c86563ef60aa1c302604f9535
+
+7/7 workflows and 18/18 jobs. 13 skipped steps including packaging and optional references. [Raw excerpts](evidence/517cc527-results.txt). Python discovery 2072 passed, 50 skipped, zero failures. Separate opt-in 27. CVD gap reset, Volume Profile and interval tape in both locales passed. Prior failures at a45520c1 are historical and resolved by 67cc9276.
+
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699930275) success · 3 jobs · 0 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699930224) success · 3 jobs · 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934159) success · 1 jobs · 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934214) success · 1 jobs · 0 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934244) success · 1 jobs · 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934200) success · 6 jobs · 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934178) success · 3 jobs · 10 skipped steps
