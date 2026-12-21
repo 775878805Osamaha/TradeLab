@@ -52,3 +52,7 @@ Lock replay passed for the targeted graph only. Close native provenance, distrib
 ## b94a48ad · product verified, binary inventory submitted
 
 Before build, reconcile exact binary inputs and notices and wire the approved source path to reviewed locks and signer checks. Post-build, verify signed artifacts and an in-place data-preserving S20 update. AHV10, cTrader account activation and unfinished isolated UI are not gating this private profile.
+
+## P06-27 · separate resolution and signing inspection
+
+The unsigned rehearsal must not evaluate the private signing provider. Confirm corrected ordering.

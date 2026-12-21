@@ -845,7 +845,8 @@
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "55e067d520d45981ee8727b3b7a7990f95a6ef1d",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
-      "b94a48ad007a965f9ff05b551e8d000d6c861374"
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "f091f234b0798819ae59a204d825d862fe4bf38d"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -866,7 +867,8 @@
       "Ten local payload/profile/lock tests passed. Strict Gradle and online/offline resolution pending CI.",
       "Strict online/offline graph matched, 52 Maven and 6 projects. Native and license closure open.",
       "Full archive receipt pin under verification.",
-      "Reconciled 67 Pub notice digests, mapped 52 Maven and recorded all 54 extension dispositions."
+      "Reconciled 67 Pub notice digests, mapped 52 Maven and recorded all 54 extension dispositions.",
+      "Failed f091f234 preflight sequencing, no credentials supplied. Reordered for CI."
     ],
     "evidence": [
       "SECURITY.md",

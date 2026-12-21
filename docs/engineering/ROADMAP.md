@@ -25,3 +25,7 @@ Rerun the unchanged depth acceptance assertions and signed research regressions 
 ## b94a48ad · product verified, binary inventory submitted
 
 Phase 06 continues. P06-27 next resolve actual release classpath binaries without APK and assemble SDK and linked native notices. In parallel, test sustained loss and recovery on read-only public depth. Keep unqualified providers and exchange paths isolated.
+
+## P06-27 · separate resolution and signing inspection
+
+Repeat binary resolution on the locked graph, compare offline, then inspect signing source.

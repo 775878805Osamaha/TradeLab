@@ -137,3 +137,7 @@ b94a48ad artifact SHA256
 - 17456038596 a413876a54b2bf93f84592da1891c9d1e346ef57c9d8be6f243512228967742a
 - 17456770140 fb8312dba3bc1a12fa3857254d5720747c65e9946007a1b3e50f5523a5a08b61
 - 17454259374 514523a61eba6f80fc54ec2fe22b661929d22cee355d619abd1cccba1c8ac85f
+
+## P06-27 · separate resolution and signing inspection
+
+[Failed configuration](https://github.com/775878805Osamaha/TradeLab/actions/runs/50845627789) incomplete inventory excluded.

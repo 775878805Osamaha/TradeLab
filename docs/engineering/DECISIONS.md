@@ -65,3 +65,7 @@ Require explicit review on any runtime archive drift including project module ch
 ## b94a48ad · product verified, binary inventory submitted
 
 Pin both whole archive hashes in addition to extension, library and module receipts. Keep the 4-second depth silence boundary and reset history after disconnect. A higher partial snapshot ID replaces the entire book. No retroactive fill, extrapolation or live Replay overlay. Treat unavailable risk evidence as insufficient.
+
+## P06-27 · separate resolution and signing inspection
+
+All unsigned Gradle work precedes the signing configuration inspection. Never supply secrets or dummy signing values to PR verification.

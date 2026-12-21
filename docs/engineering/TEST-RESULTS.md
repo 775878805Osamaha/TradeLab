@@ -346,3 +346,7 @@ Earlier integration runs
 - [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842022043) success
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842021931) success
 - [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842022033) success
+
+## P06-27 · separate resolution and signing inspection
+
+[f091f234](https://github.com/775878805Osamaha/TradeLab/actions/runs/50845627789/job/156928987020) failed at configuration before external file resolution because the final signing template requires an unavailable keystore. ARM64 job passed. Reordered the unsigned inspection, rerun pending.

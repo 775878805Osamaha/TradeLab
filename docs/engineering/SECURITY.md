@@ -109,3 +109,7 @@ Both archive receipts identical across 55e067d5 and 884ff862. Pin reviewed manif
 ## b94a48ad · product verified, binary inventory submitted
 
 [Distribution review](evidence/EP39-DISTRIBUTION.md) and [advisory scope](evidence/884ff862-osv.json). No matches on 52 Maven and 67 hosted Pub coordinates. Previous-only Guava (3) and JUnit (1) findings retained. All 67 Pub notice digests reconciled. 49 direct POM declarations, one inherited and two engine records requiring follow-up. Native pack hashes and signing configuration are separate checks. No new npm or PyPI advisory scan.
+
+## P06-27 · separate resolution and signing inspection
+
+No credential provided. Preserve the final source template checks and the private signing requirements.

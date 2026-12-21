@@ -129,7 +129,6 @@ jobs:
           ./gradlew --offline --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph
           mv app/ep39-resolved.txt "$out/offline.txt"
           cp app/gradle.lockfile "$out/"
-          python -m ep39_source "$stage" "$out"
           python -m ep39_notices android "$out" "$out/component-notices.json"
           cat "$PYTHONPATH/ep39/binaries.gradle.kts" >> app/build.gradle.kts
           ./gradlew --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39ExternalFiles
@@ -137,6 +136,8 @@ jobs:
           ./gradlew --offline --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39ExternalFiles
           python -m ep39_binaries app/ep39-files.tsv "$stage/binaries-offline.json"
           cmp "$out/binaries.json" "$stage/binaries-offline.json"
+          # Only after all unsigned resolution tasks, inspect the final signing template.
+          python -m ep39_source "$stage" "$out"
           test -z "$(find "$stage" -name '*.apk' -print -quit)"
           python -m ep39_advisories "$out" "$GITHUB_WORKSPACE/docs/engineering/evidence/58a9c3dd-profile.cdx.json"
           (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json gradle.lockfile online.txt offline.txt host.json component-notices.json binaries.json > SHA256SUMS)

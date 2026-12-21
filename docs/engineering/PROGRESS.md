@@ -93,3 +93,7 @@ Repeated strict release graph in the same CI cache with network and offline. New
 ## b94a48ad · product verified, binary inventory submitted
 
 Main chart → workspace → DOM and liquidity connected for eligible public Binance Spot context only. Chart presets persist by symbol and interval. Research timeout retires the previous read. Risk can compare two independently pinned reports without granting an execution permission.
+
+## P06-27 · separate resolution and signing inspection
+
+Moved final template inspection after all unsigned Gradle tasks.
