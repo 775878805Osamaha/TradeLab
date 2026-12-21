@@ -36,3 +36,7 @@ EP39 needs current advisories, native notices, exact distribution inventory, ins
 ## 3078181d · 2026-12-21
 
 The four former Gradle matches are absent in the isolated profile. Release input binding, native notices, signing evidence and subsequent device validation remain open. Keep Freqtrade and restricted optional engines isolated. Read-only Preview environment had no Preview-target entries. No new consent or hosting changes. AHV10 BLOCKED_SOURCE_MISSING.
+
+## P06-26/27 · profile source
+
+Before build close dependency, licensing and source checks. After approval verify actual signature, version and in-place S20 data upgrade. Optional unavailable systems stay isolated.

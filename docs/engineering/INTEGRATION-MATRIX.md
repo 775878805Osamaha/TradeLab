@@ -145,3 +145,7 @@ P06-13/14/15 synthetic Linux ar/en assistant reopens exact saved intent, end min
 ## 3078181d · 2026-12-21
 
 P06-01/08 · Android unverified. Flutter CI includes removal, re-addition, stale visibility and scope change (ar/en), appearance, drawings, and restoration. P06-12 · no candle disclosed after failed rewind in Linux fixture. P06-13/14/15 · saved-intent assistant journey on synthetic archive. P06-26 · temporary source only. P06-27 · generated Maven/Pub graph audited. P06-29 · quote cutoff verified, live chart feed open.
+
+## P06-26/27 · profile source
+
+P06-26/27 partial. Source gate enforces expected account scope, service privacy, label, signing configuration, dependency locks and notices. No device attestation.

@@ -9,3 +9,7 @@ Review OSV and notices, verify restored layout source and length edits, then bri
 ## 3078181d · 2026-12-21
 
 P06-27 bind the exact product lock, Maven graph and native notices to release inputs. P06-01/08 test source and length edits over restored layouts. P06-29 bridge observed depth to the chart with generation and timestamp controls. No build approval.
+
+## P06-26/27 · profile source
+
+Review both lock resolutions and native inventory. Next study persistence and chart-linked depth.

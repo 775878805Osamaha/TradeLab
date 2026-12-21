@@ -77,3 +77,7 @@ Assistant, provider, native extension and profile dependency checks in progress.
 ## 3078181d · 2026-12-21
 
 3078181d product and tests. Confirmed 4 former-only advisory IDs and no current OSV matches in isolated 119-coordinate profile, 8 ARM64 host libraries and 54 extension hashes. Retired study state, buffered quote and signer regressions covered. Keep Phase 06 open.
+
+## P06-26/27 · profile source
+
+P06-26/27 staged approved Pub lock and 52-module Gradle lock. Test manifest unchanged. Host metadata and signed EP38 report compared.

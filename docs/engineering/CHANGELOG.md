@@ -97,3 +97,7 @@ Correct assistant port, remove installer from generated runtime, restrict DOM to
 ## 3078181d · 2026-12-21
 
 3078181d · verified OSV response coverage, added upstream notices, rejected disguised payloads, pinned expected registered signer on attest, fixed buffered quote publication and stale study selection. Offline EP39 fixture and audit receipts indexed here.
+
+## P06-26/27 · profile source
+
+P06-27 · Lock validation and pin review. P06-26 · verify generated integrated host text against EP38 signer evidence.

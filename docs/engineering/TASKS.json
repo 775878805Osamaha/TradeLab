@@ -729,7 +729,8 @@
       "OSV and PyPI additional 27 pip pairs, eight ARM64 hashes, CycloneDX 1.5 schema, Node with isolated Redis 201/201 local",
       "SQLite EP38 v3 to v4 with latched halt and offline reopen twice, original rows retained",
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
-      "Signer report and CLI guard, 8 offline scaffold checks. No signed binary verification"
+      "Signer report and CLI guard, 8 offline scaffold checks. No signed binary verification",
+      "Observed signing job 156243171630 matches registered signer and version 582001."
     ],
     "evidence": [
       "evidence/android-source.txt",
@@ -769,7 +770,26 @@
       "flutter_app/tool/engineering_preview/test_ep39_payload.py",
       "flutter_app/tool/engineering_preview/ep39_profile.py",
       "flutter_app/tool/engineering_preview/test_ep39_profile.py",
-      "flutter_app/tool/engineering_preview/ep39_advisories.py"
+      "flutter_app/tool/engineering_preview/ep39_advisories.py",
+      ".github/workflows/build-engineering-preview-33.yml",
+      ".github/workflows/build-engineering-preview-34.yml",
+      ".github/workflows/build-engineering-preview-35.yml",
+      ".github/workflows/build-engineering-preview-36.yml",
+      ".github/workflows/build-engineering-preview-37.yml",
+      ".github/workflows/build-tradelab-integrated-preview.yml",
+      ".github/workflows/chart-render-evidence.yml",
+      ".github/workflows/qualify-research-infrastructure.yml",
+      ".github/workflows/verify-phase05-ep38-journeys.yml",
+      ".github/workflows/verify-phase05b.yml",
+      ".github/workflows/verify-phase05d.yml",
+      "flutter_app/tool/engineering_preview/ep39_source.py",
+      "flutter_app/tool/engineering_preview/ep39_lock.py",
+      "flutter_app/tool/engineering_preview/ep39_native.py",
+      "flutter_app/tool/engineering_preview/test_ep39_lock.py",
+      "flutter_app/tool/engineering_preview/prepare.py",
+      "flutter_app/tool/engineering_preview/ep39/gradle.lockfile",
+      "flutter_app/tool/engineering_preview/ep39/pubspec.lock",
+      "flutter_app/tool/engineering_preview/ep39/profile.gradle.kts"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
@@ -796,7 +816,8 @@
       "206 OSV coordinates plus separate orjson, 8 sample wheels, 2 CycloneDX validations and register reconciliation",
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
       "Generated profile 68 to 52 Maven, Guava and integration_test absent. Native host 8 libraries, 54 extensions.",
-      "52 Maven and 67 hosted Pub versions returned no OSV IDs. 4 previous-only IDs, 3 Guava and 1 JUnit"
+      "52 Maven and 67 hosted Pub versions returned no OSV IDs. 4 previous-only IDs, 3 Guava and 1 JUnit",
+      "Ten local payload/profile/lock tests passed. Strict Gradle and online/offline resolution pending CI."
     ],
     "evidence": [
       "SECURITY.md",

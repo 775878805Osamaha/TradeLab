@@ -95,3 +95,7 @@ Prior 638 anchors, 4170 transitions and 896 comparisons remain scoped to prior r
 ## 3078181d · 2026-12-21
 
 Three paired Linux runs of 20000 contiguous synthetic updates, 1000 levels each side, quote on every update, 20 levels sampled every 100, 120 retained. Identical quote digest over six trials. Prior 0.324–0.353 s, updated 0.273–0.356 s. No speedup claim. Host Replay log reports 638 authenticated anchors, 4170 synthetic frames, 24 packs, 524159 bytes total, 28341 largest. No Samsung measurement.
+
+## P06-26/27 · profile source
+
+No new timing claim. Offline resolution checks reproducibility, not chart speed.

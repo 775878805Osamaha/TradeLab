@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - name: Check payload exclusions and corrupt archive handling
         working-directory: flutter_app/tool/engineering_preview
-        run: python -m unittest -v test_ep39_payload test_ep39_profile
+        run: python -m unittest -v test_ep39_payload test_ep39_profile test_ep39_lock
       - name: Obtain the exact official Android NDK and CPython
         run: |
           set -euo pipefail
@@ -63,6 +63,7 @@ jobs:
           gate="$RUNNER_TEMP/tl-quant-native"
           bash flutter_app/tool/engineering_preview/verify_android_quant_native.sh \
             "$gate/android-ndk-r27d" "$gate/prefix" "$gate/evidence" | tee "$gate/compile-and-audit.log"
+          python flutter_app/tool/engineering_preview/ep39_native.py "$gate/evidence"
       - name: Upload static ABI and host-side audit evidence only
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -96,12 +97,15 @@ jobs:
           flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
           cp "$out/pubspec.yaml" "$stage/pubspec.yaml"
           export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          cp "$PYTHONPATH/ep39/pubspec.lock" "$stage/"
           cd "$stage"
-          flutter pub get
+          flutter pub get --enforce-lockfile
           cp pubspec.lock "$out/"
+          cmp pubspec.lock "$PYTHONPATH/ep39/pubspec.lock"
           python - <<'PY'
           from pathlib import Path
-          import prepare
+          import prepare, ep39_source
+          prepare.FULL_REPLAY_LABEL = ep39_source.LABEL
           prepare.host(Path.cwd(), full_replay=True, research=True)
           PY
           cd android
@@ -116,8 +120,17 @@ jobs:
           fi
           test -z "$(find "$stage" -name '*.apk' -print -quit)"
           python -m ep39_profile audit "$out"
+          cp "$PYTHONPATH/ep39/gradle.lockfile" app/
+          cat "$PYTHONPATH/ep39/profile.gradle.kts" >> app/build.gradle.kts
+          ./gradlew --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph
+          mv app/ep39-resolved.txt "$out/online.txt"
+          ./gradlew --offline --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph
+          mv app/ep39-resolved.txt "$out/offline.txt"
+          cp app/gradle.lockfile "$out/"
+          python -m ep39_source "$stage" "$out"
+          test -z "$(find "$stage" -name '*.apk' -print -quit)"
           python -m ep39_advisories "$out" "$GITHUB_WORKSPACE/docs/engineering/evidence/58a9c3dd-profile.cdx.json"
-          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json > SHA256SUMS)
+          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json gradle.lockfile online.txt offline.txt host.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

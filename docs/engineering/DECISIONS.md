@@ -49,3 +49,7 @@ Keep original Flutter test manifest. Generate only the isolated product graph wi
 ## 3078181d · 2026-12-21
 
 Protect current quotes with the same time barrier as depth. Out-of-window reads do not retire a live generation. Removing a study retires selection and hidden state, preserving unrelated active styles. Treat profile advisory clearance and development/test tool exposure independently.
+
+## P06-26/27 · profile source
+
+Propose Flutter build 590001 plus existing ARM64 offset 2000 = 592001. No installed version assumption. Require package acceptance only after explicit build approval.

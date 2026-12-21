@@ -301,3 +301,7 @@ Selected job log counts (overlap, do not sum)
 - 50832105381 math 15 passed, conditional risk 19 passed, paper suites 2 and 6 passed.
 - 50832114964 editor / strategy / Replay / studies 550 passed, 9 skipped including no credit for skips. New removed-study cases logged in both directions. Chart / drawings / cTrader 311 passed, 6 skipped. Deep report 11 passed, 1 skipped.
 - No new 896 VectorBT comparison run or Samsung timing. No APK.
+
+## P06-26/27 · profile source
+
+Local 10/10 test_ep39_payload, test_ep39_profile, test_ep39_lock. Source rehearsal fixture produced expected code 592001. CI pending. Prior bdeb27cc 5/5 workflows, 13/13 jobs, 13 skipped steps. [Profile](https://github.com/775878805Osamaha/TradeLab/actions/runs/50835382493) and [Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50835382370).

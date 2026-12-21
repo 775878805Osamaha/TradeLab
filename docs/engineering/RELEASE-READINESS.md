@@ -72,3 +72,7 @@ BLOCKED. Generated graph is not an APK. Profile preparation must be reused in th
 ## 3078181d · 2026-12-21
 
 EP39 BLOCKED. Run python docs/engineering/evidence/ep39_host_rehearsal.py from repository root for the temporary source fixture. Verified label, integrated ID, two private service declarations, scope accounts, cleartext and backup disabled, product-only manifest, source preserved and non-debug profile signing configuration text. No real signing identity, installed package or compiled result verified. Do not ship from the fixture. Reuse reviewed manifest and graph in an authorized build, select a code above both 582001 and installed code, validate App Links separately. Before requesting approval complete native notice review and verify the exact build inputs. After approval inspect actual APK contents, signer and signed in-place upgrade on S20, SQLite, strategies, drawings, reports and settings.
+
+## P06-26/27 · profile source
+
+Pre-build · check exact profile and host receipt, private use notices and signing configuration. Post-build · compare signed APK to EP38 public certificate and installed code, validate verified links and cold upgrade preserving user state. Proposed 592001, expected only. No build requested or permitted.

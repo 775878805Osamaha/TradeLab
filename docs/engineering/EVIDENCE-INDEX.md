@@ -113,3 +113,7 @@ aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https:
 
 - [Recovery](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964/artifacts/17450463539) · [6 image hashes](evidence/3078181d-recovery-frames.json). [Chart/account](https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964/artifacts/17452066759) · [10 image hashes](evidence/3078181d-chart-frames.json). Verified all 16 images against their provenance. Generated PR merge checkout ccfbf8b6, workflow head 3078181d.
 - Recheck archived inventories with python docs/engineering/evidence/verify_ep39_receipts.py. The checker does not query network services or read device files.
+
+## P06-26/27 · profile source
+
+[EP38 signing job](https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235/job/156243171630) verified signer SHA256 7cbca427e30f209d05bd20d1b1ffa5ab475c2fcf6866596eb440e2110a9d4468 and versionCode 582001. This is the prior build, not a handset read.

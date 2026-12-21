@@ -15,6 +15,8 @@ def inventory(archive):
             raise ValueError("invalid runtime size")
         seen = set()
         native = {}
+        notice = None
+        module_hashes = {}
         for item in items:
             path = PurePosixPath(item.filename)
             if (item.filename in seen or item.filename != path.as_posix()
@@ -33,6 +35,10 @@ def inventory(archive):
             raise ValueError("runtime CRC mismatch")
         for item in items:
             data = payload.read(item)
+            if item.filename == "python/lib/python3.14/LICENSE.txt":
+                notice = sha256(data).hexdigest()
+            if item.filename.startswith("modules/"):
+                module_hashes[item.filename] = sha256(data).hexdigest()
             if data.startswith((b"PK\x03\x04", b"PK\x05\x06")):
                 raise ValueError("nested ZIP signature")
             if data.startswith(b"\x7fELF") and not item.filename.endswith(".so"):
@@ -42,5 +48,6 @@ def inventory(archive):
                         or int.from_bytes(data[18:20], "little") != 183):
                     raise ValueError("non-ARM64 Python extension")
                 native[item.filename] = sha256(data).hexdigest()
-        return {"runtime_crc_verified": True, "excluded_package_paths": sorted(EXCLUDED),
+        return {"python_license_sha256": notice, "project_hashes": module_hashes,
+                "runtime_crc_verified": True, "excluded_package_paths": sorted(EXCLUDED),
                 "extension_sha256": native, "inspected_member_count": len(items)}

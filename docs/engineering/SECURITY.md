@@ -93,3 +93,7 @@ OSV 2026-12-21T15:21:15Z · 52 Maven and 67 hosted Pub versions, zero returned I
 Matched both npm locks (26 distinct, registry HTTPS and SHA512 fields) and 66 PyPI pins across eleven declaration files against prior 0dd7bd84 scan coordinates. No fresh npm/Python advisory query or installation implied. Sixteen selected workflows contain 119 uses, 52 direct full SHA pins, one local workflow and 66 mutable references. Nested actions not qualified.
 
 CPython 3.14.11 archive lists one LICENSE.txt (13804 bytes, see receipt). Preserve [Python notices](https://docs.python.org/3.14/license.html) and review included libraries, modified SQLite loader metadata, OpenSSL and project JNI sources before distribution. [VectorBT](https://github.com/polakowo/vectorbt/blob/master/LICENSE.md) Commons Clause and [NautilusTrader](https://github.com/nautechsystems/nautilus_trader/blob/develop/LICENSE) LGPL markers require exact version and use review. Keep both out of the embedded runtime. No legal clearance inferred.
+
+## P06-26/27 · profile source
+
+Pinned 66 tag references at verified commit IDs. Of 119 uses in 16 selected workflows, 118 direct external SHA pins and one local workflow. Nested actions still require review. Strip _ctypes_test and _remote_debugging from previously audited extension set. Require LICENSE.txt hash and exact remaining extension, SQLite and JNI inventory. Strict profileRuntimeClasspath lock applies only in generated project.
