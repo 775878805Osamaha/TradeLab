@@ -82,3 +82,8 @@ bf033203 Linux IPC p50 1.797 ms, p95 2.302 ms, p99 2.368 ms, cold 345.048 ms, pe
 ## Phase 06 · 2026-12-21
 
 db553177 · Linux Ubuntu 26.04 image 20261214.36.1 Python 3.12.16. 638 anchors, 4170 projections. IPC p50 1.010 ms, p95 1.277 ms, p99 1.380 ms, cold 169.923 ms, worker peak 65948 KiB. No indexed request ≥1s. UI and device performance separate.
+
+
+## Phase 06 · 2026-12-21
+
+Local synthetic 20k depth updates, 1k levels/side. Same quote digest all 6 trials, wall 0.368–0.516s before and 0.304–0.461s after. RSS 30080 KiB. No speed claim or UI timing. [Log](evidence/spot-depth-and-stdlib.txt).

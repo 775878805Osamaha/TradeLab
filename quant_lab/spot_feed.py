@@ -3,6 +3,7 @@
 A transport owner supplies snapshots and diff-depth events for one symbol.
 Each reconnect invalidates the prior generation before any new snapshot.
 """
+from collections import deque
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -88,6 +89,8 @@ class SpotDepthGate:
         self._clear()
 
     def _clear(self):
+        self._release_time = 0
+        self._samples = deque(maxlen=120)
         self.reason_detail=None
         self._bids={}
         self._asks={}
@@ -216,6 +219,7 @@ class SpotDepthGate:
     def release_bootstrap(self, generation, *, now_ms):
         if generation != self.generation or not self.candidate_is_fresh(now_ms=now_ms):
             return False
+        self._release_time = max(self._release_time, now_ms)
         self._publication_blocked = False
         return True
 
@@ -224,16 +228,38 @@ class SpotDepthGate:
         from heapq import nlargest, nsmallest
         if type(levels) is not int or not 1 <= levels <= 100:
             raise ValueError("expected 1..100 levels")
-        quote = self.quote(now_ms=now_ms)
+        now = _integer(now_ms)
+        if self.reason == "ready" and now < max(self._release_time, self._snapshot_time, self._event, self._received):
+            return None
+        quote = self.quote(now_ms=now)
         if quote is None:
             return None
-        bids = tuple((p, self._bids[p]) for p in nlargest(levels, self._bids))
-        asks = tuple((p, self._asks[p]) for p in nsmallest(levels, self._asks))
+        bids = tuple((p, self._bids[p]) for p in nlargest(levels, self._bids) if p >= self._bid_floor)
+        asks = tuple((p, self._asks[p]) for p in nsmallest(levels, self._asks) if p <= self._ask_ceiling)
         buy = sum(q for _, q in bids)
         sell = sum(q for _, q in asks)
         return dict(quote=quote, bids=bids, asks=asks, spread=quote.ask - quote.bid,
+                    bid_quantity=buy, ask_quantity=sell,
+                    complete=len(bids) == len(asks) == levels,
                     visible_imbalance=(buy - sell) / (buy + sell),
                     source="binance_spot_diff_depth", requested_levels=levels)
+
+    def sample_liquidity(self, *, now_ms):
+        """Record only a public, observed DOM frame, at most once per sequence."""
+        frame = self.depth(now_ms=now_ms, levels=20)
+        if frame is None:
+            return False
+        if self._samples and self._samples[-1][1].sequence == frame["quote"].sequence:
+            return False
+        if self._samples and now_ms < self._samples[-1][0]:
+            return False
+        self._samples.append((now_ms, frame["quote"], frame["bids"], frame["asks"]))
+        return True
+
+    def liquidity_history(self, *, through_ms):
+        """Sparse historical samples only, never interpolate unobserved liquidity."""
+        cutoff = _integer(through_ms)
+        return tuple(row for row in self._samples if row[0] <= cutoff)
 
     def quote(self, *, now_ms):
         now=_integer(now_ms)

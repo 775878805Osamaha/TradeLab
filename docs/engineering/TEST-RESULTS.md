@@ -241,3 +241,18 @@ db55317742921f5b3315ec18a103c8fa982c3ece · 7/7 workflows, 18/18 jobs, 13 skippe
 - [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50812397865) · success · 6 jobs · 3 skipped steps
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50812397920) · success · 1 jobs · 0 skipped steps
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50812397806) · success · 3 jobs · 10 skipped steps
+
+
+## Phase 06 · 2026-12-21
+
+2c2596f8 · 2/9 workflows passed. Missing ChartResearch.readAgents field and embedded installer wheel. Profile resolution passed. Local [depth and packaging checks](evidence/spot-depth-and-stdlib.txt) 15 passed and 1 skipped for absent optional Cryptofeed.
+
+- [Verify Phase 05 EP38 journeys (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814974318) · failure · 3 jobs · 0 skipped steps
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814974684) · failure · 3 jobs · 1 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814974333) · failure · 3 jobs · 2 skipped steps
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814974338) · failure · 3 jobs · 2 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814984554) · success · 1 jobs · 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814985221) · failure · 1 jobs · 11 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814984752) · failure · 3 jobs · 50 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814984837) · failure · 2 jobs · 2 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814984896) · success · 6 jobs · 3 skipped steps

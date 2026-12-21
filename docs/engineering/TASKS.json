@@ -339,7 +339,8 @@
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
-      "084bff1e9b70b6adf051d65af5914cf2c4a66efa"
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -350,7 +351,8 @@
     "executed": [
       "Deterministic coverage, targets, trailing count and remaining fees, ar/en including unavailable marks",
       "632397af scope isolation passed, two bilingual lazy list navigation failures under correction",
-      "084bff1e · six assistant tests including ar/en archive and gap receipt, replay isolation and live history remount"
+      "084bff1e · six assistant tests including ar/en archive and gap receipt, replay isolation and live history remount",
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -394,12 +396,16 @@
       "flutter_app/test/preview34_quant_agent_journey_test.dart",
       "flutter_app/lib/engineering_preview/preview34_quant_local_research.dart"
     ],
-    "commits": [],
+    "commits": [
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6"
+    ],
     "required": [
       "seven and ten agent evidence freshness",
       "Open exact saved intent via assistant and reject one millisecond before its close"
     ],
-    "executed": [],
+    "executed": [
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
+    ],
     "evidence": [
       "INTEGRATION-MATRIX.md"
     ],
@@ -595,12 +601,16 @@
       "flutter_app/lib/engineering_preview/preview34_quant_model_providers.dart",
       "flutter_app/test/preview34_quant_model_providers_test.dart"
     ],
-    "commits": [],
+    "commits": [
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6"
+    ],
     "required": [
       "timeouts and budgets",
       "Timeout, discard late models, require fresh index and exact revision for local plan"
     ],
-    "executed": [],
+    "executed": [
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
+    ],
     "evidence": [
       "INTEGRATION-MATRIX.md"
     ],
@@ -682,7 +692,8 @@
     ],
     "commits": [
       "a45520c163dfc0790d1379d6a57e419266adb1b2",
-      "67cc92769abdd711afb64817e10ffc28ef9768c1"
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6"
     ],
     "required": [
       "Offline signing, ABI and code gates",
@@ -692,7 +703,8 @@
     "executed": [
       "6 metadata and CLI tests passed with synthetic inputs",
       "OSV and PyPI additional 27 pip pairs, eight ARM64 hashes, CycloneDX 1.5 schema, Node with isolated Redis 201/201 local",
-      "SQLite EP38 v3 to v4 with latched halt and offline reopen twice, original rows retained"
+      "SQLite EP38 v3 to v4 with latched halt and offline reopen twice, original rows retained",
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
     ],
     "evidence": [
       "evidence/android-source.txt",
@@ -734,7 +746,8 @@
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
       "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
-      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a"
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -748,7 +761,8 @@
       "18 runtime byte checks",
       "CI read-only gateway 197 pass and 4 conditional Redis skips, isolated Redis exercised locally",
       "Compared four direct LICENSE files at exact SHA and action definitions for 38 invocations",
-      "206 OSV coordinates plus separate orjson, 8 sample wheels, 2 CycloneDX validations and register reconciliation"
+      "206 OSV coordinates plus separate orjson, 8 sample wheels, 2 CycloneDX validations and register reconciliation",
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
     ],
     "evidence": [
       "SECURITY.md",
@@ -792,5 +806,30 @@
     ],
     "acceptance": "Only admitted prints from one closed interval in original order with exact directional totals",
     "remaining": "None for closed fixture scope. Continuous feed, DOM and S20 are separate qualifications."
+  },
+  {
+    "id": "P06-29",
+    "priority": 1,
+    "system": "Spot DOM and liquidity history",
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [
+      "P06-01"
+    ],
+    "files": [
+      "quant_lab/spot_feed.py",
+      "quant_lab/test_spot_feed.py"
+    ],
+    "commits": [],
+    "required": [
+      "Verified stream reconnect, real archive replay and both UI locales"
+    ],
+    "executed": [
+      "15 passed, optional Cryptofeed skipped"
+    ],
+    "evidence": [
+      "evidence/spot-depth-and-stdlib.txt"
+    ],
+    "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
+    "remaining": "Transport to chart, UI selection and real stream verification"
   }
 ]

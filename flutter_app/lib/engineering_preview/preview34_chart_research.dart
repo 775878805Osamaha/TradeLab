@@ -21,6 +21,7 @@ class ChartResearch extends StatelessWidget {
     required this.studies, required this.replay, this.readPortfolio, this.readRuns, this.readAgents});
   final Future<(PaperPortfolioSnapshot, bool)> Function()? readPortfolio;
   final Future<List<QuantNativeSavedRun>> Function()? readRuns;
+  final Future<Widget?> Function(bool Function() current)? readAgents;
   final String symbol, interval, source;
   final int step;
   final List<PineChartCandle> bars;

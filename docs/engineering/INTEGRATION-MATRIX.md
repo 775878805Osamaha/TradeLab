@@ -132,3 +132,8 @@ System closure at bf033203. PARTIAL includes incomplete evidence. Android is blo
 ## Phase 06 · 2026-12-21
 
 Chart / Deep Replay · UTC-bound replacement, cancellation, close identity and drawing restore in db553177. Assistant / Agent desk / Quant · completed job lookup and connected review under test. Model manager · eight-second UI deadline and bounded local advisory plan, actual remote inference unavailable.
+
+
+## Phase 06 · 2026-12-21
+
+P06-29 · Engine PARTIAL, UI NOT_IMPLEMENTED for sparse samples, integration PARTIAL, security PARTIAL, functional PARTIAL, visual NOT_IMPLEMENTED, performance PARTIAL (quote path), Android NOT_IMPLEMENTED. Optional for private build. Exact cutoff, reconnect and volume assertions in test_spot_feed.py. P06-13 and P06-27 qualification pending corrective CI.

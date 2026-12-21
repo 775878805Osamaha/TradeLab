@@ -76,3 +76,8 @@ Replay changes introduce no package, authority or remote call. Reject mismatched
 ## Phase 06 · 2026-12-21
 
 Local Python payload guard 4/4 including CRC, excluded packages, duplicates and ARM64 machine. Android payload inspection and profileRuntimeClasspath resolution pending CI. Direct uses in verify-phase05c and verify-android-quant-native pinned to observed revisions. The Flutter action still contains nested cache references. No new model authority.
+
+
+## Phase 06 · 2026-12-21
+
+Official archive 7d4ee789 contains pip-26.3 wheel. Exclude ensurepip during embedded stdlib selection. Keep nested archive refusal. Profile graph [17444017878](https://github.com/775878805Osamaha/TradeLab/actions/runs/50814984837/artifacts/17444017878) SHA256 7464a5b9c26c80f681f83d22861c578b7e0b3ce2343f28a0eead422a369195dc expires 2027-01-20. Audit pending.

@@ -84,3 +84,8 @@ Replay cross-market UTC fence, late frame identity, seek cancellation, presentat
 ## Phase 06 · 2026-12-21
 
 db553177 · preserve closed market time and reject stale replies. Next · existing saved agent receipt route from assistant, deadline and stale catalog protection, dependency-only profile report and runtime inspection.
+
+
+## Phase 06 · 2026-12-21
+
+Correct assistant port, remove installer from generated runtime, restrict DOM to covered levels and retain opt-in sequence samples.

@@ -133,7 +133,8 @@ def binary(prefix, products, android, repo, *, full_replay=False, research=False
         rel = path.relative_to(root)
         if path.is_symlink():
             raise ValueError("symlink in approved standard library")
-        if (not path.is_file() or rel.parts[0] in ("test", "site-packages") or
+        # Embedded offline runtime has no installer. Never bundle pip wheels.
+        if (not path.is_file() or rel.parts[0] in ("test", "site-packages", "ensurepip") or
                 "__pycache__" in rel.parts or path.suffix == ".pyc" or
                 (path.suffix == ".so" and (path.name.startswith(("_test", "xx", "_xx", "_sqlite3")) and
                  not (research and rel.as_posix() == SQLITE_EXTENSION)))):

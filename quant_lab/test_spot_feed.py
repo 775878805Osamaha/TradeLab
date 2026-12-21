@@ -25,6 +25,51 @@ class MarketDepthTests(unittest.TestCase):
                                 self.event() if payload is None else payload,
                                 received_at_ms=now)
 
+    def test_incomplete_ladder_excludes_uncovered_tail(self):
+        self.assertTrue(self.snap())
+        self.assertEqual(self.put(self.event(b=[["97","80"]],a=[["103","90"]])), "applied")
+        self.assertIsNone(self.gate.depth(now_ms=10001))
+        frame = self.gate.depth(now_ms=10002)
+        self.assertFalse(frame["complete"])
+        self.assertEqual((frame["bid_quantity"], frame["ask_quantity"]), (4, 8))
+        self.assertEqual(frame["visible_imbalance"], Decimal(-1)/3)
+        self.assertTrue(self.gate.depth(now_ms=10002, levels=2)["complete"])
+
+    def test_heatmap_duplicate_gap_reconnect_and_cutoff(self):
+        self.assertTrue(self.snap())
+        self.assertEqual(self.put(),"applied")
+        self.assertTrue(self.gate.sample_liquidity(now_ms=10002))
+        self.assertEqual(self.put(),"duplicate")
+        self.assertFalse(self.gate.sample_liquidity(now_ms=10003))
+        self.assertEqual(self.put(self.event(23,23,10005,b=[["100","8"]]),10004),"applied")
+        self.assertFalse(self.gate.sample_liquidity(now_ms=10004))
+        self.assertTrue(self.gate.sample_liquidity(now_ms=10005))
+        history = self.gate.liquidity_history
+        self.assertEqual(history(through_ms=10001), ())
+        self.assertEqual([r[2][0][1] for r in history(through_ms=10004)], [1])
+        self.assertEqual([r[2][0][1] for r in history(through_ms=10005)], [1,8])
+        self.assertEqual(self.put(self.event(25,25,10006),10006),"sequence_gap")
+        self.assertEqual(history(through_ms=10007), ())
+        self.gen=self.gate.begin(hold_publication=True)
+        self.assertTrue(self.snap(seq=25,t=10008))
+        self.assertEqual(self.put(self.event(26,26,10009),10009),"applied")
+        self.assertFalse(self.gate.sample_liquidity(now_ms=10009))
+        self.assertTrue(self.gate.release_bootstrap(self.gen, now_ms=10010))
+        self.assertFalse(self.gate.sample_liquidity(now_ms=10009))
+        self.assertTrue(self.gate.sample_liquidity(now_ms=10010))
+        self.assertEqual(len(history(through_ms=10010)),1)
+        self.assertFalse(self.gate.sample_liquidity(now_ms=16000))
+        self.assertEqual(history(through_ms=16000), ())
+
+    def test_samples_are_bounded(self):
+        self.assertTrue(self.snap())
+        for seq in range(21,151):
+            now=10000+seq
+            self.assertEqual(self.put(self.event(seq,seq,now),now),"applied")
+            self.assertTrue(self.gate.sample_liquidity(now_ms=now))
+        rows=self.gate.liquidity_history(through_ms=10150)
+        self.assertEqual((len(rows),rows[0][1].sequence),(120,31))
+
     def test_snapshot_alone_never_releases_quote(self):
         self.assertEqual(self.put(),"snapshot_required")
         self.assertTrue(self.snap())
