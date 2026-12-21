@@ -44,3 +44,8 @@ P06-13 isolated context test passed at 632397af. Bilingual route acceptance with
 ## Phase 06 · 2026-12-21
 
 084bff1e · corrected both bilingual archive test failures. Next verify pre-release rewinds, late events from retired sliders and market switch.
+
+
+## Phase 06 · 2026-12-21
+
+P06-01/12 · bilingual scrub functional checks passed. Recheck PNG text before accepting the captures. P06-27 · partial inventory validation, no distribution clearance.

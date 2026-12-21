@@ -59,3 +59,8 @@ Drain replaced selections before worker reuse. Clear invalid restored targets, c
 ## Phase 06 · 2026-12-21
 
 084bff1e · scoped study height, assistant navigation, CI inventory. Follow-up · cap Replay during drag and capture both locales.
+
+
+## Phase 06 · 2026-12-21
+
+0dd7bd84 · live drag limit, disabled conflicting transport and stale slider retirement. Follow-up · register axis and Arabic fonts for Linux evidence, attach OSV and wheel results.

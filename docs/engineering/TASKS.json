@@ -20,7 +20,8 @@
     "commits": [
       "517cc5274634336c86563ef60aa1c302604f9535",
       "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
-      "084bff1e9b70b6adf051d65af5914cf2c4a66efa"
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
@@ -31,15 +32,17 @@
     "executed": [
       "P06-28 selected interval tape, synthetic only",
       "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
-      "084bff1e · scoped study height across remount, geometry bounds, invalid storage and future RSI after rewind"
+      "084bff1e · scoped study height across remount, geometry bounds, invalid storage and future RSI after rewind",
+      "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019511"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019511",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
-    "remaining": "Multi-pane drawings, price source and symbol switches under Replay, device restart"
+    "remaining": "Timeframe and indicator source changes with pending worker, drawing anchor visibility through restore, S20 restart"
   },
   {
     "id": "P06-02",
@@ -259,7 +262,8 @@
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
-      "6175932c32f6ba5223c539ea03bbc8cb17c0a415"
+      "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a"
     ],
     "required": [
       "S20 recovery",
@@ -270,16 +274,18 @@
       "local full_context_ipc 11/11",
       "4170 independent projections, 638 anchors and repair",
       "Six unchanged IPC controls and CI p99 2.403, 2.413 ms vs 2.389 ms reference",
-      "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension"
+      "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
+      "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling"
     ],
     "evidence": [
       "evidence/replay-ipc-linux.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328/job/156411764220",
       "evidence/ipc-controls.json",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267"
     ],
     "acceptance": "S20 recovery",
-    "remaining": "Multi-pane drawings, price source and symbol switches under Replay, device restart"
+    "remaining": "Timeframe and indicator source changes with pending worker, drawing anchor visibility through restore, S20 restart"
   },
   {
     "id": "P06-13",
@@ -654,7 +660,7 @@
     "id": "P06-27",
     "system": "Dependency audit",
     "priority": 1,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "vercel-gateway/package.json",
@@ -669,12 +675,15 @@
       ".github/workflows/verify-flutter-range.yml",
       ".github/workflows/quant-lab-tests.yml",
       "docs/engineering/evidence/ci-actions.cdx.json",
-      "docs/engineering/evidence/ci-licenses.csv"
+      "docs/engineering/evidence/ci-licenses.csv",
+      "docs/engineering/evidence/0dd7bd84-osv.json",
+      "docs/engineering/evidence/0dd7bd84-wheel-notices.json"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
-      "084bff1e9b70b6adf051d65af5914cf2c4a66efa"
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -686,17 +695,20 @@
       "6 owner entry tests",
       "18 runtime byte checks",
       "CI read-only gateway 197 pass and 4 conditional Redis skips, isolated Redis exercised locally",
-      "Compared four direct LICENSE files at exact SHA and action definitions for 38 invocations"
+      "Compared four direct LICENSE files at exact SHA and action definitions for 38 invocations",
+      "206 OSV coordinates plus separate orjson, 8 sample wheels, 2 CycloneDX validations and register reconciliation"
     ],
     "evidence": [
       "SECURITY.md",
       "evidence/security-audit.json",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409126",
       "evidence/ci-actions.cdx.json",
-      "evidence/ci-licenses.csv"
+      "evidence/ci-licenses.csv",
+      "evidence/0dd7bd84-osv.json",
+      "evidence/0dd7bd84-wheel-notices.json"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Transitive actions including cache v5, remaining workflows, Gradle, native notices and advisories, embedded profiles and orjson remediation"
+    "remaining": "Transitive actions including cache v5, remaining workflows, Gradle, native notices and advisories, embedded profiles and orjson remediation. Review VectorBT Commons Clause and distribution notices."
   },
   {
     "id": "P06-28",

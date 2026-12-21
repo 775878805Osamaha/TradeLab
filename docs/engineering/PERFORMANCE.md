@@ -57,3 +57,8 @@ No IPC worker or fixture changes. Compare CI on current HEAD before drawing conc
 ## Phase 06 · 2026-12-21
 
 084bff1e · [156744343549](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019252/job/156744343549). Same Linux fixture, p50 1.824 ms, p95 2.341 ms, p99 2.439 ms, cold 341.188 ms, peak 66168 KiB, 638 anchors, 4170 projections. No indexed requests ≥1s. This is process IPC only. Drag preview uses the existing closed-candle prefix without per-move worker seeks.
+
+
+## Phase 06 · 2026-12-21
+
+0dd7bd84 · [job 156751325759](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067307/job/156751325759) · Linux synthetic IPC p50 1.823 ms, p95 2.341 ms, p99 2.419 ms, cold 345.986 ms, worker peak 66152 KiB. Zero ≥1s, 638/638 anchors and 4170/4170 projections. Five p99 samples since f9fee9a4 span 1.720 to 2.439 ms with median 2.402 ms. No exact reproduction of 2.389 ms. No chart touch or device latency inference.

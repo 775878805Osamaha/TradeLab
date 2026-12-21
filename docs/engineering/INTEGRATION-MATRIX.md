@@ -4,7 +4,7 @@ Recovery scope from prior reports and CI. Partial throughout. No device certific
 
 |Surface|Observed scope|Open acceptance|
 |---|---|---|
-Chart|command panel, study settings, price source, four new studies|Replay fence and persisted multi-pane changes
+Chart|command panel, study settings, price source, four new studies|per-study drawing restore, source and timeframe transition fences
 Watchlist|compact render|stale quotes and restoration
 Markets|Spot feed tests|disconnect recovery
 Scanner|public research|live coverage
@@ -15,7 +15,7 @@ Indicator library|ROC pane schema, bilingual compact HLC3 and saved formula|all 
 Pine editor|editor + diagnostics|v5/v6 coverage
 Strategy tester|cost audit|cross-engine fills
 Deep backtest|worker receipt|long lifecycle
-Deep Replay|synthetic IPC|S20 recovery
+Deep Replay|synthetic IPC, coalesced rewind, reverse completion, suspend guard|S20 recovery
 Assistant|local archive, gap receipts, scoped remount and Replay isolation on Linux|device restart, model budgets
 Quant Lab|historical reports|full configuration roundtrip
 Agent desk|synthetic veto|seven and ten agent evidence freshness
@@ -75,3 +75,8 @@ P06-13 · market/timeframe scoped assistant remount test passed. Two off-screen 
 ## Phase 06 · 2026-12-21
 
 P06-13 · 084bff1e both routes passed with the history scope heading. P06-12/01 · bound chart and symbol details to backward scrub before release and retire callbacks with their lane. Bilingual touch and captures pending.
+
+
+## Phase 06 · 2026-12-21
+
+0dd7bd84 · backward drag immediately constrains main chart and details, forward drag grants no additional bars. Arabic and English tests exercised touch before release, position after release and retired events after symbol switch.

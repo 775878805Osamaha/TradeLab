@@ -184,3 +184,16 @@ P06-12 in CI. Baseline f9fee9a4 rechecked, 5 runs and 12 jobs green. No local Fl
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019333) · success · 1 jobs · 0 skipped steps
 - [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019252) · success · 6 jobs · 3 skipped steps
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019511) · success · 3 jobs · 10 skipped steps
+
+
+## Phase 06 · 2026-12-21
+
+0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a · 7/7 workflows, 18/18 jobs, 13 skipped steps. Discovery 2072 passed, 50 skipped. Touch scrub and late event rejection passed. First capture rejected visually due to missing font registration. Two local schema and license coordinate validations passed.
+
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794060142) · success · 3 jobs · 0 skipped steps
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794060124) · success · 3 jobs · 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067007) · success · 1 jobs · 0 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067012) · success · 1 jobs · 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067116) · success · 1 jobs · 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067307) · success · 6 jobs · 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267) · success · 3 jobs · 10 skipped steps

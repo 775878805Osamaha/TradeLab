@@ -44,3 +44,8 @@ Hold EP39 until bilingual route and pane regression checks pass alongside remain
 ## Phase 06 · 2026-12-21
 
 084bff1e · bilingual assistant recovery passed. Pre-release scrubbing, remaining supply chain, multi-pane and lifecycle gates outstanding.
+
+
+## Phase 06 · 2026-12-21
+
+Pre-build · review native, Gradle and optional component exposure, confirm EP39 variant and code floor, complete causal recovery and migration fixtures. Generated base ID com.tradelab.engineeringpreview34 precedes the integrated com.tradelab.integratedpreview.ctrader transform. Post-approval only · signed candidate and installed certificate comparison, in-place upgrade over EP38, verify encrypted preferences, drawings, Pine, reports and SQLite receipts on SM-G981U, kill process and measure cold restore and foreground recovery. No APK produced.

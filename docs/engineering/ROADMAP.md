@@ -1,3 +1,3 @@
 # ROADMAP
 
-Phase 06 · P06-13 session scope and P06-27 pins. Then P06-01/12 multi-pane persistence, rewind across settings changes and drawing boundaries. Block order book visualization until sequence-safe snapshots are available. No APK without authorization.
+Phase 06 · P06-12/01 verify revised chart typography then test drawing visibility through timeframe and source changes during pending replay. P06-27 distribution and dependency review, then P06-13 budget, timeouts and process restart. Require sequenced snapshots for live depth. No APK without approval.

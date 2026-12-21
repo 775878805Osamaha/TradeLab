@@ -18,3 +18,8 @@ EP39 cannot be certified by Linux media or source preflight. Require S20 install
 ## Phase 06 · 2026-12-21
 
 Vercel metadata recheck on tradelab-ctrader-preview-ro found zero Preview-target variables. No values decrypted. Owner settings and registration pending. AHV10 remains BLOCKED_SOURCE_MISSING.
+
+
+## Phase 06 · 2026-12-21
+
+Review the VectorBT 1.2.2 wheel terms including Commons Clause before distribution. Resolve optional orjson advisories upstream and complete native license, transitive dependency and signing checks.

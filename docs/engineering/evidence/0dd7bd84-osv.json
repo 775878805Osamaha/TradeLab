@@ -1,0 +1,1686 @@
+{
+  "source": "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
+  "endpoint": "https://api.osv.dev/v1/querybatch",
+  "date": "2026-12-21",
+  "excluded": [
+    "orjson"
+  ],
+  "scope": "206 versioned SBOM coordinates plus one excluded optional dependency. No ARM64 or Gradle coverage.",
+  "rows": [
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@hexagon/base64"
+      },
+      "version": "1.1.28",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@levischuck/tiny-cbor"
+      },
+      "version": "0.2.13",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-android"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-asym-key"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-cms"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-csr"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-ecc"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-pfx"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-pkcs8"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-pkcs9"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-rsa"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-schema"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-x509"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-x509-attr"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/asn1-x509-post-quantum"
+      },
+      "version": "2.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/utils"
+      },
+      "version": "2.0.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@peculiar/x509"
+      },
+      "version": "2.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "@simplewebauthn/server"
+      },
+      "version": "14.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "asn1js"
+      },
+      "version": "3.1.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "pvtsutils"
+      },
+      "version": "1.3.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "pvutils"
+      },
+      "version": "1.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "reflect-metadata"
+      },
+      "version": "0.2.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "tslib"
+      },
+      "version": "2.9.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "tsyringe"
+      },
+      "version": "4.10.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "tslib"
+      },
+      "version": "1.14.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "npm",
+        "name": "ws"
+      },
+      "version": "8.23.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "app_links"
+      },
+      "version": "7.2.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "app_links_linux"
+      },
+      "version": "1.0.5",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "app_links_platform_interface"
+      },
+      "version": "2.0.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "app_links_web"
+      },
+      "version": "1.0.5",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "args"
+      },
+      "version": "2.7.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "async"
+      },
+      "version": "2.13.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "boolean_selector"
+      },
+      "version": "2.1.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "characters"
+      },
+      "version": "1.4.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "cli_util"
+      },
+      "version": "0.6.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "clock"
+      },
+      "version": "1.1.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "code_assets"
+      },
+      "version": "2.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "collection"
+      },
+      "version": "1.19.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "crypto"
+      },
+      "version": "3.0.8",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "fake_async"
+      },
+      "version": "1.3.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "ffi"
+      },
+      "version": "2.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "file"
+      },
+      "version": "7.0.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "flutter_lints"
+      },
+      "version": "5.0.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "flutter_secure_storage"
+      },
+      "version": "9.2.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "flutter_secure_storage_linux"
+      },
+      "version": "1.2.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "flutter_secure_storage_macos"
+      },
+      "version": "3.1.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "flutter_secure_storage_platform_interface"
+      },
+      "version": "1.1.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "flutter_secure_storage_web"
+      },
+      "version": "1.2.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "flutter_secure_storage_windows"
+      },
+      "version": "3.1.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "glob"
+      },
+      "version": "2.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "hooks"
+      },
+      "version": "2.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "http"
+      },
+      "version": "1.7.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "http_parser"
+      },
+      "version": "4.1.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "intl"
+      },
+      "version": "0.20.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "jni"
+      },
+      "version": "1.3.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "jni_flutter"
+      },
+      "version": "1.1.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "jni_util"
+      },
+      "version": "1.0.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "js"
+      },
+      "version": "0.6.7",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "leak_tracker"
+      },
+      "version": "11.0.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "leak_tracker_flutter_testing"
+      },
+      "version": "3.0.10",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "leak_tracker_testing"
+      },
+      "version": "3.0.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "lints"
+      },
+      "version": "5.1.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "listen"
+      },
+      "version": "1.0.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "logging"
+      },
+      "version": "1.3.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "matcher"
+      },
+      "version": "0.12.20",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "material_color_utilities"
+      },
+      "version": "0.13.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "meta"
+      },
+      "version": "1.19.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "native_toolchain_c"
+      },
+      "version": "0.19.7",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "objective_c"
+      },
+      "version": "9.6.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "package_config"
+      },
+      "version": "3.0.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "path"
+      },
+      "version": "1.9.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "path_provider"
+      },
+      "version": "2.1.7",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "path_provider_android"
+      },
+      "version": "2.3.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "path_provider_foundation"
+      },
+      "version": "2.6.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "path_provider_linux"
+      },
+      "version": "2.2.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "path_provider_platform_interface"
+      },
+      "version": "2.1.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "path_provider_windows"
+      },
+      "version": "2.3.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "platform"
+      },
+      "version": "3.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "plugin_platform_interface"
+      },
+      "version": "2.1.8",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "process"
+      },
+      "version": "5.0.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "pub_semver"
+      },
+      "version": "2.2.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "record_use"
+      },
+      "version": "1.1.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "source_span"
+      },
+      "version": "1.10.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "sqflite"
+      },
+      "version": "2.4.8",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "sqflite_android"
+      },
+      "version": "2.4.8",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "sqflite_common"
+      },
+      "version": "2.5.19",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "sqflite_common_ffi"
+      },
+      "version": "2.4.8",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "sqflite_darwin"
+      },
+      "version": "2.4.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "sqflite_platform_interface"
+      },
+      "version": "2.4.4+1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "sqlite3"
+      },
+      "version": "3.9.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "stack_trace"
+      },
+      "version": "1.12.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "stream_channel"
+      },
+      "version": "2.1.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "string_scanner"
+      },
+      "version": "1.4.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "sync_http"
+      },
+      "version": "0.3.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "synchronized"
+      },
+      "version": "3.6.1+3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "term_glyph"
+      },
+      "version": "1.2.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "test_api"
+      },
+      "version": "0.7.14",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "typed_data"
+      },
+      "version": "1.4.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "url_launcher"
+      },
+      "version": "6.3.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "url_launcher_android"
+      },
+      "version": "6.3.35",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "url_launcher_ios"
+      },
+      "version": "6.4.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "url_launcher_linux"
+      },
+      "version": "3.2.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "url_launcher_macos"
+      },
+      "version": "3.2.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "url_launcher_platform_interface"
+      },
+      "version": "2.3.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "url_launcher_web"
+      },
+      "version": "2.4.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "url_launcher_windows"
+      },
+      "version": "3.1.7",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "vector_math"
+      },
+      "version": "2.4.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "vm_service"
+      },
+      "version": "15.4.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "web"
+      },
+      "version": "1.1.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "webdriver"
+      },
+      "version": "3.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "win32"
+      },
+      "version": "5.15.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "xdg_directories"
+      },
+      "version": "1.1.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "Pub",
+        "name": "yaml"
+      },
+      "version": "3.1.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "aiohappyeyeballs"
+      },
+      "version": "2.7.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "aiohttp"
+      },
+      "version": "3.14.5",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "aiohttp-fast-zlib"
+      },
+      "version": "0.3.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "aiosignal"
+      },
+      "version": "1.4.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "annotated-doc"
+      },
+      "version": "0.0.7",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "annotated-types"
+      },
+      "version": "0.8.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "anyio"
+      },
+      "version": "4.16.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "apscheduler"
+      },
+      "version": "3.11.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "arch"
+      },
+      "version": "9.0.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "attrs"
+      },
+      "version": "26.1.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "build"
+      },
+      "version": "1.6.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "ccxt"
+      },
+      "version": "4.5.98",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "certifi"
+      },
+      "version": "2026.11.20",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "cffi"
+      },
+      "version": "2.1.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "charset-normalizer"
+      },
+      "version": "3.4.7",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "clarabel"
+      },
+      "version": "0.11.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "click"
+      },
+      "version": "8.5.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "cloudpickle"
+      },
+      "version": "3.1.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "coincurve"
+      },
+      "version": "21.0.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "cryptography"
+      },
+      "version": "50.0.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "cvxpy-base"
+      },
+      "version": "1.9.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "duckdb"
+      },
+      "version": "2.0.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "fastapi"
+      },
+      "version": "0.141.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "frozenlist"
+      },
+      "version": "1.8.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "h11"
+      },
+      "version": "0.16.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "hmmlearn"
+      },
+      "version": "0.3.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "httpcore"
+      },
+      "version": "1.0.9",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "httpx"
+      },
+      "version": "0.28.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "idna"
+      },
+      "version": "3.18",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "idna"
+      },
+      "version": "3.21",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "joblib"
+      },
+      "version": "1.6.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "multidict"
+      },
+      "version": "6.9.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "numba"
+      },
+      "version": "0.68.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "numpy"
+      },
+      "version": "2.2.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "numpy"
+      },
+      "version": "2.5.5",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "packaging"
+      },
+      "version": "26.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pandas"
+      },
+      "version": "2.3.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pandas"
+      },
+      "version": "3.1.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "patsy"
+      },
+      "version": "1.0.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "propcache"
+      },
+      "version": "0.5.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pycparser"
+      },
+      "version": "3.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pydantic"
+      },
+      "version": "2.14.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pydantic-core"
+      },
+      "version": "2.50.5",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pyproject-hooks"
+      },
+      "version": "1.3.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "python-dateutil"
+      },
+      "version": "4.0.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pytz"
+      },
+      "version": "2026.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "quantstats"
+      },
+      "version": "0.0.86",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "requests"
+      },
+      "version": "2.34.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "scikit-learn"
+      },
+      "version": "1.8.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "scipy"
+      },
+      "version": "1.17.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "skfolio"
+      },
+      "version": "1.15.10",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "starlette"
+      },
+      "version": "1.10.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "statsmodels"
+      },
+      "version": "0.14.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "ta-lib"
+      },
+      "version": "0.6.8",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "threadpoolctl"
+      },
+      "version": "3.8.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "typing-extensions"
+      },
+      "version": "4.16.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "typing-inspection"
+      },
+      "version": "0.4.5",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "tzdata"
+      },
+      "version": "2026.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "tzlocal"
+      },
+      "version": "5.3.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "urllib3"
+      },
+      "version": "2.8.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "uvicorn"
+      },
+      "version": "0.52.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "uvloop"
+      },
+      "version": "0.23.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "vectorbt"
+      },
+      "version": "1.2.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "websockets"
+      },
+      "version": "17.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "yarl"
+      },
+      "version": "1.25.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "zlib-ng"
+      },
+      "version": "1.1.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "beautifulsoup4"
+      },
+      "version": "4.15.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "charset-normalizer"
+      },
+      "version": "3.5.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "contourpy"
+      },
+      "version": "1.4.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "curl-cffi"
+      },
+      "version": "0.17.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "cycler"
+      },
+      "version": "0.12.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "fonttools"
+      },
+      "version": "4.69.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "idna"
+      },
+      "version": "3.22",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "kiwisolver"
+      },
+      "version": "1.5.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "lxml"
+      },
+      "version": "6.2.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "matplotlib"
+      },
+      "version": "3.11.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "narwhals"
+      },
+      "version": "2.31.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "peewee"
+      },
+      "version": "4.5.3",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pillow"
+      },
+      "version": "13.0.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "platformdirs"
+      },
+      "version": "4.16.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "plotly"
+      },
+      "version": "7.2.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "protobuf"
+      },
+      "version": "7.37.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pycparser"
+      },
+      "version": "3.12",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "pyparsing"
+      },
+      "version": "3.3.4",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "qdldl"
+      },
+      "version": "0.1.9.post1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "scikit-learn"
+      },
+      "version": "1.10.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "scipy"
+      },
+      "version": "1.18.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "seaborn"
+      },
+      "version": "0.13.2",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "soupsieve"
+      },
+      "version": "4.1.6",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "sparsediffpy"
+      },
+      "version": "0.10.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "tabulate"
+      },
+      "version": "0.10.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "urllib3"
+      },
+      "version": "2.8.1",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "yfinance"
+      },
+      "version": "1.9.0",
+      "result": {}
+    },
+    {
+      "package": {
+        "ecosystem": "PyPI",
+        "name": "orjson"
+      },
+      "version": "3.13.0",
+      "result": {
+        "vulns": [
+          {
+            "id": "PYSEC-2026-4403",
+            "modified": "2026-12-14T22:30:03.313073Z"
+          },
+          {
+            "id": "PYSEC-2026-4404",
+            "modified": "2026-12-14T22:30:03.312305Z"
+          },
+          {
+            "id": "PYSEC-2026-4405",
+            "modified": "2026-12-14T22:30:03.312698Z"
+          },
+          {
+            "id": "PYSEC-2026-4406",
+            "modified": "2026-12-14T22:30:03.312195Z"
+          }
+        ]
+      }
+    }
+  ]
+}

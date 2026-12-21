@@ -493,21 +493,26 @@ void main() {
       final output = env['TRADELAB_SCRUB_RENDER'];
       if (output != null) {
         await tester.runAsync(() async {
-          final fonts = FontLoader('ReplayEvidence$lang');
-          for (final key in ['SCRUB_EN_FONT', 'SCRUB_AR_FONT']) {
-            final bytes = File(env[key]!).readAsBytesSync();
-            fonts.addFont(Future.value(ByteData.sublistView(bytes)));
+          // The price axis uses sans-serif directly, outside the Material theme.
+          final latin = File(env['SCRUB_EN_FONT']!).readAsBytesSync();
+          final arabic = File(env['SCRUB_AR_FONT']!).readAsBytesSync();
+          for (final family in ['ReplayLatin$lang', 'sans-serif', 'Roboto', 'monospace']) {
+            await (FontLoader(family)
+                ..addFont(Future.value(ByteData.sublistView(latin)))).load();
           }
-          await fonts.load();
+          await (FontLoader('ReplayArabic$lang')
+              ..addFont(Future.value(ByteData.sublistView(arabic)))).load();
         });
       }
       const frame = Key('scrub-frame');
       await tester.pumpWidget(RepaintBoundary(key: frame, child: MaterialApp(
+        debugShowCheckedModeBanner: false,
         locale: Locale(lang),
         supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: ThemeData(brightness: lang == 'ar' ? Brightness.dark : Brightness.light,
-            fontFamily: output == null ? null : 'ReplayEvidence$lang'),
+            fontFamily: output == null ? null : 'ReplayLatin$lang',
+            fontFamilyFallback: output == null ? null : ['ReplayArabic$lang']),
         home: Scaffold(body: Preview34ChartScreen(
           active: true, symbols: symbols, onAccount: () {}, onImmersive: (_) {},
           openPine: () async => throw StateError('price only'),
