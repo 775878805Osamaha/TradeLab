@@ -137,3 +137,7 @@ Profile hashes reproduced after verified SDK download. 47 source archives checke
 ## P06-27 and P06-29 · isolated candidate and public depth
 
 [Screen](evidence/protobuf-screen.json) returned [GHSA-735f-pc8j-v9w8](https://github.com/advisories/GHSA-735f-pc8j-v9w8) for both provisional javalite versions. Applicability to shaded Tink 1.9.0 remains unresolved. The 119-coordinate check cannot cover this by itself. [Alternative inputs](evidence/comparison39.json) have six scoped lookups. Keep production locks intact and quarantine both profiles.
+
+## EP39 · third-party terms and freshness
+
+The notice candidate SHA256 is 6fcc79a09b8d40eb0ef5de6f4a959f8c1d2775b41d32bb08949b27b8764baa0b. New preflight reconciles the embedded register and 155 records against binary identities and source SBOM. Staging uses exclusive creation only. Keep unresolved shaded protobuf applicability separate from direct advisory checks.

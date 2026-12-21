@@ -13,6 +13,26 @@ ARM64_OFFSET = 2000
 EP38_CERT = '7cbca427e30f209d05bd20d1b1ffa5ab475c2fcf6866596eb440e2110a9d4468'
 
 
+NOTICE_PIN = '6fcc79a09b8d40eb0ef5de6f4a959f8c1d2775b41d32bb08949b27b8764baa0b'
+
+
+def stage_notices(app):
+    name = 'THIRD-PARTY-NOTICES.zip'
+    source = ep39_lock.EVIDENCE / name
+    if source.is_symlink() or ep39_lock.digest(source) != NOTICE_PIN:
+        raise ValueError('unreviewed notice candidate')
+    assets = app / 'src/main/assets'
+    if assets.resolve() != assets.absolute():
+        raise ValueError('redirected assets')
+    assets.mkdir(parents=True, exist_ok=True)
+    target = assets / name
+    with target.open('xb') as dest:
+        dest.write(source.read_bytes())
+    if ep39_lock.digest(target) != NOTICE_PIN:
+        raise ValueError('staged notice drift')
+    return target
+
+
 def stage(root, out):
     ep39_lock.verify(out)
     app = root / "android/app"
@@ -48,6 +68,7 @@ def stage(root, out):
             or text.count('signingConfigs.getByName("brokerPreview")') != 2
             or 'getByName("debug")' in text or text.count('applicationId = "'+public['package']+'"') != 1):
         raise ValueError('EP39 template differs from the reviewed contract')
+    stage_notices(app)
     config.write_text(text)
     (out / 'host.json').write_text(json.dumps({
         'scope':'generated profile source after dependency resolution, without signing',

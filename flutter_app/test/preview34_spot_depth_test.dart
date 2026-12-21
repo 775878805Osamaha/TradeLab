@@ -102,6 +102,40 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('duplicate cannot postpone expiry or revive a reconnected ladder', (tester) async {
+    final sockets = <_Socket>[];
+    await tester.pumpWidget(MaterialApp(home: Preview34SpotDepth(
+      symbol: btc, current: () => true, open: (plan, _) async {
+        final next = _Socket();
+        sockets.add(next);
+        return next;
+      })));
+    await tester.pump();
+    Future<void> send(Map data) async {
+      sockets.last.stream.add(frame(data));
+      await tester.idle();
+      await tester.pump();
+    }
+    await send(snapshots.first);
+    expect(find.text('#105799984164'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await send(snapshots.first);
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(sockets.single.stream.isClosed, isTrue);
+    expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
+    expect(find.byKey(const Key('depth-received')), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(sockets, hasLength(2));
+    await send(snapshots.first);
+    expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
+    await send(snapshots.last);
+    expect(find.text('#105799988801'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(sockets.last.stream.isClosed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final lang in ['ar','en']) {
     testWidgets('narrow depth reconnect and revoked chart $lang', (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 620));

@@ -93,3 +93,7 @@ Keep authorization disabled. Require exact public import identity in both rehear
 ## P06-27 and P06-29 · isolated candidate and public depth
 
 Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing.
+
+## EP39 · third-party terms and freshness
+
+Keep Kotlin-derived UnsignedLongs attribution separate from Guava dependency selection. Keep isolated Tink 1.24.0 out of the approved product even though all expected graph and file checks passed.

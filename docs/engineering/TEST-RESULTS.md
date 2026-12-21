@@ -400,3 +400,18 @@ Direct storage references · 19 AndroidX field and method descriptors present in
 
 
 13/13 inventory digests verified. The attribution report matched the prior run byte for byte. Owner archives contained 961 research and 927 Replay members. Local spot_feed suite 16 passed, 1 skipped. Two additional bootstrap cases passed. Local public diff-depth ignored four stale events per connection. Hosted partial snapshots 20+20 Binance, only two Hyperliquid observations, unqualified. No APK. Candidate resolution awaits the new run.
+
+## EP39 · third-party terms and freshness
+
+c4e28fe3 · five successful workflow conclusions. Skipped steps and skipped tests excluded.
+
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50869800426) success
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50869800114) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50869800345) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50869800078) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50869800196) success
+
+
+Isolated online and offline receipt SHA256 dedf8e8bc0fdb313a253a9ece5263e80a1bb034666d686eff9bfbff29d4ff904. Compared 52 Maven coordinates plus six projects. All 48 file hashes match the experimental manifest. Only Tink, Gson and Error Prone annotations changed. Product profile verified separately including 13/13 artifact hashes, native records and 119 scoped advisory rows.
+
+Local follow-up · 19 Python tests passed, zero skipped. Reproduced identical notice package twice and matched all 42 entries with check_ep39_notices.py. New DOM expiry and generated staging checks require fresh Actions results.

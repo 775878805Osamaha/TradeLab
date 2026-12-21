@@ -139,3 +139,7 @@ Second Linux observation Binance 20 and 20 frames over 20027 and 20001 ms. Hyper
 ## P06-27 and P06-29 · isolated candidate and public depth
 
 Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availability spans 20138 and 20939 ms. Two 20 s targets at nominal 1 Hz with a deliberate disconnect give multiple sequence boundaries and a fresh bootstrap. Last read may cross the target. No Samsung or endurance result.
+
+## EP39 · third-party terms and freshness
+
+Binance public partial depth 20+20 observations on c4e28fe3. Hyperliquid two observations only. The 4 s silence limit and 30 s stability interval are policy values, not measurements. No device performance inferred.

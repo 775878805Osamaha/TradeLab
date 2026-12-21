@@ -179,3 +179,7 @@ b94a48ad artifact SHA256
 - [5a65984f-inert.json](evidence/5a65984f-inert.json)
 
 Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b78815f55c9f6be0a77bcabf08304ffee0ed64c10. DOM captures from 17467140803.
+
+## EP39 · third-party terms and freshness
+
+[Online](evidence/c4e28fe3-isolated-online.json), [offline](evidence/c4e28fe3-isolated-offline.json), [isolated lock](evidence/c4e28fe3-isolated-gradle.lockfile), [graph](evidence/c4e28fe3-isolated-ep39-resolved.txt), [public availability](evidence/c4e28fe3-public-depth.json). Artifact 17468022998 SHA256 720f44d63476ff447485e0bc9e1bf4a98f2e308fdfdfd5f4ce66e270f5c4f6f8. [Notice verifier](evidence/check_ep39_notices.py).

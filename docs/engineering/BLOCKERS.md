@@ -80,3 +80,7 @@ Eight held records. Embedded Protobuf version and license obligations remain und
 ## P06-27 and P06-29 · isolated candidate and public depth
 
 Do not ship the unresolved shaded runtime. A replacement must retain existing data, pass notice review and match every expected dependency. Eight distribution holds persist.
+
+## EP39 · third-party terms and freshness
+
+Supersedes eight earlier notice holds. Four remain explicit for the reviewed profile, JSR305 mixed terms, Tink shaded provenance and both Flutter engine inputs. Check notice retention in the staged inputs and keep all conditional linkage checks. Replacement profile requires its own notice review and secure storage migration evidence.

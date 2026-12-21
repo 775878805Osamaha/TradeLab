@@ -53,3 +53,7 @@ P06-27 next verify owner-enabled build inputs, track embedded protobuf provenanc
 ## P06-27 and P06-29 · isolated candidate and public depth
 
 P06-27 resolve candidate graph, storage migration and notice exceptions. P06-29 verify device reconnect separately from venue diagnostics.
+
+## EP39 · third-party terms and freshness
+
+P06-27 next qualify storage migration independently of dependency resolution. P06-29 next verify freshness on connectivity loss and resume in the mobile app.

@@ -122,3 +122,11 @@ PRE-BUILD BLOCKED · eight attribution holds, final packaging and recipient conf
 **POST-BUILD ACCEPTANCE** · All [15 Samsung checks](evidence/EP39-SAMSUNG.md) pending, including APK and EP38 upgrade verification.
 
 **FEATURE COMPLETION** · Mobile streaming, Hyperliquid, chart, assistant and wider system integration remain separate. Keep read-only cTrader and unavailable AHV10 isolated.
+
+## EP39 · third-party terms and freshness
+
+**PRE-BUILD BLOCKERS** · HOLD. Four explicit distribution holds plus remaining linked notices, shaded advisory disposition, selected compiler and nested action verification, confirmed protected recipient and a reviewed private job tied to the exact commit. Resolution alone does not authorize storage migration. No signing or build approval.
+
+**POST-BUILD ACCEPTANCE** · [15 Samsung checks](evidence/EP39-SAMSUNG.md) not run. Verify actual package, signer, version 592001 above 582001, retained notices, archive and in-place state before acceptance.
+
+**FEATURE COMPLETION** · Chart workspaces, market coverage, AI and other product systems continue separately. Isolated cTrader and AHV10 are not build gates.

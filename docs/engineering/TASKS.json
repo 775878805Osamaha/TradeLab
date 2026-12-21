@@ -845,7 +845,8 @@
       "flutter_app/tool/engineering_preview/ep39_notices.py",
       "flutter_app/tool/engineering_preview/ep39/binaries.gradle.kts",
       "flutter_app/tool/engineering_preview/ep39_binaries.py",
-      "flutter_app/tool/engineering_preview/ep39_candidate.py"
+      "flutter_app/tool/engineering_preview/ep39_candidate.py",
+      "docs/engineering/evidence/check_ep39_notices.py"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
@@ -865,7 +866,8 @@
       "053b2566a8dcd73d4c87e6ddf9fcd94fcc79d232",
       "e357e9292755c59c8ec99bd2324042ab1ce836a0",
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
-      "5a65984f5fe2c4b9c0eef6de78be519570444dd4"
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+      "c4e28fe33c79e29acbab4fc4ce826a6d419afde6"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -893,7 +895,8 @@
       "Attribution collector submitted for CI.",
       "All 42 records mapped. Eight on hold.",
       "Attribution reproduced, mixed licenses flagged.",
-      "Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing."
+      "Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing.",
+      "Verified Kotlin 2.4.20 JVM and shared source origins and four third-party license texts. Verified two internal coroutine 1.8.1 version markers and upstream attribution. Lifecycle-common-java8 2.7.0 source and binary both contain only a version manifest. No blanket distribution authorization."
     ],
     "evidence": [
       "SECURITY.md",
@@ -915,10 +918,16 @@
       "docs/engineering/evidence/protobuf-screen.json",
       "docs/engineering/evidence/comparison39.json",
       "docs/engineering/evidence/5a65984f-replay-owner.json",
-      "docs/engineering/evidence/5a65984f-research-owner.json"
+      "docs/engineering/evidence/5a65984f-research-owner.json",
+      "docs/engineering/evidence/c4e28fe3-isolated-online.json",
+      "docs/engineering/evidence/c4e28fe3-isolated-offline.json",
+      "docs/engineering/evidence/c4e28fe3-isolated-gradle.lockfile",
+      "docs/engineering/evidence/c4e28fe3-isolated-ep39-resolved.txt",
+      "docs/engineering/evidence/ep39-42.csv",
+      "docs/engineering/evidence/THIRD-PARTY-NOTICES.zip"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Verify isolated Tink graph and exact embedded protobuf version. Resolve eight holds, 34 conditional cases, linked notices, nested tooling and protected private path before any promotion."
+    "remaining": "Resolve four explicit notice holds and retain linkage controls. Verify isolated storage migration and actual selected toolchain before promotion. Bind protected private recovery and obtain separate approval."
   },
   {
     "id": "P06-28",
@@ -977,7 +986,8 @@
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
       "e357e9292755c59c8ec99bd2324042ab1ce836a0",
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
-      "5a65984f5fe2c4b9c0eef6de78be519570444dd4"
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+      "c4e28fe33c79e29acbab4fc4ce826a6d419afde6"
     ],
     "required": [
       "Verified stream reconnect, real archive replay and both UI locales"
@@ -992,7 +1002,8 @@
       "Initial two-provider observation did not qualify.",
       "CI Binance partial snapshots 19+19. Hyperliquid failed continuity.",
       "Two test failures on disconnect, correction pending.",
-      "Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availability spans 20138 and 20939 ms. Two 20 s targets at nominal 1 Hz with a deliberate disconnect give multiple sequence boundaries and a fresh bootstrap. Last read may cross the target. No Samsung or endurance result."
+      "Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availability spans 20138 and 20939 ms. Two 20 s targets at nominal 1 Hz with a deliberate disconnect give multiple sequence boundaries and a fresh bootstrap. Last read may cross the target. No Samsung or endurance result.",
+      "DOM · a dedicated silence deadline closes the stream without waiting for the next chart-context poll. Duplicate IDs cannot extend freshness, revive a retired ladder or replenish retries. A stable run of accepted frames can restore automatic retries after 30 seconds. Mobile transport remains unverified on Samsung."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",
@@ -1003,7 +1014,8 @@
       "docs/engineering/evidence/diffdepth.json",
       "docs/engineering/evidence/5a65984f-public-depth.json",
       "docs/engineering/evidence/5a65984f-depth-ar.png",
-      "docs/engineering/evidence/5a65984f-depth-en.png"
+      "docs/engineering/evidence/5a65984f-depth-en.png",
+      "docs/engineering/evidence/c4e28fe3-public-depth.json"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
     "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills."

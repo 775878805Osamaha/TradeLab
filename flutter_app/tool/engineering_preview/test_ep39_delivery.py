@@ -25,5 +25,16 @@ class Gate(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.ep39_native.verify(receipt, "research")
 
+    def test_generated_notices_cannot_replace_existing_asset(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            app = Path(tmp).resolve()
+            path = d.ep39_source.stage_notices(app)
+            self.assertEqual(path, app / "src/main/assets/THIRD-PARTY-NOTICES.zip")
+            self.assertEqual(d.sha(path.read_bytes()), d.ep39_source.NOTICE_PIN)
+            with self.assertRaises(FileExistsError):
+                d.ep39_source.stage_notices(app)
+
     def test_inert_round_trip(self):
         self.assertEqual(d.smoke('a'*40)['negative_cases'],5)

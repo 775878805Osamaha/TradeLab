@@ -189,3 +189,7 @@ Product routes retain b94a48ad scope. The Android profile now has external file 
 ## P06-27 and P06-29 · isolated candidate and public depth
 
 DOM · [Arabic](evidence/5a65984f-depth-ar.png) and [English](evidence/5a65984f-depth-en.png) Flutter renders show cumulative quantities and UTC receipt. Linux fixtures only. Python incremental BTCUSDT observation and Node partial snapshots are separate from the mobile view. No fabricated depth, trade tape or historical overlay.
+
+## EP39 · third-party terms and freshness
+
+DOM · a dedicated silence deadline closes the stream without waiting for the next chart-context poll. Duplicate IDs cannot extend freshness, revive a retired ladder or replenish retries. A stable run of accepted frames can restore automatic retries after 30 seconds. Mobile transport remains unverified on Samsung.

@@ -121,3 +121,7 @@ Two independent attribution captures matched. Main assistant withdraws tools on 
 ## P06-27 and P06-29 · isolated candidate and public depth
 
 Both generated archives match the EP38 public import anchor projections. The digest is independent of the APK signing certificate. The fixture round trip and its five rejection cases passed.
+
+## EP39 · third-party terms and freshness
+
+Verified Kotlin 2.4.20 JVM and shared source origins and four third-party license texts. Verified two internal coroutine 1.8.1 version markers and upstream attribution. Lifecycle-common-java8 2.7.0 source and binary both contain only a version manifest. No blanket distribution authorization.

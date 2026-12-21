@@ -141,3 +141,7 @@ Add linked native terms, CC BY attribution, protobuf terms, header review and pr
 ## P06-27 and P06-29 · isolated candidate and public depth
 
 Added isolated Gradle candidate check, BTCUSDT diff-depth observation with reconnect tests, archive and inert receipts, and bilingual DOM captures.
+
+## EP39 · third-party terms and freshness
+
+Added the Kotlin source attribution map, JVM dependency texts, generated asset pin and reconciliation checks. Extended chart depth expiry and controlled reconnect coverage.

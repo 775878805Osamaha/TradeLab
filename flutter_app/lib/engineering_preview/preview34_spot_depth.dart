@@ -116,7 +116,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
   Completer<void>? lease;
   PreviewTickerSocket? socket;
   StreamSubscription<Object?>? subscription;
-  Timer? watchdog, retry;
+  Timer? watchdog, silence, retry;
   final scroll = ScrollController();
   int attempts = 0;
   bool paused = false, failed = false, cumulative = false;
@@ -135,6 +135,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
     lease?.complete();
     lease = null;
     watchdog?.cancel();
+    silence?.cancel();
     retry?.cancel();
     unawaited(subscription?.cancel().catchError((Object _) {}));
     subscription = null;
@@ -173,7 +174,14 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
         return;
       }
       socket = opened;
+      int? stableSince;
       var deadline = clock.elapsedMilliseconds + ObservedSpotDepth.maxSilence;
+      void armSilenceLimit() {
+        silence?.cancel();
+        final remaining = deadline - clock.elapsedMilliseconds;
+        silence = Timer(Duration(milliseconds: remaining), () => lost());
+      }
+      armSilenceLimit();
       watchdog = Timer.periodic(const Duration(milliseconds: 250), (_) {
         if (!owns() || clock.elapsedMilliseconds >= deadline) lost();
       });
@@ -195,7 +203,11 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
             });
           }
           availableUtc = DateTime.now().toUtc();
+          // A duplicate never extends freshness or replenishes retries.
+          final start = stableSince ??= now;
+          if (now - start >= 30000) attempts = 0;
           deadline = now + ObservedSpotDepth.maxSilence;
+          armSilenceLimit();
           setState(() => failed = false);
         } on Object catch (e) {
           lost(e);
