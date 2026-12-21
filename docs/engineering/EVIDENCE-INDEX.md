@@ -152,3 +152,7 @@ b94a48ad artifact SHA256
 
 - 17456549248 e5ad49957f91fe24897a050b7022f2a4aa01599fffa5fe874ff4d1d309d2777b
 - 17458535895 cfaa2ed9b905b3b3854271554ce5daab5a1d37dcf6019ad4b2f2f4845e0f2f4f
+
+## 053b2566 · distribution follow-up
+
+[First observation](evidence/053b2566-live-probe.json) · [Prior CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/50851048224).

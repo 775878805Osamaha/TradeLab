@@ -123,3 +123,7 @@ No performance conclusions from failed configuration.
 ## 5d10ac38 · verified external files
 
 48 external archives total 58,713,747 bytes on the CI runner. This is neither APK size nor phone memory. No device benchmark.
+
+## 053b2566 · distribution follow-up
+
+Local network diagnostic only. Binance first window 20034ms, Hyperliquid 20006ms. No device claim.

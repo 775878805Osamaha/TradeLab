@@ -173,3 +173,7 @@ No product UI changes since verified b94a48ad. P06-27 binary report pending.
 ## 5d10ac38 · verified external files
 
 Product routes retain b94a48ad scope. The Android profile now has external file evidence. No plugin project build or installed app evidence.
+
+## 053b2566 · distribution follow-up
+
+29 public probes do not feed the product. Existing chart depth remains separate from historical Replay.

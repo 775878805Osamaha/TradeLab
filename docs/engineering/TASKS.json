@@ -848,7 +848,8 @@
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
       "f091f234b0798819ae59a204d825d862fe4bf38d",
       "028424456be197f4325bb9327517434f805b6a6e",
-      "5d10ac387911f454b4de6eda05c953ea2a59ada3"
+      "5d10ac387911f454b4de6eda05c953ea2a59ada3",
+      "053b2566a8dcd73d4c87e6ddf9fcd94fcc79d232"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -872,7 +873,8 @@
       "Reconciled 67 Pub notice digests, mapped 52 Maven and recorded all 54 extension dispositions.",
       "Failed f091f234 preflight sequencing, no credentials supplied. Reordered for CI.",
       "ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.",
-      "30 AAR, 18 JAR, 4 metadata records. Online and offline checks passed. New reference pinned."
+      "30 AAR, 18 JAR, 4 metadata records. Online and offline checks passed. New reference pinned.",
+      "Attribution collector submitted for CI."
     ],
     "evidence": [
       "SECURITY.md",
@@ -957,7 +959,8 @@
       "Buffered publication test passed in GitHub Python discovery. Synthetic quotes matched over six runs",
       "Bounded partial-depth route submitted for CI.",
       "Compilation failed before route tests. Parameter fix submitted.",
-      "Two public snapshots with test transport, chart entry, duplicate and conflict handling, stale context, reconnection, ar/en width 320."
+      "Two public snapshots with test transport, chart entry, duplicate and conflict handling, stale context, reconnection, ar/en width 320.",
+      "Initial two-provider observation did not qualify."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",

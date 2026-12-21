@@ -125,3 +125,7 @@ Run ep39_source after external binary inventory and offline comparison.
 ## 5d10ac38 · verified external files
 
 Added binary hashes to CycloneDX and the register, verified native origin in CI, pinned the external report and added a negative missing-entry check locally.
+
+## 053b2566 · distribution follow-up
+
+Collect exact source notices, embedded JAR identities and public depth timing.

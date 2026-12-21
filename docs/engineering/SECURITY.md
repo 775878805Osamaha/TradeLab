@@ -121,3 +121,7 @@ No credential provided. Preserve the final source template checks and the privat
 ## 5d10ac38 · verified external files
 
 [Binary inventory](evidence/5d10ac38-binaries.json) includes 48 SHA256 values with 6613 class entries. Duplicate references to identical core and lifecycle-viewmodel files confirmed. No match for the tested test-class prefixes. Six files had a notice match. Remaining 42 need separate coverage. [Distribution boundaries](evidence/EP39-DISTRIBUTION.md) remain in force.
+
+## 053b2566 · distribution follow-up
+
+Read only public Maven sources, SDK texts and cached artifacts. Source and binary hashes tracked separately. Missing attribution blocks private packaging.

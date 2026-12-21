@@ -102,3 +102,7 @@ Build blocked. Preserve brokerPreview signing checks and require owner approval 
 ## 5d10ac38 · verified external files
 
 **Pre-build blocked** until redistribution notices and actual private build input binding are reviewed. The source host, expected 592001 code, historical EP38 signer, scoped Maven and Pub inventory, ARM64 inputs and Android service declarations are evidenced. **Post-build only** verify actual signed APK, upgraded data, Binder and App Links, phone performance and restart. No approval requested, no package produced.
+
+## 053b2566 · distribution follow-up
+
+Pre-build blocked by attribution and signing workflow review. Phone acceptance deferred. Live provider coverage is a feature task.

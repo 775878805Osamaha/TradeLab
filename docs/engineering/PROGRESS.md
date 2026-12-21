@@ -105,3 +105,7 @@ Moved final template inspection after all unsigned Gradle tasks.
 ## 5d10ac38 · verified external files
 
 Verified 48 distinct external binaries across online and offline resolution. Four additional records are three selectors and a BOM. Matched both native archive identities. Rechecked 119 advisory rows. See the evidence index for receipts.
+
+## 053b2566 · distribution follow-up
+
+Recovered 053b2566 and matched all 13 records. Added source archive and public data collection without app assembly.

@@ -77,3 +77,7 @@ All unsigned Gradle work precedes the signing configuration inspection. Never su
 ## 5d10ac38 · verified external files
 
 Pin the entire externally resolved file receipt across runs in addition to comparing online and offline results in one run. Reject unexplained hash drift. Separate same-path references from conflicting files. Preserve explicit metadata-only records.
+
+## 053b2566 · distribution follow-up
+
+Use two 20-second windows to detect multiple four-second stalls, requiring at least 10 seconds of observations in each. A completed diagnostic is not a live qualification.

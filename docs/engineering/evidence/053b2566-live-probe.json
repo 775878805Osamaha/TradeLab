@@ -1,0 +1,246 @@
+[
+  {
+    "source": "binance",
+    "first": {
+      "source": "binance",
+      "epoch": 1,
+      "start": 1797875684456,
+      "end": 1797875704490,
+      "reason": "window",
+      "duplicates": 0,
+      "rows": [
+        {
+          "id": 105806469805,
+          "received": 1797875690102,
+          "available": 1797875690103,
+          "eventTime": null,
+          "bid": "44961.04000000",
+          "ask": "44961.05000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806470146,
+          "received": 1797875691115,
+          "available": 1797875691115,
+          "eventTime": null,
+          "bid": "44961.04000000",
+          "ask": "44961.05000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806470446,
+          "received": 1797875692098,
+          "available": 1797875692098,
+          "eventTime": null,
+          "bid": "44961.04000000",
+          "ask": "44961.05000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806470797,
+          "received": 1797875693120,
+          "available": 1797875693121,
+          "eventTime": null,
+          "bid": "44961.04000000",
+          "ask": "44961.05000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806471259,
+          "received": 1797875694109,
+          "available": 1797875694109,
+          "eventTime": null,
+          "bid": "44960.43000000",
+          "ask": "44960.44000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806471546,
+          "received": 1797875695110,
+          "available": 1797875695111,
+          "eventTime": null,
+          "bid": "44960.43000000",
+          "ask": "44960.44000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806471738,
+          "received": 1797875696116,
+          "available": 1797875696116,
+          "eventTime": null,
+          "bid": "44960.43000000",
+          "ask": "44960.44000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806472147,
+          "received": 1797875697143,
+          "available": 1797875697143,
+          "eventTime": null,
+          "bid": "44959.00000000",
+          "ask": "44959.01000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806474419,
+          "received": 1797875698209,
+          "available": 1797875698209,
+          "eventTime": null,
+          "bid": "44950.70000000",
+          "ask": "44950.71000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806475718,
+          "received": 1797875699092,
+          "available": 1797875699092,
+          "eventTime": null,
+          "bid": "44947.09000000",
+          "ask": "44947.10000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806478339,
+          "received": 1797875700123,
+          "available": 1797875700123,
+          "eventTime": null,
+          "bid": "44937.34000000",
+          "ask": "44937.35000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806479511,
+          "received": 1797875701171,
+          "available": 1797875701171,
+          "eventTime": null,
+          "bid": "44942.09000000",
+          "ask": "44942.10000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806479868,
+          "received": 1797875702095,
+          "available": 1797875702095,
+          "eventTime": null,
+          "bid": "44942.09000000",
+          "ask": "44942.10000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806480295,
+          "received": 1797875703107,
+          "available": 1797875703111,
+          "eventTime": null,
+          "bid": "44942.08000000",
+          "ask": "44942.09000000",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 105806480656,
+          "received": 1797875704094,
+          "available": 1797875704094,
+          "eventTime": null,
+          "bid": "44942.08000000",
+          "ask": "44942.09000000",
+          "levels": [
+            20,
+            20
+          ]
+        }
+      ],
+      "qualified": true
+    },
+    "second": {
+      "source": "binance",
+      "epoch": 2,
+      "start": 1797875704490,
+      "end": 1797875712346,
+      "reason": "transport-error",
+      "duplicates": 0,
+      "rows": [],
+      "qualified": false
+    },
+    "qualified": false
+  },
+  {
+    "source": "hyperliquid",
+    "first": {
+      "source": "hyperliquid",
+      "epoch": 1,
+      "start": 1797875684490,
+      "end": 1797875704496,
+      "reason": "window",
+      "duplicates": 0,
+      "rows": [
+        {
+          "id": 1797875689541,
+          "received": 1797875690268,
+          "available": 1797875690269,
+          "eventTime": 1797875689541,
+          "bid": "44949.0",
+          "ask": "44950.0",
+          "levels": [
+            20,
+            20
+          ]
+        },
+        {
+          "id": 1797875696641,
+          "received": 1797875697169,
+          "available": 1797875697169,
+          "eventTime": 1797875696641,
+          "bid": "44949.0",
+          "ask": "44950.0",
+          "levels": [
+            20,
+            20
+          ]
+        }
+      ],
+      "qualified": false
+    },
+    "qualified": false
+  }
+]

@@ -364,3 +364,7 @@ Earlier integration runs
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50847843010) success
 - [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50847842046) success
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50847842502) success
+
+## 053b2566 · distribution follow-up
+
+053b2566 · 5 green workflows. New local 15 tests passed. Live 20-second windows saw 15 Binance frames followed by transport failure, 2 Hyperliquid frames. Neither qualified across reconnect.

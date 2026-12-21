@@ -37,3 +37,7 @@ Repeat binary resolution on the locked graph, compare offline, then inspect sign
 ## 5d10ac38 · verified external files
 
 P06-27 move from external inventory to notice assembly, exact SDK attestation and locked private workflow. P06-29 live read-only qualification and P06-08 process restart remain separate.
+
+## 053b2566 · distribution follow-up
+
+P06-27 match upstream texts to reviewed files and rehearse private handoff. P06-29 verify public stream freshness across reconnects.

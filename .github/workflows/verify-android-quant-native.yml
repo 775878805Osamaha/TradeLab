@@ -22,7 +22,7 @@ jobs:
           python-version: '3.12'
       - name: Check payload exclusions and corrupt archive handling
         working-directory: flutter_app/tool/engineering_preview
-        run: python -m unittest -v test_ep39_payload test_ep39_profile test_ep39_lock
+        run: python -m unittest -v test_ep39_payload test_ep39_profile test_ep39_lock test_ep39_attribution
       - name: Obtain the exact official Android NDK and CPython
         run: |
           set -euo pipefail
@@ -143,8 +143,9 @@ jobs:
           # Only after all unsigned resolution tasks, inspect the final signing template.
           python -m ep39_source "$stage" "$out"
           test -z "$(find "$stage" -name '*.apk' -print -quit)"
+          python -m ep39_attribution "$out"
           python -m ep39_advisories "$out" "$GITHUB_WORKSPACE/docs/engineering/evidence/58a9c3dd-profile.cdx.json"
-          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json gradle.lockfile online.txt offline.txt host.json component-notices.json binaries.json > SHA256SUMS)
+          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json gradle.lockfile online.txt offline.txt host.json component-notices.json binaries.json attribution.json tools.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -152,3 +153,22 @@ jobs:
           path: ${{ runner.temp }}/ep39-inventory/
           if-no-files-found: error
           retention-days: 30
+
+  public-observation:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/ai-quant-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.22.0'
+      - name: Record availability only, qualification requires both windows per source
+        run: node scripts/ep39_public_depth.mjs "$RUNNER_TEMP/public-depth.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-depth-observation
+          path: ${{ runner.temp }}/public-depth.json
+          if-no-files-found: error

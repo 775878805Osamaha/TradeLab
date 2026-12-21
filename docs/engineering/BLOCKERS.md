@@ -64,3 +64,7 @@ The unsigned rehearsal must not evaluate the private signing provider. Confirm c
 ## 5d10ac38 · verified external files
 
 Resolved graph and external file inventory are complete within the selected profile. Outstanding before approval are SDK and plugin attribution, applicable external and native notices, private build path input binding and toolchain review. No phone test required before building.
+
+## 053b2566 · distribution follow-up
+
+Neither provider passed sustained reconnect locally. Release requires attribution and private pipeline review.
