@@ -16,3 +16,8 @@ Treat mark time before entry as unavailable for valuation and unsafe for stop ch
 ## 2026-12-21 · 67cc9276 and next batch
 
 Use the current causal tape address and its admission count. Inspect one selected interval, without a new quote API, duplicated trade viewer or reconstructed trades. Verify both directional totals with integer base quantities.
+
+
+## Phase 06 · 2026-12-21
+
+Latest requested close wins on a shared driver only after retirement. Replaced drivers have independent lifetimes. Never resume an interrupted manual seek automatically. Replay answers remain transient. Preserve existing secure history keys for non-Replay sessions.

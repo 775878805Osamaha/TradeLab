@@ -142,3 +142,16 @@ aad482b7 · Phase 06 paper 2 and chart research 5 passed. Python discovery 2072 
 ## Phase 06 · 2026-12-21
 
 P06-12 in CI. Baseline f9fee9a4 rechecked, 5 runs and 12 jobs green. No local Flutter SDK.
+
+
+## 6175932c32f6ba5223c539ea03bbc8cb17c0a415
+
+7/7 runs and 18 jobs succeeded with 13 skipped steps. All three new Replay tests passed. CVD and both interval tape locales passed. Python discovery 2072 passed, 50 skipped. Separate opt-in group 27 passed. [Results](evidence/6175932c-results.txt).
+
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787819918) · success · 3 jobs · 0 skipped steps
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787819758) · success · 3 jobs · 0 skipped steps
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829875) · success · 1 jobs · 0 skipped steps
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829774) · success · 1 jobs · 0 skipped steps
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829872) · success · 1 jobs · 0 skipped steps
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829809) · success · 6 jobs · 3 skipped steps
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927) · success · 3 jobs · 10 skipped steps

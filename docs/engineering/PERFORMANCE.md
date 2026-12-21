@@ -42,3 +42,8 @@ GitHub [8f2feca5 Python job](https://github.com/775878805Osamaha/TradeLab/action
 ## Phase 06 · 2026-12-21
 
 No IPC worker or fixture changes. Compare CI on current HEAD before drawing conclusions.
+
+
+## Phase 06 · 2026-12-21
+
+[6175932c](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829809/job/156730260032) · same synthetic process test, ubuntu-26.04 image 20261214.36.1 and CPython 3.12.16. 638 anchors, 4170 projections. p50 1.359 ms, p95 1.672 ms, p99 1.720 ms, cold 188.530 ms, peak 65960 KiB, zero ≥1 s. Linux only.

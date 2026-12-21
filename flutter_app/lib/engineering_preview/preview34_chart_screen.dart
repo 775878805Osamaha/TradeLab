@@ -337,10 +337,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   /// Only a currently admitted, read-only public candle workspace may survive
   /// tab navigation. Request epochs still retire every asynchronous operation.
-  bool get _researchAvailable => _canKeepRawSpot(_fixture) &&
+  bool get _researchAvailable => !_saving && !_calculating && _canKeepRawSpot(_fixture) &&
       !_loading && _marketIssue == null && !_fullSynthetic &&
       _deepReplay == null && _privatePreview == null &&
-      (_replay == null || (_replay?.frame != null &&
+      (_replay == null || (_scrub == null && _replay?.busy == false &&
+        _replay?.failed == false && _replay?.frame != null &&
         _replay?.frame?.cursor == _replay?.requestedCursor));
 
   bool _canKeepRawSpot(PreviewFixture? fixture) {
@@ -1378,7 +1379,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   void _enterReplay({bool priceOnly = false, int? start}) {
     final fixture = _fixture;
     final workspace = _activeWorkspace;
-    if (_loadingHistory) return;
+    if (_loadingHistory || _saving || _deepReplay != null) return;
     if (fixture == null) {
       setState(
         () => _status = previewLabel(
@@ -2078,7 +2079,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   bool get _canOpenDeepReplay =>
-      _replay == null &&
+      !_saving && _deepReplay == null && _replay == null &&
       !_loadingHistory &&
       !_loading &&
       _privatePreview == null &&
@@ -2822,8 +2823,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   Future<void> _chartResearch() async {
     if (!_researchAvailable) return;
+      // Keep the selected prefix fixed while the assistant is on top.
+      if (_playing) setState(_stopPlaying);
       final fixture = _fixture!;
       final frame = _replay?.frame;
+      if (frame != null &&
+          (frame.cursor < 2 || frame.cursor > fixture.candles.length)) return;
       final bars = frame == null ? fixture.previewCandles :
           fixture.candles.take(frame.cursor).toList(growable: false);
       final studies = [

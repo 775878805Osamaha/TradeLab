@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'package:tradelab_flutter/engineering_preview/preview34_execution_audit.dart';
@@ -116,6 +117,72 @@ void main() {
       expect(() => validateModelArchive(jsonEncode(data)), throwsFormatException);
     }
   });
+  testWidgets('history and pending tools retire on symbol, interval and Replay changes',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'research.v1.BINANCE:BTCUSDT.5m': '["BTC saved"]',
+      'research.v1.BINANCE:ETHUSDT.5m': '["ETH saved"]',
+      'research.v1.BINANCE:BTCUSDT.1m': '["minute saved"]',
+    });
+    final pending = Completer<void>();
+    final reports = _Reports();
+    var reads = 0;
+    await tester.binding.setSurfaceSize(const Size(480, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> open({String code = 'BTCUSDT', int minutes = 5,
+        bool replay = false, int count = 3}) async {
+      final step = minutes * 60000;
+      await tester.pumpWidget(MaterialApp(home: DefaultAssetBundle(bundle: reports,
+        child: ChartResearch(
+        symbol: 'BINANCE:$code', interval: '${minutes}m', source: 'Fixture',
+        step: step, replay: replay, studies: const [],
+        readRuns: () async { reads++; await pending.future; return const []; },
+        bars: [
+          for (var i = 0; i < count; i++)
+            PineChartCandle(TradeCandle(1, 3, 1, 2, sourceVolume: 1),
+                i * step, (i + 1) * step),
+        ],
+      ))));
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.text('BTC saved'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'private draft');
+    await open(code: 'ETHUSDT');
+    expect(find.text('ETH saved'), findsOneWidget);
+    expect(find.text('private draft'), findsNothing);
+    expect(find.text('BTC saved'), findsNothing);
+    await open(minutes: 1);
+    expect(find.text('minute saved'), findsOneWidget);
+    await tester.tap(keyed('research-runs'));
+    await tester.pump();
+    expect(reads, 1);
+    await open(replay: true);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(keyed('research-runs'), findsNothing);
+    expect(keyed('answer-0'), findsNothing);
+    await tester.tap(keyed('ask-Trend'));
+    await tester.pumpAndSettle();
+    expect(keyed('answer-0'), findsOneWidget);
+    expect(find.text('Answers at this Replay close'), findsOneWidget);
+    await open(replay: true, count: 2);
+    expect(keyed('answer-0'), findsNothing);
+    expect(keyed('research-history-scope'), findsNothing);
+    await open();
+    expect(find.text('BTC saved'), findsOneWidget);
+    expect(keyed('answer-1'), findsNothing);
+    await tester.tap(keyed('ask-Trend'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await open();
+    expect(keyed('answer-1'), findsOneWidget);
+    expect(find.text('BTC saved'), findsOneWidget);
+    expect(find.text('History for this symbol and interval'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Replay excludes saved answers and rejects gaps or partial bars', (tester) async {
     FlutterSecureStorage.setMockInitialValues({
       'research.v1.BINANCE:BTCUSDT.5m': '["future answer"]',

@@ -15,7 +15,7 @@ import 'preview34_quant_saved_runs.dart';
 import 'preview34_research_series.dart';
 
 /// Fixed chart snapshot. Optional read ports are never mounted during Replay.
-class ChartResearch extends StatefulWidget {
+class ChartResearch extends StatelessWidget {
   const ChartResearch({super.key, required this.symbol, required this.interval,
     required this.source, required this.step, required this.bars,
     required this.studies, required this.replay, this.readPortfolio, this.readRuns});
@@ -28,10 +28,28 @@ class ChartResearch extends StatefulWidget {
   final bool replay;
 
   @override
-  State<ChartResearch> createState() => _ResearchState();
+  Widget build(BuildContext context) {
+    // Retire controllers, pending report reads and transient answers together.
+    // A rewind must never reuse the previous cursor's State, even on one route.
+    return _ResearchSession(this, key: ValueKey((
+      symbol, interval, step, source, replay,
+      replay ? bars.firstOrNull?.openUtcMs : null,
+      replay ? bars.lastOrNull?.closeUtcMs : null,
+      replay ? bars.length : null,
+    )));
+  }
 }
 
-class _ResearchState extends State<ChartResearch> {
+class _ResearchSession extends StatefulWidget {
+  const _ResearchSession(this.snapshot, {required super.key});
+  final ChartResearch snapshot;
+
+  @override
+  State<_ResearchSession> createState() => _ResearchState();
+}
+
+class _ResearchState extends State<_ResearchSession> {
+  ChartResearch get snapshot => widget.snapshot;
   static const storage = FlutterSecureStorage();
   late final Future<Map> archive = DefaultAssetBundle.of(context).loadString('assets/research/january-risk.json').then(validateModelArchive);
   late final Future<String> comparison = DefaultAssetBundle.of(context).loadString('assets/research/close-control.json');
@@ -83,7 +101,7 @@ class _ResearchState extends State<ChartResearch> {
     ]);
   }
   bool failed = false, busy = true;
-  String get scope => 'research.v1.${widget.symbol}.${widget.interval}';
+  String get scope => 'research.v1.${snapshot.symbol}.${snapshot.interval}';
   String t(String ar, String en) => previewLabel(context, ar, en);
 
   @override
@@ -100,9 +118,16 @@ class _ResearchState extends State<ChartResearch> {
 
   Future<void> restore() async {
     try {
-      if (!widget.replay) {
+      if (!snapshot.replay) {
         final raw = await storage.read(key: scope);
-        if (raw != null) notes.addAll((jsonDecode(raw) as List).take(20).cast<String>());
+        if (!mounted) return;
+        if (raw != null) {
+          final decoded = jsonDecode(raw);
+          if (decoded is! List || decoded.any((entry) => entry is! String)) {
+            throw const FormatException('Invalid chart history');
+          }
+          notes.addAll(decoded.take(20).cast<String>());
+        }
       }
     } catch (_) {
       failed = true;
@@ -118,7 +143,7 @@ class _ResearchState extends State<ChartResearch> {
       notes.insert(0, '$question\n$answer\n$stamp');
       if (notes.length > 20) notes.removeLast();
     });
-    if (!widget.replay && !failed) {
+    if (!snapshot.replay && !failed) {
       try {
         await storage.write(key: scope, value: jsonEncode(notes));
       } catch (_) {
@@ -131,11 +156,11 @@ class _ResearchState extends State<ChartResearch> {
   bool _reading = false;
 
   Future<void> _askGaps(String question) async {
-    if (widget.replay || busy || _reading) return;
+    if (snapshot.replay || busy || _reading) return;
     setState(() => _reading = true);
     try {
       final report = await readExecutionAudit(DefaultAssetBundle.of(context));
-      if (!mounted || widget.replay) return;
+      if (!mounted || snapshot.replay) return;
       final rows = report['synthetic'] as List;
       final diff = rows.where((r) => r['difference'] != null).toList();
       final text = [
@@ -162,11 +187,11 @@ class _ResearchState extends State<ChartResearch> {
 
   // A separate archived study can never supply a price for the open chart.
   Future<void> _askArchive(String question) async {
-    if (widget.replay || busy || _reading) return;
+    if (snapshot.replay || busy || _reading) return;
     setState(()=>_reading=true);
     try {
       final data = await archive;
-      if (!mounted || widget.replay) return;
+      if (!mounted || snapshot.replay) return;
       final models = data['first_forecast']['models'] as Map;
       final frames = data['confluence']['frames'] as Map;
       final fits = data['regime']['diagnostics'] as List;
@@ -207,11 +232,11 @@ class _ResearchState extends State<ChartResearch> {
   }
 
   Future<void> _readEvidence({required bool portfolio}) async {
-    if (widget.replay || _reading) return;
+    if (snapshot.replay || _reading) return;
     setState(() => _reading = true);
     try {
       if (portfolio) {
-        final (book, halted) = await widget.readPortfolio!();
+        final (book, halted) = await snapshot.readPortfolio!();
         if (!mounted) return;
         String amount(double? value) => value?.toStringAsFixed(2) ?? '—';
         await showPreviewPanel<void>(context,t('مخاطر المحفظة الافتراضية','Paper portfolio risk'),
@@ -241,10 +266,10 @@ class _ResearchState extends State<ChartResearch> {
                   trailing:Text(amount(pos.unrealized))),
             ])),fitContent:true);
       } else {
-        final reports = await widget.readRuns!();
+        final reports = await snapshot.readRuns!();
         if (!mounted) return;
         await Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => Preview34QuantSavedRuns(runs:reports,current:()=> mounted && !widget.replay)));
+          builder: (_) => Preview34QuantSavedRuns(runs:reports,current:()=> mounted && !snapshot.replay)));
       }
     } catch (_) {
       if (mounted) {
@@ -259,27 +284,27 @@ class _ResearchState extends State<ChartResearch> {
 
   @override
   Widget build(BuildContext context) {
-    final bars = widget.bars.skip(math.max(0, widget.bars.length-length)).toList();
+    final bars = snapshot.bars.skip(math.max(0, snapshot.bars.length-length)).toList();
     final title = AppBar(
       leading: Navigator.canPop(context)
           ? const BackButton(key: Key('research-back')) : null,
       title: Text(t('مساعد الشارت', 'Chart assistant')),
       actions: [
-        if (!widget.replay) const ExecutionAuditButton(),
-        if (!widget.replay && widget.readPortfolio != null)
+        if (!snapshot.replay) const ExecutionAuditButton(),
+        if (!snapshot.replay && snapshot.readPortfolio != null)
           IconButton(key:const Key('research-portfolio'), tooltip:t('مخاطر المحفظة','Portfolio risk'),
             onPressed:_reading ? null : ()=>_readEvidence(portfolio:true),
             icon:const Icon(Icons.shield_outlined)),
-        if (!widget.replay && widget.readRuns != null)
+        if (!snapshot.replay && snapshot.readRuns != null)
           IconButton(key:const Key('research-runs'),tooltip:t('تقارير الاستراتيجيات','Strategy reports'),
             onPressed:_reading ? null : ()=>_readEvidence(portfolio:false),
             icon:const Icon(Icons.folder_open_outlined)),
       ],
     );
-    if (bars.length < 2 || bars.asMap().entries.any((entry) {
+    if (snapshot.step <= 0 || bars.length < 2 || bars.asMap().entries.any((entry) {
       final b = entry.value;
       final c = b.candle;
-      return !b.confirmed || b.closeUtcMs-b.openUtcMs != widget.step ||
+      return !b.confirmed || b.closeUtcMs-b.openUtcMs != snapshot.step ||
           entry.key > 0 && bars[entry.key-1].closeUtcMs != b.openUtcMs ||
           [c.open,c.high,c.low,c.close].any((v) => !v.isFinite || v <= 0) ||
           c.high < math.max(c.open,c.close) || c.low > math.min(c.open,c.close);
@@ -297,13 +322,13 @@ class _ResearchState extends State<ChartResearch> {
     final volumes = bars.map((b)=>b.candle.sourceVolume);
     final volume = volumes.any((v)=>v==null || !v.isFinite || v < 0)
         ? null : volumes.fold<double>(0,(s,v)=>s+v!);
-    final stamp = '${widget.symbol} · ${widget.interval} · ${bars.length} × '
-        '${DateTime.fromMillisecondsSinceEpoch(bars.last.closeUtcMs,isUtc:true).toIso8601String()}\n${widget.source}';
+    final stamp = '${snapshot.symbol} · ${snapshot.interval} · ${bars.length} × '
+        '${DateTime.fromMillisecondsSinceEpoch(bars.last.closeUtcMs,isUtc:true).toIso8601String()}\n${snapshot.source}';
     final trend = '${t("تغيّر الإغلاق","Close change")}  ${change.toStringAsFixed(3)}%';
     final risk = '${t("انحراف العائد لكل شمعة","Return SD per bar")}  ${sigma == null ? "—" : "${sigma.toStringAsFixed(4)}%"}';
     final flow = '${t("إجمالي الحجم","Total volume")}  ${volume?.toStringAsPrecision(6) ?? "—"}';
-    final pine = [for (final study in widget.studies)
-      if (study.rows.isNotEmpty && study.rows.last.bar == widget.bars.length-1)
+    final pine = [for (final study in snapshot.studies)
+      if (study.rows.isNotEmpty && study.rows.last.bar == snapshot.bars.length-1)
         for (final e in study.rows.last.values.asMap().entries)
           '${study.item.panelPlots[e.key]}  ${e.value?.toStringAsPrecision(6) ?? "—"}'];
     final ideas = <String,String>{
@@ -315,21 +340,21 @@ class _ResearchState extends State<ChartResearch> {
     };
     void submit(String q) {
       if (_reading || q.trim().isEmpty) return;
-      if (!widget.replay && RegExp('execution gap|fill gap|فجوات التنفيذ|اختلاف التنفيذ',caseSensitive:false).hasMatch(q)) {
+      if (!snapshot.replay && RegExp('execution gap|fill gap|فجوات التنفيذ|اختلاف التنفيذ',caseSensitive:false).hasMatch(q)) {
         _askGaps(q);
         return;
       }
-      if (!widget.replay && RegExp(r'\b(?:(?:GJR-)?GARCH|EGARCH|ARCH|HMM|Kalman)\b|كالمان|غارْ?ش|دراسة يناير',
+      if (!snapshot.replay && RegExp(r'\b(?:(?:GJR-)?GARCH|EGARCH|ARCH|HMM|Kalman)\b|كالمان|غارْ?ش|دراسة يناير',
           caseSensitive:false).hasMatch(q)) {
         _askArchive(q);
         return;
       }
-      if (!widget.replay && widget.readPortfolio != null &&
+      if (!snapshot.replay && snapshot.readPortfolio != null &&
           RegExp('portfolio|المحفظة',caseSensitive:false).hasMatch(q)) {
         _readEvidence(portfolio:true);
         return;
       }
-      if (!widget.replay && widget.readRuns != null &&
+      if (!snapshot.replay && snapshot.readRuns != null &&
           RegExp('backtest|تقارير|استراتيجي',caseSensitive:false).hasMatch(q)) {
         _readEvidence(portfolio:false);
         return;
@@ -342,20 +367,20 @@ class _ResearchState extends State<ChartResearch> {
     return Scaffold(appBar: title, body: SafeArea(child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(widget.replay ? 'Replay · ${t("جلسة مؤقتة","Session only")}' :
+        Text(snapshot.replay ? 'Replay · ${t("جلسة مؤقتة","Session only")}' :
             t('تحليل محلي  ·  إغلاقات مؤكدة','Local analysis  ·  Confirmed closes'),
             style: TextStyle(color: colors.primary, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         Text(stamp,textDirection: TextDirection.ltr),
         Wrap(spacing: 8,children: [for (final n in [10,20,50,100])
-          if (n <= widget.bars.length) ChoiceChip(label: Text('$n'),selected: length==n,
+          if (n <= snapshot.bars.length) ChoiceChip(label: Text('$n'),selected: length==n,
             onSelected: (_)=>setState(()=>length=n))]),
         Card(margin: const EdgeInsets.symmetric(vertical: 12),child: Padding(
           padding: const EdgeInsets.all(16), child: Column(
             crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('$last',style: Theme.of(context).textTheme.headlineMedium),
               Text(trend,style: TextStyle(color: colors.primary)),
-              ResearchSeries(key: ValueKey((widget.symbol,widget.interval,bars.length)),
+              ResearchSeries(key: ValueKey((snapshot.symbol,snapshot.interval,bars.length)),
                 values: [for (final b in bars) b.candle.close],
                 labels: [for (final b in bars)
                   DateTime.fromMillisecondsSinceEpoch(b.closeUtcMs,isUtc:true).toIso8601String().substring(5,16).replaceFirst('T',' ')]),
@@ -372,19 +397,26 @@ class _ResearchState extends State<ChartResearch> {
         Wrap(spacing: 8,children: [for (final topic in ideas.keys)
           ActionChip(key: ValueKey('ask-$topic'),label: Text(topic),
             onPressed: busy ? null : ()=>submit(topic))]),
-        if (!widget.replay)
+        if (!snapshot.replay)
           TextButton.icon(key:const Key('ask-study'),icon:const Icon(Icons.history),
             label:Text(t('تفسير دراسة يناير 2025','Explain the January 2025 study')),
             onPressed:busy || _reading ? null : ()=>_askArchive(t('دراسة يناير','January study'))),
-        if (!widget.replay)
+        if (!snapshot.replay)
           TextButton.icon(key: const Key('ask-gaps'), icon: const Icon(Icons.compare_arrows),
             label: Text(t('فجوات التنفيذ التجريبية','Explain synthetic execution gaps')),
             onPressed: busy || _reading ? null : () => _askGaps(t('فجوات التنفيذ','Execution gaps'))),
         if (_reading) const LinearProgressIndicator(),
         if (failed) Text(t('تعذر حفظ السجل محليًا','Local history unavailable')),
+        if (notes.isNotEmpty)
+          Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(snapshot.replay
+                ? t('إجابات موضع الإعادة الحالي', 'Answers at this Replay close')
+                : t('سجل المحادثة لهذا الرمز والفاصل', 'History for this symbol and interval'),
+                key: const Key('research-history-scope'),
+                style: Theme.of(context).textTheme.titleSmall)),
         for (final (i,note) in notes.indexed) Card(key: ValueKey('answer-$i'),child: Padding(padding: const EdgeInsets.all(12),
           child: Text(note))),
-        if (!widget.replay) ExpansionTile(
+        if (!snapshot.replay) ExpansionTile(
           key: const Key('archived-risk'),
           title: Text(t('دراسة مستقلة · يناير 2025','Independent study · January 2025')),
           subtitle: const Text('BTCUSDT · Spot · 3m · ARCH / HMM'),
@@ -430,7 +462,7 @@ class _ResearchState extends State<ChartResearch> {
                     trailing: Text(frames[frame]['filtered_level'].toStringAsFixed(2))),
               ]);
             })]),
-        if (!widget.replay) ExpansionTile(
+        if (!snapshot.replay) ExpansionTile(
           key: const Key('close-control'),
           title: Text(t('مقارنة التنفيذ','Engine comparison')),
           subtitle: const Text('BTCUSDT · Spot · 1h · 2025-01-01 UTC'),

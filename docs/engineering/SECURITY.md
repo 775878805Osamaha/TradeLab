@@ -32,3 +32,10 @@ All four previously failing gateway jobs recovered. [Read-only job](https://gith
 ## Phase 06 · 2026-12-21
 
 No new packages, provider authority or persisted data in Replay request handling.
+
+
+## Phase 06 · 2026-12-21
+
+P06-27 · PyPI 3.13.0 metadata still lists PYSEC-2026-4403 through 4406 on orjson with empty fixed_in. Freqtrade 2026.11 declares orjson. Keep the separate profile excluded. Isolation does not remediate the library. 84 distinct pip installs from five 6175932c job logs matched inventory coordinates. All seven Replay and eight Research ARM64 SHA-256 entries matched the eight distinct native files in the existing SBOM. No change to ws 8.23.0 or to packaged dependencies. No new license clearance.
+
+Pinned 38 direct action uses across verify-phase06, verify-flutter-range and quant-lab-tests to full revisions already resolved in jobs 156441445989, 156441429524 and 156450414287. Remaining workflows, transitive actions, Gradle resolution and native advisory and licensing review stay open. No signing workflow edits.

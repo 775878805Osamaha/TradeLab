@@ -29,3 +29,8 @@ Flutter Linux job 156441445720 passed migration and restart with synthetic EP38 
 ## 2026-12-21 · 517cc527
 
 EP39 remains blocked despite the Linux tape pass. Preserve application ID and signing, require candidate code above both 582001 and installed code. Validate in-place transfer without uninstalling. No authorization to build.
+
+
+## Phase 06 · 2026-12-21
+
+Before build · complete source-level causal tests, unresolved supply-chain reviews and version/signing configuration checks. Research ABI evidence confirms integrated ID and accounts only. After separate approval · examine signed package, compare device certificate and versionCode, install in place and verify persisted data, S20 cold resume and latency. No device test or build yet.

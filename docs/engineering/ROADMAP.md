@@ -1,3 +1,3 @@
 # ROADMAP
 
-Phase 06 only. P06-28 synthetic scope verified. Next P06-12 and P06-01 chart Replay reveal bounds and multi-pane restore. P06-13 scoped conversation restoration. Keep independent depth data blocked until sequence and gap handling are proven. Protected Preview requires owner settings. No build without approval.
+Phase 06 · P06-13 session scope and P06-27 pins. Then P06-01/12 multi-pane persistence, rewind across settings changes and drawing boundaries. Block order book visualization until sequence-safe snapshots are available. No APK without authorization.

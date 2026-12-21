@@ -3,7 +3,7 @@
     "id": "P06-01",
     "system": "Chart",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/data/binance_trade_footprint.dart",
@@ -14,20 +14,23 @@
       "flutter_app/lib/engineering_preview/preview34_chart_screen.dart"
     ],
     "commits": [
-      "517cc5274634336c86563ef60aa1c302604f9535"
+      "517cc5274634336c86563ef60aa1c302604f9535",
+      "6175932c32f6ba5223c539ea03bbc8cb17c0a415"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
       "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard"
     ],
     "executed": [
-      "P06-28 selected interval tape, synthetic only"
+      "P06-28 selected interval tape, synthetic only",
+      "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension"
     ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
-    "remaining": "Replay fence and persisted multi-pane changes"
+    "remaining": "Multi-pane drawings, price source and symbol switches under Replay, device restart"
   },
   {
     "id": "P06-02",
@@ -235,7 +238,7 @@
     "id": "P06-12",
     "system": "Deep Replay",
     "priority": 1,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "quant_lab/replay_lab/test_full_context_ipc.py",
@@ -244,7 +247,8 @@
       "flutter_app/lib/engineering_preview/preview34_chart_screen.dart"
     ],
     "commits": [
-      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
+      "6175932c32f6ba5223c539ea03bbc8cb17c0a415"
     ],
     "required": [
       "S20 recovery",
@@ -253,32 +257,38 @@
     "executed": [
       "local full_context_ipc 11/11",
       "4170 independent projections, 638 anchors and repair",
-      "Six unchanged IPC controls and CI p99 2.403, 2.413 ms vs 2.389 ms reference"
+      "Six unchanged IPC controls and CI p99 2.403, 2.413 ms vs 2.389 ms reference",
+      "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension"
     ],
     "evidence": [
       "evidence/replay-ipc-linux.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328/job/156411764220",
-      "evidence/ipc-controls.json"
+      "evidence/ipc-controls.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927"
     ],
     "acceptance": "S20 recovery",
-    "remaining": "S20 restart and seek, chart prefix after rewind across pane edits"
+    "remaining": "Multi-pane drawings, price source and symbol switches under Replay, device restart"
   },
   {
     "id": "P06-13",
     "system": "Assistant",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
-      "flutter_app/test/preview34_quant_paper_desk_test.dart"
+      "flutter_app/test/preview34_quant_paper_desk_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_research.dart",
+      "flutter_app/test/preview34_chart_research_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1"
     ],
     "required": [
       "conversation restore, model budgets",
-      "Read-only recorded protection coverage and remaining fees even when marks disappear"
+      "Read-only recorded protection coverage and remaining fees even when marks disappear",
+      "Secure store restore after remount, history and delayed report isolation across symbols, intervals and Replay closes"
     ],
     "executed": [
       "Deterministic coverage, targets, trailing count and remaining fees, ar/en including unavailable marks"
@@ -626,7 +636,7 @@
     "id": "P06-27",
     "system": "Dependency audit",
     "priority": 1,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
     "files": [
       "vercel-gateway/package.json",
@@ -636,13 +646,17 @@
       "vercel-gateway/scripts/owner-ws-runtime.lock.json",
       "docs/engineering/evidence/phase06-sbom.cdx.json",
       "docs/engineering/evidence/licenses.csv",
-      "docs/engineering/evidence/security-audit.json"
+      "docs/engineering/evidence/security-audit.json",
+      ".github/workflows/verify-phase06.yml",
+      ".github/workflows/verify-flutter-range.yml",
+      ".github/workflows/quant-lab-tests.yml"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1"
     ],
     "required": [
-      "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph"
+      "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
+      "Pinned workflow actions, CI package and two native profile inventories"
     ],
     "executed": [
       "OSV 179 before/after",

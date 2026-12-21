@@ -29,3 +29,8 @@ New evidence for P06-13/16/17/26 and restored gateway qualification. Interval ta
 ## 2026-12-21 · 517cc527
 
 P06-28 verified within the closed synthetic interval. Same-timestamp 1003 and 1004 retain order and total 9, excluding witness 1005. Side filters restore on opening another interval. No future price admission.
+
+
+## Phase 06 · 2026-12-21
+
+P06-12 and P06-01 · coverage for restore ordering and manual step cancellation on Linux. P06-13 history isolation in test.

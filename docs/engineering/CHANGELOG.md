@@ -44,3 +44,8 @@ P06-28 · expose a closed interval through the existing price-band viewer, with 
 ## Phase 06 · 2026-12-21
 
 Drain replaced selections before worker reuse. Clear invalid restored targets, coalesce updates and ignore late completions.
+
+
+## Phase 06 · 2026-12-21
+
+6175932c · retire outdated Replay requests and guard indicator commits. Next batch isolates assistant sessions and pins previously observed workflow revisions.

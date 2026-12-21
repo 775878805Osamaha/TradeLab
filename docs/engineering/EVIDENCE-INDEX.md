@@ -63,3 +63,8 @@ aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https:
 ## 2026-12-21 · 517cc527
 
 [chart-account-synthetic-linux-50699934178](https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934178/artifacts/17396535732) · sha256:85d921f564a4f4cf59e9a46583bb8eec09bd3d4813bc1bdc7b5061612a49606a · expires 2027-01-04T00:27:11Z · tested merge 74a9f0c9c36fa2a6457e4acb72d525b2994638b5 including 517cc5274634336c86563ef60aa1c302604f9535. Verified both PNG SHA-256 values against capture-provenance.json. Flutter Linux synthetic snapshot at 390×840, rendered 2×. Arabic dark tape-ar.png 31654cd174519b2a7bc54ced96b25018c8a31d0943a7edbb4406d3bb8c695ab0 and English light tape-en.png 79d455235e253237de473ac4ee8dff26dc35215d1a1f8d22d16aeff4dbffdc78. No Android capture.
+
+
+## Phase 06 · 2026-12-21
+
+[6175932c ARM64 evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829875/artifacts/17431109041) · sha256:e10773c083a2f72c55e0fd650bea1242d556ed7b5d3a598eb986f4e059b34c9b · expires 2027-03-21T11:12:09Z. [Job extracts](evidence/6175932c-results.txt).

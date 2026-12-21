@@ -60,3 +60,8 @@ P06-28 · model and route connected, bilingual interaction and witness exclusion
 ## Phase 06 · 2026-12-21
 
 P06-01/12 pending CI · invalidate restored frames on close changes, cancel manual requests on suspension and disallow indicator edits across deep replay entry.
+
+
+## Phase 06 · 2026-12-21
+
+P06-12 · Linux restore and suspension regressions covered. P06-13 · scope live answers to market, timeframe and source, clear transient responses when Replay rewinds. Testing.
