@@ -349,6 +349,11 @@ void main() {
       await tap('portfolio-ask-pnl');
       expect(tester.widget<Text>(by('portfolio-answer')).data, contains('+2.45'));
       await capture('portfolio-assistant', 'portfolio-answer');
+      await tap('portfolio-ask-protection');
+      final protection = tester.widget<Text>(by('portfolio-answer')).data!;
+      expect(protection, contains('0.050000 USD'));
+      expect(protection, contains(locale == 'ar' ? 'وقف متحرك لـ0' : '0 a trailing stop'));
+      await capture('portfolio-protection', 'portfolio-answer');
       final pending = Completer<MarketQuote>();
       fixture.deferred = pending;
       await tap('quant-portfolio-refresh');
@@ -383,6 +388,8 @@ void main() {
       expect(tester.widget<Text>(by('quant-portfolio-unrealized')).data, '—');
       expect(tester.widget<Text>(by('quant-portfolio-exposure')).data, '—');
       await capture('portfolio-missing', 'quant-portfolio-missing');
+      await tap('portfolio-ask-protection');
+      expect(tester.widget<Text>(by('portfolio-answer')).data, protection);
       await tap('portfolio-ask-marks');
       expect(tester.widget<Text>(by('portfolio-quality')).data,
           locale == 'ar' ? 'بيانات ناقصة' : 'Incomplete data');

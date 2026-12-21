@@ -209,6 +209,9 @@ void main() {
         await tester.ensureVisible(formula);
         await tester.pumpAndSettle();
         expect(tester.widget<Text>(formula).data, 'HLC3 = (H + L + C) / 3');
+        final resetText = find.descendant(of: reset,
+            matching: find.text(locale.languageCode == 'ar' ? 'إعادة ضبط' : 'Reset'));
+        expect(tester.renderObject<RenderParagraph>(resetText).didExceedMaxLines, isFalse);
         final label = keyed('selected-indicator-price');
         final paragraph = tester.renderObject<RenderParagraph>(label);
         expect(paragraph.didExceedMaxLines, isFalse);

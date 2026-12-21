@@ -311,6 +311,9 @@ extension PaperDeskPositionOps on PaperTradeService {
           position['symbol'] != symbol.code) {
         throw StateError('No matching open Desk long');
       }
+      if (quote.timestampMs < ((position['opened_at_ms'] ?? position['timestamp_ms']) as int)) {
+        throw StateError('Protection quote predates position');
+      }
       final qty = (position['quantity'] as num).toDouble();
       final entry = (position['entry_price'] as num).toDouble();
       final fee = (position['fee'] as num).toDouble();

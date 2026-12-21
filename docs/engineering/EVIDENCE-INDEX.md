@@ -42,3 +42,12 @@ CRC and archive digest verified. Includes ar-portfolio-resumed-offline.png, risk
 aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/50695558769/artifacts/17394112142) · sha256:bd246450ba8e273da9c4f6462e566af97d87f3ded28a02d8dcb8fa51b13de256 · expires 2027-03-20T23:35:40Z
 
 [Inventory and scope](SECURITY.md) · [IPC controls](evidence/ipc-controls.json)
+
+
+## Phase 06 · 2026-12-21 · Recovery checks
+
+[android-quant-native-evidence-no-apk](https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851784/artifacts/17393749332) · sha256:3ad01056fb12fc5b288a933d9c88f0937923894b862a1f594843958c0dca45ea · expires 2027-03-20T23:48:50Z
+
+[Migration dry run](evidence/migration.log) · [Node](evidence/gateway-final.log) · [SBOM](evidence/phase06-sbom.cdx.json) · [Licenses](evidence/licenses.csv)
+
+[preview-indicators-stage46](https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720/artifacts/17395536328) · sha256:91dda837c3902ca0ca0982838aa3cdd486807539bfbfaf24678c0f4fdec85244 · expires 2027-01-04T00:03:07Z · PR test merge 99817eca2d4c573be2bfdc90e2699a515c2663c3 includes a45520c1. Arabic source wraps correctly. Reset label still clipped in this image, shortened in the following batch.

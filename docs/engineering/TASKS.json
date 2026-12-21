@@ -129,7 +129,7 @@
     "id": "P06-08",
     "system": "Indicator library",
     "priority": 2,
-    "status": "TESTING",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_indicator_library.dart",
@@ -139,7 +139,8 @@
       "quant_lab/test_indicator_reference.py"
     ],
     "commits": [
-      "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a"
+      "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a",
+      "a45520c163dfc0790d1379d6a57e419266adb1b2"
     ],
     "required": [
       "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source",
@@ -148,16 +149,18 @@
     "executed": [
       "Local 84 price routing and prefix cases",
       "Six independent controls",
-      "Flutter keyboard and compact price source including saved EMA(hlc3)"
+      "Flutter keyboard and compact price source including saved EMA(hlc3)",
+      "320×440 HLC3, double direction labels, helper range and minimum 48 logical pixels"
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "evidence/catalog-routing.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404623"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404623",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720"
     ],
     "acceptance": "all sources and persistence",
-    "remaining": "Phone touch targets, persistence after process death and pane interaction; check truncated Arabic source label at 320×440"
+    "remaining": "Phone interaction and pane persistence after process death"
   },
   {
     "id": "P06-09",
@@ -230,11 +233,13 @@
     ],
     "executed": [
       "local full_context_ipc 11/11",
-      "4170 independent projections, 638 anchors and repair"
+      "4170 independent projections, 638 anchors and repair",
+      "Six unchanged IPC controls and CI p99 2.403, 2.413 ms vs 2.389 ms reference"
     ],
     "evidence": [
       "evidence/replay-ipc-linux.txt",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328/job/156411764220"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328/job/156411764220",
+      "evidence/ipc-controls.json"
     ],
     "acceptance": "S20 recovery",
     "remaining": "Phone recovery benchmark"
@@ -243,12 +248,16 @@
     "id": "P06-13",
     "system": "Assistant",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
+      "flutter_app/test/preview34_quant_paper_desk_test.dart"
+    ],
     "commits": [],
     "required": [
-      "conversation restore, model budgets"
+      "conversation restore, model budgets",
+      "Read-only recorded protection coverage and remaining fees even when marks disappear"
     ],
     "executed": [],
     "evidence": [
@@ -297,17 +306,20 @@
     "id": "P06-16",
     "system": "Portfolio",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
-      "flutter_app/test/preview34_quant_paper_desk_test.dart"
+      "flutter_app/test/preview34_quant_paper_desk_test.dart",
+      "flutter_app/test/paper_desk_position_ops_test.dart",
+      "flutter_app/lib/paper/paper_portfolio_db.dart"
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460"
     ],
     "required": [
-      "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation"
+      "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
+      "No pre-entry mark or false high water"
     ],
     "executed": [
       "SQLite suspend/resume, pending quote and offline marks in ar/en"
@@ -323,13 +335,14 @@
     "id": "P06-17",
     "system": "Paper",
     "priority": 2,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
       "flutter_app/test/preview34_quant_paper_desk_test.dart",
       "flutter_app/test/paper_desk_position_ops_test.dart",
-      "flutter_app/lib/paper/paper_desk_position_ops.dart"
+      "flutter_app/lib/paper/paper_desk_position_ops.dart",
+      "flutter_app/lib/paper/paper_desk_db.dart"
     ],
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
@@ -337,7 +350,8 @@
     ],
     "required": [
       "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
-      "Retire in-flight exit across pause, pre-entry quote rejection, explicit retry and single receipt after restart"
+      "Retire in-flight exit across pause, pre-entry quote rejection, explicit retry and single receipt after restart",
+      "Reject pre-entry stop and exit quotes"
     ],
     "executed": [
       "SQLite suspend/resume, pending quote and offline marks in ar/en",
@@ -521,16 +535,20 @@
     "id": "P06-AHV10",
     "system": "AHV10",
     "priority": 1,
-    "status": "PARTIALLY_VERIFIED",
+    "status": "TESTING",
     "dependencies": [
       "Original Pine"
     ],
-    "files": [],
+    "files": [
+      "flutter_app/test/paper_desk_position_ops_test.dart",
+      "flutter_app/test/fixtures/ep38_paper_v3.json"
+    ],
     "commits": [
       "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a"
     ],
     "required": [
-      "SHA-256 match"
+      "SHA-256 match",
+      "Upgrade schema 3 to 4 and reopen offline twice retaining all stored rows and halt"
     ],
     "executed": [],
     "evidence": [
@@ -550,15 +568,19 @@
     ],
     "files": [
       "flutter_app/tool/engineering_preview/preview_ctrader_android.py",
-      "quant_lab/runtime_probe/test_preview_ctrader_android.py"
+      "quant_lab/runtime_probe/test_preview_ctrader_android.py",
+      "vercel-gateway/scripts/package-private-owner-passkey-fixture.mjs"
     ],
-    "commits": [],
+    "commits": [
+      "a45520c163dfc0790d1379d6a57e419266adb1b2"
+    ],
     "required": [
       "Offline signing, ABI and code gates",
       "Device data-preserving install"
     ],
     "executed": [
-      "6 metadata and CLI tests passed with synthetic inputs"
+      "6 metadata and CLI tests passed with synthetic inputs",
+      "OSV and PyPI additional 27 pip pairs, eight ARM64 hashes, CycloneDX 1.5 schema, Node with isolated Redis 201/201 local"
     ],
     "evidence": [
       "evidence/android-source.txt",

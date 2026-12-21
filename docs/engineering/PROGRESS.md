@@ -14,3 +14,8 @@ f2a7e308c8a726d8c087371c2af3a2d5c03ea844 closed the prior cancellation, with the
 ## 2026-12-21 · Phase 06
 
 P06-17 simulated reduction across suspend and explicit retry exercised on Linux in both locales. Device lifecycle still open.
+
+
+## Phase 06 · 2026-12-21 · Recovery checks
+
+a45520c1 did not qualify because four workflows rejected the old lock digest. New changes await workflow results. Local offline gateway 201/201. SQLite upgrade dry run succeeded.

@@ -6,3 +6,8 @@ Keep deterministic research and paper only. Preserve distinct Pine price improve
 ## 2026-12-21 · Phase 06
 
 P06-17 · Require a live confirmation epoch through the transaction. A quote before position opening cannot authorize a reduction. Return the persisted result for an existing operation. Keep offline ledger reads independent of quote refresh.
+
+
+## Phase 06 · 2026-12-21 · Recovery checks
+
+Treat mark time before entry as unavailable for valuation and unsafe for stop changes or exits. Keep recorded protection and fees visible without estimating missing quotes. Store the v3 test fixture in test/fixtures only. No production data in it.

@@ -85,6 +85,7 @@ Future<PaperPortfolioSnapshot> _markVerifiedPortfolio(DatabaseExecutor db,
     double? mark, result;
     if (quote != null &&
         symbol != null &&
+        quote.timestampMs >= (pos.openedAtMs ?? pos.timestampMs) &&
         deskPaperQuoteIsFresh(quote, symbol, now)) {
       final candidate = quote.executionPrice(buy: pos.side == PaperSide.sell);
       final amount = pos.quantity!;

@@ -22,3 +22,10 @@ P06-17 · Require a current partial reduction confirmation through the SQLite tr
 ## 2026-12-21 · Phase 06
 
 aad482b7 · P06-17 suspend and retry guards plus bilingual SQLite journeys. This batch · P06-08 flexible source label and isolated numeric range, P06-27 ws update and dependency inventory.
+
+
+## Phase 06 · 2026-12-21 · Recovery checks
+
+P06-13/16/17 · add position protection and remaining entry fees to deterministic paper assistant and pre-entry price fences. P06-26 · exercise EP38 schema upgrade. P06-27 · repair offline fixture lock and extend dependency review.
+
+P06-08 · shorten bilingual reset label and assert it fits beside price source.

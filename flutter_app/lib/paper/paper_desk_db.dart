@@ -392,6 +392,10 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
           now < (position['timestamp_ms'] as int))
         throw StateError('Stale market');
       final manual = position['kind'] == LedgerKind.closedTrade.name;
+      if (!manual &&
+          quote.timestampMs < ((position['opened_at_ms'] ?? position['timestamp_ms']) as int)) {
+        throw StateError('Exit quote predates position');
+      }
       final reason = manual
           ? DeskPaperReason.manualClose
           : quote.bid <= (row['stop'] as num)

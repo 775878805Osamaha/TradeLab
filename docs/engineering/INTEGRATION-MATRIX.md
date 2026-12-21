@@ -11,7 +11,7 @@ Scanner|public research|live coverage
 Symbol details|quote route|refresh across symbol switch
 Drawing toolbar|chart tools|touch constraints
 Object tree|object filters|layer restore
-Indicator library|ROC pane schema|all sources and persistence
+Indicator library|ROC pane schema, bilingual compact HLC3 and saved formula|all sources and device persistence
 Pine editor|editor + diagnostics|v5/v6 coverage
 Strategy tester|cost audit|cross-engine fills
 Deep backtest|worker receipt|long lifecycle

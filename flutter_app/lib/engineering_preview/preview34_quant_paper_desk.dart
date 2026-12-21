@@ -1101,7 +1101,26 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard>
     final ratio = complete && equity > 0 ? 100 * gross / equity : null;
     final money = book.unrealized;
     final conflict = money != null && book.realized * money < 0;
+    String explainProtection() {
+      final positions = book.positions;
+      if (positions.isEmpty) {
+        return _l('لا توجد مراكز مفتوحة.', 'No open positions.');
+      }
+      final stops = positions.where((p) => p.stop != null).length;
+      final targets = positions.where((p) => p.target != null).length;
+      final trailing = positions.where((p) => p.trailingFraction != null).length;
+      final fees = positions.map((p) => p.remainingEntryFee).whereType<double>();
+      final fee = fees.length == positions.length
+          ? _number(fees.fold<double>(0, (sum, value) => sum + value), places: 6)
+          : '—';
+      return _l(
+        'من أصل ${positions.length} مركز مفتوح، سُجّل وقف لـ$stops وهدف لـ$targets ووقف متحرك لـ$trailing. رسوم دخول الكمية المتبقية ${_ltr('$fee USD')}. هذه مستويات محاكاة مسجلة ولا تضمن التنفيذ.',
+        'Of ${positions.length} open positions, $stops have a recorded stop, $targets a target and $trailing a trailing stop. Remaining entry fees ${_ltr('$fee USD')}. Recorded paper levels do not guarantee execution.',
+      );
+    }
+
     final answer = switch (_question) {
+      'protection' => explainProtection(),
       'risk' => ratio == null
           ? _l('يتطلب القياس أسعارًا مكتملة وحقوق ملكية موجبة.',
               'Exposure needs complete marks and positive equity.')
@@ -1136,6 +1155,7 @@ class _PaperPortfolioDashboardState extends State<_PaperPortfolioDashboard>
             for (final item in [
               ('risk', _l('ما حجم التعرض؟', 'How exposed am I?')),
               ('pnl', _l('فسّر الأرباح والخسائر', 'Explain P&L')),
+              ('protection', _l('ما الحماية والرسوم؟', 'Protection and fees')),
               ('marks', _l('هل التقييم مكتمل؟', 'Are marks complete?')),
             ])
               ChoiceChip(

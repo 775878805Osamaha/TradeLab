@@ -10,7 +10,7 @@ const sources=Object.freeze([entry,'preview-ctrader-host/read-data/owner-passkey
   'preview-ctrader-host/read-data/owner-passkey-redis.mjs',
   'scripts/owner-connect-fixture.mjs',
   'preview-ctrader-host/read-data/owner-connect-transport.mjs']);
-const lockSha='5d65ea0e0d5e8bf17cca8979b73cbae1d2f6d4dc4723714c1e6098139fa975f9';
+const lockSha='bc18ba28f638b1ba31f5c6b7753c432bd9308b3096cfa70e5208ac958398da8f';
 const assetSeal='8d1da22021ba7c6509455984da2bea40fc905d942ffa04b3667321243aac5986';
 const assetCount=742;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');

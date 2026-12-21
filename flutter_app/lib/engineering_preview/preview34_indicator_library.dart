@@ -1101,7 +1101,7 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
                 flex: widget.item.priceSelectable ? 1 : 2,
                 child: PreviewAction(
                   key: const Key('preview34-indicator-reset'),
-                  label: l('القيم الافتراضية', 'Reset defaults'),
+                  label: l('إعادة ضبط', 'Reset'),
                   showLabel: true,
                   icon: Icons.refresh,
                   onPressed: _reset,

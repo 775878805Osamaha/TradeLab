@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +61,101 @@ void main() {
     expect(decision.positionId, isNotNull);
     return decision.id;
   }
+
+  test('EP38 v3 upgrade retains partial receipts, fees, stop and journal offline',
+      () async {
+    final fixture = jsonDecode(await File('test/fixtures/ep38_paper_v3.json')
+        .readAsString()) as Map<String, dynamic>;
+    final file = '${await factory.getDatabasesPath()}/tradelab_flutter_paper_v1.db';
+    final legacy = await factory.openDatabase(file,
+        options: OpenDatabaseOptions(
+            version: 3,
+            singleInstance: false,
+            onCreate: (db, _) async {
+              for (final statement in (fixture['statements'] as List).cast<String>()) {
+                await db.execute(statement);
+              }
+            }));
+    const tables = [
+      'ledger_entries', 'desk_paper_state', 'desk_paper_tickets',
+      'desk_paper_partial_exits', 'desk_paper_events', 'paper_equity_high_water',
+      'sqlite_sequence',
+    ];
+    final snapshot = <String, List<Map<String, Object?>>>{};
+    try {
+      expect(await legacy.getVersion(), 3);
+      for (final table in tables) {
+        snapshot[table] = await legacy.query(table, orderBy: 'rowid');
+      }
+      expect(snapshot['desk_paper_tickets']!.single.containsKey('trailing_fraction'), isFalse);
+    } finally {
+      await legacy.close();
+    }
+
+    feed.failed = true;
+    for (var launch = 0; launch < 2; launch++) {
+      await session((service) async {
+        expect(await service.deskHalted(), isTrue);
+        final ticket = (await service.deskHistory()).single;
+        expect(ticket.trailingFraction, isNull);
+        expect(ticket.stopPrice, 98);
+        final receipt = await service.reduceDeskPosition(
+            ticketId: ticket.id, operationId: 'slice38', quantity: .25);
+        expect(receipt.closedPositionId, 3);
+        expect(receipt.fee, .0505);
+        expect(receipt.remainingQuantity, .75);
+        await expectLater(service.reduceDeskPosition(
+            ticketId: ticket.id, operationId: 'slice38', quantity: .5),
+            throwsStateError);
+        expect(service.journal.entries, hasLength(3));
+      });
+    }
+    final migrated = await factory.openDatabase(file,
+        options: OpenDatabaseOptions(singleInstance: false, readOnly: true));
+    try {
+      expect(await migrated.getVersion(), 4);
+      expect((await migrated.rawQuery('PRAGMA integrity_check')).single.values.single, 'ok');
+      for (final table in tables) {
+        final original = snapshot[table]!;
+        final rows = await migrated.query(table, orderBy: 'rowid');
+        if (table == 'desk_paper_tickets') {
+          expect(rows.single, {...original.single, 'trailing_fraction': null,
+            'trailing_quote_at': null});
+        } else {
+          expect(rows, original, reason: table);
+        }
+      }
+    } finally {
+      await migrated.close();
+    }
+  });
+
+  test('a recent bid from before entry cannot value, protect or close a position',
+      () async {
+    await session((service) async {
+      final ticket = await open(service);
+      feed.now += 1000;
+      feed.offset = -1001;
+      feed.bid = 106;
+      feed.ask = 106.05;
+      final stale = await service.paperPortfolio();
+      expect(stale.missingSymbols, [btc.code]);
+      expect(stale.equity, isNull);
+      expect(stale.grossExposure, isNull);
+      await expectLater(service.checkDeskExit(ticket), throwsStateError);
+      feed.bid = 102;
+      feed.ask = 102.05;
+      await expectLater(service.armDeskTrailingStop(
+          ticketId: ticket, fraction: .01, expectedStop: 98), throwsStateError);
+      expect((await service.deskHistory()).single.trailingFraction, isNull);
+      expect(service.journal.entries.where((e) => e.kind == LedgerKind.closedTrade), isEmpty);
+      feed.offset = 0;
+      final fresh = await service.paperPortfolio();
+      expect(fresh.grossExposure, 102);
+      expect(fresh.drawdown, 0);
+      expect(fresh.missingSymbols, isEmpty);
+    });
+  });
 
   test('trailing stop survives restart, ratchets only forward and closes once',
       () async {

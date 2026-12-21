@@ -1,0 +1,29 @@
+{
+  "source": "a9a8f9896fac0c9ede634827d9f68942d01e0b95",
+  "scope": "Synthetic EP38 paper schema 3 with one partial exit and a latched stop",
+  "statements": [
+    "CREATE TABLE paper_equity_high_water ( account_key TEXT PRIMARY KEY, trading_peak REAL NOT NULL, observed_at INTEGER NOT NULL )",
+    "CREATE TABLE ledger_entries ( id INTEGER PRIMARY KEY AUTOINCREMENT, account_key TEXT NOT NULL, kind TEXT NOT NULL, timestamp_ms INTEGER NOT NULL, amount REAL, symbol TEXT, side TEXT, quantity REAL, entry_price REAL, exit_price REAL, fee REAL NOT NULL DEFAULT 0, opened_at_ms INTEGER )",
+    "CREATE TABLE desk_paper_state ( id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL DEFAULT 0, halted INTEGER NOT NULL DEFAULT 1 CHECK(halted IN (0, 1)) )",
+    "CREATE TABLE desk_paper_tickets ( id TEXT PRIMARY KEY, symbol TEXT NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, policy INTEGER NOT NULL, revision INTEGER NOT NULL, units REAL, stop REAL, target REAL, bid REAL, ask REAL, quote_at INTEGER, position_id INTEGER UNIQUE, entry_price REAL, exit_price REAL, review_book_sha256 TEXT, execution_book_sha256 TEXT )",
+    "CREATE TABLE desk_paper_events ( seq INTEGER PRIMARY KEY AUTOINCREMENT, ticket_id TEXT, event TEXT NOT NULL, reason TEXT NOT NULL, at_ms INTEGER NOT NULL, revision INTEGER NOT NULL, policy INTEGER NOT NULL )",
+    "CREATE TABLE desk_paper_partial_exits ( operation_id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL, closed_position_id INTEGER NOT NULL UNIQUE, quantity REAL NOT NULL, remaining_quantity REAL NOT NULL, exit_price REAL NOT NULL, fee REAL NOT NULL, quote_at INTEGER NOT NULL, created_at INTEGER NOT NULL )",
+    "CREATE TRIGGER paper_global_stop_before_open BEFORE INSERT ON ledger_entries WHEN NEW.kind = 'openTrade' AND COALESCE((SELECT halted FROM desk_paper_state WHERE id = 1), 1) = 1 BEGIN SELECT RAISE(ABORT, 'paper emergency stop'); END",
+    "CREATE INDEX paper_ticket_page ON desk_paper_tickets(created_at DESC, id DESC)",
+    "CREATE INDEX ledger_account_time ON ledger_entries(account_key, timestamp_ms, id)",
+    "CREATE TRIGGER desk_paper_ledger_insert AFTER INSERT ON ledger_entries WHEN NEW.account_key = 'local:guest' BEGIN UPDATE desk_paper_state SET revision = revision + 1 WHERE id = 1; END",
+    "CREATE TRIGGER desk_paper_ledger_update AFTER UPDATE ON ledger_entries WHEN (OLD.account_key = 'local:guest' OR NEW.account_key = 'local:guest') BEGIN UPDATE desk_paper_state SET revision = revision + 1 WHERE id = 1; END",
+    "CREATE TRIGGER desk_paper_ledger_delete AFTER DELETE ON ledger_entries WHEN OLD.account_key = 'local:guest' BEGIN UPDATE desk_paper_state SET revision = revision + 1 WHERE id = 1; END",
+    "CREATE INDEX desk_partial_ticket ON desk_paper_partial_exits(ticket_id, quote_at)",
+    "CREATE TRIGGER desk_partial_retain_closed_trade BEFORE DELETE ON ledger_entries WHEN EXISTS (SELECT 1 FROM desk_paper_partial_exits WHERE closed_position_id = OLD.id) BEGIN SELECT RAISE(ABORT, 'desk exit receipt retains trade'); END",
+    "INSERT INTO desk_paper_state VALUES(1,0,0)",
+    "INSERT INTO ledger_entries(id,account_key,kind,timestamp_ms,amount) VALUES(1,'local:guest','deposit',1700000000000,5000)",
+    "INSERT INTO ledger_entries(id,account_key,kind,timestamp_ms,symbol,side,quantity,entry_price,fee) VALUES(2,'local:guest','openTrade',1700000001000,'BTCUSDT','buy',0.75,100,0.075)",
+    "INSERT INTO ledger_entries(id,account_key,kind,timestamp_ms,symbol,side,quantity,entry_price,exit_price,fee,opened_at_ms) VALUES(3,'local:guest','closedTrade',1700000002000,'BTCUSDT','buy',0.25,100,102,0.0505,1700000001000)",
+    "INSERT INTO desk_paper_tickets(id,symbol,state,reason,created_at,updated_at,policy,revision,units,stop,target,position_id,entry_price) VALUES('legacy','BTCUSDT','opened','admitted',1700000001000,1700000002000,1,3,0.75,98,105,2,100)",
+    "INSERT INTO desk_paper_partial_exits VALUES('slice38','legacy',3,0.25,0.75,102,0.0505,1700000002000,1700000002000)",
+    "INSERT INTO desk_paper_events(ticket_id,event,reason,at_ms,revision,policy) VALUES('legacy','partial_exit','admitted',1700000002000,3,1)",
+    "INSERT INTO paper_equity_high_water VALUES('local:guest',5000,1700000002000)",
+    "UPDATE desk_paper_state SET halted=1 WHERE id=1"
+  ]
+}
