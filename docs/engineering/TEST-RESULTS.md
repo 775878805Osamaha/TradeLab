@@ -322,3 +322,27 @@ Local 10/10 test_ep39_payload, test_ep39_profile, test_ep39_lock. Source rehears
 ## 884ff862 · investigation and correction
 
 [Flutter 884ff862](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842022016) passed 17 Quant cases then failed compiling the depth test. [Phase 06](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695) confirmed timeout recovery. 11 local Python tests passed after adding full archive identity checks.
+
+## b94a48ad · product verified, binary inventory submitted
+
+b94a48ad green 7 runs, 19 jobs. 13 conditional steps excluded. 5 depth tests, signed reports, EMA persisted hidden with edited period and price, preset isolation, v3-to-v4 SQLite, bilingual paper reopen and veto. Earlier 884ff862 Flutter job failed compiling a callback, run cancelled during supersession. Neither counted as success. Anchor evidence from 50842007741 covers 638 authenticated anchors and 4170 independent synthetic frames. Prior VectorBT 896/896 unchanged within historical scope. 12 local Python tests passed including nested JAR, test leakage and wrong ABI. Offline checker rejected six mutated inputs. New external Android binary CI pending.
+
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842837175) success
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842837116) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848281) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848351) success
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848343) success
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848400) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422) success
+
+Earlier integration runs
+
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695) success
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007837) success
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007741) success
+- [Verify Phase 05 EP38 journeys (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007703) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842021925) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842022016) cancelled
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842022043) success
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842021931) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842022033) success

@@ -105,3 +105,7 @@ Pinned 66 tag references at verified commit IDs. Of 119 uses in 16 selected work
 ## 884ff862 · investigation and correction
 
 Both archive receipts identical across 55e067d5 and 884ff862. Pin reviewed manifest digests, runtime SHA256 and project hashes separately for research and replay. Flutter composite references two conditional actions/cache@v5 steps. EP39 profile inputs disable cache. Other workflows can enable it.
+
+## b94a48ad · product verified, binary inventory submitted
+
+[Distribution review](evidence/EP39-DISTRIBUTION.md) and [advisory scope](evidence/884ff862-osv.json). No matches on 52 Maven and 67 hosted Pub coordinates. Previous-only Guava (3) and JUnit (1) findings retained. All 67 Pub notice digests reconciled. 49 direct POM declarations, one inherited and two engine records requiring follow-up. Native pack hashes and signing configuration are separate checks. No new npm or PyPI advisory scan.

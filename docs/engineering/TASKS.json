@@ -30,7 +30,8 @@
       "95a472487b5b563758c4c6987c24cd04d443853a",
       "db55317742921f5b3315ec18a103c8fa982c3ece",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
-      "884ff8629240f5bc44c03a3981488b5e0443ca40"
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
@@ -47,7 +48,8 @@
       "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance.",
       "95a47248 · private fixture preflight and both isolated drag tests passed. Images reviewed and hashes matched.",
       "db553177 · four pending seek cases, bilingual scrub, partial drawing suppression and anchor restore passed",
-      "Flutter study lifecycle and chart appearance fixtures, Android pending"
+      "Flutter study lifecycle and chart appearance fixtures, Android pending",
+      "Chart to depth route, market eligibility and context retirement."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -57,7 +59,8 @@
       "evidence/95a47248-results.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250/artifacts/17438005491",
       "evidence/db553177-results.txt",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification"
@@ -191,14 +194,16 @@
       "quant_lab/qualify_chart_studies.py",
       "quant_lab/test_indicator_reference.py",
       "flutter_app/lib/engineering_preview/preview34_indicator_studies.dart",
-      "flutter_app/test/preview34_indicator_studies_test.dart"
+      "flutter_app/test/preview34_indicator_studies_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_study_frame.dart"
     ],
     "commits": [
       "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a",
       "a45520c163dfc0790d1379d6a57e419266adb1b2",
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
-      "884ff8629240f5bc44c03a3981488b5e0443ca40"
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374"
     ],
     "required": [
       "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source",
@@ -211,7 +216,8 @@
       "320×440 HLC3, double direction labels, helper range and minimum 48 logical pixels",
       "Bilingual reset fits after label change",
       "Bilingual removal, re-addition and scope switch in existing study pane",
-      "Persist preset by symbol and interval, awaiting CI."
+      "Persist preset by symbol and interval, awaiting CI.",
+      "Preset persistence and hidden EMA configuration tested."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -220,7 +226,8 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404623",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
     ],
     "acceptance": "all sources and persistence",
     "remaining": "Phone interaction and pane persistence after process death"
@@ -357,7 +364,8 @@
       "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
       "2c2596f8b72fb63b83ee7313f522627eee34beb6",
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
-      "884ff8629240f5bc44c03a3981488b5e0443ca40"
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -371,14 +379,16 @@
       "084bff1e · six assistant tests including ar/en archive and gap receipt, replay isolation and live history remount",
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
       "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
-      "Invalidate timed-out research, pending CI."
+      "Invalidate timed-out research, pending CI.",
+      "Timeout and retry with retained report."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695"
     ],
     "acceptance": "conversation restore, model budgets",
     "remaining": "Process restart on device, model budgets, timeouts and provider availability"
@@ -419,12 +429,15 @@
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_agent_run.dart",
       "flutter_app/test/preview34_quant_agent_journey_test.dart",
-      "flutter_app/lib/engineering_preview/preview34_quant_local_research.dart"
+      "flutter_app/lib/engineering_preview/preview34_quant_local_research.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_research.dart",
+      "flutter_app/test/preview34_chart_research_test.dart"
     ],
     "commits": [
       "2c2596f8b72fb63b83ee7313f522627eee34beb6",
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
-      "884ff8629240f5bc44c03a3981488b5e0443ca40"
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374"
     ],
     "required": [
       "seven and ten agent evidence freshness",
@@ -432,11 +445,13 @@
     ],
     "executed": [
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
-      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture"
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
+      "Late agent response rejected after lease retirement."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695"
     ],
     "acceptance": "seven and ten agent evidence freshness",
     "remaining": "seven and ten agent evidence freshness"
@@ -652,18 +667,28 @@
     "priority": 2,
     "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
-    "files": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_risk_screen.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_rug_evidence.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_whale_evidence.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_rug_inspector.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_whale_inspector.dart",
+      "flutter_app/test/preview34_quant_whale_inspector_test.dart"
+    ],
     "commits": [
-      "884ff8629240f5bc44c03a3981488b5e0443ca40"
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374"
     ],
     "required": [
       "public provenance"
     ],
     "executed": [
-      "Shared mint evidence review, pending CI."
+      "Shared mint evidence review, pending CI.",
+      "Linked mint reports preserve veto and reject mismatched capture."
     ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
     ],
     "acceptance": "public provenance",
     "remaining": "public provenance"
@@ -728,7 +753,8 @@
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "2c2596f8b72fb63b83ee7313f522627eee34beb6",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
-      "55e067d520d45981ee8727b3b7a7990f95a6ef1d"
+      "55e067d520d45981ee8727b3b7a7990f95a6ef1d",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374"
     ],
     "required": [
       "Offline signing, ABI and code gates",
@@ -742,13 +768,15 @@
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
       "Signer report and CLI guard, 8 offline scaffold checks. No signed binary verification",
       "Observed signing job 156243171630 matches registered signer and version 582001.",
-      "Generated host inspected without APK, expected 592001."
+      "Generated host inspected without APK, expected 592001.",
+      "Linux v3-to-v4 EP38 fixture passed with partial receipts and fees."
     ],
     "evidence": [
       "evidence/android-source.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
     ],
     "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
     "remaining": "S20 certificate, version and data-preserving in-place upgrade remain unverified"
@@ -801,7 +829,10 @@
       "flutter_app/tool/engineering_preview/prepare.py",
       "flutter_app/tool/engineering_preview/ep39/gradle.lockfile",
       "flutter_app/tool/engineering_preview/ep39/pubspec.lock",
-      "flutter_app/tool/engineering_preview/ep39/profile.gradle.kts"
+      "flutter_app/tool/engineering_preview/ep39/profile.gradle.kts",
+      "flutter_app/tool/engineering_preview/ep39_notices.py",
+      "flutter_app/tool/engineering_preview/ep39/binaries.gradle.kts",
+      "flutter_app/tool/engineering_preview/ep39_binaries.py"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
@@ -813,7 +844,8 @@
       "845ad6da8e70657e012094b9e9353e53a1e94568",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "55e067d520d45981ee8727b3b7a7990f95a6ef1d",
-      "884ff8629240f5bc44c03a3981488b5e0443ca40"
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -833,7 +865,8 @@
       "52 Maven and 67 hosted Pub versions returned no OSV IDs. 4 previous-only IDs, 3 Guava and 1 JUnit",
       "Ten local payload/profile/lock tests passed. Strict Gradle and online/offline resolution pending CI.",
       "Strict online/offline graph matched, 52 Maven and 6 projects. Native and license closure open.",
-      "Full archive receipt pin under verification."
+      "Full archive receipt pin under verification.",
+      "Reconciled 67 Pub notice digests, mapped 52 Maven and recorded all 54 extension dispositions."
     ],
     "evidence": [
       "SECURITY.md",
@@ -844,10 +877,14 @@
       "evidence/0dd7bd84-osv.json",
       "evidence/0dd7bd84-wheel-notices.json",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50830909575",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114849"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114849",
+      "evidence/EP39-DISTRIBUTION.md",
+      "evidence/ep39-profile.cdx.json",
+      "evidence/b94a48ad-osv.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848351"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Release lock and graph binding, native redistribution notices, SDK and build tools, development findings, nested actions and 66 mutable references across 16 workflows. Keep orjson excluded."
+    "remaining": "Resolve binary hash set, SDK and native notices, build path and tools, nested actions, separate development advisories. Keep orjson excluded."
   },
   {
     "id": "P06-28",
@@ -890,12 +927,18 @@
     ],
     "files": [
       "quant_lab/spot_feed.py",
-      "quant_lab/test_spot_feed.py"
+      "quant_lab/test_spot_feed.py",
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
+      "flutter_app/lib/engineering_preview/preview34_spot_ticker_wire.dart",
+      "flutter_app/lib/engineering_preview/preview34_spot_depth.dart",
+      "flutter_app/test/preview34_spot_depth_test.dart",
+      "flutter_app/test/fixtures/spot_depth_btcusdt.json"
     ],
     "commits": [
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
-      "884ff8629240f5bc44c03a3981488b5e0443ca40"
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374"
     ],
     "required": [
       "Verified stream reconnect, real archive replay and both UI locales"
@@ -905,13 +948,17 @@
       "Local 16 pass / 1 skip including publication time across quote and ladder",
       "Buffered publication test passed in GitHub Python discovery. Synthetic quotes matched over six runs",
       "Bounded partial-depth route submitted for CI.",
-      "Compilation failed before route tests. Parameter fix submitted."
+      "Compilation failed before route tests. Parameter fix submitted.",
+      "Two public snapshots with test transport, chart entry, duplicate and conflict handling, stale context, reconnection, ar/en width 320."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105471"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105471",
+      "evidence/b94a48ad-depth-ar.png",
+      "evidence/b94a48ad-depth-en.png",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
-    "remaining": "Transport to chart, UI selection and real stream verification"
+    "remaining": "Live transport qualification and sustained public reconnect. No Replay overlay or Hyperliquid claim."
   }
 ]

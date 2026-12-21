@@ -1,0 +1,24 @@
+# EP39 private distribution review
+
+This record covers generated profile inputs only. No distribution permission or APK is asserted.
+
+## Included in source qualification
+
+- The [full Gradle report](884ff862-profile.txt) resolves two direct Maven modules, Kotlin stdlib and the ARM64 Flutter profile engine, plus six plugin projects. Fifty further Maven modules are transitive. Online and offline results used the same warmed cache. An independent CI run produced the same report. The lock checks exact coordinates. It does not attest every AAR or JAR.
+- [Cache metadata](884ff862-component-notices.json) includes 52 POMs, 38 module descriptors and four JARs. 49 POMs name Apache 2.0. [ListenableFuture 1.0](https://central.sonatype.com/artifact/com.google.guava/listenablefuture/1.0) identifies guava-parent 26.0-android and Apache 2.0. This small interface artifact is distinct from com.google.guava:guava. The two Flutter engine coordinates still require engine notices. Preserve upstream copyright and all applicable NOTICE files and identify modifications.
+- Dart lock contains 9 direct and 62 transitive packages including 4 SDK packages. All 67 hosted packages have notice hashes matching prior evidence. The vector_math 2.4.3 LICENSE has the same digest as the prior 2.4.4 LICENSE. Package versions remain distinct. Verify Flutter's actual bundled notices and native plugin notices before distribution.
+- The [component register](ep39-component-register.csv) includes exclusions. The [CycloneDX inventory](ep39-profile.cdx.json) lists 317 included components in the observed research profile. It is not a merged APK inventory or a complete toolchain SBOM.
+
+## Native and research boundary
+
+- [CPython v3.14.11 Android recipe](https://github.com/python/cpython/blob/v3.14.11/Android/android.py) identifies OpenSSL 3.5.10, SQLite 3.53.4, bzip2 1.0.8, libffi 3.4.4, xz 5.4.6 and zstd 1.6.0. These are recipe versions. Only libcrypto yielded an independent OpenSSL version string. No SQLite version string was detected. Check sqlite3.sqlite_version and compile options on the target.
+- Eight ARM64 libraries were hash-checked. libcrypto and libssl match upstream archive bytes. The normalized SQLite runpath changes the ELF digest. Preserve both digests and the transformation record. Include OpenSSL Apache 2.0 terms and applicable attribution. [SQLite core](https://sqlite.org/copyright.html) has a public-domain dedication. Evaluate linked extensions separately. Four TradeLab native libraries need an ownership and linkage check. The Python library is tied to the official Android archive.
+- CPython LICENSE.txt in the runtime matches the upstream LICENSE byte digest. Retain it and record runtime changes. Two of the previous 54 extensions are excluded, _ctypes_test and _remote_debugging. Remaining 52 retain prior hashes. Check the 20 flagged extension rows, including Expat 2.11.0 and libmpdec 2.5.1 per bundled headers. Resolve actual static dependencies and version-specific text including zstd. [Source digests](884ff862-origins.json) establish review inputs only.
+- Private local research only for the 134 research module entries including data. Preserve timezone and other data notices. Research and Replay receipts bind 960 and 926 members respectively. Archive integrity here is independent of signed worker report verification.
+- Keep Freqtrade, orjson, VectorBT and NautilusTrader out of the Android payload. No license exception inferred from private testing. Preserve existing isolated comparison results. Do not import research-only packages via a plugin or nested ZIP. Test workspaces retain test dependencies and their advisory record.
+
+## Before signing
+
+Reconcile resolved binaries and SDK notices against an approved bundle, bind the actual private workflow to the reviewed host, strict locks, archive digests, signing certificate and exact source, and review downloaded tools. All 118 direct external action uses in the 16-workflow sample are commit-pinned. Six JavaScript actions reference bundled Node entrypoints. The pinned Flutter composite references actions/cache@v5 twice conditionally. The EP39 profile sets cache false and leaves pub-cache unset. Other workflows enable cache. Do not rely on cache conditions to attest nested code or on static workflow checks to attest the SDK.
+
+Recheck trusted extracted artifacts with `python docs/engineering/evidence/ep39_review.py PROFILE_DIR NATIVE_DIR`. Verify the artifact archive SHA256 and producer first. This script performs offline comparisons. Refresh OSV and development advisories separately before promotion.

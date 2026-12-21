@@ -1,131 +1,131 @@
 component group,name,version,sha256,license signal or required review,disposition,scope
-Maven,androidx.activity:activity,1.9.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.annotation:annotation-experimental,1.4.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.annotation:annotation-jvm,1.10.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.annotation:annotation,1.10.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.arch.core:core-common,2.2.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.arch.core:core-runtime,2.2.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.browser:browser,1.9.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.collection:collection-jvm,1.4.2,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.collection:collection,1.4.2,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.concurrent:concurrent-futures,1.1.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.core:core-ktx,1.17.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.core:core-viewtree,1.0.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.core:core,1.17.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.customview:customview,1.0.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.exifinterface:exifinterface,1.4.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.fragment:fragment,1.7.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.interpolator:interpolator,1.0.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-common-java8,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-common,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-livedata-core-ktx,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-livedata-core,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-livedata,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-process,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-runtime,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-viewmodel-savedstate,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.lifecycle:lifecycle-viewmodel,2.7.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.loader:loader,1.0.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.profileinstaller:profileinstaller,1.3.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.savedstate:savedstate,1.2.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.security:security-crypto,1.1.0-alpha06,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.startup:startup-runtime,1.1.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.tracing:tracing,1.2.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.versionedparcelable:versionedparcelable,1.1.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.viewpager:viewpager,1.0.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.window.extensions.core:core,1.0.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.window:window-java,1.2.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,androidx.window:window,1.2.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,com.getkeepsafe.relinker:relinker,1.4.5,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,com.google.code.findbugs:jsr305,3.0.2,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,com.google.code.gson:gson,2.10.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,com.google.crypto.tink:tink-android,1.9.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,com.google.errorprone:error_prone_annotations,2.18.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,com.google.guava:listenablefuture,1.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,io.flutter:arm64_v8a_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,io.flutter:flutter_embedding_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,org.jetbrains.kotlin:kotlin-stdlib,2.4.20,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,org.jetbrains.kotlinx:kotlinx-coroutines-android,1.8.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,org.jetbrains.kotlinx:kotlinx-coroutines-bom,1.8.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm,1.8.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,org.jetbrains.kotlinx:kotlinx-coroutines-core,1.8.1,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,org.jetbrains:annotations,23.0.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Maven,org.jspecify:jspecify,1.0.0,,POM terms unresolved,Review transitive notices,Android profile metadata only
-Pub,app_links,7.2.2,08ba88bf19d9edea33130cb71c8ced2cb982b4e00b82efef4a434d1357bc69c3,Apache-2.0-like,Review notice text,direct main / archive digest in lock
-Pub,app_links_linux,1.0.5,734aa57a2f65d1b35c3643384ccfbe668730157a08479bfa488e10a9da847853,Apache-2.0-like,Review notice text,transitive / archive digest in lock
-Pub,app_links_platform_interface,2.0.4,7546f09a6e93f4a2df2fe2bd40a5c6c64310ac461b036d82b43033be7a59f809,Apache-2.0-like,Review notice text,transitive / archive digest in lock
-Pub,app_links_web,1.0.5,382d32c6f486f15b1d7f5d6a37a70a481a4fc08382eef419d373169921a3e765,Apache-2.0-like,Review notice text,transitive / archive digest in lock
-Pub,args,2.7.0,d0481093c50b1da8910eb0bb301626d4d8eb7284aa739614d2b394ee09e3ea04,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,async,2.13.1,e2eb0491ba5ddb6177742d2da23904574082139b07c1e33b8503b9f46f3e1a37,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,characters,1.4.1,faf38497bda5ead2a8c7615f4f7939df04333478bf32e4173fcb06d428b5716b,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,cli_util,0.6.2,d074d976edc0137e8730a064b22c8e5ea25c7ef7dde32bd94ab736934fb815f5,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,clock,1.1.3,e51d50bca3217c9a9fa2b41a30e4a38971133f5f9ec7a3d57bae095007f1d28e,Apache-2.0-like,Review notice text,transitive / archive digest in lock
-Pub,code_assets,2.2.0,1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,collection,1.19.1,2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,crypto,3.0.8,e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4,BSD-like,Review notice text,direct main / archive digest in lock
-Pub,ffi,2.2.0,6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45,BSD-like,Review notice text,transitive / archive digest in lock
+Maven,androidx.activity:activity,1.9.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.annotation:annotation-experimental,1.4.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.annotation:annotation-jvm,1.10.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.annotation:annotation,1.10.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.arch.core:core-common,2.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.arch.core:core-runtime,2.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.browser:browser,1.9.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.collection:collection-jvm,1.4.2,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.collection:collection,1.4.2,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.concurrent:concurrent-futures,1.1.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.core:core-ktx,1.17.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.core:core-viewtree,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.core:core,1.17.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.customview:customview,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.exifinterface:exifinterface,1.4.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.fragment:fragment,1.7.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.interpolator:interpolator,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-common-java8,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-common,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-livedata-core-ktx,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-livedata-core,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-livedata,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-process,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-runtime,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-viewmodel-savedstate,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.lifecycle:lifecycle-viewmodel,2.7.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.loader:loader,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.profileinstaller:profileinstaller,1.3.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.savedstate:savedstate,1.2.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.security:security-crypto,1.1.0-alpha06,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.startup:startup-runtime,1.1.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.tracing:tracing,1.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.versionedparcelable:versionedparcelable,1.1.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.viewpager:viewpager,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.window.extensions.core:core,1.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.window:window-java,1.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,androidx.window:window,1.2.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,com.getkeepsafe.relinker:relinker,1.4.5,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,com.google.code.findbugs:jsr305,3.0.2,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,com.google.code.gson:gson,2.10.1,,Apache-2.0,Review binary notices,transitive / profile metadata only
+Maven,com.google.crypto.tink:tink-android,1.9.0,,"Apache License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,com.google.errorprone:error_prone_annotations,2.18.0,,Apache 2.0,Review binary notices,transitive / profile metadata only
+Maven,com.google.guava:listenablefuture,1.0,,"Apache-2.0 / guava-parent 26.0-android, Maven Central",Review binary notices,transitive / profile metadata only
+Maven,io.flutter:arm64_v8a_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,,Flutter SDK license and engine third-party notices pending,Review binary notices,direct / profile metadata only
+Maven,io.flutter:flutter_embedding_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,,Flutter SDK license and engine third-party notices pending,Review binary notices,transitive / profile metadata only
+Maven,org.jetbrains.kotlin:kotlin-stdlib,2.4.20,,Apache-2.0,Review binary notices,direct / profile metadata only
+Maven,org.jetbrains.kotlinx:kotlinx-coroutines-android,1.8.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,org.jetbrains.kotlinx:kotlinx-coroutines-bom,1.8.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm,1.8.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,org.jetbrains.kotlinx:kotlinx-coroutines-core,1.8.1,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,org.jetbrains:annotations,23.0.0,,"The Apache Software License, Version 2.0",Review binary notices,transitive / profile metadata only
+Maven,org.jspecify:jspecify,1.0.0,,"The Apache License, Version 2.0",Review binary notices,transitive / profile metadata only
+Pub,app_links,7.2.2,08ba88bf19d9edea33130cb71c8ced2cb982b4e00b82efef4a434d1357bc69c3,Apache-2.0-like,Prior notice hash matched,direct main / archive digest in lock
+Pub,app_links_linux,1.0.5,734aa57a2f65d1b35c3643384ccfbe668730157a08479bfa488e10a9da847853,Apache-2.0-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,app_links_platform_interface,2.0.4,7546f09a6e93f4a2df2fe2bd40a5c6c64310ac461b036d82b43033be7a59f809,Apache-2.0-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,app_links_web,1.0.5,382d32c6f486f15b1d7f5d6a37a70a481a4fc08382eef419d373169921a3e765,Apache-2.0-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,args,2.7.0,d0481093c50b1da8910eb0bb301626d4d8eb7284aa739614d2b394ee09e3ea04,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,async,2.13.1,e2eb0491ba5ddb6177742d2da23904574082139b07c1e33b8503b9f46f3e1a37,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,characters,1.4.1,faf38497bda5ead2a8c7615f4f7939df04333478bf32e4173fcb06d428b5716b,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,cli_util,0.6.2,d074d976edc0137e8730a064b22c8e5ea25c7ef7dde32bd94ab736934fb815f5,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,clock,1.1.3,e51d50bca3217c9a9fa2b41a30e4a38971133f5f9ec7a3d57bae095007f1d28e,Apache-2.0-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,code_assets,2.2.0,1ef22a0be3af9370bd9481ac76db114db92bfe75d5ca2b2d7bc911764478a4d9,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,collection,1.19.1,2f5709ae4d3d59dd8f7cd309b4e023046b57d8a6c82130785d2b0e5868084e76,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,crypto,3.0.8,e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4,BSD-like,Prior notice hash matched,direct main / archive digest in lock
+Pub,ffi,2.2.0,6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45,BSD-like,Prior notice hash matched,transitive / archive digest in lock
 SDK,flutter,0.0.0,,Flutter SDK notices,Review SDK bundle,Flutter 3.50.3
 SDK,flutter_localizations,0.0.0,,Flutter SDK notices,Review SDK bundle,Flutter 3.50.3
-Pub,flutter_secure_storage,9.2.4,9cad52d75ebc511adfae3d447d5d13da15a55a92c9410e50f67335b6d21d16ea,BSD-like,Review notice text,direct main / archive digest in lock
-Pub,flutter_secure_storage_linux,1.2.3,be76c1d24a97d0b98f8b54bce6b481a380a6590df992d0098f868ad54dc8f688,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,flutter_secure_storage_macos,3.1.3,6c0a2795a2d1de26ae202a0d78527d163f4acbb11cde4c75c670f3a0fc064247,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,flutter_secure_storage_platform_interface,1.1.2,cf91ad32ce5adef6fba4d736a542baca9daf3beac4db2d04be350b87f69ac4a8,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,flutter_secure_storage_web,1.2.1,f4ebff989b4f07b2656fb16b47852c0aab9fed9b4ec1c70103368337bc1886a9,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,flutter_secure_storage_windows,3.1.2,b20b07cb5ed4ed74fc567b78a72936203f587eba460af1df11281c9326cd3709,BSD-like,Review notice text,transitive / archive digest in lock
+Pub,flutter_secure_storage,9.2.4,9cad52d75ebc511adfae3d447d5d13da15a55a92c9410e50f67335b6d21d16ea,BSD-like,Prior notice hash matched,direct main / archive digest in lock
+Pub,flutter_secure_storage_linux,1.2.3,be76c1d24a97d0b98f8b54bce6b481a380a6590df992d0098f868ad54dc8f688,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,flutter_secure_storage_macos,3.1.3,6c0a2795a2d1de26ae202a0d78527d163f4acbb11cde4c75c670f3a0fc064247,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,flutter_secure_storage_platform_interface,1.1.2,cf91ad32ce5adef6fba4d736a542baca9daf3beac4db2d04be350b87f69ac4a8,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,flutter_secure_storage_web,1.2.1,f4ebff989b4f07b2656fb16b47852c0aab9fed9b4ec1c70103368337bc1886a9,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,flutter_secure_storage_windows,3.1.2,b20b07cb5ed4ed74fc567b78a72936203f587eba460af1df11281c9326cd3709,BSD-like,Prior notice hash matched,transitive / archive digest in lock
 SDK,flutter_web_plugins,0.0.0,,Flutter SDK notices,Review SDK bundle,Flutter 3.50.3
-Pub,hooks,2.2.0,eaac480a35ec0814146c2c48d96aaa829e0e44a7662c88ae84c9edf4bc35651f,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,http,1.7.0,79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c,BSD-like,Review notice text,direct main / archive digest in lock
-Pub,http_parser,4.1.3,4cd9cbf928bc9317e66a752acb5a2bc04b35a69d3297526d6e754eca29b672be,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,intl,0.20.3,1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,jni,1.3.0,d8a582a3d24d7445b96497f9b0a02c6b12d58f3d8100135c35f5b0d4a6e8fdc6,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,jni_flutter,1.1.1,fc3c47be79a79e184af17ae14359dd9d2d27cf87d17749f809f86d84cd3d8561,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,jni_util,1.0.1,ed3b9d3bad508b9fe91fcd7bfc8dc0d45c24173ecad2c48a035a2eec1f8b09e1,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,js,0.6.7,f2c445dce49627136094980615a031419f7f3eb393237e4ecd97ac15dea343f3,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,listen,1.0.1,47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,logging,1.3.0,c8245ada5f1717ed44271ed1c26b8ce85ca3228fd2ffdb75468ab01979309d61,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,material_color_utilities,0.13.0,9c337007e82b1889149c82ed242ed1cb24a66044e30979c44912381e9be4c48b,Apache-2.0-like,Review notice text,transitive / archive digest in lock
-Pub,meta,1.19.0,307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,objective_c,9.6.4,c965d264fd4b0b4dd402dce9d049b70656bf98d3ca108b9bc55d2544ceadbe5e,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,package_config,3.0.0,ffcf4cf3d6c0b74ac43708d9f56625506e8a68aa935abe9d267a7330f320eb5d,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,path,1.9.1,75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5,BSD-like,Review notice text,direct main / archive digest in lock
-Pub,path_provider,2.1.7,0c96a414722bb63f2aa059adef62ff675bb019630b02d45813aedd09669fd413,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,path_provider_android,2.3.2,693fca03a13351f1c019085a36e29f5d94d443c175fd0d09b4ff09549842c4e1,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,path_provider_foundation,2.6.1,1e1fa79fd9210a9ebda0aa028d002bc12e26aeddedb8df7cc4a0df2f12210359,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,path_provider_linux,2.2.3,ecd7eae0db36b742336cf775faffc863214082b931525500eb28eb7e9fd4f498,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,path_provider_platform_interface,2.1.3,484838772624c3a4b94f1e44a3e19897fee738f2d5c4ce448443b0417f7c9dda,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,path_provider_windows,2.3.1,55c8a9db8b7ff3c0daac6f1072388de2a5b340a7e3b3ce144bb3948f8a371cf3,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,platform,3.2.0,a36d119c13416516a7b5913fbe8af8531e11633d784c550b2125f76c758524ec,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,plugin_platform_interface,2.1.8,4820fbfdb9478b1ebae27888254d445073732dae3d6ea81f0b7e06d5dedc3f02,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,pub_semver,2.2.1,261236774e8b1d69cfc6b9eabbc96c40f25e7a2d6b171f3385d4f65d5734fb24,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,record_use,1.1.1,1cb8564af8d43b464294411db9217f5ec04891c6f22ee2c32d73ae05e88a6bd2,BSD-like,Review notice text,transitive / archive digest in lock
+Pub,hooks,2.2.0,eaac480a35ec0814146c2c48d96aaa829e0e44a7662c88ae84c9edf4bc35651f,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,http,1.7.0,79f17b885a65319586e991fd2a5adaf1cb5d42e2a5c284ed9eb214fb7fa0346c,BSD-like,Prior notice hash matched,direct main / archive digest in lock
+Pub,http_parser,4.1.3,4cd9cbf928bc9317e66a752acb5a2bc04b35a69d3297526d6e754eca29b672be,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,intl,0.20.3,1ca20c894b1717686a2319b8548763d812bc0aabdac580420a44c5178c57a867,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,jni,1.3.0,d8a582a3d24d7445b96497f9b0a02c6b12d58f3d8100135c35f5b0d4a6e8fdc6,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,jni_flutter,1.1.1,fc3c47be79a79e184af17ae14359dd9d2d27cf87d17749f809f86d84cd3d8561,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,jni_util,1.0.1,ed3b9d3bad508b9fe91fcd7bfc8dc0d45c24173ecad2c48a035a2eec1f8b09e1,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,js,0.6.7,f2c445dce49627136094980615a031419f7f3eb393237e4ecd97ac15dea343f3,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,listen,1.0.1,47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,logging,1.3.0,c8245ada5f1717ed44271ed1c26b8ce85ca3228fd2ffdb75468ab01979309d61,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,material_color_utilities,0.13.0,9c337007e82b1889149c82ed242ed1cb24a66044e30979c44912381e9be4c48b,Apache-2.0-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,meta,1.19.0,307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,objective_c,9.6.4,c965d264fd4b0b4dd402dce9d049b70656bf98d3ca108b9bc55d2544ceadbe5e,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,package_config,3.0.0,ffcf4cf3d6c0b74ac43708d9f56625506e8a68aa935abe9d267a7330f320eb5d,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,path,1.9.1,75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5,BSD-like,Prior notice hash matched,direct main / archive digest in lock
+Pub,path_provider,2.1.7,0c96a414722bb63f2aa059adef62ff675bb019630b02d45813aedd09669fd413,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,path_provider_android,2.3.2,693fca03a13351f1c019085a36e29f5d94d443c175fd0d09b4ff09549842c4e1,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,path_provider_foundation,2.6.1,1e1fa79fd9210a9ebda0aa028d002bc12e26aeddedb8df7cc4a0df2f12210359,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,path_provider_linux,2.2.3,ecd7eae0db36b742336cf775faffc863214082b931525500eb28eb7e9fd4f498,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,path_provider_platform_interface,2.1.3,484838772624c3a4b94f1e44a3e19897fee738f2d5c4ce448443b0417f7c9dda,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,path_provider_windows,2.3.1,55c8a9db8b7ff3c0daac6f1072388de2a5b340a7e3b3ce144bb3948f8a371cf3,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,platform,3.2.0,a36d119c13416516a7b5913fbe8af8531e11633d784c550b2125f76c758524ec,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,plugin_platform_interface,2.1.8,4820fbfdb9478b1ebae27888254d445073732dae3d6ea81f0b7e06d5dedc3f02,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,pub_semver,2.2.1,261236774e8b1d69cfc6b9eabbc96c40f25e7a2d6b171f3385d4f65d5734fb24,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,record_use,1.1.1,1cb8564af8d43b464294411db9217f5ec04891c6f22ee2c32d73ae05e88a6bd2,BSD-like,Prior notice hash matched,transitive / archive digest in lock
 SDK,sky_engine,0.0.0,,Flutter SDK notices,Review SDK bundle,Flutter 3.50.3
-Pub,source_span,1.10.2,56a02f1f4cd1a2d96303c0144c93bd6d909eea6bee6bf5a0e0b685edbd4c47ab,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,sqflite,2.4.8,bf2de447f90270654affca8ce75e17eee68bc3dfe333def75bf21b3cfd39d789,BSD-like,Review notice text,direct main / archive digest in lock
-Pub,sqflite_android,2.4.8,c88a6f704fef798d6dc963e2bb86615fc0880f09202e1fa905a3eda423c8a6ef,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,sqflite_common,2.5.19,ef817cad357aa0b58455367fe291b9aa1973d7141a9b2cc038461e40d0db6062,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,sqflite_darwin,2.4.6,6ef57df819b502e306d0b58ba6cb614952d294b825c003feba3c47764c20a825,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,sqflite_platform_interface,2.4.4+1,2d465ed58e4d7da95fddd92919ca1cd29cd19fe087b3165eac914bec6fe22437,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,string_scanner,1.4.1,921cd31725b72fe181906c6a94d987c78e3b98c2e205b397ea399d4054872b43,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,synchronized,3.6.1+3,3a36b5dba31187941b52b68e13311f0d8c1b638b2864af50eaf2f91d249d072a,MIT-like,Review notice text,transitive / archive digest in lock
-Pub,term_glyph,1.2.2,7f554798625ea768a7518313e58f83891c7f5024f88e46e7182a4558850a4b8e,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,typed_data,1.4.0,f9049c039ebfeb4cf7a7104a675823cd72dba8297f264b6637062516699fa006,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,url_launcher,6.3.3,e8cc955c97e06df9879140a1fe301f3d493f01b7c62dec7f46834be31d7e9fda,BSD-like,Review notice text,direct main / archive digest in lock
-Pub,url_launcher_android,6.3.35,b8073b1e5173d63afe1a18985a75896d72f759d3bc1817eb1ae8d26e8527cceb,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,url_launcher_ios,6.4.2,8faa1aab294f1ab4040b43660c887b0418d5fa4f0cffef76a484e6aa1092eb4a,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,url_launcher_linux,3.2.3,10f86fef4c2c43563fa6c211ff9cf757adf4d3ab762c56bd430664a947d70cd0,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,url_launcher_macos,3.2.6,5e835a3b869c2d70325349c81c5a45c28e20791265b67b2669da6b08c5cd5201,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,url_launcher_platform_interface,2.3.2,552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,url_launcher_web,2.4.3,85c81589622fbc87c1c683aaea164d3604a7777495a79d91e39ffcdec39ddb34,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,url_launcher_windows,3.1.7,6c8c27735f7fe778dce3d6e534d3b480ca58ad82432514c9d8c43bf94290e665,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,vector_math,2.4.3,92b9910f66ed1057fd4da7b040ae7c74cafacf885bdc81be496928d5049b032d,Version-specific review required,Review notice text,transitive / archive digest in lock
-Pub,web,1.1.2,e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,win32,5.15.0,d7cb55e04cd34096cd3a79b3330245f54cb96a370a1c27adb3c84b917de8b08e,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,xdg_directories,1.1.0,7a3f37b05d989967cdddcbb571f1ea834867ae2faa29725fd085180e0883aa15,BSD-like,Review notice text,transitive / archive digest in lock
-Pub,yaml,3.1.4,f67cdd8e07d3c6329146aaef1ba043542b3134c12489f553ca9a7435d1068aea,MIT-like,Review notice text,transitive / archive digest in lock
-ARM64,libcrypto_python.so,,32164509dccfb29fbce7d9e026abb672343766cf57a4f09c81725340016445fa,OpenSSL / confirm exact upstream version and notice,Require linked component notice,55e067d5 research ABI
-ARM64,libpython3.14.so,,03c7f943e761b966e46493d287c19e97a8b2b340d3acd627152b7cc8727eed95,Python 3.14.11 PSF and bundled notices,Preserve LICENSE.txt and review linked dependencies,55e067d5 research ABI
-ARM64,libsqlite3_python.so,,98c90ba78877efc1a68c686351a3940b8296e09cc15cc529840093d72bf86b9c,SQLite core public domain / altered ELF runpath,Retain upstream and normalized provenance,55e067d5 research ABI
-ARM64,libssl_python.so,,0a79a6d47992482b3b0969ebe29792fb766636d792aeef47340209e8fc91650d,OpenSSL / confirm exact upstream version and notice,Require linked component notice,55e067d5 research ABI
+Pub,source_span,1.10.2,56a02f1f4cd1a2d96303c0144c93bd6d909eea6bee6bf5a0e0b685edbd4c47ab,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,sqflite,2.4.8,bf2de447f90270654affca8ce75e17eee68bc3dfe333def75bf21b3cfd39d789,BSD-like,Prior notice hash matched,direct main / archive digest in lock
+Pub,sqflite_android,2.4.8,c88a6f704fef798d6dc963e2bb86615fc0880f09202e1fa905a3eda423c8a6ef,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,sqflite_common,2.5.19,ef817cad357aa0b58455367fe291b9aa1973d7141a9b2cc038461e40d0db6062,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,sqflite_darwin,2.4.6,6ef57df819b502e306d0b58ba6cb614952d294b825c003feba3c47764c20a825,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,sqflite_platform_interface,2.4.4+1,2d465ed58e4d7da95fddd92919ca1cd29cd19fe087b3165eac914bec6fe22437,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,string_scanner,1.4.1,921cd31725b72fe181906c6a94d987c78e3b98c2e205b397ea399d4054872b43,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,synchronized,3.6.1+3,3a36b5dba31187941b52b68e13311f0d8c1b638b2864af50eaf2f91d249d072a,MIT-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,term_glyph,1.2.2,7f554798625ea768a7518313e58f83891c7f5024f88e46e7182a4558850a4b8e,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,typed_data,1.4.0,f9049c039ebfeb4cf7a7104a675823cd72dba8297f264b6637062516699fa006,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,url_launcher,6.3.3,e8cc955c97e06df9879140a1fe301f3d493f01b7c62dec7f46834be31d7e9fda,BSD-like,Prior notice hash matched,direct main / archive digest in lock
+Pub,url_launcher_android,6.3.35,b8073b1e5173d63afe1a18985a75896d72f759d3bc1817eb1ae8d26e8527cceb,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,url_launcher_ios,6.4.2,8faa1aab294f1ab4040b43660c887b0418d5fa4f0cffef76a484e6aa1092eb4a,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,url_launcher_linux,3.2.3,10f86fef4c2c43563fa6c211ff9cf757adf4d3ab762c56bd430664a947d70cd0,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,url_launcher_macos,3.2.6,5e835a3b869c2d70325349c81c5a45c28e20791265b67b2669da6b08c5cd5201,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,url_launcher_platform_interface,2.3.2,552f8a1e663569be95a8190206a38187b531910283c3e982193e4f2733f01029,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,url_launcher_web,2.4.3,85c81589622fbc87c1c683aaea164d3604a7777495a79d91e39ffcdec39ddb34,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,url_launcher_windows,3.1.7,6c8c27735f7fe778dce3d6e534d3b480ca58ad82432514c9d8c43bf94290e665,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,vector_math,2.4.3,92b9910f66ed1057fd4da7b040ae7c74cafacf885bdc81be496928d5049b032d,BSD-like / text matches 2.4.4,Prior notice hash matched,transitive / archive digest in lock
+Pub,web,1.1.2,e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,win32,5.15.0,d7cb55e04cd34096cd3a79b3330245f54cb96a370a1c27adb3c84b917de8b08e,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,xdg_directories,1.1.0,7a3f37b05d989967cdddcbb571f1ea834867ae2faa29725fd085180e0883aa15,BSD-like,Prior notice hash matched,transitive / archive digest in lock
+Pub,yaml,3.1.4,f67cdd8e07d3c6329146aaef1ba043542b3134c12489f553ca9a7435d1068aea,MIT-like,Prior notice hash matched,transitive / archive digest in lock
+ARM64,libcrypto_python.so,3.5.10,32164509dccfb29fbce7d9e026abb672343766cf57a4f09c81725340016445fa,OpenSSL 3.5.10 / Apache-2.0 upstream recipe,Require linked component notice,55e067d5 research ABI
+ARM64,libpython3.14.so,3.14.11,03c7f943e761b966e46493d287c19e97a8b2b340d3acd627152b7cc8727eed95,Python 3.14.11 PSF and bundled notices,Preserve LICENSE.txt and review linked dependencies,55e067d5 research ABI
+ARM64,libsqlite3_python.so,3.53.4,98c90ba78877efc1a68c686351a3940b8296e09cc15cc529840093d72bf86b9c,"SQLite 3.53.4 per CPython recipe, core public domain / altered ELF runpath",Retain upstream and normalized provenance,55e067d5 research ABI
+ARM64,libssl_python.so,3.5.10,0a79a6d47992482b3b0969ebe29792fb766636d792aeef47340209e8fc91650d,OpenSSL 3.5.10 / Apache-2.0 upstream recipe,Require linked component notice,55e067d5 research ABI
 ARM64,libtl_checkpoint_bind.so,,57565d7f7ddb3f7b0373496611ccd4d77e4565068798dfd4489d77cadba6879c,TradeLab native build / ownership and linked code review,Owner-only candidate,55e067d5 research ABI
 ARM64,libtl_full_replay_jni.so,,b679bcb83ddbf83e311f163b30f9f33c31d7b2cd3184930d0ec3def79de2e146,TradeLab native build / ownership and linked code review,Owner-only candidate,55e067d5 research ABI
 ARM64,libtl_replay_tape.so,,6700558211c74c6fefaab5ac33d398ae41fd846d169df4707266e87a4014952e,TradeLab native build / ownership and linked code review,Owner-only candidate,55e067d5 research ABI

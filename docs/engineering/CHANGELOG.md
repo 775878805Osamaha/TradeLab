@@ -109,3 +109,7 @@ Add chart-accessible Spot DOM, liquidity history, persistent indicator selection
 ## 884ff862 · investigation and correction
 
 Correct Dart opener callback parameter names. Extend native gate to exact runtime receipts and reject count, ABI, archive or module drift.
+
+## b94a48ad · product verified, binary inventory submitted
+
+Product 884ff8629240f5bc44c03a3981488b5e0443ca40 added the chart depth route, preset storage, time-limited research and linked mint checks. b94a48ad007a965f9ff05b551e8d000d6c861374 corrected the Dart test harness and added strict whole-archive comparisons. This record persists the captured views, advisory scopes, notices, SBOM and an offline evidence checker.

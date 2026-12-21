@@ -48,3 +48,7 @@ Lock replay passed for the targeted graph only. Close native provenance, distrib
 ## 884ff862 · investigation and correction
 
 884ff862 cannot be promoted. New depth harness pending. Native archives identical across two CI runs.
+
+## b94a48ad · product verified, binary inventory submitted
+
+Before build, reconcile exact binary inputs and notices and wire the approved source path to reviewed locks and signer checks. Post-build, verify signed artifacts and an in-place data-preserving S20 update. AHV10, cTrader account activation and unfinished isolated UI are not gating this private profile.

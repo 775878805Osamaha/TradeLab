@@ -49,3 +49,28 @@ class LockTests(unittest.TestCase):
             pom.write_text('<!DOCTYPE invalid>')
             with self.assertRaises(ValueError):
                 metadata(root, 'org.sample:lib:1')
+
+    def test_binary_notices_and_exclusions(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from ep39_binaries import inspect, review
+
+        def archive(name, content):
+            output = BytesIO()
+            with ZipFile(output, "w") as z:
+                z.writestr(name, content)
+            return output.getvalue()
+
+        aar = archive("classes.jar", archive("META-INF/LICENSE.txt", b"terms"))
+        notices, _ = inspect(BytesIO(aar))
+        self.assertIn("classes.jar!/META-INF/LICENSE.txt", notices)
+        for data in (archive("classes.jar", archive("org/junit/Test.class", b"")),
+                     archive("jni/x86/test.so", b"wrong architecture"),
+                     archive("classes.jar", aar)):
+            with self.assertRaises(ValueError):
+                inspect(BytesIO(data))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "files"
+            path.write_text("")
+            with self.assertRaises(ValueError):
+                review(path, Path(tmp))

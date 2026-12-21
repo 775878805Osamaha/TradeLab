@@ -127,3 +127,13 @@ Profile artifact 17453897464 SHA256 a6e7a15eb7c4cfca6d3e8bfd08c1d7d4d9c2d799cad9
 ## 884ff862 · investigation and correction
 
 [Native run](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842022033) artifact 17455397037 SHA256 61b488e972785b97ccb3822bd532bcf3c66279a691ec3959c7ce85d7039bfe11. [Native origin](evidence/884ff862-native-origin.json) and [upstream file digests](evidence/884ff862-origins.json).
+
+## b94a48ad · product verified, binary inventory submitted
+
+[Arabic 320](evidence/b94a48ad-depth-ar.png) · [English 320](evidence/b94a48ad-depth-en.png) Linux captures at 2x after simulated reconnect. Transport injected. No live stream or device inference. [Inventory](evidence/ep39-profile.cdx.json) · [Notices](evidence/884ff862-component-notices.json) · [OSV](evidence/b94a48ad-osv.json) · [Scope](evidence/EP39-DISTRIBUTION.md). Independent graph and native reports match. Profile 17455848119 SHA256 0792b596d3943ddf455502ee79d50573ed3efd4dbacf7664d26ff2a95fb581c1.
+
+b94a48ad artifact SHA256
+
+- 17456038596 a413876a54b2bf93f84592da1891c9d1e346ef57c9d8be6f243512228967742a
+- 17456770140 fb8312dba3bc1a12fa3857254d5720747c65e9946007a1b3e50f5523a5a08b61
+- 17454259374 514523a61eba6f80fc54ec2fe22b661929d22cee355d619abd1cccba1c8ac85f

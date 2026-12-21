@@ -89,3 +89,7 @@ Repeated strict release graph in the same CI cache with network and offline. New
 ## 884ff862 · investigation and correction
 
 884ff862 passed the time-limited agent retry and shared mint evidence tests. Dart rejected duplicate underscore parameters in the new depth test. Corrected the parameter names.
+
+## b94a48ad · product verified, binary inventory submitted
+
+Main chart → workspace → DOM and liquidity connected for eligible public Binance Spot context only. Chart presets persist by symbol and interval. Research timeout retires the previous read. Risk can compare two independently pinned reports without granting an execution permission.

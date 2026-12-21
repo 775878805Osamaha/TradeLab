@@ -157,3 +157,7 @@ P06-26/27 partial. Source gate enforces expected account scope, service privacy,
 ## 884ff862 · investigation and correction
 
 13/15 timeout and retry passed on Linux. 24 veto and differing mint evidence tested. 29 route awaits corrected harness.
+
+## b94a48ad · product verified, binary inventory submitted
+
+01/08 chart preset persistence and EMA source, length and visibility regression. 13/15 report timeout and retry. 24 mint identity and veto tested with fixtures. 29 entered DOM through the chart, observed two snapshots under synthetic transport, tested stale context and reconnection. Live socket, multi-provider history, mainnet evidence and device lifecycle remain open. Other rows retain their prior status.

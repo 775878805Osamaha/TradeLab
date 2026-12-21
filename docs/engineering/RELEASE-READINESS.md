@@ -84,3 +84,9 @@ Generated host confirms package com.tradelab.integratedpreview.ctrader, code 592
 ## 884ff862 · investigation and correction
 
 Source clearance pending. EP38 certificate is a trusted historical reference only. No EP39 signing performed.
+
+## b94a48ad · product verified, binary inventory submitted
+
+**PRE-BUILD BLOCKED** · com.tradelab.integratedpreview.ctrader. EP38 code 582001, signer SHA256 7cbca427e30f209d05bd20d1b1ffa5ab475c2fcf6866596eb440e2110a9d4468 from [historical signing job](https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235/job/156243171630). Expected code 592001 from 590001 plus ARM64 offset. No signer accessed. Final private build must consume the inspected inputs with the reviewed signer, not a debug key. Close exact binary, toolchain and [notice gaps](evidence/EP39-DISTRIBUTION.md) first. A separate explicit build approval is required.
+
+**POST-BUILD ACCEPTANCE** · Inspect actual APK ID, code, signer, merged manifest, App Links, ABI, notices, absence of test-only artifacts, signed archive and JNI contents. Install over EP38 without uninstalling. On SM-G981U Android 13 verify existing strategies, drawings, reports, settings, paper receipts and ledger, process restart, both Binder paths, CPython and _sqlite3. Verify read-only callback without a new grant and measure device performance. No device or deployment claims.

@@ -107,3 +107,7 @@ Depth session capped at 120 frames and heatmap window at 24. These are implement
 ## 884ff862 · investigation and correction
 
 Comparing reviewed runtime hashes uses existing JSON receipts. No mobile benchmark.
+
+## b94a48ad · product verified, binary inventory submitted
+
+Linux synthetic Replay run reported 24 packs totaling 524159 bytes, largest 28341. No new Samsung latency measurement. Depth retention is bounded to 120 frames, displaying up to 24 fresh samples per level. No sustained-stream benchmark yet.
