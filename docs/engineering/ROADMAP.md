@@ -13,3 +13,7 @@ P06-27 bind the exact product lock, Maven graph and native notices to release in
 ## P06-26/27 · profile source
 
 Review both lock resolutions and native inventory. Next study persistence and chart-linked depth.
+
+## 55e067d5 · graph verified and product integration pending
+
+Next reconcile POM, Pub and native notices, then exercise partial book recovery and workspace persistence on device after an approved build.

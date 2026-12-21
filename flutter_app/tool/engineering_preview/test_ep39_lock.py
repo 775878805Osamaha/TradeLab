@@ -37,3 +37,17 @@ class LockTests(unittest.TestCase):
             for name in ("arm64_library_sha256", "extension_sha256", "python_license_sha256"):
                 with self.assertRaises(ValueError):
                     native.verify({**r, name: None}, mode)
+
+    def test_license_metadata_distinguishes_missing_and_declared(self):
+        from ep39_notices import metadata
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(metadata(root, 'org.sample:lib:1'), [])
+            pom = root / 'org.sample/lib/1/cache/lib.pom'
+            pom.parent.mkdir(parents=True)
+            pom.write_text('<project xmlns="urn:sample"><licenses><license><name>MIT</name>'
+                           '</license></licenses></project>')
+            self.assertEqual(metadata(root, 'org.sample:lib:1')[0]['license_names'], ['MIT'])
+            pom.write_text('<!DOCTYPE invalid>')
+            with self.assertRaises(ValueError):
+                metadata(root, 'org.sample:lib:1')

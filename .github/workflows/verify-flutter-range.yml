@@ -95,6 +95,9 @@ jobs:
           export QUANT_WHALE_RENDER="$QUANT_RENDER"
           python ../scripts/export_whale_visual_fixture.py "$QUANT_WHALE_FIXTURES"
           flutter test --concurrency=1 --reporter expanded test/preview34_quant_visual_evidence_test.dart test/preview34_quant_trade_ticket_test.dart test/preview34_quant_rug_inspector_test.dart test/preview34_quant_whale_inspector_test.dart
+          TL_DEPTH_CAPTURE="$QUANT_RENDER" flutter test --reporter expanded test/preview34_spot_depth_test.dart
+          test -s "$QUANT_RENDER/depth-ar.png"
+          test -s "$QUANT_RENDER/depth-en.png"
           for view in backtest timeline agent-steps risk scout forward; do
             for lang in ar en; do
               test -s "$QUANT_RENDER/$view-$lang.png"

@@ -208,7 +208,8 @@
       "Flutter keyboard and compact price source including saved EMA(hlc3)",
       "320×440 HLC3, double direction labels, helper range and minimum 48 logical pixels",
       "Bilingual reset fits after label change",
-      "Bilingual removal, re-addition and scope switch in existing study pane"
+      "Bilingual removal, re-addition and scope switch in existing study pane",
+      "Persist preset by symbol and interval, awaiting CI."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -366,7 +367,8 @@
       "632397af scope isolation passed, two bilingual lazy list navigation failures under correction",
       "084bff1e · six assistant tests including ar/en archive and gap receipt, replay isolation and live history remount",
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
-      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture"
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
+      "Invalidate timed-out research, pending CI."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -651,7 +653,9 @@
     "required": [
       "public provenance"
     ],
-    "executed": [],
+    "executed": [
+      "Shared mint evidence review, pending CI."
+    ],
     "evidence": [
       "INTEGRATION-MATRIX.md"
     ],
@@ -717,7 +721,8 @@
       "a45520c163dfc0790d1379d6a57e419266adb1b2",
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "2c2596f8b72fb63b83ee7313f522627eee34beb6",
-      "3078181d6b467e6d12708b41c825c92fb86f3341"
+      "3078181d6b467e6d12708b41c825c92fb86f3341",
+      "55e067d520d45981ee8727b3b7a7990f95a6ef1d"
     ],
     "required": [
       "Offline signing, ABI and code gates",
@@ -730,7 +735,8 @@
       "SQLite EP38 v3 to v4 with latched halt and offline reopen twice, original rows retained",
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
       "Signer report and CLI guard, 8 offline scaffold checks. No signed binary verification",
-      "Observed signing job 156243171630 matches registered signer and version 582001."
+      "Observed signing job 156243171630 matches registered signer and version 582001.",
+      "Generated host inspected without APK, expected 592001."
     ],
     "evidence": [
       "evidence/android-source.txt",
@@ -799,7 +805,8 @@
       "2c2596f8b72fb63b83ee7313f522627eee34beb6",
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
       "845ad6da8e70657e012094b9e9353e53a1e94568",
-      "3078181d6b467e6d12708b41c825c92fb86f3341"
+      "3078181d6b467e6d12708b41c825c92fb86f3341",
+      "55e067d520d45981ee8727b3b7a7990f95a6ef1d"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -817,7 +824,8 @@
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
       "Generated profile 68 to 52 Maven, Guava and integration_test absent. Native host 8 libraries, 54 extensions.",
       "52 Maven and 67 hosted Pub versions returned no OSV IDs. 4 previous-only IDs, 3 Guava and 1 JUnit",
-      "Ten local payload/profile/lock tests passed. Strict Gradle and online/offline resolution pending CI."
+      "Ten local payload/profile/lock tests passed. Strict Gradle and online/offline resolution pending CI.",
+      "Strict online/offline graph matched, 52 Maven and 6 projects. Native and license closure open."
     ],
     "evidence": [
       "SECURITY.md",
@@ -886,7 +894,8 @@
     "executed": [
       "15 passed, optional Cryptofeed skipped",
       "Local 16 pass / 1 skip including publication time across quote and ladder",
-      "Buffered publication test passed in GitHub Python discovery. Synthetic quotes matched over six runs"
+      "Buffered publication test passed in GitHub Python discovery. Synthetic quotes matched over six runs",
+      "Bounded partial-depth route submitted for CI."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",

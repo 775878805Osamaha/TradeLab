@@ -5,7 +5,8 @@ import 'preview34_quant_rug_evidence.dart';
 import 'preview34_ui.dart';
 
 class QuantRugInspector extends StatefulWidget {
-  const QuantRugInspector({super.key});
+  const QuantRugInspector({super.key, this.onEvidence});
+  final ValueChanged<QuantRugEvidence?>? onEvidence;
   @override
   State<QuantRugInspector> createState() => _QuantRugInspectorState();
 }
@@ -18,6 +19,7 @@ class _QuantRugInspectorState extends State<QuantRugInspector> {
   bool invalid = false;
   void _clear() {
     if (evidence == null && !invalid) return;
+    widget.onEvidence?.call(null);
     setState(() {
       evidence = null;
       invalid = false;
@@ -37,7 +39,9 @@ class _QuantRugInspectorState extends State<QuantRugInspector> {
         evidence = verified;
         invalid = false;
       });
+      widget.onEvidence?.call(verified);
     } on Object {
+      widget.onEvidence?.call(null);
       setState(() {
         evidence = null;
         invalid = true;
@@ -93,6 +97,7 @@ class _QuantRugInspectorState extends State<QuantRugInspector> {
         showLabel: true,
         selected: open,
         onPressed: () {
+          widget.onEvidence?.call(null);
           if (open) {
             FocusScope.of(context).unfocus();
             _input.clear();

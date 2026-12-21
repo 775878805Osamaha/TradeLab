@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -55,6 +56,29 @@ final class SlowFavoritesStorage extends FlutterSecureStorage {
 }
 
 void main() {
+  test('hidden EMA keeps edited price and period through a fresh workspace store', () async {
+    final folder = await Directory.systemTemp.createTemp('study-restore-');
+    addTearDown(() => folder.delete(recursive: true));
+    final file = File('${folder.path}/studies.json');
+    final ema = preview34Indicators.firstWhere((item) => item.workspaceId == 'preview_builtin_ema');
+    final hidden = PineWorkspaceScript(id: ema.workspaceId, title: 'Pinned EMA',
+      kind: PineLaneKind.indicator, enabled: false, source: ema.source!, inputs: const {'Length': 9});
+    final original = PineWorkspaceSnapshot([hidden, script('neighbor')]);
+    await PineWorkspaceStore(file).save(original);
+    final restored = await PineWorkspaceStore(file).load();
+    final price = StudyPrice.values.firstWhere((p) => p.name.toLowerCase() == 'hl2');
+    final edited = ema.bind({'Length': 31}, existing: restored.scripts.first, price: price);
+    await PineWorkspaceStore(file).save(restored.upsert(edited));
+    final saved = await PineWorkspaceStore(file).load();
+    final indicator = saved.scripts.singleWhere((s) => s.id == ema.workspaceId);
+    expect(ema.priceOf(indicator.source), price);
+    expect(indicator.inputs, {'Length': 31});
+    expect(indicator.enabled, isFalse);
+    expect(indicator.title, 'Pinned EMA');
+    expect(saved.enabled.single.id, 'neighbor');
+    expect(original.scripts.first.inputs, {'Length': 9});
+  });
+
   test('indicator swaps only occupy indicator slots and preserve source', () {
     final a = script('ema');
     final b = script('rsi');

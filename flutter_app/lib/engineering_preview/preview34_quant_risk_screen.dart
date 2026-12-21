@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -7,6 +10,8 @@ import '../widgets/trade_design_system.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_quant_risk_receipt.dart';
 import 'preview34_quant_rug_inspector.dart';
+import 'preview34_quant_rug_evidence.dart';
+import 'preview34_quant_whale_evidence.dart';
 import 'preview34_quant_whale_inspector.dart';
 import 'preview34_quant_trade_ticket.dart';
 import 'preview34_ui.dart';
@@ -187,8 +192,7 @@ class _QuantRiskState extends State<QuantRiskScreen> {
               backtest: widget.backtest,
               risk: current,
             ),
-          const QuantRugInspector(),
-          const QuantWhaleInspector(),
+          _ChainReview(key: ValueKey('chain:${widget.backtest.digest}')),
         ],
       ]),
     );
@@ -346,6 +350,57 @@ class _TradeTicketInspectorState extends State<_TradeTicketInspector> {
             )),
           ]),
         ),
+    ]);
+  }
+}
+
+/// Diagnostic join only. A common capture is not proof of developer identity.
+enum ChainReviewStatus { mismatch, veto, incomplete }
+
+ChainReviewStatus compareChainEvidence(QuantRugEvidence rug, QuantWhaleEvidence whale) {
+  if (rug.cluster != whale.cluster || rug.source != whale.source ||
+      sha256.convert(utf8.encode(rug.mint)).toString() != whale.mintDigest || rug.slot != whale.slot || rug.capture != whale.capture) {
+    return ChainReviewStatus.mismatch;
+  }
+  if (rug.mintAuthority.state == RugAuthorityState.observedPresent ||
+      rug.freezeAuthority.state == RugAuthorityState.observedPresent) {
+    return ChainReviewStatus.veto;
+  }
+  return ChainReviewStatus.incomplete;
+}
+
+class _ChainReview extends StatefulWidget {
+  const _ChainReview({super.key});
+  @override
+  State<_ChainReview> createState() => _ChainReviewState();
+}
+
+class _ChainReviewState extends State<_ChainReview> {
+  QuantRugEvidence? rug;
+  QuantWhaleEvidence? whale;
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final r = rug, w = whale;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      QuantRugInspector(onEvidence: (value) => setState(() => rug = value)),
+      QuantWhaleInspector(onEvidence: (value) => setState(() => whale = value)),
+      if (r != null && w != null)
+        Semantics(liveRegion: true, child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(switch (compareChainEvidence(r, w)) {
+            ChainReviewStatus.mismatch => l(
+              'لا يمكن ربط الدليلين. تختلف هوية اللقطة أو فترة التقييم.',
+              'Cannot link evidence. Capture identity or evaluation window differs.'),
+            ChainReviewStatus.veto => l(
+              'حظر المخاطر · رُصدت صلاحية سك أو تجميد في اللقطة المشتركة. لا إذن للتنفيذ.',
+              'Risk veto · Mint or freeze authority observed at the shared snapshot. No execution.'),
+            ChainReviewStatus.incomplete => l(
+              'اللقطة متطابقة. لا تكفي أرصدة الحسابات لإثبات حصة المطور. التنفيذ محظور.',
+              'Same snapshot. Account balances cannot establish developer ownership. Execution blocked.'),
+          }, key: const Key('quant-chain-review')),
+        )),
     ]);
   }
 }

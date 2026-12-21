@@ -16,6 +16,17 @@ import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
 void main() {
+  testWidgets('preset writes drain before remount, isolated by symbol and frame', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({'preview34.study.preset.v1.ETHUSDT.5m': 'unknown'});
+    final first = Preview34StudyPresets.save('BTCUSDT', '5m', Preview34StudyHeight.balanced);
+    final second = Preview34StudyPresets.save('BTCUSDT', '5m', Preview34StudyHeight.expanded);
+    expect(await Preview34StudyPresets.read('BTCUSDT', '5m'), Preview34StudyHeight.expanded);
+    await Future.wait([first, second]);
+    expect(await Preview34StudyPresets.read('BTCUSDT', '1m'), isNull);
+    expect(await Preview34StudyPresets.read('ETHUSDT', '5m'), isNull);
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
   test('axis reports its real domain and does not pad flat studies', () {
     expect(preview34StudyAxisTicks(0, 100, 55), [80, 50, 20]);
     expect(preview34StudyAxisTicks(-10, 10, 30), [0]);

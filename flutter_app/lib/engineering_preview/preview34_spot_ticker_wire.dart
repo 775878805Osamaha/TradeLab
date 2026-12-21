@@ -21,7 +21,13 @@ final class Preview34TickerPlan {
     return Preview34TickerPlan._(Map.unmodifiable(byCode));
   }
 
-  const Preview34TickerPlan._(this.symbols);
+  factory Preview34TickerPlan.depth(TradeSymbol symbol) {
+    final approved = Preview34TickerPlan([symbol]);
+    return Preview34TickerPlan._(approved.symbols, depthOnly: true);
+  }
+
+  const Preview34TickerPlan._(this.symbols, {this.depthOnly = false});
+  final bool depthOnly;
 
   static const limit = 20;
   static const maxEventBytes = 4096;
@@ -31,7 +37,8 @@ final class Preview34TickerPlan {
 
   Uri get destination {
     final codes = symbols.keys.toList()..sort();
-    final streams = codes.map((s) => '${s.toLowerCase()}@ticker').join('/');
+    final channel = depthOnly ? 'depth20' : 'ticker';
+    final streams = codes.map((s) => '${s.toLowerCase()}@$channel').join('/');
     // Official public market-data-only origin; never fall back to an alternate.
     return Uri.parse(
         'wss://data-stream.binance.vision:443/stream?streams=$streams');
@@ -62,7 +69,7 @@ final class Preview34TickerWire {
   static const futureSkewMs = PreviewMarketStat.streamFutureSkewMs;
 
   PreviewMarketStat? decode(Object? payload, int utcNowMs) {
-    if (payload is! String ||
+    if (plan.depthOnly || payload is! String ||
         payload.length > Preview34TickerPlan.maxEventBytes ||
         utf8.encode(payload).length > Preview34TickerPlan.maxEventBytes) {
       throw const FormatException('Invalid Spot ticker envelope size');

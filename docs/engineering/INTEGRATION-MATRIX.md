@@ -149,3 +149,7 @@ P06-01/08 · Android unverified. Flutter CI includes removal, re-addition, stale
 ## P06-26/27 · profile source
 
 P06-26/27 partial. Source gate enforces expected account scope, service privacy, label, signing configuration, dependency locks and notices. No device attestation.
+
+## 55e067d5 · graph verified and product integration pending
+
+01/08 saved chart preset, 13/15 time-limited research, 24 linked whale and rug evidence, 29 chart to bounded partial depth and observed liquidity history. Source connected, device checks outstanding.

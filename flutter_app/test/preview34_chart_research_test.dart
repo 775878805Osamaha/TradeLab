@@ -117,6 +117,40 @@ void main() {
       expect(() => validateModelArchive(jsonEncode(data)), throwsFormatException);
     }
   });
+  testWidgets('agent timeout retires late reader while retry can reopen a report', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final delayed = Completer<Widget?>();
+    late bool Function() oldLease;
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(home: DefaultAssetBundle(bundle: _Reports(),
+      child: ChartResearch(symbol: 'BINANCE:BTCUSDT', interval: '1m',
+        step: 60000, replay: false, source: 'Fixture', studies: const [],
+        bars: [for (var i = 0; i < 3; i++)
+          PineChartCandle(TradeCandle(1, 3, 1, 2, sourceVolume: 1), i*60000, (i+1)*60000)],
+        readAgents: (current) async {
+          if (++calls == 1) {
+            oldLease = current;
+            return delayed.future;
+          }
+          expect(oldLease(), isFalse);
+          return const Scaffold(body: Text('Recovered agent report'));
+        }))));
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('research-agents'));
+    await tester.pump();
+    expect(oldLease(), isTrue);
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
+    expect(oldLease(), isFalse);
+    await tester.tap(keyed('research-agents'));
+    await tester.pumpAndSettle();
+    delayed.complete(const Text('stale'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recovered agent report'), findsOneWidget);
+    expect(find.text('stale'), findsNothing);
+    expect(calls, 2);
+  });
+
   testWidgets('history and pending tools retire on symbol, interval and Replay changes',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({

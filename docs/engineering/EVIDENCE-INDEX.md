@@ -117,3 +117,9 @@ aad482b7cc376325c8b3538914686da08d8c9df6 · [phase06-paper-Linux-fixture](https:
 ## P06-26/27 · profile source
 
 [EP38 signing job](https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235/job/156243171630) verified signer SHA256 7cbca427e30f209d05bd20d1b1ffa5ab475c2fcf6866596eb440e2110a9d4468 and versionCode 582001. This is the prior build, not a handset read.
+
+## 55e067d5 · graph verified and product integration pending
+
+[Profile](evidence/ep39-profile.cdx.json) · [Register](evidence/ep39-component-register.csv) · [Host](evidence/55e067d5-host.json) · [Resolved](evidence/55e067d5-resolved.txt) · [Research](evidence/55e067d5-research.json) · [Replay](evidence/55e067d5-replay.json) · [Actions](evidence/55e067d5-workflows.json)
+
+Profile artifact 17453897464 SHA256 a6e7a15eb7c4cfca6d3e8bfd08c1d7d4d9c2d799cad9219d95f783ef8a990281. Native artifact 17453774588 SHA256 e07811ce24441b03aa908f03a6ad69331debc7fb58c411fe9a739e551943b2d0. Public Binance BTCUSDT depth snapshot IDs 105799984164 and 105799988801 are replayed via injected transport and test clock.

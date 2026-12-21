@@ -81,3 +81,7 @@ Assistant, provider, native extension and profile dependency checks in progress.
 ## P06-26/27 · profile source
 
 P06-26/27 staged approved Pub lock and 52-module Gradle lock. Test manifest unchanged. Host metadata and signed EP38 report compared.
+
+## 55e067d5 · graph verified and product integration pending
+
+Repeated strict release graph in the same CI cache with network and offline. New chart depth, saved study selection, timeout recovery and on-chain evidence review pending Flutter CI.

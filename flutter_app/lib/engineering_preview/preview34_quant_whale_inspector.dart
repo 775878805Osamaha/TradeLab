@@ -5,7 +5,8 @@ import 'preview34_quant_whale_evidence.dart';
 import 'preview34_ui.dart';
 
 class QuantWhaleInspector extends StatefulWidget {
-  const QuantWhaleInspector({super.key});
+  const QuantWhaleInspector({super.key, this.onEvidence});
+  final ValueChanged<QuantWhaleEvidence?>? onEvidence;
   @override
   State<QuantWhaleInspector> createState() => _QuantWhaleInspectorState();
 }
@@ -18,6 +19,7 @@ class _QuantWhaleInspectorState extends State<QuantWhaleInspector> {
   bool invalid = false;
   void _clear() {
     if (evidence == null && !invalid) return;
+    widget.onEvidence?.call(null);
     setState(() {
       evidence = null;
       invalid = false;
@@ -37,7 +39,9 @@ class _QuantWhaleInspectorState extends State<QuantWhaleInspector> {
         evidence = verified;
         invalid = false;
       });
+      widget.onEvidence?.call(verified);
     } on Object {
+      widget.onEvidence?.call(null);
       setState(() {
         evidence = null;
         invalid = true;
@@ -75,6 +79,7 @@ class _QuantWhaleInspectorState extends State<QuantWhaleInspector> {
         showLabel: true,
         selected: open,
         onPressed: () {
+          widget.onEvidence?.call(null);
           if (open) {
             FocusScope.of(context).unfocus();
             _input.clear();

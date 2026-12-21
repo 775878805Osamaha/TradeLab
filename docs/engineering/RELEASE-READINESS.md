@@ -76,3 +76,7 @@ EP39 BLOCKED. Run python docs/engineering/evidence/ep39_host_rehearsal.py from r
 ## P06-26/27 · profile source
 
 Pre-build · check exact profile and host receipt, private use notices and signing configuration. Post-build · compare signed APK to EP38 public certificate and installed code, validate verified links and cold upgrade preserving user state. Proposed 592001, expected only. No build requested or permitted.
+
+## 55e067d5 · graph verified and product integration pending
+
+Generated host confirms package com.tradelab.integratedpreview.ctrader, code 592001 expected over 582001, separate non-exported services, accounts scope and registered callback. Pre-build remains blocked on component notices, native provenance and release wiring. Post-build verify actual signer, package contents, App Links, upgrade preservation and both services on SM-G981U.

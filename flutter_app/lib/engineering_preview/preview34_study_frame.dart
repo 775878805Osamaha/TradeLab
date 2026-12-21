@@ -224,3 +224,34 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
     );
   }
 }
+
+/// The chosen preset and per-preset drag offsets have different lifetimes.
+/// Chart data and Replay never wait for an optional layout read.
+abstract final class Preview34StudyPresets {
+  static const _storage = FlutterSecureStorage();
+  static Future<void> _tail = Future<void>.value();
+
+  static String _key(String symbol, String interval) =>
+      'preview34.study.preset.v1.$symbol.$interval';
+
+  static Future<Preview34StudyHeight?> read(String symbol, String interval) async {
+    try {
+      await _tail;
+      final value = await _storage.read(key: _key(symbol, interval));
+      return Preview34StudyHeight.values.where((p) => p.name == value).firstOrNull;
+    } on Object {
+      return null;
+    }
+  }
+
+  static Future<void> save(String symbol, String interval, Preview34StudyHeight height) {
+    _tail = _tail.then((_) async {
+      try {
+        await _storage.write(key: _key(symbol, interval), value: height.name);
+      } on Object {
+        // A failed preference write must not fail a Pine edit.
+      }
+    });
+    return _tail;
+  }
+}

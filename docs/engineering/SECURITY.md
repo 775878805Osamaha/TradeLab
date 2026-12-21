@@ -97,3 +97,7 @@ CPython 3.14.11 archive lists one LICENSE.txt (13804 bytes, see receipt). Preser
 ## P06-26/27 · profile source
 
 Pinned 66 tag references at verified commit IDs. Of 119 uses in 16 selected workflows, 118 direct external SHA pins and one local workflow. Nested actions still require review. Strip _ctypes_test and _remote_debugging from previously audited extension set. Require LICENSE.txt hash and exact remaining extension, SQLite and JNI inventory. Strict profileRuntimeClasspath lock applies only in generated project.
+
+## 55e067d5 · graph verified and product integration pending
+
+118 external action uses pinned across 16 reviewed workflows. Nested dependencies remain open. 52 Maven and 67 hosted packages had no matches in scoped OSV report. Prior npm and Python advisory results were not refreshed. Excluded Guava/JUnit from generated profile only. No blanket clearance.

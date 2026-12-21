@@ -17,12 +17,15 @@ final class QuantWhaleEvidence {
       this.unaccounted,
       this.groupStatus,
       this.missingRows,
-      this.largestGroup);
+      this.largestGroup, this.mintDigest, this.capture);
+  final String mintDigest;
   final String cluster, source, groupStatus;
   final int slot, decimals, rows;
   final int? missingRows;
   final BigInt supply, rankTotal, largestAccount, unaccounted;
   final BigInt? largestGroup;
+  // Mint pin, receipt time, evaluation cutoff and maximum age.
+  final (String, int, int, int) capture;
   static const maxBytes = 16 * 1024;
   static final _hash = RegExp(r'^[0-9a-f]{64}$');
   static final _source = RegExp(r'^[a-z][a-z0-9_-]{0,63}$');
@@ -194,7 +197,7 @@ final class QuantWhaleEvidence {
         }.every((key) => evidence[key] == false) ||
         !const {'linked_wallets', 'developer_concentration', 'wallet_flow'}
             .every((key) => evidence[key] == null)) _invalid();
-    _key(evidence['mint']);
+    final mint = _key(evidence['mint']);
     final slot = _uint(evidence['context_slot']);
     final decimals = _uint(evidence['decimals'], 255);
     final evaluated = _uint(evidence['evaluation_ms']);
@@ -339,6 +342,7 @@ final class QuantWhaleEvidence {
       _invalid();
     }
     return QuantWhaleEvidence._(cluster, source, slot, decimals, rows, supply,
-        rankTotal, largest, unaccounted, groupStatus, missing, largestGroup);
+        rankTotal, largest, unaccounted, groupStatus, missing, largestGroup, sha256.convert(utf8.encode(mint)).toString(),
+        (mintPin, _uint(evidence['mint_received_at_ms']), evaluated, maxAge));
   }
 }

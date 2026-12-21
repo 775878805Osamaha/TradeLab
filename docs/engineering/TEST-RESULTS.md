@@ -305,3 +305,16 @@ Selected job log counts (overlap, do not sum)
 ## P06-26/27 · profile source
 
 Local 10/10 test_ep39_payload, test_ep39_profile, test_ep39_lock. Source rehearsal fixture produced expected code 592001. CI pending. Prior bdeb27cc 5/5 workflows, 13/13 jobs, 13 skipped steps. [Profile](https://github.com/775878805Osamaha/TradeLab/actions/runs/50835382493) and [Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50835382370).
+
+## 55e067d5 · graph verified and product integration pending
+
+55e067d5 profile passed 9 checksums and byte-equal online/offline reports (52 Maven, 6 projects). New local payload, lock and profile suite 11 passed. Feed and mint tests 39 passed, one optional Cryptofeed skip. Flutter changes pending. 55e067d5 passed all 8 runs and 20 jobs. 13 skipped steps excluded.
+
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839233302) success
+- [Qualify research infrastructure (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839233186) success
+- [Verify Phase 05 EP38 journeys (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839233279) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839247597) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839247602) success
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839247596) success
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839247792) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839247905) success

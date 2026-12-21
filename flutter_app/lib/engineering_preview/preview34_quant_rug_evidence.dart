@@ -18,10 +18,13 @@ final class QuantRugEvidence {
     this.mintStatus,
     this.mintAuthority,
     this.freezeAuthority,
+    this.capture,
   );
   final String mint, cluster, source, mintStatus;
   final int slot;
   final RugAuthorityObservation mintAuthority, freezeAuthority;
+  // Mint pin, receipt time, evaluation cutoff and maximum age.
+  final (String, int, int, int) capture;
   static const maxBytes = 16 * 1024;
   static final _hash = RegExp(r'^[0-9a-f]{64}$');
   static final _source = RegExp(r'^[a-z][a-z0-9_-]{0,63}$');
@@ -328,6 +331,7 @@ final class QuantRugEvidence {
       status,
       mintAuthority,
       freezeAuthority,
+      (mintPin, captured, evaluated, maxAge),
     );
   }
 }

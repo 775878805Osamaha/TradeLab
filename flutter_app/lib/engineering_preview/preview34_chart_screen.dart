@@ -14,6 +14,8 @@ import 'preview34_tpo_pilot.dart';
 import 'preview34_paper_journal.dart';
 import 'preview34_binance_range.dart';
 import 'preview34_binance_footprint.dart';
+import 'preview34_spot_depth.dart';
+import 'preview34_spot_ticker_feed.dart' show PreviewTickerOpener, openPreviewTickerSocket;
 import 'preview34_volume_candles.dart';
 
 import '../chart/chart_type_sheet.dart' show ChartKind, ChartKindGlyphPainter;
@@ -113,6 +115,7 @@ class Preview34ChartScreen extends StatefulWidget {
     required this.onImmersive,
     this.loadMarket,
     this.loadRange,
+    this.openDepth,
     this.loadTpo,
     this.cTrader,
     this.issueQuoteCapability,
@@ -138,6 +141,7 @@ class Preview34ChartScreen extends StatefulWidget {
 
   // Injected for deterministic host acceptance, never by the Android entrypoint.
   final PreviewMarketLoader? loadMarket;
+  final PreviewTickerOpener? openDepth;
   final Future<BinanceTradeRange> Function(TradeSymbol)? loadRange;
   final Preview34TpoLoader? loadTpo;
   final Preview34CTrader? cTrader;
@@ -223,6 +227,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   bool _saving = false;
   bool _immersive = false;
   bool _advancedRecording = false;
+  int _presetRevision = 0;
   Preview34StudyHeight _studyHeight = Preview34StudyHeight.compact;
   double? _scrub;
   Timer? _playTimer;
@@ -532,6 +537,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final canLoad = canLoadBinanceHistory || canLoadCTraderHistory;
     setState(() {
       _invalidate();
+      if (_symbol.code != symbol.code || _symbol.source != symbol.source || _interval != interval) {
+        _studyHeight = Preview34StudyHeight.compact;
+      }
+      _presetRevision++;
       _symbol = symbol;
       _interval = interval;
       _fixture = null;
@@ -557,7 +566,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           // Missing, old or malformed preferences fall back to the usual 5m.
         }
         if (!_current(stamp)) return;
-        if (interval != _interval) setState(() => _interval = interval);
+        if (interval != _interval) {
+          setState(() {
+            _studyHeight = Preview34StudyHeight.compact;
+            _interval = interval;
+          });
+        }
       }
       final fixture = canLoadCTraderHistory
           ? await connection.load(symbol, interval)
@@ -600,6 +614,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _fixture = fixture;
         _loading = false;
       });
+      if (_mayUseSavedStyle && widget.loadMarket == null) {
+        final revision = _presetRevision;
+        unawaited(Preview34StudyPresets.read(symbol.code, interval).then((saved) {
+          if (saved != null && _current(stamp) && revision == _presetRevision &&
+              _mayUseSavedStyle && _symbol.code == symbol.code && _interval == interval &&
+              _studyHeight != saved) setState(() => _studyHeight = saved);
+        }));
+      }
       if (rememberInterval && store != null &&
           _rememberableFrame(fixture, symbol, interval)) {
         bool owns() => _current(stamp) && identical(_intervalMemory, store) &&
@@ -1187,7 +1209,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _deepReplay != null || _fullSynthetic)
       return;
     if (changed.height != _studyHeight) {
+      _presetRevision++;
       setState(() => _studyHeight = changed.height);
+      if (_mayUseSavedStyle && widget.loadMarket == null) {
+        unawaited(Preview34StudyPresets.save(_symbol.code, _interval, changed.height));
+      }
     }
     if (!identical(changed.workspace, workspace)) {
       await _store(changed.workspace);
@@ -3029,6 +3055,22 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
+  bool get _liveDepthAvailable => _mayUseSavedStyle && _researchAvailable &&
+      !_rangeLoading && (widget.loadMarket == null || widget.openDepth != null);
+
+  Future<void> _openSpotDepth() async {
+    if (!_liveDepthAvailable) return;
+    final stamp = _context;
+    final symbol = _symbol;
+    final interval = _interval;
+    bool current() => _current(stamp) && _liveDepthAvailable &&
+        _symbol.code == symbol.code && _interval == interval;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => Preview34SpotDepth(symbol: symbol, current: current,
+          open: widget.openDepth ?? openPreviewTickerSocket),
+    ));
+  }
+
   Future<String?> _workspaceDeck() {
     ChartCommand item(String id, IconData icon, String ar, String en) =>
         (id: id, icon: icon, ar: ar, en: en);
@@ -3048,6 +3090,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             item('deep_replay', Icons.history, 'إعادة تاريخية','Deep Replay'),
         ]),
         ('تدفق الصفقات','Order flow',[
+          if (_liveDepthAvailable)
+            item('spot-depth', Icons.view_column_outlined, 'دفتر الأوامر والسيولة', 'DOM & liquidity'),
           if (_rangeAvailable) ...[
             item('footprint', Icons.grid_view, 'بصمة التداول','Footprint'),
             item('volume', Icons.bar_chart, 'شموع الحجم','Volume candles'),
@@ -3234,6 +3278,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (action == 'workspace') {
       action = await _workspaceDeck();
       if (!mounted || !_current(stamp)) return;
+      if (action == 'spot-depth') await _openSpotDepth();
       if (action == 'assistant') await _chartResearch();
       if (action == 'levels') await _toggleLevels();
       if (action == 'desk') await _openChartDesk();

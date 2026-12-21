@@ -101,3 +101,7 @@ Correct assistant port, remove installer from generated runtime, restrict DOM to
 ## P06-26/27 · profile source
 
 P06-27 · Lock validation and pin review. P06-26 · verify generated integrated host text against EP38 signer evidence.
+
+## 55e067d5 · graph verified and product integration pending
+
+Add chart-accessible Spot DOM, liquidity history, persistent indicator selection, late research suppression, linked on-chain checks and license collection. Preserve test dependencies in development.

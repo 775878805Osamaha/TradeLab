@@ -159,7 +159,10 @@ class _ResearchState extends State<_ResearchSession> {
   Future<void> _agents() async {
     final read = snapshot.readAgents;
     if (read == null || snapshot.replay || _reading || busy) return;
-    bool current() => mounted && !snapshot.replay;
+    var live = true;
+    final close = snapshot.bars.lastOrNull?.closeUtcMs;
+    bool current() => live && mounted && !snapshot.replay &&
+        close != null && snapshot.bars.lastOrNull?.closeUtcMs == close;
     setState(() => _reading = true);
     try {
       final report = await read(current).timeout(const Duration(seconds: 15));
@@ -175,6 +178,9 @@ class _ResearchState extends State<_ResearchSession> {
       if (current()) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
         Text(t('تعذر التحقق من تقرير الوكلاء.', 'Agent report unavailable.'))));
     } finally {
+      // A timed-out provider can still complete. Its lease must never revive
+      // when the next report request starts on the same chart.
+      live = false;
       if (mounted) setState(() => _reading = false);
     }
   }

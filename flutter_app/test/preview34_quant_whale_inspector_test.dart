@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_intent_receipt.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_risk_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_quant_whale_evidence.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_rug_evidence.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 
 Object? _ordered(Object? v) => switch (v) {
@@ -30,6 +31,16 @@ void main() {
   final enabled = fixtures != null && intent != null;
   String load(String file) => File('$fixtures/$file').readAsStringSync();
   String pin(String mode) => load('$mode-pin.txt').trim();
+
+  final rugDir = Platform.environment['QUANT_RUG_FIXTURES'];
+  test('shared authority and whale snapshot preserves veto, different mint capture never joins', () {
+    QuantRugEvidence rug(String mode) => QuantRugEvidence.parse(
+        File('$rugDir/$mode.json').readAsStringSync(),
+        expectedDigest: File('$rugDir/$mode-pin.txt').readAsStringSync().trim());
+    final proof = QuantWhaleEvidence.parse(load('observed.json'), expectedDigest: pin('observed'));
+    expect(compareChainEvidence(rug('observed'), proof), ChainReviewStatus.veto);
+    expect(compareChainEvidence(rug('missing'), proof), ChainReviewStatus.mismatch);
+  }, skip: !enabled || rugDir == null);
 
   test('deep checks require the separate pin and never promote a WHALE fixture',
       () {

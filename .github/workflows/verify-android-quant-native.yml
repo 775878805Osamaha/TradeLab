@@ -64,12 +64,14 @@ jobs:
           bash flutter_app/tool/engineering_preview/verify_android_quant_native.sh \
             "$gate/android-ndk-r27d" "$gate/prefix" "$gate/evidence" | tee "$gate/compile-and-audit.log"
           python flutter_app/tool/engineering_preview/ep39_native.py "$gate/evidence"
+          python flutter_app/tool/engineering_preview/ep39_notices.py native "$gate/prefix" "$gate/native-origin.json"
       - name: Upload static ABI and host-side audit evidence only
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: android-quant-native-evidence-no-apk
           path: |
+            ${{ runner.temp }}/tl-quant-native/native-origin.json
             ${{ runner.temp }}/tl-quant-native/cpython-notices.json
             ${{ runner.temp }}/tl-quant-native/compile-and-audit.log
             ${{ runner.temp }}/tl-quant-native/evidence/*-abi-evidence.json
@@ -128,9 +130,10 @@ jobs:
           mv app/ep39-resolved.txt "$out/offline.txt"
           cp app/gradle.lockfile "$out/"
           python -m ep39_source "$stage" "$out"
+          python -m ep39_notices android "$out" "$out/component-notices.json"
           test -z "$(find "$stage" -name '*.apk' -print -quit)"
           python -m ep39_advisories "$out" "$GITHUB_WORKSPACE/docs/engineering/evidence/58a9c3dd-profile.cdx.json"
-          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json gradle.lockfile online.txt offline.txt host.json > SHA256SUMS)
+          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json gradle.lockfile online.txt offline.txt host.json component-notices.json > SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
