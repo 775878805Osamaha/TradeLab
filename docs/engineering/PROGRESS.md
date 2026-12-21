@@ -85,3 +85,7 @@ P06-26/27 staged approved Pub lock and 52-module Gradle lock. Test manifest unch
 ## 55e067d5 · graph verified and product integration pending
 
 Repeated strict release graph in the same CI cache with network and offline. New chart depth, saved study selection, timeout recovery and on-chain evidence review pending Flutter CI.
+
+## 884ff862 · investigation and correction
+
+884ff862 passed the time-limited agent retry and shared mint evidence tests. Dart rejected duplicate underscore parameters in the new depth test. Corrected the parameter names.

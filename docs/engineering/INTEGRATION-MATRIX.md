@@ -153,3 +153,7 @@ P06-26/27 partial. Source gate enforces expected account scope, service privacy,
 ## 55e067d5 · graph verified and product integration pending
 
 01/08 saved chart preset, 13/15 time-limited research, 24 linked whale and rug evidence, 29 chart to bounded partial depth and observed liquidity history. Source connected, device checks outstanding.
+
+## 884ff862 · investigation and correction
+
+13/15 timeout and retry passed on Linux. 24 veto and differing mint evidence tested. 29 route awaits corrected harness.

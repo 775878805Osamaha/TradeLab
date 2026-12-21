@@ -74,7 +74,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Preview34ChartScreen(
       active: true, symbols: symbols, onAccount: () {}, onImmersive: (_) {},
       loadMarket: (symbol, interval) async => syntheticChartFixture(symbol, interval),
-      openDepth: (_, _) async => socket,
+      openDepth: (plan, cancelled) async => socket,
     ))));
     await tester.pumpAndSettle();
     for (final key in ['preview34-chart-more', 'chart-workspace', 'workspace-spot-depth']) {

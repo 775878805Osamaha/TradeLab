@@ -318,3 +318,7 @@ Local 10/10 test_ep39_payload, test_ep39_profile, test_ep39_lock. Source rehears
 - [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839247596) success
 - [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839247792) success
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50839247905) success
+
+## 884ff862 · investigation and correction
+
+[Flutter 884ff862](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842022016) passed 17 Quant cases then failed compiling the depth test. [Phase 06](https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695) confirmed timeout recovery. 11 local Python tests passed after adding full archive identity checks.

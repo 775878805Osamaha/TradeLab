@@ -57,3 +57,7 @@ Propose Flutter build 590001 plus existing ARM64 offset 2000 = 592001. No instal
 ## 55e067d5 · graph verified and product integration pending
 
 Use full top-20 replacements with increasing lastUpdateId. Partial stream IDs can jump. Keep incremental sequence rules in the existing separate feed. Never interpolate missing liquidity or attach live depth to Replay. Shared mint evidence is required to join two reports and cannot authorize execution.
+
+## 884ff862 · investigation and correction
+
+Require explicit review on any runtime archive drift including project module changes.

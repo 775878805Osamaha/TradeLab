@@ -29,12 +29,10 @@ class LockTests(unittest.TestCase):
 
     def test_native(self):
         for mode in ["research", "replay"]:
-            r = json.loads((native.EVIDENCE / f"3078181d-{mode}.json").read_text())
-            r["extension_sha256"] = {k:v for k,v in r["extension_sha256"].items()
-                                     if "/_ctypes_test." not in k and "/_remote_debugging." not in k}
-            r["python_license_sha256"] = "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231"
+            r = json.loads((native.EVIDENCE / f"55e067d5-{mode}.json").read_text())
             native.verify(r, mode)
-            for name in ("arm64_library_sha256", "extension_sha256", "python_license_sha256"):
+            for name in ("arm64_library_sha256", "extension_sha256", "python_license_sha256",
+                         "abi", "project_hashes", "runtime_sha256", "runtime_members", "inspected_member_count"):
                 with self.assertRaises(ValueError):
                     native.verify({**r, name: None}, mode)
 

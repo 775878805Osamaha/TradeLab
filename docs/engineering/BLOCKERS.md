@@ -44,3 +44,7 @@ Before build close dependency, licensing and source checks. After approval verif
 ## 55e067d5 · graph verified and product integration pending
 
 Lock replay passed for the targeted graph only. Close native provenance, distribution notices, transitive action review and final build wiring. No phone gate before the APK exists.
+
+## 884ff862 · investigation and correction
+
+884ff862 cannot be promoted. New depth harness pending. Native archives identical across two CI runs.

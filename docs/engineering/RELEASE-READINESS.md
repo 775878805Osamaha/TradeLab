@@ -80,3 +80,7 @@ Pre-build · check exact profile and host receipt, private use notices and signi
 ## 55e067d5 · graph verified and product integration pending
 
 Generated host confirms package com.tradelab.integratedpreview.ctrader, code 592001 expected over 582001, separate non-exported services, accounts scope and registered callback. Pre-build remains blocked on component notices, native provenance and release wiring. Post-build verify actual signer, package contents, App Links, upgrade preservation and both services on SM-G981U.
+
+## 884ff862 · investigation and correction
+
+Source clearance pending. EP38 certificate is a trusted historical reference only. No EP39 signing performed.

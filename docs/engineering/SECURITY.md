@@ -101,3 +101,7 @@ Pinned 66 tag references at verified commit IDs. Of 119 uses in 16 selected work
 ## 55e067d5 · graph verified and product integration pending
 
 118 external action uses pinned across 16 reviewed workflows. Nested dependencies remain open. 52 Maven and 67 hosted packages had no matches in scoped OSV report. Prior npm and Python advisory results were not refreshed. Excluded Guava/JUnit from generated profile only. No blanket clearance.
+
+## 884ff862 · investigation and correction
+
+Both archive receipts identical across 55e067d5 and 884ff862. Pin reviewed manifest digests, runtime SHA256 and project hashes separately for research and replay. Flutter composite references two conditional actions/cache@v5 steps. EP39 profile inputs disable cache. Other workflows can enable it.

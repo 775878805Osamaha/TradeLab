@@ -105,3 +105,7 @@ P06-27 · Lock validation and pin review. P06-26 · verify generated integrated 
 ## 55e067d5 · graph verified and product integration pending
 
 Add chart-accessible Spot DOM, liquidity history, persistent indicator selection, late research suppression, linked on-chain checks and license collection. Preserve test dependencies in development.
+
+## 884ff862 · investigation and correction
+
+Correct Dart opener callback parameter names. Extend native gate to exact runtime receipts and reject count, ABI, archive or module drift.

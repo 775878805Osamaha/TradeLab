@@ -103,3 +103,7 @@ No new timing claim. Offline resolution checks reproducibility, not chart speed.
 ## 55e067d5 · graph verified and product integration pending
 
 Depth session capped at 120 frames and heatmap window at 24. These are implementation bounds. No Samsung timing collected.
+
+## 884ff862 · investigation and correction
+
+Comparing reviewed runtime hashes uses existing JSON receipts. No mobile benchmark.
