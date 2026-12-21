@@ -137,3 +137,7 @@ Pin profile tool downloads, rehearse protected delivery with temporary credentia
 ## 602932ee · owner binding and disclosure
 
 Add linked native terms, CC BY attribution, protobuf terms, header review and private gate. Exercise real generated archive with the pinned public anchor in disposable staging.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+Added isolated Gradle candidate check, BTCUSDT diff-depth observation with reconnect tests, archive and inert receipts, and bilingual DOM captures.

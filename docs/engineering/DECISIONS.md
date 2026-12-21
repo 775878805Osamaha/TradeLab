@@ -89,3 +89,7 @@ Keep the private workflow limited to inert rehearsal. Use one canonical basename
 ## 602932ee · owner binding and disclosure
 
 Keep authorization disabled. Require exact public import identity in both rehearsal and future package. Reject fresh reports after chart correction even if candle close time did not change.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing.

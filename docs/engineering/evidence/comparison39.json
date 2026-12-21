@@ -1,0 +1,114 @@
+{
+  "utc": "2026-12-21T18:16:02.847040+00:00",
+  "scope": "Static alternatives only. No production substitution or device compatibility claim.",
+  "scans": [
+    {
+      "package": {
+        "ecosystem": "Maven",
+        "name": "com.google.crypto.tink:tink-android"
+      },
+      "version": "1.16.0",
+      "ids": []
+    },
+    {
+      "package": {
+        "ecosystem": "Maven",
+        "name": "com.google.crypto.tink:tink-android"
+      },
+      "version": "1.24.0",
+      "ids": []
+    },
+    {
+      "package": {
+        "ecosystem": "Maven",
+        "name": "com.google.protobuf:protobuf-javalite"
+      },
+      "version": "4.28.2",
+      "ids": []
+    },
+    {
+      "package": {
+        "ecosystem": "Maven",
+        "name": "com.google.protobuf:protobuf-javalite"
+      },
+      "version": "4.33.6",
+      "ids": []
+    },
+    {
+      "package": {
+        "ecosystem": "Maven",
+        "name": "com.google.code.gson:gson"
+      },
+      "version": "2.13.2",
+      "ids": []
+    },
+    {
+      "package": {
+        "ecosystem": "Maven",
+        "name": "com.google.errorprone:error_prone_annotations"
+      },
+      "version": "2.41.0",
+      "ids": []
+    }
+  ],
+  "candidates": {
+    "1.16.0": {
+      "classes": 1768,
+      "missing_prior_nonshaded_classes": 149,
+      "protobuf_count": 523,
+      "inputs": {
+        "1.16.0.pom": "491abd867dba64b2f947ceaa18980247451907c1096b1f36e1a308413e56ef3b",
+        "1.16.0.jar": "67f015a5b046aa9dca7673c1a0cf6b0fc6ed3532737e3db7ef6cc3da46126da8",
+        "1.16.0-sources.jar": "b9468e37fb7accfe39cfd67db4e2aa639802c3a2d87a012a5d60754853799e6e",
+        "1.16.0tink_java_deps.bzl": "adf4c690b4b851805337c2b28a811e246434f82db45d2a8e3648c8eda3404984"
+      },
+      "notice_names": [],
+      "source_headers": [
+        "Copyright (C) 2010 The Android Open Source Project",
+        "Copyright 2011 Google LLC",
+        "Copyright 2017 Google Inc.",
+        "Copyright 2017 Google LLC",
+        "Copyright 2018 Google Inc.",
+        "Copyright 2018 Google LLC",
+        "Copyright 2020 Google LLC",
+        "Copyright 2021 Google LLC",
+        "Copyright 2022 Google Inc.",
+        "Copyright 2022 Google LLC",
+        "Copyright 2023 Google Inc.",
+        "Copyright 2023 Google LLC",
+        "Copyright 2024 Google Inc.",
+        "Copyright 2024 Google LLC"
+      ]
+    },
+    "1.24.0": {
+      "classes": 1993,
+      "missing_prior_nonshaded_classes": 235,
+      "protobuf_count": 539,
+      "inputs": {
+        "1.24.0.pom": "ccaabd3e92984057efbe19ed02db93affbfa2770111a36b82eb9893b72093546",
+        "1.24.0.jar": "86ff5d879d4ac5e827ae3974c90fce1a25e7c2698538af833ed824efbfe4c06e",
+        "1.24.0-sources.jar": "2391f70aaf3ae470bde35101240a7f55ddeeb93844ab43da2ebce6c6661559d4",
+        "1.24.0MODULE.bazel": "25ed4311a012b8bbdd2a5b9d8607b41c6823a6e6dfa31025d21f68f677975be0"
+      },
+      "notice_names": [],
+      "source_headers": [
+        "Copyright (C) 2010 The Android Open Source Project",
+        "Copyright 2011 Google LLC",
+        "Copyright 2017 Google Inc.",
+        "Copyright 2017 Google LLC",
+        "Copyright 2018 Google Inc.",
+        "Copyright 2018 Google LLC",
+        "Copyright 2020 Google LLC",
+        "Copyright 2021 Google LLC",
+        "Copyright 2022 Google Inc.",
+        "Copyright 2022 Google LLC",
+        "Copyright 2023 Google Inc.",
+        "Copyright 2023 Google LLC",
+        "Copyright 2024 Google Inc.",
+        "Copyright 2024 Google LLC",
+        "Copyright 2025 Google LLC",
+        "Copyright 2026 Google LLC"
+      ]
+    }
+  }
+}

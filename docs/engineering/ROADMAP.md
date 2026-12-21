@@ -49,3 +49,7 @@ Next P06-27 resolve linked notices and approve a private recipient only through 
 ## 602932ee · owner binding and disclosure
 
 P06-27 next verify owner-enabled build inputs, track embedded protobuf provenance, reconcile holds and complete the private delivery contract. P06-29 sustained Hyperliquid remains open.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+P06-27 resolve candidate graph, storage migration and notice exceptions. P06-29 verify device reconnect separately from venue diagnostics.

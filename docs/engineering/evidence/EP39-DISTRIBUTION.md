@@ -43,3 +43,11 @@ See [per-file status](ep39-42.csv) and [notice candidate](THIRD-PARTY-NOTICES.zi
 - Flutter embedding and ARM64 · verify retention of the complete engine notices and plugin terms. The notice candidate includes Flutter SDK, 67 hosted package texts, CPython LICENSE and versioned license documentation, native dependencies and engine text. Source matching does not prove complete runtime linkage.
 
 The new delivery gate retains the distinction between neutral test inputs and the additional public history binding. See [private gate](EP39-PRIVATE-GATE.md).
+
+## Shaded dependency disposition
+
+[Two provisional versions](protobuf-screen.json) match [GHSA-735f-pc8j-v9w8](https://github.com/advisories/GHSA-735f-pc8j-v9w8). Neither is proven to be the exact shaded build. Do not infer exploitability or clearance. Maintain the hold on Tink 1.9.0 and any package containing it.
+
+[Alternative comparison](comparison39.json) records Maven file digests and separate lookup rows. Compare upstream [1.16.0](https://github.com/tink-crypto/tink-java/blob/v1.16.0/tink_java_deps.bzl) and [1.24.0](https://github.com/tink-crypto/tink-java/blob/v1.24.0/MODULE.bazel). A declared dependency is not proof of the shaded file version. The isolated 1.24.0 experiment also pins Gson 2.13.2 and Error Prone annotations 2.41.0 from Maven Central. It cannot update the reviewed lock or trigger assembly. Verify removed API usage, stored-key migration, notices and shaded components independently before any product change. Do not regenerate or reset user keys.
+
+[AndroidX storage references](ep39-storage-refs.json) list 19 direct public member descriptors from security-crypto 1.1.0-alpha06. The arrays keyed by Tink version list missing descriptors, both empty. Reproduce with ep39_storage_refs.py and the digest-checked AAR followed by the two JARs. The SHA-matched flutter_secure_storage 9.2.4 archive uses EncryptedSharedPreferences and requests 1.9.0 in its Android build.gradle. Check initialization failures explicitly, since falling back to a different store may look like data loss.

@@ -1,0 +1,14 @@
+{
+  "scope": "non-installable temporary recipient only",
+  "manifest": {
+    "name": "TradeLab-EP39-592001-arm64-v8a.fixture",
+    "source": "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+    "bytes": 46,
+    "sha256": "1a4c2bd4f8fb4ad6325e61926c2c07dc1f2f750e1e3bedba45d90b744a1f22b4",
+    "encrypted_sha256": "4f616ab2edd80961f540f38fd99c304f16722dff5fdb9a232c9d269b0205fb2f",
+    "recipient": "dd01cf42dc49851a145cec93ce62212ccd9cb5413cc5cf7ba21b6a2e95ce30ec"
+  },
+  "round_trip": true,
+  "negative_cases": 5,
+  "apk_built": false
+}

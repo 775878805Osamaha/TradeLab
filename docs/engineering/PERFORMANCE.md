@@ -135,3 +135,7 @@ Local network diagnostic only. Binance first window 20034ms, Hyperliquid 20006ms
 ## 602932ee · owner binding and disclosure
 
 Second Linux observation Binance 20 and 20 frames over 20027 and 20001 ms. Hyperliquid 2 frames in 20002 ms, unqualified. No handset measurement.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availability spans 20138 and 20939 ms. Two 20 s targets at nominal 1 Hz with a deliberate disconnect give multiple sequence boundaries and a fresh bootstrap. Last read may cross the target. No Samsung or endurance result.

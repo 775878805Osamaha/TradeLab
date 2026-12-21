@@ -133,3 +133,7 @@ Read only public Maven sources, SDK texts and cached artifacts. Source and binar
 ## 602932ee · owner binding and disclosure
 
 Profile hashes reproduced after verified SDK download. 47 source archives checked independently. jsr305 includes GuardedBy CC BY 2.5. Tink includes 360 relocated protobuf classes outside the original OSV package count. [Updated distribution review](evidence/EP39-DISTRIBUTION.md).
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+[Screen](evidence/protobuf-screen.json) returned [GHSA-735f-pc8j-v9w8](https://github.com/advisories/GHSA-735f-pc8j-v9w8) for both provisional javalite versions. Applicability to shaded Tink 1.9.0 remains unresolved. The 119-coordinate check cannot cover this by itself. [Alternative inputs](evidence/comparison39.json) have six scoped lookups. Keep production locks intact and quarantine both profiles.

@@ -5,6 +5,9 @@ on:
     paths:
       - 'flutter_app/tool/engineering_preview/**'
       - 'quant_lab/**'
+      - 'scripts/ep39_observe_binance.py'
+      - 'scripts/test_ep39_observe_binance.py'
+      - 'scripts/ep39_public_depth.mjs'
       - 'flutter_app/pubspec.yaml'
       - '.github/workflows/verify-android-quant-native.yml'
 
@@ -86,7 +89,7 @@ jobs:
 
   profile-graph:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 28
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -158,6 +161,38 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Resolve isolated Tink alternative without building or modifying the reviewed profile
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          stage="$RUNNER_TEMP/ep39-candidate"
+          out="$RUNNER_TEMP/candidate-report"
+          mkdir "$stage" "$out"
+          flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
+          python -m ep39_tools "$stage/android"
+          cp "$RUNNER_TEMP/ep39-inventory/pubspec.yaml" "$PYTHONPATH/ep39/pubspec.lock" "$stage/"
+          cd "$stage"
+          flutter pub get --enforce-lockfile
+          cmp pubspec.lock "$PYTHONPATH/ep39/pubspec.lock"
+          python -c 'import prepare, pathlib; prepare.host(pathlib.Path.cwd(), full_replay=True, research=True)'
+          cd android
+          chmod +x gradlew
+          python -m ep39_candidate stage
+          for mode in online offline; do
+            options=()
+            if [[ "$mode" == offline ]]; then options+=(--offline); fi
+            ./gradlew "${options[@]}" --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph :app:ep39ExternalFiles
+            python -m ep39_candidate verify > "$out/$mode.json"
+          done
+          cmp "$out/online.json" "$out/offline.json"
+          cp app/ep39-resolved.txt app/gradle.lockfile "$out/"
+          test -z "$(find "$stage" -name '*.apk' -print -quit)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: quarantined-tink-experiment
+          path: ${{ runner.temp }}/candidate-report/
+          if-no-files-found: error
+
   public-observation:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/ai-quant-lab'
     runs-on: ubuntu-24.04
@@ -169,6 +204,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22.22.0'
+      - run: python3 -m unittest discover -s scripts -p test_ep39_observe_binance.py
       - name: Record availability only, qualification requires both windows per source
         run: node scripts/ep39_public_depth.mjs "$RUNNER_TEMP/public-depth.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

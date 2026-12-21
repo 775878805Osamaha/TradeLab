@@ -117,3 +117,7 @@ Retrieved 41 matching source archives plus Flutter ARM64 distribution and sky_en
 ## 602932ee · owner binding and disclosure
 
 Two independent attribution captures matched. Main assistant withdraws tools on a broken grid and retires an agent lease when candle values change without advancing the timestamp. DOM disconnect test harness corrected.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+Both generated archives match the EP38 public import anchor projections. The digest is independent of the APK signing certificate. The fixture round trip and its five rejection cases passed.

@@ -367,7 +367,8 @@
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
-      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -383,7 +384,8 @@
       "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
       "Invalidate timed-out research, pending CI.",
       "Timeout and retry with retained report.",
-      "Same-close revision and gap tests passed."
+      "Same-close revision and gap tests passed.",
+      "Same-close correction invalidates stale assistant evidence in the tested window."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -759,7 +761,8 @@
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "55e067d520d45981ee8727b3b7a7990f95a6ef1d",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
-      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4"
     ],
     "required": [
       "Offline signing, ABI and code gates",
@@ -776,14 +779,16 @@
       "Generated host inspected without APK, expected 592001.",
       "Linux v3-to-v4 EP38 fixture passed with partial receipts and fees.",
       "Non-installable receipt and environment inspection only.",
-      "Inert rehearsal passed. Owner-enabled runtime comparison pending."
+      "Inert rehearsal passed. Owner-enabled runtime comparison pending.",
+      "Both generated archives match the EP38 public import anchor projections. The digest is independent of the APK signing certificate. The fixture round trip and its five rejection cases passed."
     ],
     "evidence": [
       "evidence/android-source.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "docs/engineering/evidence/5a65984f-inert.json"
     ],
     "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
     "remaining": "S20 certificate, version and data-preserving in-place upgrade remain unverified"
@@ -839,7 +844,8 @@
       "flutter_app/tool/engineering_preview/ep39/profile.gradle.kts",
       "flutter_app/tool/engineering_preview/ep39_notices.py",
       "flutter_app/tool/engineering_preview/ep39/binaries.gradle.kts",
-      "flutter_app/tool/engineering_preview/ep39_binaries.py"
+      "flutter_app/tool/engineering_preview/ep39_binaries.py",
+      "flutter_app/tool/engineering_preview/ep39_candidate.py"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
@@ -858,7 +864,8 @@
       "5d10ac387911f454b4de6eda05c953ea2a59ada3",
       "053b2566a8dcd73d4c87e6ddf9fcd94fcc79d232",
       "e357e9292755c59c8ec99bd2324042ab1ce836a0",
-      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -885,7 +892,8 @@
       "30 AAR, 18 JAR, 4 metadata records. Online and offline checks passed. New reference pinned.",
       "Attribution collector submitted for CI.",
       "All 42 records mapped. Eight on hold.",
-      "Attribution reproduced, mixed licenses flagged."
+      "Attribution reproduced, mixed licenses flagged.",
+      "Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing."
     ],
     "evidence": [
       "SECURITY.md",
@@ -902,10 +910,15 @@
       "evidence/b94a48ad-osv.json",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848351",
       "evidence/5d10ac38-binaries.json",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50847842046"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50847842046",
+      "docs/engineering/evidence/ep39-storage-refs.json",
+      "docs/engineering/evidence/protobuf-screen.json",
+      "docs/engineering/evidence/comparison39.json",
+      "docs/engineering/evidence/5a65984f-replay-owner.json",
+      "docs/engineering/evidence/5a65984f-research-owner.json"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "SDK, plugin and linked native notices, 42 archives without detected embedded notice, build tool and nested action review, private release path binding. Keep unqualified profiles isolated."
+    "remaining": "Verify isolated Tink graph and exact embedded protobuf version. Resolve eight holds, 34 conditional cases, linked notices, nested tooling and protected private path before any promotion."
   },
   {
     "id": "P06-28",
@@ -953,7 +966,9 @@
       "flutter_app/lib/engineering_preview/preview34_spot_ticker_wire.dart",
       "flutter_app/lib/engineering_preview/preview34_spot_depth.dart",
       "flutter_app/test/preview34_spot_depth_test.dart",
-      "flutter_app/test/fixtures/spot_depth_btcusdt.json"
+      "flutter_app/test/fixtures/spot_depth_btcusdt.json",
+      "scripts/ep39_observe_binance.py",
+      "scripts/test_ep39_observe_binance.py"
     ],
     "commits": [
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
@@ -961,7 +976,8 @@
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
       "e357e9292755c59c8ec99bd2324042ab1ce836a0",
-      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4"
     ],
     "required": [
       "Verified stream reconnect, real archive replay and both UI locales"
@@ -975,16 +991,21 @@
       "Two public snapshots with test transport, chart entry, duplicate and conflict handling, stale context, reconnection, ar/en width 320.",
       "Initial two-provider observation did not qualify.",
       "CI Binance partial snapshots 19+19. Hyperliquid failed continuity.",
-      "Two test failures on disconnect, correction pending."
+      "Two test failures on disconnect, correction pending.",
+      "Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availability spans 20138 and 20939 ms. Two 20 s targets at nominal 1 Hz with a deliberate disconnect give multiple sequence boundaries and a fresh bootstrap. Last read may cross the target. No Samsung or endurance result."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105471",
       "evidence/b94a48ad-depth-ar.png",
       "evidence/b94a48ad-depth-en.png",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "docs/engineering/evidence/diffdepth.json",
+      "docs/engineering/evidence/5a65984f-public-depth.json",
+      "docs/engineering/evidence/5a65984f-depth-ar.png",
+      "docs/engineering/evidence/5a65984f-depth-en.png"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
-    "remaining": "Live transport qualification and sustained public reconnect. No Replay overlay or Hyperliquid claim."
+    "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills."
   }
 ]

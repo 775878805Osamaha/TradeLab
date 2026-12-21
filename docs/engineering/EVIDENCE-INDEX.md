@@ -164,3 +164,18 @@ b94a48ad artifact SHA256
 ## 602932ee · owner binding and disclosure
 
 [Fixture](evidence/602932ee-fixture.json) · [Profile](evidence/602932ee-tools.json) · [Probe](evidence/602932ee-public-depth.json). 17465639530 SHA256 ddc9aed80a7b937f2170c75b15049644e49978e8215de474b22139166fa1ae6a. [Notice bundle](evidence/THIRD-PARTY-NOTICES.zip) 148 entries SHA256 87063c0ee55d110f59416b38b9033716bf7e36790834e48b4c28697bfac48502.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+- [ep39-storage-refs.json](evidence/ep39-storage-refs.json)
+- [protobuf-screen.json](evidence/protobuf-screen.json)
+- [comparison39.json](evidence/comparison39.json)
+- [5a65984f-replay-owner.json](evidence/5a65984f-replay-owner.json)
+- [5a65984f-research-owner.json](evidence/5a65984f-research-owner.json)
+- [diffdepth.json](evidence/diffdepth.json)
+- [5a65984f-public-depth.json](evidence/5a65984f-public-depth.json)
+- [5a65984f-depth-ar.png](evidence/5a65984f-depth-ar.png)
+- [5a65984f-depth-en.png](evidence/5a65984f-depth-en.png)
+- [5a65984f-inert.json](evidence/5a65984f-inert.json)
+
+Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b78815f55c9f6be0a77bcabf08304ffee0ed64c10. DOM captures from 17467140803.

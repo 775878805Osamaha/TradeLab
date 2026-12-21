@@ -2,6 +2,10 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-21
 
-P06-27 · previous documentation and product 602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22. Last entire green checkpoint e357e929. Assistant and Android jobs passed, two disconnect widget tests failed. Current correction drains the asynchronous close before the first render and verifies both ladder and timestamp are absent. Check all current PR and push runs and both owner JSON receipts. Review [distribution](evidence/EP39-DISTRIBUTION.md), [private gate](evidence/EP39-PRIVATE-GATE.md) and [Samsung](evidence/EP39-SAMSUNG.md). No build authorization.
+P06-27 and P06-29 · last verified source, tests and preceding documentation 5a65984f5fe2c4b9c0eef6de78be519570444dd4. This checkpoint adds a resolution experiment and bounded diagnostic. Resolve this document's current revision through Git history. No release source selected.
+
+First inspect the current Android native workflow, compare both quarantined-tink-experiment receipts and reject any difference outside the three pins. Do not promote a storage library from resolution alone. Establish EP38 encrypted storage readability and rollback on disposable data. Verify the exact shaded revision, update its notice and SBOM entry only after confirmation. See [distribution](evidence/EP39-DISTRIBUTION.md), [private path](evidence/EP39-PRIVATE-GATE.md) and [device checklist](evidence/EP39-SAMSUNG.md).
+
+Binance diff-depth passed two local windows. Hyperliquid remains insufficient. Next test the mobile feed during interruptions and preserve Replay isolation. Last corrections covered disconnect rendering and same-close agent invalidation.
 
 Read [results](TEST-RESULTS.md), [evidence](EVIDENCE-INDEX.md) and [release gate](RELEASE-READINESS.md). Keep AHV10 BLOCKED_SOURCE_MISSING, cTrader accounts only, no holdout, deployment, paid inference or live trading. No APK without separate approval.

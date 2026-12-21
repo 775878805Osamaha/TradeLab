@@ -76,3 +76,7 @@ Eight attribution holds in the register. No blanket redistribution claim. Keep t
 ## 602932ee · owner binding and disclosure
 
 Eight held records. Embedded Protobuf version and license obligations remain under review. Do not sign or ship. Technical and device gates remain separate.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+Do not ship the unresolved shaded runtime. A replacement must retain existing data, pass notice review and match every expected dependency. Eight distribution holds persist.

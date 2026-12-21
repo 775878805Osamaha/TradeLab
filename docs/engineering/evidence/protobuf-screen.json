@@ -1,0 +1,26 @@
+{
+  "utc": "2026-12-21T18:14:29.864374+00:00",
+  "scope": "Candidate versions ONLY. No exact attribution to the relocated Tink binary.",
+  "rows": [
+    {
+      "package": {
+        "ecosystem": "Maven",
+        "name": "com.google.protobuf:protobuf-javalite"
+      },
+      "version": "3.19.6",
+      "ids": [
+        "GHSA-735f-pc8j-v9w8"
+      ]
+    },
+    {
+      "package": {
+        "ecosystem": "Maven",
+        "name": "com.google.protobuf:protobuf-javalite"
+      },
+      "version": "3.21.9",
+      "ids": [
+        "GHSA-735f-pc8j-v9w8"
+      ]
+    }
+  ]
+}

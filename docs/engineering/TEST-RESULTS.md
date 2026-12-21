@@ -382,3 +382,21 @@ e357e929 green 5 runs and 14 jobs, 13 conditional steps excluded. Verified 13 ch
 ## 602932ee · owner binding and disclosure
 
 602932ee [Flutter job](https://github.com/775878805Osamaha/TradeLab/actions/runs/50865627619/job/156998789177) 3 depth tests passed, 2 failed at first frame after async close. Not qualified. [Phase 06](https://github.com/775878805Osamaha/TradeLab/actions/runs/50865614669) 8 chart research tests passed. [Profile](https://github.com/775878805Osamaha/TradeLab/actions/runs/50865627544) 13 checksums passed. [Rehearsal](https://github.com/775878805Osamaha/TradeLab/actions/runs/50865614754) inert fixture round trip and 5 negative cases passed. 18 local unit tests passed on the correction.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+5a65984f · 8 workflows concluded successfully. Skipped steps and skipped tests do not count as passes.
+
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50866783381) success
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50866783330) success
+- [EP39 private delivery rehearsal (inert only)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50866783386) success
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50866795437) success
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50866795617) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50866795641) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50866795771) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50866795658) success
+
+Direct storage references · 19 AndroidX field and method descriptors present in both inspected JARs. No runtime compatibility claim.
+
+
+13/13 inventory digests verified. The attribution report matched the prior run byte for byte. Owner archives contained 961 research and 927 Replay members. Local spot_feed suite 16 passed, 1 skipped. Two additional bootstrap cases passed. Local public diff-depth ignored four stale events per connection. Hosted partial snapshots 20+20 Binance, only two Hyperliquid observations, unqualified. No APK. Candidate resolution awaits the new run.

@@ -185,3 +185,7 @@ Product routes retain b94a48ad scope. The Android profile now has external file 
 ## 602932ee · owner binding and disclosure
 
 13/15 confirmed same-time input correction and gap handling. 29 cumulative mode and receipt UTC pending corrected disconnect tests. No Hyperliquid UI claim.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+DOM · [Arabic](evidence/5a65984f-depth-ar.png) and [English](evidence/5a65984f-depth-en.png) Flutter renders show cumulative quantities and UTC receipt. Linux fixtures only. Python incremental BTCUSDT observation and Node partial snapshots are separate from the mobile view. No fabricated depth, trade tape or historical overlay.

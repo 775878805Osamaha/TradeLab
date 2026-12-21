@@ -114,3 +114,11 @@ PRE-BUILD BLOCKED · Resolve eight component holds, linked native and SDK terms,
 ## 602932ee · owner binding and disclosure
 
 PRE-BUILD BLOCKED · eight attribution holds, final packaging and recipient confirmation. [Private gate](evidence/EP39-PRIVATE-GATE.md). POST-BUILD · all 15 steps pending. FEATURE COMPLETION · no build dependency on isolated cTrader activation, AHV10 or additional provider support.
+
+## P06-27 and P06-29 · isolated candidate and public depth
+
+**PRE-BUILD BLOCKERS** · HOLD. Resolve shaded dependency provenance and advisory status, license exceptions and notice retention, SDK selection and nested tool verification. Bind an exact approved revision and confirm the protected recipient and authorized recovery. No activation or APK approval.
+
+**POST-BUILD ACCEPTANCE** · All [15 Samsung checks](evidence/EP39-SAMSUNG.md) pending, including APK and EP38 upgrade verification.
+
+**FEATURE COMPLETION** · Mobile streaming, Hyperliquid, chart, assistant and wider system integration remain separate. Keep read-only cTrader and unavailable AHV10 isolated.
