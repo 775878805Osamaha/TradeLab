@@ -59,3 +59,8 @@ Pre-build · review native, Gradle and optional component exposure, confirm EP39
 ## Phase 06 · 2026-12-21
 
 Block only on target source, payload and update integrity. Advanced depth, research-only engines, AHV10, paid inference and cTrader authorization can stay unavailable for a private preview. Actual installed signer and data upgrade checks follow approval.
+
+
+## Phase 06 · 2026-12-21
+
+Profile graph is a temporary generated host using the app pubspec and research host transformation. It does not apply owner signing inputs or compile the app. Verify final integrated variant and signatory separately.

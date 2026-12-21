@@ -252,6 +252,15 @@ class Preview34QuantModelProviderScreen extends StatefulWidget {
 class _Preview34QuantModelProviderScreenState
     extends State<Preview34QuantModelProviderScreen> {
   static const _historyLimit = 12;
+  static const _deadline = Duration(seconds: 8);
+  static const _catalogLifetime = Duration(minutes: 2);
+  DateTime? _checkedAt;
+  bool get _recent {
+    final stamp = _checkedAt;
+    if (stamp == null) return false;
+    final age = DateTime.now().toUtc().difference(stamp);
+    return !age.isNegative && age <= _catalogLifetime;
+  }
   final _history = <QuantOllamaProbeResult>[];
   String? _modelForInspection;
   bool _checking = false;
@@ -265,7 +274,15 @@ class _Preview34QuantModelProviderScreenState
   bool _draftModelUnverified = false;
 
   Future<void> _changeDraft({required bool save}) async {
-    if (_draftPending) return;
+    if (_draftPending || _checking) return;
+    if (save && !_recent) {
+      setState(() {
+        _modelForInspection = null;
+        _draftModelUnverified = true;
+        _history.clear();
+      });
+      return;
+    }
     final model = _modelForInspection, revision = _draft?.revision;
     if (save &&
         (model == null ||
@@ -289,8 +306,12 @@ class _Preview34QuantModelProviderScreenState
                 'revision': revision,
               }
             : const {},
-      );
+      ).timeout(_deadline);
       if (!mounted) return;
+      if (save && (reply.model != model || reply.role != _draftRole ||
+          reply.plannedTokens != _draftTokens || reply.revision - 1 != revision)) {
+        throw const FormatException('Mismatched draft acknowledgement');
+      }
       setState(() {
         _draft = reply;
         _draftRole = reply.role ?? QuantProviderDraft.roles.first;
@@ -338,7 +359,7 @@ class _Preview34QuantModelProviderScreenState
             key: const ValueKey('quant-provider-draft-read'),
             label: l('اقرأ الخطة المحفوظة', 'Load saved plan'),
             showLabel: true,
-            onPressed: _draftPending ? null : () => _changeDraft(save: false),
+            onPressed: _draftPending || _checking ? null : () => _changeDraft(save: false),
           ),
           if (_draftModelUnverified)
             Text(
@@ -406,7 +427,7 @@ class _Preview34QuantModelProviderScreenState
                   'Save plan without activation',
                 ),
                 showLabel: true,
-                onPressed: _draftPending
+                onPressed: _draftPending || _checking
                     ? null
                     : () => _changeDraft(save: true),
               ),
@@ -426,7 +447,7 @@ class _Preview34QuantModelProviderScreenState
     });
     try {
       final outcome =
-          await (widget.checkWorker ?? QuantProviderWorkerPolicy.check)();
+          await (widget.checkWorker ?? QuantProviderWorkerPolicy.check)().timeout(_deadline);
       if (mounted) setState(() => _workerPolicy = outcome);
     } on Object {
       if (mounted) setState(() => _workerFailed = true);
@@ -436,13 +457,23 @@ class _Preview34QuantModelProviderScreenState
   }
 
   Future<void> _check() async {
-    if (_checking) return;
+    if (_checking || _draftPending) return;
     setState(() => _checking = true);
     try {
-      final result =
-          await (widget.checkLocal ?? const QuantOllamaProbe().check)();
+      final watch = Stopwatch()..start();
+      QuantOllamaProbeResult result;
+      try {
+        result = await (widget.checkLocal ?? const QuantOllamaProbe().check)().timeout(_deadline);
+      } on TimeoutException {
+        result = QuantOllamaProbeResult(QuantOllamaProbeStatus.timeout,
+            watch.elapsed, DateTime.now().toUtc());
+      } on Object {
+        result = QuantOllamaProbeResult(QuantOllamaProbeStatus.unavailable,
+            watch.elapsed, DateTime.now().toUtc());
+      }
       if (!mounted) return;
       setState(() {
+        _checkedAt = result.status == QuantOllamaProbeStatus.available ? DateTime.now().toUtc() : null;
         _history.insert(0, result);
         if (_history.length > _historyLimit) _history.removeLast();
         if (!result.models.contains(_modelForInspection)) {
@@ -557,7 +588,7 @@ class _Preview34QuantModelProviderScreenState
                               ? label('جارٍ الفحص', 'Checking')
                               : label('افحص قائمة النماذج', 'Check model list'),
                           showLabel: true,
-                          onPressed: _checking || !localProbeReady
+                          onPressed: _checking || _draftPending || !localProbeReady
                               ? null
                               : _check,
                         ),

@@ -38,6 +38,10 @@ ctrader_spec = importlib.util.spec_from_file_location("ctrader_layout",
         repo / "flutter_app/tool/engineering_preview/preview_ctrader_android.py")
 ctrader = importlib.util.module_from_spec(ctrader_spec)
 ctrader_spec.loader.exec_module(ctrader)
+check = importlib.util.spec_from_file_location("payload_inventory",
+        repo / "flutter_app/tool/engineering_preview/ep39_payload.py")
+payload_inventory = importlib.util.module_from_spec(check)
+check.loader.exec_module(payload_inventory)
 
 upstream = prefix / "lib" / SQLITE_LIBRARY
 assert hashlib.sha256(upstream.read_bytes()).hexdigest() == SQLITE_LIBRARY_UPSTREAM_SHA
@@ -71,7 +75,9 @@ for mode in (False, True):
             '    buildTypes { signingConfig = signingConfigs.getByName("debug") }\n}\n', encoding="utf8")
         prepare.host(folder, full_replay=True, research=mode)
         prepare.binary(prefix, out / "native", host, repo, full_replay=True, research=mode)
+        inventory = payload_inventory.inventory(main / "assets/tl_runtime.zip")
         receipt = audit(host, research=mode)
+        receipt.update(inventory)
         name = "research" if mode else "replay"
         if not mode:
             assert not (main / "jniLibs/arm64-v8a" / SQLITE_LIBRARY).exists()

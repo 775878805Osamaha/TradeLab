@@ -1,0 +1,25 @@
+2026-12-21T13:36:28.0359327Z 🎉 6 tests passed, 2 skipped.
+2026-12-21T13:37:44.9296171Z 🎉 56 tests passed, 6 skipped.
+2026-12-21T13:38:03.1585397Z ✅ flutter_app/test/preview34_chart_journey_test.dart: pending Pine seek retires safely on interval
+2026-12-21T13:38:03.4335204Z ✅ flutter_app/test/preview34_chart_journey_test.dart: pending Pine seek retires safely on symbol
+2026-12-21T13:38:03.6519123Z ✅ flutter_app/test/preview34_chart_journey_test.dart: pending Pine seek retires safely on cancel
+2026-12-21T13:38:03.8353751Z ✅ flutter_app/test/preview34_chart_journey_test.dart: pending Pine seek retires safely on wrong-close
+2026-12-21T13:38:14.3752677Z ✅ flutter_app/test/preview34_replay_scrub_test.dart: scrub limits visible candles before release and retires on symbol change (ar)
+2026-12-21T13:38:14.7396292Z ✅ flutter_app/test/preview34_replay_scrub_test.dart: scrub limits visible candles before release and retires on symbol change (en)
+2026-12-21T13:39:44.7489931Z ✅ flutter_app/test/pine_drawing_batch_visibility_test.dart: bulk visibility of revealed drawing selection ar=false
+2026-12-21T13:39:46.0243325Z ✅ flutter_app/test/pine_drawing_batch_visibility_test.dart: bulk visibility of revealed drawing selection ar=true
+2026-12-21T13:40:17.7678361Z ✅ flutter_app/test/preview34_deep_replay_test.dart: same driver rewind drains once and admits only the latest close
+2026-12-21T13:41:33.1809745Z 🎉 548 tests passed, 9 skipped.
+2026-12-21T13:45:59.2314610Z 🎉 311 tests passed, 6 skipped.
+2026-12-21T13:46:23.6405887Z 🎉 11 tests passed, 1 skipped.
+2026-12-21T13:35:01.5484384Z Version: 20261207.648
+2026-12-21T13:35:01.5495879Z Image: ubuntu-26.04
+2026-12-21T13:35:01.5496226Z Version: 20261214.36.1
+2026-12-21T13:35:03.7753994Z Successfully set up CPython (3.12.16)
+2026-12-21T13:38:05.3126242Z Ran 2122 tests in 172.282s
+2026-12-21T13:38:05.3126389Z OK (skipped=50)
+2026-12-21T13:38:20.9599526Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 65948, "p50_indexed_ipc_ms": 1.01, "p95_indexed_ipc_ms": 1.277, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 169.923, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 1.38, "max_indexed_ipc_ms": 2.756}
+2026-12-21T13:38:22.6833089Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T13:38:30.3166264Z Ran 27 tests in 24.609s
+2026-12-21T13:38:35.4526610Z Ran 64 tests in 4.772s
+2026-12-21T13:38:36.1787673Z Ran 5 tests in 0.032s

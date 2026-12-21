@@ -79,3 +79,8 @@ Drain replaced selections before worker reuse. Clear invalid restored targets, c
 ## Phase 06 · 2026-12-21
 
 Replay cross-market UTC fence, late frame identity, seek cancellation, presentation dialog retirement and future drawing test. AHV10 ledger corrected from unrelated paper upgrade entries.
+
+
+## Phase 06 · 2026-12-21
+
+db553177 · preserve closed market time and reject stale replies. Next · existing saved agent receipt route from assistant, deadline and stale catalog protection, dependency-only profile report and runtime inspection.

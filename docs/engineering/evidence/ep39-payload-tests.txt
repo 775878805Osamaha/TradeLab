@@ -1,0 +1,10 @@
+test_crc (test_ep39_payload.PayloadTests.test_crc) ... ok
+test_excluded (test_ep39_payload.PayloadTests.test_excluded) ... ok
+test_machine_and_inventory (test_ep39_payload.PayloadTests.test_machine_and_inventory) ... ok
+test_path_and_duplicates (test_ep39_payload.PayloadTests.test_path_and_duplicates) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.006s
+
+OK
+['arm64-native', 'profile-graph']

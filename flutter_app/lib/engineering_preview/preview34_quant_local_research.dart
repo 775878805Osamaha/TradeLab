@@ -602,7 +602,8 @@ final class _SavedResearch {
         !RegExp(r'^[0-9a-f]{64}$').hasMatch(intent) ||
         scope is! Map<String, dynamic> ||
         scope['provider'] != 'binance' ||
-        scope['venue'] != 'spot')
+        scope['venue'] != 'spot' ||
+        !const ['synthetic_test', 'host_attributed_archive'].contains(raw['data_classification']))
       return null;
     try {
       return _SavedResearch(
@@ -624,4 +625,56 @@ final class _SavedResearch {
       return null;
     }
   }
+}
+
+/// Same saved-job decoder and full agent review as the Quant Desk. No start,
+/// model call, approval or resume operation is sent from the assistant.
+Future<Preview34QuantAgentRun?> chartAgentReview({
+  required String symbol,
+  required String interval,
+  required int closeMs,
+  required Iterable<PineWorkspaceScript> scripts,
+  required bool Function() current,
+  Future<List<dynamic>> Function()? readIndex,
+}) async {
+  if (!current() || !const ['BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'].contains(symbol)) {
+    return null;
+  }
+  final revisions = {
+    for (final s in scripts)
+      if (s.kind == PineLaneKind.strategy && s.inputs.isEmpty)
+        sha256.convert(utf8.encode(s.source)).toString(): s,
+  };
+  if (revisions.isEmpty) return null;
+  Future<List<dynamic>> index() async {
+    final client = await PreviewQuantResearchTransport.launch();
+    try {
+      if (!current()) return const [];
+      final jobs = (await client.request('list'))['jobs'];
+      if (jobs is! List) throw const FormatException('Invalid research index');
+      return jobs;
+    } finally {
+      await client.close();
+    }
+  }
+
+  final rows = await (readIndex ?? index)().timeout(const Duration(seconds: 12));
+  if (!current() || rows.length > 32) return null;
+  _SavedResearch? best;
+  for (final row in rows) {
+    final saved = _SavedResearch.decode(row, revisions);
+    if (saved == null || saved.state != 'complete') continue;
+    final archive = saved.archive;
+    final bars = archive.end.difference(archive.start).inMilliseconds ~/ archive.frame;
+    if ('BINANCE:${archive.symbol}' != symbol || archive.interval != interval ||
+        archive.end.millisecondsSinceEpoch > closeMs || bars < 400 || bars > 2400 ||
+        (best != null && !archive.end.isAfter(best.archive.end))) continue;
+    best = saved;
+  }
+  if (best == null) return null;
+  final a = best.archive;
+  return Preview34QuantAgentRun(
+    script: best.script, archiveHash: a.hash, symbol: a.symbol, interval: interval,
+    window: (start: a.start, end: a.end), current: current, savedIntent: best.intent,
+  );
 }

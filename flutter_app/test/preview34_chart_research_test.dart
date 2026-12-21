@@ -136,6 +136,7 @@ void main() {
         child: ChartResearch(
         symbol: 'BINANCE:$code', interval: '${minutes}m', source: 'Fixture',
         step: step, replay: replay, studies: const [],
+        readAgents: (_) async => const Scaffold(body: Text('Saved agent evidence')),
         readRuns: () async { reads++; await pending.future; return const []; },
         bars: [
           for (var i = 0; i < count; i++)
@@ -148,6 +149,11 @@ void main() {
 
     await open();
     expect(find.text('BTC saved'), findsOneWidget);
+    await tester.tap(keyed('research-agents'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved agent evidence'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'private draft');
     await open(code: 'ETHUSDT');
     expect(find.text('ETH saved'), findsOneWidget);
@@ -162,6 +168,7 @@ void main() {
     pending.complete();
     await tester.pumpAndSettle();
     expect(keyed('research-runs'), findsNothing);
+    expect(keyed('research-agents'), findsNothing);
     expect(keyed('answer-0'), findsNothing);
     await tester.tap(keyed('ask-Trend'));
     await tester.pumpAndSettle();

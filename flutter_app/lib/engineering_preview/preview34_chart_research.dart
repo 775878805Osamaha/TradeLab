@@ -18,7 +18,7 @@ import 'preview34_research_series.dart';
 class ChartResearch extends StatelessWidget {
   const ChartResearch({super.key, required this.symbol, required this.interval,
     required this.source, required this.step, required this.bars,
-    required this.studies, required this.replay, this.readPortfolio, this.readRuns});
+    required this.studies, required this.replay, this.readPortfolio, this.readRuns, this.readAgents});
   final Future<(PaperPortfolioSnapshot, bool)> Function()? readPortfolio;
   final Future<List<QuantNativeSavedRun>> Function()? readRuns;
   final String symbol, interval, source;
@@ -155,6 +155,29 @@ class _ResearchState extends State<_ResearchSession> {
 
   bool _reading = false;
 
+  Future<void> _agents() async {
+    final read = snapshot.readAgents;
+    if (read == null || snapshot.replay || _reading || busy) return;
+    bool current() => mounted && !snapshot.replay;
+    setState(() => _reading = true);
+    try {
+      final report = await read(current).timeout(const Duration(seconds: 15));
+      if (!current()) return;
+      if (report == null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t(
+          'لا يوجد تقرير مكتمل يطابق الرمز والفريم ونسخة الاستراتيجية.',
+          'No completed report matches this market, interval and script revision.'))));
+        return;
+      }
+      await Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => report));
+    } on Object {
+      if (current()) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
+        Text(t('تعذر التحقق من تقرير الوكلاء.', 'Agent report unavailable.'))));
+    } finally {
+      if (mounted) setState(() => _reading = false);
+    }
+  }
+
   Future<void> _askGaps(String question) async {
     if (snapshot.replay || busy || _reading) return;
     setState(() => _reading = true);
@@ -236,7 +259,7 @@ class _ResearchState extends State<_ResearchSession> {
     setState(() => _reading = true);
     try {
       if (portfolio) {
-        final (book, halted) = await snapshot.readPortfolio!();
+        final (book, halted) = await snapshot.readPortfolio!().timeout(const Duration(seconds: 12));
         if (!mounted) return;
         String amount(double? value) => value?.toStringAsFixed(2) ?? '—';
         await showPreviewPanel<void>(context,t('مخاطر المحفظة الافتراضية','Paper portfolio risk'),
@@ -266,7 +289,7 @@ class _ResearchState extends State<_ResearchSession> {
                   trailing:Text(amount(pos.unrealized))),
             ])),fitContent:true);
       } else {
-        final reports = await snapshot.readRuns!();
+        final reports = await snapshot.readRuns!().timeout(const Duration(seconds: 12));
         if (!mounted) return;
         await Navigator.of(context).push<void>(MaterialPageRoute(
           builder: (_) => Preview34QuantSavedRuns(runs:reports,current:()=> mounted && !snapshot.replay)));
@@ -291,6 +314,11 @@ class _ResearchState extends State<_ResearchSession> {
       title: Text(t('مساعد الشارت', 'Chart assistant')),
       actions: [
         if (!snapshot.replay) const ExecutionAuditButton(),
+        if (!snapshot.replay && snapshot.readAgents != null)
+          IconButton(key: const Key('research-agents'),
+            tooltip: t('مراجعة مناظرة الوكلاء المحفوظة', 'Review saved agent debate'),
+            onPressed: _reading || busy ? null : _agents,
+            icon: const Icon(Icons.groups_outlined)),
         if (!snapshot.replay && snapshot.readPortfolio != null)
           IconButton(key:const Key('research-portfolio'), tooltip:t('مخاطر المحفظة','Portfolio risk'),
             onPressed:_reading ? null : ()=>_readEvidence(portfolio:true),
@@ -352,6 +380,11 @@ class _ResearchState extends State<_ResearchSession> {
       if (!snapshot.replay && snapshot.readPortfolio != null &&
           RegExp('portfolio|المحفظة',caseSensitive:false).hasMatch(q)) {
         _readEvidence(portfolio:true);
+        return;
+      }
+      if (!snapshot.replay && snapshot.readAgents != null &&
+          RegExp('agent debate|risk veto|الوكلاء|مناظرة|فيتو',caseSensitive:false).hasMatch(q)) {
+        _agents();
         return;
       }
       if (!snapshot.replay && snapshot.readRuns != null &&

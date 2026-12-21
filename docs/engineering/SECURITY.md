@@ -71,3 +71,8 @@ Pinned 38 direct action uses across verify-phase06, verify-flutter-range and qua
 ## Phase 06 · 2026-12-21
 
 Replay changes introduce no package, authority or remote call. Reject mismatched market and frame timestamps.
+
+
+## Phase 06 · 2026-12-21
+
+Local Python payload guard 4/4 including CRC, excluded packages, duplicates and ARM64 machine. Android payload inspection and profileRuntimeClasspath resolution pending CI. Direct uses in verify-phase05c and verify-android-quant-native pinned to observed revisions. The Flutter action still contains nested cache references. No new model authority.

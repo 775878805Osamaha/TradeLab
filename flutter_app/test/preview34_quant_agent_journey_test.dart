@@ -1,4 +1,9 @@
+import 'dart:async';
 import 'dart:io';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_research.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_agent_run.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -257,12 +262,43 @@ void main() {
         await capture(12);
         await until(saved);
         await capture(35, '06-reopened');
+        final pinned = tester.widget<Preview34QuantAgentRun>(
+            find.byType(Preview34QuantAgentRun));
         expect(by('quant-agent-start'), findsNothing);
         await tap('quant-agent-back');
         // Let the real worker process return and release its progress indicator.
         await until(() => buttonReady('quant-local-refresh-dashboard') &&
             by('quant-agent-scroll').evaluate().isEmpty);
         expect(by('quant-agent-scroll'), findsNothing);
+        final end = pinned.window.end.millisecondsSinceEpoch;
+        final market = 'BINANCE:${pinned.symbol}';
+        Future<Preview34QuantAgentRun?> review(int close, bool Function() current) =>
+            chartAgentReview(symbol: market, interval: pinned.interval,
+                closeMs: close, scripts: [pinned.script], current: current);
+        expect(await review(end - 1, () => true), isNull);
+        // Last 20 rows of test_desk_agent_bridge.provision's 400-row fixture.
+        final bars = [
+          for (int i = 380; i < 400; i++)
+            PineChartCandle(TradeCandle(500.0-i, 502.0-i, 498.0-i, 501.0-i,
+                sourceVolume: 1), end-(400-i)*60000, end-(399-i)*60000),
+        ];
+        final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+        unawaited(nav.push<void>(MaterialPageRoute(builder: (_) => ChartResearch(
+          symbol: market, interval: pinned.interval, step: 60000,
+          bars: bars, source: 'Synthetic Linux fixture', studies: const [],
+          replay: false, readAgents: (active) => review(end, active),
+        ))));
+        await capture(24, '11-assistant');
+        await tap('research-agents');
+        await until(saved, terminalKey: 'quant-agent-error', stage: 'assistant review');
+        expect(tester.widget<Preview34QuantAgentRun>(find.byType(Preview34QuantAgentRun))
+            .savedIntent, pinned.savedIntent);
+        expect(by('quant-agent-start'), findsNothing);
+        await capture(18, '12-assistant-report');
+        await tap('quant-agent-back');
+        await until(() => by('research-agents').evaluate().isNotEmpty);
+        nav.pop();
+        await capture(12);
       } catch (e, stack) {
         fail('$e\n$stack');
       }

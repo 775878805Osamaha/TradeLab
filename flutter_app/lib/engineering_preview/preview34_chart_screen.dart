@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'preview34_chart_research.dart';
+import 'preview34_quant_local_research.dart';
+import 'preview34_quant_research_transport.dart';
 import 'preview34_workspace_deck.dart';
 import 'preview34_quant_paper_desk.dart';
 import '../paper/paper_desk_execution.dart' show deskPaperSymbols;
@@ -2919,6 +2921,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             if (!current()) throw StateError('retired');
             return (book, halted);
           },
+          readAgents: frame != null || scripts == null || bars.isEmpty ||
+              !PreviewQuantResearchTransport.enabled ||
+              !const ['BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'].contains(fixture.symbol)
+              ? null : (active) => chartAgentReview(
+                symbol: fixture.symbol, interval: interval, scripts: scripts,
+                closeMs: bars.last.closeUtcMs, current: () => active() && current()),
           readRuns: frame != null || scripts == null ? null : () async {
             final runs = await QuantNativeReportStore().listForWorkspace(scripts);
             if (!current()) throw StateError('retired');

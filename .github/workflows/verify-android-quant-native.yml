@@ -5,6 +5,7 @@ on:
     paths:
       - 'flutter_app/tool/engineering_preview/**'
       - 'quant_lab/**'
+      - 'flutter_app/pubspec.yaml'
       - '.github/workflows/verify-android-quant-native.yml'
 
 permissions:
@@ -15,10 +16,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
+      - name: Check payload exclusions and corrupt archive handling
+        working-directory: flutter_app/tool/engineering_preview
+        run: python -m unittest -v test_ep39_payload
       - name: Obtain the exact official Android NDK and CPython
         run: |
           set -euo pipefail
@@ -47,10 +51,60 @@ jobs:
             "$gate/android-ndk-r27d" "$gate/prefix" "$gate/evidence" | tee "$gate/compile-and-audit.log"
       - name: Upload static ABI and host-side audit evidence only
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: android-quant-native-evidence-no-apk
           path: |
             ${{ runner.temp }}/tl-quant-native/compile-and-audit.log
             ${{ runner.temp }}/tl-quant-native/evidence/*-abi-evidence.json
           if-no-files-found: error
+
+  profile-graph:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+          cache: false
+      - name: Resolve generated profile dependencies only, without signing or packaging
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/ep39-graph"
+          out="$RUNNER_TEMP/ep39-inventory"
+          mkdir -p "$stage" "$out"
+          cp flutter_app/pubspec.yaml "$out/pubspec.yaml"
+          flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
+          cp flutter_app/pubspec.yaml "$stage/pubspec.yaml"
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          cd "$stage"
+          flutter pub get
+          cp pubspec.lock "$out/"
+          python - <<'PY'
+          from pathlib import Path
+          import prepare
+          prepare.host(Path.cwd(), full_replay=True, research=True)
+          PY
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:dependencies --configuration profileRuntimeClasspath > "$RUNNER_TEMP/profile.log"
+          sed -n '/^profileRuntimeClasspath /,/^A web-based/p' "$RUNNER_TEMP/profile.log" > "$out/profile.txt"
+          test -s "$out/profile.txt"
+          grep -q 'androidx' "$out/profile.txt"
+          if grep -Eq 'FAILED|unresolved|\(n\)' "$out/profile.txt"; then
+            grep -E 'FAILED|unresolved|\(n\)' "$out/profile.txt" | head -30
+            exit 1
+          fi
+          test -z "$(find "$stage" -name '*.apk' -print -quit)"
+          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ep39-android-profile-dependencies
+          path: ${{ runner.temp }}/ep39-inventory/
+          if-no-files-found: error
+          retention-days: 30

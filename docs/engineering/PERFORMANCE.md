@@ -77,3 +77,8 @@ No IPC worker or fixture changes. Compare CI on current HEAD before drawing conc
 ## Phase 06 · 2026-12-21
 
 bf033203 Linux IPC p50 1.797 ms, p95 2.302 ms, p99 2.368 ms, cold 345.048 ms, peak 66156 KiB. Cross-market lookup scans the closed prefix once per switch.
+
+
+## Phase 06 · 2026-12-21
+
+db553177 · Linux Ubuntu 26.04 image 20261214.36.1 Python 3.12.16. 638 anchors, 4170 projections. IPC p50 1.010 ms, p95 1.277 ms, p99 1.380 ms, cold 169.923 ms, worker peak 65948 KiB. No indexed request ≥1s. UI and device performance separate.

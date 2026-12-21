@@ -154,9 +154,48 @@ class _AgentRunState extends State<Preview34QuantAgentRun>
                 widget.symbol)) {
       throw const PreviewQuantResearchError('invalid_reply');
     }
+    if (job['state'] == 'complete') {
+      final session = _map(journey?['session']);
+      final ctx = _map(session?['context']);
+      final opinions = session?['opinions'];
+      final observed = DateTime.tryParse('${ctx?['observed_through']}');
+      if (journey?['state'] != 'complete' || session?['state'] != 'complete' ||
+          ctx?['scope'] != 'local_binance_spot_development_only' ||
+          observed == null || !observed.isUtc || observed.isAfter(widget.window.end) ||
+          !observed.isAfter(widget.window.start) ||
+          opinions is! List || opinions.length != _roles.length) {
+        throw const PreviewQuantResearchError('invalid_reply');
+      }
+      final roles = <String, Map<String, dynamic>>{};
+      var previous = session?['session_sha256'];
+      for (final (i, row) in opinions.indexed) {
+        final item = _map(row);
+        final alias = item?['alias'];
+        final hash = item?['artifact_sha256'];
+        if (item == null || alias is! String || !_roles.contains(alias) ||
+            roles.containsKey(alias) || item['kind'] != 'deterministic_local' ||
+            item['sequence'] != i || item['previous_sha256'] != previous ||
+            item['session_sha256'] != session?['session_sha256'] ||
+            previous is! String || !_digest.hasMatch(previous) ||
+            hash is! String || !_digest.hasMatch(hash) ||
+            !const ['blocked','evaluated'].contains(item['status']) ||
+            const ['qualification','paper_eligible','risk_approval','live_order_authority']
+                .any((key) => item[key] != false)) {
+          throw const PreviewQuantResearchError('invalid_reply');
+        }
+        roles[alias] = item;
+        previous = hash;
+      }
+      if (roles['risk']?['disposition'] != 'veto' ||
+          _map(roles['risk']?['details'])?['execution_veto'] != true ||
+          _map(roles['chief']?['consumed'])?['risk'] != roles['risk']?['artifact_sha256'] ||
+          _map(roles['journal']?['details'])?['decision'] != roles['chief']?['disposition']) {
+        throw const PreviewQuantResearchError('invalid_reply');
+      }
+    }
     setState(() {
       _job = job;
-      if (journey != null) _journey = journey;
+      _journey = journey;
     });
   }
 
@@ -207,8 +246,11 @@ class _AgentRunState extends State<Preview34QuantAgentRun>
       }
     } on Object catch (error) {
       if (_active) {
-        setState(() => _warning =
-            error is PreviewQuantResearchError ? error.code : 'unavailable');
+        setState(() {
+          _warning = error is PreviewQuantResearchError ? error.code : 'unavailable';
+          _journey = null;
+          _job = null;
+        });
         final old = _client;
         _client = null;
         await old?.close();
@@ -342,7 +384,7 @@ class _AgentRunState extends State<Preview34QuantAgentRun>
                           key: const Key('quant-agent-error')),
                     if (canUse)
                       Wrap(spacing: 8, runSpacing: 8, children: [
-                        if (_job == null)
+                        if (_job == null && widget.savedIntent == null)
                           action(
                               'quant-agent-start',
                               l('شغّل البحث', 'Run research'),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -24,6 +25,30 @@ Map<String, dynamic> _workerReply() => {
 };
 
 void main() {
+  testWidgets('probe deadline rejects late models and permits a new check', (tester) async {
+    final delayed = Completer<QuantOllamaProbeResult>();
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(home: Preview34QuantModelProviderScreen(
+      checkLocal: () async {
+        if (++calls == 1) return delayed.future;
+        throw StateError('local unavailable');
+      },
+    )));
+    final check = find.byKey(const ValueKey('quant-ollama-check'));
+    await tester.tap(check);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(find.text('Check timed out'), findsOneWidget);
+    delayed.complete(QuantOllamaProbeResult(QuantOllamaProbeStatus.available,
+        Duration.zero, DateTime.utc(2026), models: const ['late-model']));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('quant-ollama-inspect')), findsNothing);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(find.text('Local Ollama unreachable'), findsOneWidget);
+    expect(calls, 2);
+  });
   test(
     'actual Flutter to CPython worker returns the seven inspection policies',
     () async {

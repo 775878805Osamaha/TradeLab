@@ -36,3 +36,8 @@ A backward drag reduces the visible candle window immediately. Forward preview c
 ## Phase 06 · 2026-12-21
 
 Use a separate widget test file to contain global capture font aliases. Keep fixture generation shared with the chart journey. A passing touch test alone does not qualify screenshot typography.
+
+
+## Phase 06 · 2026-12-21
+
+Reuse the Desk saved-job decoder, source hash, CPython read and debate UI. Assistant may open an existing completed session, never start a job or enable model access. Use generated unsigned host for profile dependency resolution only.

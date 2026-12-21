@@ -64,3 +64,8 @@ P06-01/12 · bilingual scrub functional checks passed. Recheck PNG text before a
 ## Phase 06 · 2026-12-21
 
 P06-12 / P06-01 and P06-06 · pending worker, cancellation, close and drawing restoration checks in CI.
+
+
+## Phase 06 · 2026-12-21
+
+Assistant, provider, native extension and profile dependency checks in progress. No permission changes.
