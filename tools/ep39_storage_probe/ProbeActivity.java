@@ -77,7 +77,7 @@ public final class ProbeActivity extends Activity {
           p.seed();
         }
         DefaultStore.exercise(getApplicationContext(),fresh);
-        com.it_nomads.fluttersecurestorage.AndroidCaller.verify(getApplicationContext(),fresh);
+        lab.guarded.AndroidCaller.verify(getApplicationContext(),fresh);
         boolean pending = new File(dir, "pending.bin").exists();
         boolean committed = new File(dir, "verified.bin").exists();
         Probe.check(fresh ? !pending && !committed : pending != committed);

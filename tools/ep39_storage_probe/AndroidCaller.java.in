@@ -14,7 +14,14 @@ public final class AndroidCaller {
     MethodCall(String op, String value) {
       method = op;
       Map<String,Object> args = new HashMap<>();
-      args.put("options",new HashMap<String,Object>());
+      Map<String,Object> options = new HashMap<>();
+      options.put("keyCipherAlgorithm","RSA_ECB_PKCS1Padding");
+      options.put("storageCipherAlgorithm","AES_CBC_PKCS7Padding");
+      options.put("preferencesKeyPrefix","");
+      options.put("sharedPreferencesName","");
+      options.put("encryptedSharedPreferences","false");
+      options.put("resetOnError","false");
+      args.put("options",options);
       args.put("key","session");
       args.put("value",value);
       arguments = args;
@@ -52,7 +59,7 @@ public final class AndroidCaller {
           });
     }
   }
-  public static void verify(Context context, boolean fresh) {
+  public static void verify(Context context, boolean fresh) throws Exception {
     Masked masked = new Masked(context);
     AndroidCaller caller = new AndroidCaller(masked);
     String expected = "synthetic-session";
@@ -60,13 +67,16 @@ public final class AndroidCaller {
     SharedPreferences keys=context.getSharedPreferences("FlutterSecureKeyStorage",0);
     if (fresh) {
       check(data.getAll().isEmpty());
-      caller.call("write",expected,false);
-      check(data.edit().commit());
+      byte[] sealed = LegacyBridge.seal(context, expected.getBytes("UTF-8"));
+      check(data.edit().putString(caller.secureStorage.addPrefixToKey("session"),
+          android.util.Base64.encodeToString(sealed, 0)).commit());
     }
+    check(expected.equals(caller.call("read",null,false)));
     Map<String,?> saved = data.getAll(), wrapped = keys.getAll();
     check(saved.size()==1 && !saved.containsValue(expected) && !wrapped.isEmpty());
     for (String mode : new String[]{"missing","broken","temporary"}) {
       for (String op : new String[]{"read","readAll","containsKey","write"}) {
+        caller = new AndroidCaller(masked);
         masked.mode = mode;
         caller.call(op,"unexpected",true);
         check(saved.equals(data.getAll()) && wrapped.equals(keys.getAll()));
