@@ -198,3 +198,7 @@ NO-GO. Passing offline coverage only validates stored evidence.
 ## Phase 06 recovery · 2026-12-22 · through 2441ca3f
 
 **NO-GO** · No authorization or candidate package. Android Keystore, migration preservation, final redistribution, source/reviewer/recipient and Samsung checks remain open.
+
+## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
+
+NO-GO · Only synthetic Android app qualification authorized. Tink production migration, notice closure and independent private handoff remain blocked.

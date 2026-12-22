@@ -113,3 +113,7 @@ Verify bridge test actually ran. Keep provider inference disabled.
 ## Phase 06 recovery · 2026-12-22 · through 2441ca3f
 
 P06-27 stays open for app-context tests and guarded storage selection. Independent work on P06-23 delayed responses, P06-29 endurance and restored Replay layouts remains.
+
+## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
+
+Inspect STAGED, RECOVERED and RESTARTED with three distinct PIDs and actual ABI. Keep guarded production caller review separate.

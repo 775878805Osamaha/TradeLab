@@ -197,3 +197,7 @@ Private rehearsal matched 119 baseline coordinates, 42 binary records, 40 condit
 ## Phase 06 recovery · 2026-12-22 · through 2441ca3f
 
 Stored scan and notice cross-check passed. Keep distribution hold until guarded recovery and independent linkage review. No change to signing environment or aliases.
+
+## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
+
+Approved test APK only, no permissions, no artifact upload, ephemeral runner signing, synthetic keys and data. No EP38 or release credentials.

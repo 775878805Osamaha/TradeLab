@@ -153,3 +153,7 @@ Require a positive test count so a disabled transport cannot silently pass.
 ## Phase 06 recovery · 2026-12-22 · through 2441ca3f
 
 Count only executed tests. Preserve separate Linux, ART, app-context and physical device verdicts.
+
+## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
+
+Only synthetic Android app qualification authorized. Tink production migration, notice closure and independent private handoff remain blocked.

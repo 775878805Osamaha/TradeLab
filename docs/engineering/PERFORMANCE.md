@@ -199,3 +199,7 @@ ea3e9555 hosted synthetic IPC 05B/05C: 4170 frames each, 638 anchors, p50 1.375/
 ## Phase 06 recovery · 2026-12-22 · through 2441ca3f
 
 Host-only IPC results above use synthetic frames. No device latency, RAM or endurance measurement.
+
+## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

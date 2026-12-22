@@ -1020,15 +1020,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876041",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876088",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "commit": "c68caf80",
-      "summary": "6 coverage tests passed. 119 coordinates and 42 binary records matched. Android 03a2b6fb ART passed. Keystore NOT RUN.",
-      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
-      "next": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery."
+      "base": "97568d5aaef70bc29b7cb2aeff729f0237bdca64",
+      "summary": "Isolated branch audit/ep39-api33-storage-4554752a at b02a5c0b replaces shell-only testing with ephemeral signing, an independent UID and forced process boundaries.",
+      "tests": "Run 51049751107 pending. Prior ART pass is not a Keystore result.",
+      "next": "Inspect STAGED, RECOVERED and RESTARTED with three distinct PIDs and actual ABI. Keep guarded production caller review separate."
     }
   },
   {

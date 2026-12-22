@@ -181,3 +181,7 @@ Confirmed desktop provider policy test skipped without transport arguments. Adde
 ## Phase 06 recovery · 2026-12-22 · through 2441ca3f
 
 Recovered dc7848cd. Product ea3e9555, evidence check c68caf80, policy workflow 2441ca3f. Supersedes pending statuses for the runs listed in TEST-RESULTS.
+
+## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
+
+Isolated branch audit/ep39-api33-storage-4554752a at b02a5c0b replaces shell-only testing with ephemeral signing, an independent UID and forced process boundaries.

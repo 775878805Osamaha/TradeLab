@@ -254,3 +254,7 @@ Provider policy inspection only. Linux synthetic archive and local CPython. No e
 - P06-26 · c68caf80 · [51043586265](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265) · 5 inert tests passed. No APK, certificate, or real recipient attestation.
 - P06-27 · c68caf80 · [51043586265](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265) · 6 coverage tests passed. 119 coordinates and 42 binary records matched. Android 03a2b6fb ART passed. Keystore NOT RUN.
 - P06-29 · 8aef2619 · [51042876144](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144) · 13 DOM cases passed, including manual retry, inactive mount, 120-frame retention and ar/en reconnect.
+
+## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
+
+Isolated branch audit/ep39-api33-storage-4554752a at b02a5c0b replaces shell-only testing with ephemeral signing, an independent UID and forced process boundaries.

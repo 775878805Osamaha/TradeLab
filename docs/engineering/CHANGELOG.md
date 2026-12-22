@@ -201,3 +201,7 @@ New targeted provider policy workflow.
 ## Phase 06 recovery · 2026-12-22 · through 2441ca3f
 
 Reconciled targeted workflow logs and per-task checkpoints. No runtime changes in this checkpoint.
+
+## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
+
+Launch approved isolated app-context qualification
