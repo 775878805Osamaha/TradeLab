@@ -112,3 +112,7 @@ DEX shell unverified until run 51041799869 inspected. No app-context or Samsung 
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 Missing workspace lock blocked first targeted run. Generated profile locks unchanged.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+Shell lacks AndroidKeyStore. Independent disposable app approval needed. No production key changes.

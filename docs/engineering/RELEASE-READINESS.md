@@ -170,3 +170,7 @@ NO-GO. Inert tests and source credits do not clear storage, linkage, recipient o
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 No change to storage or signing gate.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+NO-GO. EP38 installed data, plugin recovery, app-context Keystore, component linkage, notices and private reviewer/recipient remain open.

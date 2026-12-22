@@ -125,3 +125,7 @@ Require explicit depth test selection on chart and feed changes.
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 Follow existing 05B/C flutter pub get for Linux fixture tests.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+Distinguish Android runtime from app-context key protection and JVM dispatch doubles.

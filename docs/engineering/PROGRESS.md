@@ -153,3 +153,7 @@ Recovered three green workflows, detected missing depth coverage, isolated adb f
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 Separated Flutter workspace tests from generated profile verification.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+Android test reached ART. Linux depth gate passed. Guarded future package inspection.

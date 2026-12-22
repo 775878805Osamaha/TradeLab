@@ -169,3 +169,7 @@ No changes to production storage. Isolated 03a2b6fb sets platform-tools PATH in 
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 EP39 generated profile pins remain mandatory. Widget CI is not package clearance.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+ART Tink round trip with shaded 4.33.6 passed. No Keystore result. Reject ambiguous paths, links and nested APKs before archive CRC.

@@ -211,3 +211,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 [51042011244](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011244)
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+[51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869) · [51042212922](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922)

@@ -807,10 +807,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
       "docs/engineering/evidence/5a65984f-inert.json",
-      "docs/engineering/evidence/P06-27-ANDROID.md"
+      "docs/engineering/evidence/P06-27-ANDROID.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922"
     ],
     "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
-    "remaining": "S20 certificate, version and data-preserving in-place upgrade remain unverified"
+    "remaining": "S20 certificate, version and data-preserving in-place upgrade remain unverified",
+    "checkpoint": {
+      "base": "97db091e1f69882d4680f63983c787849818aead",
+      "summary": "Depth 11/11 including ar/en, expiry, Replay cancellation, pause and inactive mount. No live or phone claim.",
+      "next": "Review delivery workflow and product jobs on b0dc6bce. App-context probe requires separate consent. Do not build EP39."
+    }
   },
   {
     "id": "P06-27",
@@ -971,14 +978,15 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724274",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "dc7848cdcde04863bddd30935118f052f0a39b4f",
-      "summary": "No changes to production storage. Isolated 03a2b6fb sets platform-tools PATH in the validation step and checks device state.",
-      "next": "Inspect ART log, then spot-depth-contract. Keep Tink on hold and EP38 intact. No APK."
+      "base": "97db091e1f69882d4680f63983c787849818aead",
+      "summary": "ART Tink round trip with shaded 4.33.6 passed. No Keystore result. Reject ambiguous paths, links and nested APKs before archive CRC.",
+      "next": "Review delivery workflow and product jobs on b0dc6bce. App-context probe requires separate consent. Do not build EP39."
     }
   },
   {
@@ -1081,14 +1089,15 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011244"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011244",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
     "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
     "checkpoint": {
-      "base": "b0dc6bce04e49b927e72b938f0621206ae95c7ac",
-      "summary": "Spot depth widget checks awaiting corrected dependency setup.",
-      "next": "Review dedicated depth results and isolated Android run 51041799869. No APK."
+      "base": "97db091e1f69882d4680f63983c787849818aead",
+      "summary": "Depth 11/11 including ar/en, expiry, Replay cancellation, pause and inactive mount. No live or phone claim.",
+      "next": "Review delivery workflow and product jobs on b0dc6bce. App-context probe requires separate consent. Do not build EP39."
     }
   }
 ]

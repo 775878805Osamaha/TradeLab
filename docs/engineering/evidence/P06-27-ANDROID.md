@@ -2,9 +2,13 @@
 
 **No product migration or APK.** Read [baseline evidence](P06-27-STORAGE.md) and [distribution notes](EP39-DISTRIBUTION.md). Keep the [isolated source](https://github.com/775878805Osamaha/TradeLab/tree/audit/ep39-api33-storage-4554752a/tools/ep39_storage_probe) separate from product locks and signing.
 
+## Recovered result
+
+[fd2c54ce](https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922) booted, then failed with adb missing in the new shell. [03a2b6fb job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869/job/157591544806) restored platform-tools. The job log reports PASS ART API33 x86_64 Tink 1.9.0 → 1.24.0 → 1.9.0, 4.33.6 and negative cases. JVM dispatcher error/retry pairs 30 passed. AndroidKeyStore NOT RUN because the provider was absent in app_process. No Keystore seed, interrupt or recovery result. No app APK. Keep product migration blocked.
+
 ## Scope
 
-- [Initial DEX job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51008295883) compiled bytecode, then failed to start the emulator due to missing libpulse.so.0. [Runtime dependency correction](https://github.com/775878805Osamaha/TradeLab/actions/runs/51008702418) awaiting final review.
+- [Initial DEX job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51008295883) compiled bytecode, then failed to start the emulator due to missing libpulse.so.0. [Runtime dependency correction](https://github.com/775878805Osamaha/TradeLab/actions/runs/51008702418) failed during emulator startup.
 - Compare synthetic AES-SIV names, AES-GCM values, encrypted keysets, associated data, corruption and wrong wrapping key on API 33 x86_64. Load old and new code separately. Require the shaded runtime value 4.33.6. An absent AndroidKeyStore provider is an unexecuted case.
 - Separate app-only sources target com.tradelab.storageprobe.ep39 without networking, shared UID or production credentials. Compilation only. Guarded copy of the default plugin cipher is distinct from Tink. It checks the synthetic RSA certificate, wrapped key preference and successful retry after a simulated unwrap error. Requires a separate authorized install to exercise the app path. No product plugin or real alias touched.
 - Before selection exercise the full plugin caller, interrupted writes, missing preferences and aliases, transient faults, restart and database/session regressions. Never use a reset as recovery. Any alias loss needs a recoverable error without a new key. Keep ARM64 Samsung acceptance distinct from emulator evidence.

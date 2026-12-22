@@ -1,7 +1,8 @@
 """Local private handoff. No build, signing, upload, publication or credentials in logs."""
 from hashlib import sha256
 from io import BytesIO
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from stat import S_ISLNK
 import json
 from copy import deepcopy
 import re
@@ -52,6 +53,24 @@ def owner_contract():
     return target
 
 
+def verify_members(z):
+    """Validate the outer archive before reading payloads or running CRC checks."""
+    seen = set()
+    for member in z.infolist():
+        raw = member.filename
+        path = PurePosixPath(raw)
+        name = raw.lower()
+        require(raw == member.orig_filename and path.parts and not path.is_absolute()
+                and raw == path.as_posix() + ("/" if member.is_dir() else "")
+                and "\\" not in raw and ":" not in raw and raw.isprintable()
+                and not S_ISLNK(member.external_attr >> 16) and not member.flag_bits & 1
+                and not name.endswith((".apk", ".pine", ".jks", ".keystore", ".p12", ".pem", ".env"))
+                and "holdout" not in name.split("/") and ".." not in path.parts
+                and path not in seen)
+        seen.add(path)
+    require(seen and z.testzip() is None)
+
+
 def verify_apk(path, sdk):
     """Only for the future authorized private workstation after assembly."""
     owner_receipt = owner_contract()
@@ -63,12 +82,7 @@ def verify_apk(path, sdk):
     identity(run("aapt", "dump", "badging"), cert)
     run("zipalign", "-c", "-P", "16", "4")
     with ZipFile(path) as z:
-        require(len(z.namelist()) == len(set(z.namelist())) and z.testzip() is None)
-        for member in z.infolist():
-            name = member.filename.lower()
-            require(not name.endswith((".pine", ".jks", ".keystore", ".p12", ".pem", ".env"))
-                    and "holdout" not in name.split("/") and ".." not in name.split("/")
-                    and not name.startswith("/") and not member.flag_bits & 1)
+        verify_members(z)
         notices = z.read("assets/THIRD-PARTY-NOTICES.zip")
         require(sha(notices) == sha((ep39_native.EVIDENCE/"THIRD-PARTY-NOTICES.zip").read_bytes()))
         expected = owner_receipt["arm64_library_sha256"]

@@ -221,3 +221,7 @@ DOM waits when mounted inactive. New cursor, eviction, duplicate and foreground 
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 Spot depth widget checks awaiting corrected dependency setup.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+Depth 11/11 including ar/en, expiry, Replay cancellation, pause and inactive mount. No live or phone claim.

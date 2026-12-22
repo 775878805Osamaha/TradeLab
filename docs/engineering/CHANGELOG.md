@@ -173,3 +173,7 @@ Added a dedicated Linux Flutter workflow and inactive mount guard.
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 Corrected spot-depth-contract dependency setup.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+New outer member validation and inert tests. Fixed stale Android run status.

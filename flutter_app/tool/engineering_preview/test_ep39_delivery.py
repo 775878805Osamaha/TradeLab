@@ -17,6 +17,26 @@ class Gate(unittest.TestCase):
         with self.assertRaises(ValueError):
             d.identity(badge+'application-debuggable\n',signer)
 
+    def test_outer_member_policy(self):
+        from io import BytesIO
+        from zipfile import ZipFile, ZipInfo
+        def verify(path, mode=0):
+            with ZipFile(BytesIO(), 'w') as archive:
+                info = ZipInfo(path)
+                info.external_attr = mode << 16
+                archive.writestr(info, b'inert')
+                d.verify_members(archive)
+        verify('assets/')
+        verify('assets/tl_runtime.zip')
+        verify('META-INF/CERT.RSA')
+        for path in ('assets/./key', 'assets//key', 'assets/../key', '/assets/key',
+                     'assets/holdout/data', 'assets/key.PEM', 'assets/a.apk',
+                     r'assets\key', 'C:/key', 'assets/line\nbreak', 'assets//'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                verify(path)
+        with self.assertRaises(ValueError):
+            verify('assets/link', 0o120777)
+
     def test_owner_receipt_is_separate(self):
         receipt = d.owner_contract()
         self.assertEqual(receipt["runtime_members"], 961)

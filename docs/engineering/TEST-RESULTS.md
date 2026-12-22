@@ -472,3 +472,7 @@ dc7848cd 05B/05C Flutter main selections 43 and 65 passed respectively with one 
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 51042011244 exit 1 during pub get. Zero depth tests executed.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+51041799869 ART API 33 x86_64 round trip and negatives passed, 30 JVM dispatch pairs passed, Keystore NOT RUN. 51042212922 11/11 depth cases passed. Local python3 -m unittest test_ep39_delivery.Gate.test_outer_member_policy test_ep39_delivery.Gate.test_identity exit 0, two tests.

@@ -85,3 +85,7 @@ Confirm ART independently of provider availability. Check dedicated depth job.
 ## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
 
 Inspect depth execution after dependency setup.
+
+## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
+
+Continue disconnected market lifecycle work. Review isolated app consent before any APK.
