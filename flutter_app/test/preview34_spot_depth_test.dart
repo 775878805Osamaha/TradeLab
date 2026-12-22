@@ -33,6 +33,44 @@ String frame(Map data, {String symbol = 'btcusdt'}) =>
     jsonEncode({'stream': '$symbol@depth20', 'data': data});
 
 void main() {
+  test('displayed imbalance uses symmetric depth, exact rounding and no padding', () {
+    DepthLevel level(int n) => (price: BigInt.one, size: BigInt.from(n) * BigInt.from(10).pow(23));
+    DepthFrame sample(int a, int b) => (sequence: 1, received: 0,
+        bids: [level(a), level(b)], asks: [level(b), level(a)]);
+    expect(ObservedSpotDepth.imbalance(sample(2, 1), 1), 3333);
+    expect(ObservedSpotDepth.imbalance(sample(1, 2), 1), -3333);
+    expect(ObservedSpotDepth.imbalance(sample(7, 1), 2), 0);
+    expect(ObservedSpotDepth.imbalance(sample(7, 1), 5), isNull);
+    expect(() => ObservedSpotDepth.imbalance(sample(7, 1), 0), throwsRangeError);
+  });
+
+  testWidgets('depth selector recomputes the latest frame and disconnect clears it', (tester) async {
+    final socket = _Socket();
+    await tester.pumpWidget(MaterialApp(home: Preview34SpotDepth(
+        symbol: btc, current: () => true, open: (_, lease) async => socket)));
+    await tester.pump();
+    socket.stream.add(frame({'lastUpdateId': 11, 'bids': [['99','3']], 'asks': [['101','1']]}));
+    await tester.idle();
+    await tester.pump();
+    const key = Key('depth-imbalance');
+    expect(tester.widget<Text>(find.byKey(key)).data, '—');
+    await tester.tap(find.byKey(const Key('depth-imbalance-levels')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PopupMenuItem<int>).first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(find.byKey(key)).data, '+50.00%');
+    socket.stream.add(frame({'lastUpdateId': 12, 'bids': [['99','1']], 'asks': [['101','3']]}));
+    await tester.idle();
+    await tester.pump();
+    expect(tester.widget<Text>(find.byKey(key)).data, '-50.00%');
+    unawaited(socket.close());
+    await tester.idle();
+    await tester.pump();
+    expect(find.byKey(key), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('symbol replacement revokes the pending book and clears the heatmap', (tester) async {
     const eth = TradeSymbol('ETHUSDT', 'ETHUSDT', InstrumentKind.crypto,
         TradeSource.binance, spotCatalogAdmitted: true);

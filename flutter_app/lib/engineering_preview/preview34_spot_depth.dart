@@ -56,6 +56,21 @@ class ObservedSpotDepth {
     return [for (final level in levels) running += level.size];
   }
 
+  // Signed displayed quantity imbalance in hundredths of a percent.
+  // Both sides must cover the requested number of levels.
+  static int? imbalance(DepthFrame frame, int levels) {
+    if (levels < 1 || levels > 20) throw RangeError.range(levels, 1, 20);
+    if (frame.bids.length < levels || frame.asks.length < levels) return null;
+    BigInt sum(List<DepthLevel> rows) =>
+        rows.take(levels).fold(BigInt.zero, (v, row) => v + row.size);
+    final bids = sum(frame.bids), asks = sum(frame.asks);
+    final total = bids + asks;
+    if (total == BigInt.zero) return null;
+    final diff = bids - asks;
+    final rounded = (diff.abs() * BigInt.from(10000) + (total >> 1)) ~/ total;
+    return diff.sign.toInt() * rounded.toInt();
+  }
+
   void disconnect() => _frames.clear();
 
   bool accept(Object? message, int now) {
@@ -122,6 +137,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
   final scroll = ScrollController();
   int attempts = 0;
   bool manualOnly = false;
+  int imbalanceLevels = 5;
   bool paused = false, failed = false, cumulative = false;
   DateTime? availableUtc;
   bool get active => mounted && !paused && widget.symbol.admittedPublicSpotFeed && widget.current() && widget.symbol.code == book.symbol;
@@ -289,6 +305,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
     BigInt total(List<DepthLevel> side) => side.fold(BigInt.zero, (sum, level) => sum + level.size);
     final buy = total(frame.bids), sell = total(frame.asks);
     final spread = decimal(frame.asks.first.price - frame.bids.first.price);
+    final imbalance = ObservedSpotDepth.imbalance(frame, imbalanceLevels);
     final rows = [...frame.asks.reversed, ...frame.bids];
     final totals = cumulative ? [...ObservedSpotDepth.cumulative(frame.asks).reversed,
         ...ObservedSpotDepth.cumulative(frame.bids)] : null;
@@ -313,6 +330,26 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
             Text('${t("استلام","Received")} ${availableUtc!.toIso8601String().substring(11,19)} UTC',
               key: const Key('depth-received'), style: Theme.of(context).textTheme.labelSmall),
         ])),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+        Expanded(child: Text(t('اختلال الكمية', 'Size imbalance'),
+          style: Theme.of(context).textTheme.labelMedium)),
+        Text(imbalance == null ? '—' :
+            '${imbalance > 0 ? "+" : ""}${(imbalance / 100).toStringAsFixed(2)}%',
+          key: const Key('depth-imbalance'), textDirection: TextDirection.ltr,
+          style: TextStyle(color: imbalance == null || imbalance == 0 ? null :
+              (imbalance > 0 ? bid : ask), fontWeight: FontWeight.bold)),
+        const SizedBox(width: 8),
+        PopupMenuButton<int>(
+          key: const Key('depth-imbalance-levels'),
+          initialValue: imbalanceLevels,
+          tooltip: t('عدد المستويات لكل جانب', 'Levels per side'),
+          onSelected: (value) => setState(() => imbalanceLevels = value),
+          itemBuilder: (_) => [for (final n in [1, 5, 10, 20])
+            PopupMenuItem(value: n, child: Text(t('$n لكل جانب', '$n per side')))],
+          child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text('$imbalanceLevels'), const Icon(Icons.arrow_drop_down)]))),
+      ])),
       Padding(padding: const EdgeInsets.all(12), child: Row(textDirection: TextDirection.ltr,
         children: [for (final title in [t('السيولة','Liquidity'),t('السعر','Price'),cumulative ? t('التراكمي','Cumulative') : t('الكمية','Size')])
           Expanded(child: Text(title, textAlign: TextAlign.right))])),
