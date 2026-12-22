@@ -1,0 +1,23 @@
+name: Synthetic Flutter storage channel API 33
+on:
+  push:
+    branches: [audit/ep39-api33-storage-4554752a]
+    paths:
+      - '.github/workflows/ep39-flutter-probe.yml'
+      - 'tools/ep39_flutter_probe/**'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.50.3'
+          channel: stable
+          cache: false
+      - run: bash tools/ep39_flutter_probe/run.sh
