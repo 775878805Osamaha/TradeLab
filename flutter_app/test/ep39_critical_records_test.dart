@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:tradelab_flutter/data/watchlist_controller.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -43,6 +44,24 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
   }
+  test('failed watchlist commit blocks queued drafts until a verified reload', () async {
+    const prior = '{"version":1,"favorites":["BTCUSDT"]}';
+    final disk = _Disk()..raw = prior..interrupted = true;
+    final watch = WatchlistController(storage:disk);
+    addTearDown(watch.dispose);
+    await watch.load();
+    watch.toggleFavorite('ETHUSDT');
+    watch.toggleFavorite('EURUSD');
+    await watch.pendingWrites;
+    expect(watch.restoreBlocked,isTrue);
+    expect(disk.raw,prior);
+    disk.interrupted=false;
+    await watch.load();
+    expect(watch.favorites,{'BTCUSDT'});
+    watch.toggleFavorite('ETHUSDT');
+    await watch.pendingWrites;
+    expect(jsonDecode(disk.raw!)['favorites'],['BTCUSDT','ETHUSDT']);
+  });
   for (final kind in ['risk', 'forward']) {
     for (final fault in ['malformed', 'race', 'interrupted', 'delayed']) {
       testWidgets('$kind protects prior record on $fault and permits recovery', (tester) async {

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'tradelab_data.dart';
+import 'secure_record_queue.dart';
 
 enum WatchlistSort { sourceOrder, alphabetical, favoritesFirst }
 
@@ -141,6 +142,10 @@ class WatchlistController extends ChangeNotifier {
   bool isFavorite(String code) => _activeFavorites.contains(code);
   Future<void> get pendingWrites => _writes;
 
+  String? _confirmed;
+  static bool _validCodes(Object? raw) => raw is List && raw.length <= 1200 &&
+      raw.every((s) => s is String && _storedCode(s)) && raw.toSet().length == raw.length;
+
   bool _restoreBlocked = false, _restoring = false;
   bool get restoreBlocked => _restoreBlocked;
   bool get restoring => _restoring;
@@ -150,18 +155,31 @@ class WatchlistController extends ChangeNotifier {
     _restoring = true;
     final revision = _revision;
     try {
-      final raw = await _storage.read(key: _preferenceKey);
+      await _writes;
+      final raw = await SecureRecordQueue.run(_preferenceKey,
+          () => _storage.read(key: _preferenceKey));
       if (_disposed) return;
       if (revision != _revision) {
         _restoreBlocked = true;
         return;
       }
       if (raw == null) {
+        if (_confirmed != null) {
+          _restoreBlocked = true;
+          return;
+        }
         _restoreBlocked = false;
         return;
       }
       final decoded = jsonDecode(raw);
-      if (decoded is! Map || decoded['version'] != 1 || decoded['favorites'] is! List) {
+      if (decoded is! Map || decoded['version'] != 1 || !_validCodes(decoded['favorites']) ||
+          decoded.keys.any((key) => !const {'version','favorites','collections',
+            'activeCollection','nextCollectionId','sort','compactQuotes',
+            'quoteOrder','quoteDescending'}.contains(key)) ||
+          (decoded.containsKey('compactQuotes') && decoded['compactQuotes'] is! bool) ||
+          (decoded.containsKey('quoteDescending') && decoded['quoteDescending'] is! bool) ||
+          (decoded.containsKey('sort') && !WatchlistSort.values.any((s) => s.name == decoded['sort'])) ||
+          (decoded.containsKey('quoteOrder') && !PreviewMarketSort.values.any((s) => s.name == decoded['quoteOrder']))) {
         _restoreBlocked = true;
         return;
       }
@@ -171,8 +189,12 @@ class WatchlistController extends ChangeNotifier {
           ..clear()
           ..addAll(names.whereType<String>().where(_storedCode).take(1200));
       }
-      _restoreCollections(decoded['collections'], decoded['activeCollection'],
-          decoded['nextCollectionId']);
+      if (!_restoreCollections(decoded.containsKey('collections') ? decoded['collections'] : const [],
+          decoded['activeCollection'], decoded['nextCollectionId'])) {
+        _restoreBlocked = true;
+        return;
+      }
+      _confirmed = raw;
       _compactQuotes = decoded['compactQuotes'] == true;
       final marketField = PreviewMarketSort.values.firstWhere(
         (field) => field.name == decoded['quoteOrder'],
@@ -297,13 +319,13 @@ class WatchlistController extends ChangeNotifier {
     return value.isEmpty || value.runes.length > 28 ? null : value;
   }
 
-  void _restoreCollections(Object? raw, Object? selected, Object? next) {
-    if (raw is! List || raw.length > maxCollections) return;
+  bool _restoreCollections(Object? raw, Object? selected, Object? next) {
+    if (raw is! List || raw.length > maxCollections) return false;
     final nextGroups = <WatchlistCollection>[];
     final manualIds = <int>{};
     var highest = 0;
     for (final item in raw) {
-      if (item is! Map) return;
+      if (item is! Map) return false;
       final id = item['id'], name = _cleanName(item['name']);
       final symbols = item['symbols'];
       if (id is! int ||
@@ -311,10 +333,12 @@ class WatchlistController extends ChangeNotifier {
           id >= _maxCollectionId ||
           name == null ||
           symbols is! List ||
-          symbols.length > 1200 ||
+          !_validCodes(symbols) ||
+          item.keys.any((key) => !const {'id','name','symbols','manualOrder'}.contains(key)) ||
+          (item.containsKey('manualOrder') && item['manualOrder'] is! bool) ||
           nextGroups.any((entry) =>
               entry.id == id || entry.name.toLowerCase() == name.toLowerCase()))
-        return;
+        return false;
       if (item['manualOrder'] == true) manualIds.add(id);
       if (highest < id) highest = id;
       nextGroups.add((
@@ -323,6 +347,8 @@ class WatchlistController extends ChangeNotifier {
         symbols: symbols.whereType<String>().where(_storedCode).take(1200).toSet()
       ));
     }
+    if (selected != null && !nextGroups.any((g) => g.id == selected)) return false;
+    if (next != null && (next is! int || next <= highest || next > _maxCollectionId)) return false;
     _collections
       ..clear()
       ..addAll(nextGroups);
@@ -338,6 +364,7 @@ class WatchlistController extends ChangeNotifier {
         next is int && next > highest && next <= _maxCollectionId
             ? next
             : highest + 1;
+    return true;
   }
 
   bool canNameCollection(String raw, {int? exceptId}) {
@@ -497,10 +524,15 @@ class WatchlistController extends ChangeNotifier {
       'quoteDescending': _quoteOrder.descending,
     });
     _writes = _writes.then((_) async {
+      if (_restoreBlocked) return;
       try {
-        await _storage.write(key: _preferenceKey, value: snapshot);
+        await SecureRecordQueue.replace(_storage, _preferenceKey, _confirmed,
+            snapshot, () => !_restoreBlocked);
+        _confirmed = snapshot;
       } catch (_) {
-        // A failed write cannot poison later updates.
+        // Later drafts must not overwrite an intervening save or uncertain commit.
+        _restoreBlocked = true;
+        if (!_disposed) notifyListeners();
       }
     });
     notifyListeners();

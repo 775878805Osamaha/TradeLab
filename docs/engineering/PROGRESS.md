@@ -1,5 +1,10 @@
 # PROGRESS
 
+## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
+
+Watchlist rejects lossy decode and conflicting owner commits, blocks further saves after write failure and reuses the restore action. Pinned report retry test preserves prior bytes. Added guarded profile triggers for all four changed product paths.
+
+
 ## 2026-12-22 · P06-27 · Bind 144 private distribution decisions and complete the embedded Expat notices · prior c2431573
 
 Added 97 distinct Expat copyright lines, MIT terms and CC0 attribution. Compared 42 conditional identities against the resolved set. 135 approved, four local bridges restricted to owner and five lint tools excluded from runtime. New ZIP SHA-256 a371f00b4b74104b0a27909627aa2fbf7f06d47c7f08173a8204d7aab86c0605.

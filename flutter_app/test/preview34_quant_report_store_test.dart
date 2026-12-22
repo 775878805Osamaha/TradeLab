@@ -186,6 +186,29 @@ void main() {
     right.dispose();
   });
 
+  test('unavailable first read preserves an existing pinned report through retry', () async {
+    final storage = _BlockingStorage();
+    final clock = DateTime.fromMillisecondsSinceEpoch(_pin);
+    final seed = PreviewQuantReportStore(storage: storage, clock: () => clock);
+    storage.readGate.complete(null);
+    await seed.load();
+    storage.writeGate.complete();
+    expect(await seed.pin(_window(0)), PreviewQuantReportResult.saved);
+    seed.dispose();
+    final failed = _BlockingStorage()..committed = storage.committed;
+    final report = PreviewQuantReportStore(storage: failed, clock: () => clock);
+    addTearDown(report.dispose);
+    final loading = report.load();
+    await Future<void>.delayed(Duration.zero);
+    failed.readGate.completeError(StateError('locked'));
+    await loading;
+    expect(await report.pin(_window(1)), PreviewQuantReportResult.unavailable);
+    expect(failed.candidate, isNull);
+    expect(failed.committed, storage.committed);
+    await report.load();
+    expect(report.reports.single.window.id,_window(0).id);
+  });
+
   test('delayed read/write never publishes prematurely or races later events',
       () async {
     final storage = _BlockingStorage();

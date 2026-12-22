@@ -7,6 +7,43 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  test('competing watchlist owners cannot erase a newer save', () async {
+    final first = WatchlistController(), second = WatchlistController();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    await Future.wait([first.load(), second.load()]);
+    first.toggleFavorite('BTCUSDT');
+    second.toggleFavorite('ETHUSDT');
+    await Future.wait([first.pendingWrites, second.pendingWrites]);
+    expect(first.restoreBlocked, isFalse);
+    expect(second.restoreBlocked, isTrue);
+    await second.load();
+    expect(second.favorites, contains('BTCUSDT'));
+    expect(second.favorites, isNot(contains('ETHUSDT')));
+    second.toggleFavorite('ETHUSDT');
+    await second.pendingWrites;
+    await first.load();
+    expect(first.favorites, containsAll(['BTCUSDT','ETHUSDT']));
+  });
+
+  test('malformed or future fields cannot be silently normalized on write', () async {
+    const key = WatchlistController.storageKey;
+    for (final raw in [
+      '{"version":1,"favorites":["BTCUSDT",4]}',
+      '{"version":1,"favorites":[],"futureMode":true}',
+      '{"version":1,"favorites":[],"collections":[{"id":1,"name":"A","symbols":[null]}]}',
+    ]) {
+      FlutterSecureStorage.setMockInitialValues({key:raw});
+      final watch = WatchlistController();
+      await watch.load();
+      watch.toggleFavorite('ETHUSDT');
+      await watch.pendingWrites;
+      expect(watch.restoreBlocked,isTrue);
+      expect(await const FlutterSecureStorage().read(key:key),raw);
+      watch.dispose();
+    }
+  });
+
   test('explicit public membership is source-bound and never switches lists', () async {
     final watch = WatchlistController();
     addTearDown(watch.dispose);

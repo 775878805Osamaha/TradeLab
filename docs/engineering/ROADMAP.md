@@ -1,5 +1,10 @@
 # ROADMAP
 
+## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
+
+Verify the four new cases and profile for the same source, then finalize the evidence table. Protected approval and recipient verification remain outstanding.
+
+
 ## 2026-12-22 · P06-27 · Bind 144 private distribution decisions and complete the embedded Expat notices · prior c2431573
 
 Match active decision hashes against SBOM and guarded resolution. Verify risk-based storage scope and protected review plus recipient proof.

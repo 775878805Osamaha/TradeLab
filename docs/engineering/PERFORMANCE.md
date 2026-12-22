@@ -1,5 +1,10 @@
 # PERFORMANCE
 
+## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
+
+No new timing claim. Keep host IPC separate from Samsung.
+
+
 ## 2026-12-22 · P06-27 · Bind 144 private distribution decisions and complete the embedded Expat notices · prior c2431573
 
 379d9e86 Linux synthetic IPC only. 638 anchors and 4170 frames, p50 1.221 ms, p95 1.571 ms, p99 1.692 ms, peak 66204 KiB. Pine skipped four, supplemental skipped one.

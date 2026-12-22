@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
+
+Serialize watchlist ownership and close pinned-report read recovery
+
+
 ## 2026-12-22 · P06-27 · Bind 144 private distribution decisions and complete the embedded Expat notices · prior c2431573
 
 Bind 144 private distribution decisions and complete the embedded Expat notices
