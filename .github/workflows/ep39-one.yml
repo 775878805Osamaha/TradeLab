@@ -1,0 +1,107 @@
+name: EP39 input check only
+on:
+  push:
+    branches: [build/ep39-private-592001]
+    paths: ['.github/workflows/ep39-one.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: b80486f9cf147aefc411a05a4ff90e6ac213d627
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 2dd89f5b95b9b381bb607f68bd9d80b01e027ef0
+          path: history-anchor
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /flutter_app/tool/engineering_preview/ep38-public/tl_history_owner_spki.der
+      - name: Verify immutable product inputs and historical public anchor
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b80486f9cf147aefc411a05a4ff90e6ac213d627
+          git diff --exit-code HEAD
+          sha256sum --strict -c - <<'PINS'
+          28e3080802c3c4a9b2cc42d1f21a6089214bebff1d7a5c28c8a3ce3cb5614325  docs/engineering/evidence/build_product_notices.py
+          f377b6100be86363a0a89b20133b64b52152f297157418924254bb881877c8ea  docs/engineering/evidence/ep39-product-maven.cdx.json
+          9515bc6417aa6b1d28b414f57673534baee26817ac80dae6117d6a6004a4ba14  docs/engineering/evidence/product-592001/EXPAT.txt
+          4f6e860aad5104c3de3f3296426e12101ce9f5a2cd49320d77d987f8f71bc31f  docs/engineering/evidence/product-592001/decisions.csv
+          82dd79f2f9adc6feb7fd0bc70640ad64c7b9736917146fa2a83b809de44019c7  docs/engineering/evidence/product-592001/product.cdx.json
+          1e90bd1846cf90bba428d852600977acac0f651a70a2a43cccb25f4a0746977c  flutter_app/lib/data/secure_record_queue.dart
+          962df05115af5f3f22532588082198bd055850724f46e76c210de23d326c6251  flutter_app/lib/data/watchlist_controller.dart
+          a01df2f9dced714d23bf659a639297cf3fef6f2265789d1318eb2bc17cd7b529  flutter_app/lib/engineering_preview/main_preview34.dart
+          7816ca0650af3340c9671de7e4ad1f5aec2f864568f75b4a2c1bde1bec4cab06  flutter_app/lib/engineering_preview/preview34_chart_research.dart
+          a54f98b6dc986e156fe9fd4f90951fce0d555c205ebc8739fef2550cfa63a99d  flutter_app/lib/engineering_preview/preview34_preferences.dart
+          1ba86597e196ed2dda15e4c4d59020f80d0c70181834ddd10f6fe910f624b7f6  flutter_app/lib/engineering_preview/preview34_quant_forward_screen.dart
+          6953748c6ef1f969fedb0d807971f430c1feb352dde3bff2d93cb065a24f6f15  flutter_app/lib/engineering_preview/preview34_quant_risk_screen.dart
+          af31355316de78e9bfe1b2d36de3d366e58994548ba537f2cc77ec80d80b0e1d  flutter_app/lib/engineering_preview/preview34_shell.dart
+          3c0381f9a65817557ad9ec387851ff8a7eff8f53089b84ce1a876a2f1f31618e  flutter_app/lib/engineering_preview/preview_ctrader_pending_return.dart
+          abf74e458ea119e4228d7358e102ed5fc3d60a1d6ad9627770828821c7e0721f  flutter_app/tool/engineering_preview/compile_native.sh
+          8ec4db26df8526279b5a24b280e2b3a6e678f42c1cb84ef0f6b4b9adfda28726  flutter_app/tool/engineering_preview/ep39/gradle.lockfile
+          169f975d4a7c95e56d2972e2f9e71dbb0a602b1e9ed80b55ff6e2417aa731926  flutter_app/tool/engineering_preview/ep39/pubspec.lock
+          f4fccd4219e9b2ef1dd00fadd53105aa13346bf798d9baf7255e800525365eb2  flutter_app/tool/engineering_preview/ep39_candidate.py
+          828a7bad10235d8cde2c156f49c1d802f70e7abb4aeec52442e862d872b0b034  flutter_app/tool/engineering_preview/ep39_delivery.py
+          af5dae63febd8041af8d77a6d42c3b3d728161a34ed5a2d382217a285ee5bd19  flutter_app/tool/engineering_preview/ep39_guard.py
+          2edd71f92d0ad8dcb635102d716803e0fbffe0e960751164abda82e3e2e88be3  flutter_app/tool/engineering_preview/ep39_lock.py
+          d59f82bea0385e5951b358f272cf250ca637cd1c89e26ad5522a1b9b01eaeeeb  flutter_app/tool/engineering_preview/ep39_native.py
+          f7fb5372bc5ff6740bbcef4992410fc015478ee97585df5d426e17092748154b  flutter_app/tool/engineering_preview/ep39_payload.py
+          d9529bd072c6c23f1507dfc87815206cb8c38bded8e72e14bd3fb8475ab5f0a3  flutter_app/tool/engineering_preview/ep39_sdk.sh
+          a2bae4f6c1e665ecc1a57fa494302b2645b27f1e0ec631e75e30479fd89382d2  flutter_app/tool/engineering_preview/ep39_source.py
+          bc88d53de49ee0857225dc9c9763fdc3beee2c0685e471e4be4da5783a34dc57  flutter_app/tool/engineering_preview/ep39_tools.py
+          710e6f0347ee6a0a16cc254995080e8686a2b67e0e4d796e28de6c3069450485  flutter_app/tool/engineering_preview/prepare.py
+          a45407f0c110ecd9122142002c885e1e3f2d6b96c956c20b7fa49173e043f909  flutter_app/tool/engineering_preview/verify_android_quant_native.sh
+          86baddaf322c99d5d2af81619da3b9b97e18cb7ba7f89e60e1e5012d42be3e61  quant_lab/replay_lab/native_graph_bind.c
+          6e0d684d64953db7135bf3026290cf5255d201cf16abd48e2dfeb33e71703725  quant_lab/replay_lab/native_tape.c
+          0d89b119a9eea214640057326a98d86c158cab1d33335e2ee86cb8721e253f40  quant_lab/runtime_probe/full_replay_jni.c
+          0a730a6ecea3f8f1a3e11f4d58a7104817b0cdf6827cb277015b8824988cc05d  quant_lab/runtime_probe/native.c
+          a4fd93d090bf00654db136e8cb1d389af024cc99fabe71a6f45081060aa48caf  quant_lab/runtime_probe/native.h
+          a371f00b4b74104b0a27909627aa2fbf7f06d47c7f08173a8204d7aab86c0605  docs/engineering/evidence/product-592001/THIRD-PARTY-NOTICES.zip
+          PINS
+          key=history-anchor/flutter_app/tool/engineering_preview/ep38-public/tl_history_owner_spki.der
+          echo "a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f  $key" | sha256sum -c -
+          install -m 600 "$key" "$RUNNER_TEMP/tl_history_owner_spki.der"
+          echo "SOURCE_OK $(git rev-parse HEAD) tree=$(git rev-parse HEAD^{tree})"
+      - name: Reproduce and compare native inputs without assembling an app
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          sdk="$ANDROID_HOME"
+          if [[ ! -d "$sdk/ndk/27.3.13750724" ]]; then
+            "$sdk/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.3.13750724'
+          fi
+          mkdir "$RUNNER_TEMP/tl34-python"
+          curl --proto '=https' -fsSL --retry 2 --max-time 180 \
+            https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz \
+            -o "$RUNNER_TEMP/tl34-python.tar.gz"
+          echo "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  $RUNNER_TEMP/tl34-python.tar.gz" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/tl34-python.tar.gz" -C "$RUNNER_TEMP/tl34-python"
+          bash flutter_app/tool/engineering_preview/compile_native.sh "$sdk/ndk/27.3.13750724" \
+            "$RUNNER_TEMP/tl34-python/prefix" "$RUNNER_TEMP/tl34-native" --full-replay
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, prepare, ep39_delivery as sender
+          t = Path(os.environ["RUNNER_TEMP"])
+          app = t/"native-stage"
+          assets = app/"src/main/assets"
+          assets.mkdir(parents=True)
+          (assets/"tl_history_owner_spki.der").write_bytes((t/"tl_history_owner_spki.der").read_bytes())
+          prepare.binary(t/"tl34-python/prefix", t/"tl34-native", app, Path.cwd(), full_replay=True, research=True)
+          ref = sender.owner_contract()
+          for name, pin in ref["arm64_library_sha256"].items():
+              sender.require(sender.sha((app/"src/main/jniLibs/arm64-v8a"/name).read_bytes()) == pin)
+              print("MATCH", name)
+          data = (assets/"tl_runtime.zip").read_bytes()
+          print("Runtime SHA-256",sender.sha(data))
+          info = sender.inventory(sender.BytesIO(data))
+          for k in ("project_hashes","extension_sha256","python_license_sha256"):
+              sender.require(info[k] == ref[k])
+          sender.require(sender.sha(data) == ref["runtime_sha256"])
+          print("NATIVE_OK", len(info["project_hashes"]), len(info["extension_sha256"]))
+          PY
