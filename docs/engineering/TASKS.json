@@ -1165,19 +1165,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593797",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593812",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "commit": "b15edf79",
-      "summary": "c3c0dc5d + 8fdfbe83 · guarded Tink 1.24.0, shaded Protobuf 4.33.6. a651c9ed · post-integration graph, 48 binary pins, native receipts and bidirectional compatibility verified. Public observation skipped. [SBOM and attribution](evidence/product-592001/README.md). com.tradelab.integratedpreview.ctrader 582001 → 592001 is a source contract only. cc6aedda · synthetic com.tradelab.storageprobe.flutter code 1. Android 13 API 33 x86_64, ephemeral debug certificate, no INTERNET permission. UI taps reached STAGED 2397, RECOVERED 3582, RESTARTED 4106 across force-stops. Product appearance service, queue and plugin guard matched b15edf79 byte-for-byte.",
-      "next": "P06-27 · inject delayed and failed reads, interrupted writes and simultaneous saves in the remaining [consumer matrix](evidence/P06-27-CONSUMERS.md), starting with chart_screen.dart multi-key layouts, Replay checkpoints, native reports and the independent pending return. Keep the cTrader callback read-only.",
-      "runs": [
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811"
-      ]
+      "base": "2196fc01735521a2057a91c343c0003fb4694934",
+      "summary": "Compare restored checkpoint bytes before saving or retiring the matching scope. Require explicit restore after read or commit failure. Check the original layout after modal edits.",
+      "tests": "Added corruption, delayed writes, remount, simulated interruption and native report recovery checks. Await push CI.",
+      "next": "Check focused CI and protect the separate pending callback store."
     }
   },
   {

@@ -281,3 +281,7 @@ Isolated Flutter probe cc6aedda in progress. No product Android artifact.
 ## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
 
 Preserve existing storage formats. Isolate Tink compatibility and avoid extrapolation to other callers or ARM64.
+
+## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
+
+Remaining per-consumer cases, attribution and private delivery. No actual device claims.

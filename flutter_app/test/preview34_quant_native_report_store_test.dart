@@ -1,4 +1,5 @@
 import 'dart:async' show Zone;
+import 'support/fault_records.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -618,6 +619,24 @@ void main() {
 
     }, skip: render == null || fixturePath.isEmpty);
   }
+
+  test('native interrupted save leaves prior report recoverable', () async {
+    final disk = FaultRecords();
+    QuantNativeReportStore open() => QuantNativeReportStore(storage: disk);
+    final initial = _result();
+    await _save(open(), initial);
+    final old = disk.data;
+    disk.unreadable = true;
+    await expectLater(_save(open(), _result(points:false)), throwsStateError);
+    disk.unreadable = false;
+    disk.interrupted = true;
+    await expectLater(_save(open(), _result(points:false)), throwsStateError);
+    expect(disk.data, old);
+    disk.interrupted = false;
+    expect((await _read(open()))!.broker!.equityCurve, hasLength(3));
+    await _save(open(), _result(points:false));
+    expect((await _read(open()))!.broker!.equityCurve, isEmpty);
+  });
 
   test('reopens only the same symbol, frame, source and input revision', () async {
     final store = QuantNativeReportStore();

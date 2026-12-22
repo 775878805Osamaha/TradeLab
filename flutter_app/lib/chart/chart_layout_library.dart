@@ -104,7 +104,7 @@ class ChartLayoutLibrary {
   static ChartLayoutLibrary decode(String? encoded) {
     if (encoded == null) return ChartLayoutLibrary();
     final raw = jsonDecode(encoded);
-    if (raw is! Map<String, dynamic> || raw['version'] != 1 ||
+    if (raw is! Map<String, dynamic> || raw.length != 2 || raw['version'] is! int || raw['version'] != 1 ||
         raw['items'] is! Map<String, dynamic>) throw const FormatException('Invalid library');
     final entries = raw['items'] as Map<String, dynamic>;
     if (entries.length > maxItems) throw const FormatException('Too many presets');

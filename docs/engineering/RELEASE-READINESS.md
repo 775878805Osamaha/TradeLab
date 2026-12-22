@@ -326,3 +326,7 @@ NO-GO · Isolated Flutter probe cc6aedda in progress. No product Android artifac
 ## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
 
 Pre-build NO-GO. Remaining caller protection evidence, engine notices (ARM64 sources URL 404), modified plugin attribution and native distribution conditions, effective protected reviewer policy, recipient and recovery confirmation, exact reviewed revision and separate build approval. Post-build only · verify actual signature, merged manifest, packaged notices and payload. Post-install only · Samsung SM-G981U Android 13 ARM64 update over EP38, SQLite preservation, keys, sessions, App Links and performance.
+
+## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
+
+NO-GO · Remaining per-consumer cases, attribution and private delivery. No actual device claims.

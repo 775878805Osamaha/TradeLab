@@ -26,7 +26,7 @@ class ReplayCheckpoint {
     if (value == null || value.length > 2048) return null;
     try {
       final map = jsonDecode(value);
-      if (map is! Map<String, dynamic> || map['v'] != 1) return null;
+      if (map is! Map<String, dynamic> || map.length != 5 || map['v'] is! int || map['v'] != 1) return null;
       final scope = map['scope'];
       final timestamp = map['timestamp'];
       final prices = map['ohlc'];

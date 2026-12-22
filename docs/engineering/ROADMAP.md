@@ -241,3 +241,7 @@ Read isolated probe outcome and resolve any failures before considering authoriz
 ## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
 
 P06-27 · inject delayed and failed reads, interrupted writes and simultaneous saves in the remaining [consumer matrix](evidence/P06-27-CONSUMERS.md), starting with chart_screen.dart multi-key layouts, Replay checkpoints, native reports and the independent pending return. Keep the cTrader callback read-only.
+
+## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
+
+Check focused CI and protect the separate pending callback store.

@@ -1,3 +1,4 @@
+import '../chart/chart_local_records.dart';
 import '../widgets/trade_design_system.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -445,8 +446,8 @@ class _ChartScreenState extends State<ChartScreen>
   bool _trainingEverTraded = false;
   Future<ReplayCheckpoint?>? _previousReplayCheckpoint;
   String? _replayCheckpointScopeAtStart;
-  static const _replayCheckpointKey = 'tradelab-replay-checkpoint-v1';
-  Future<void> _replayCheckpointWrites = Future<void>.value();
+  late final _records = ChartLocalRecords(_panelSettingsStorage);
+
   Timer? _trainingSaveDebounce;
   Future<void> _trainingSaveQueue = Future<void>.value();
   Timer? _closedCandleTimer;
@@ -1992,18 +1993,12 @@ class _ChartScreenState extends State<ChartScreen>
     // resume action that silently restores its candles without its trades.
     final value = _trainingEverTraded ? null : ReplayCheckpoint.capture(
       scope, _actualBars[_visibleThrough - 1], _replaySpeed).encode();
-    _replayCheckpointWrites = _replayCheckpointWrites.then((_) =>
-      value == null
-        ? _panelSettingsStorage.delete(key: _replayCheckpointKey)
-        : _panelSettingsStorage.write(key: _replayCheckpointKey, value: value),
-    ).catchError((Object _) {});
+    unawaited(_records.checkpoint(scope, value).catchError((Object _) {}));
   }
 
   Future<ReplayCheckpoint?> _readReplayCheckpoint() async {
     try {
-      await _replayCheckpointWrites;
-      return ReplayCheckpoint.tryRead(
-        await _panelSettingsStorage.read(key: _replayCheckpointKey));
+      return await _records.restore();
     } catch (_) {
       return null;
     }
@@ -3373,8 +3368,8 @@ class _ChartScreenState extends State<ChartScreen>
     }
     _presetLibraryBusy = true;
     try {
-      var library = ChartLayoutLibrary.decode(
-        await _panelSettingsStorage.read(key: ChartLayoutLibrary.storageKey));
+      final original = await _records.layouts();
+      var library = ChartLayoutLibrary.decode(original);
       if (!mounted) return;
       Future<void> save(String? oldName) async {
         final name = await _presetName(initial: oldName ?? '');
@@ -3387,7 +3382,7 @@ class _ChartScreenState extends State<ChartScreen>
           if (!mounted || (!templates && _mode == ChartMode.range)) return;
           library = library.put(name, _capturePreset(templates), replace: exists);
         }
-        await _panelSettingsStorage.write(key: ChartLayoutLibrary.storageKey, value: library.encode());
+        await _records.saveLayouts(original, library, () => mounted);
         if (mounted) _drawingNotice('حُفظ القالب محليًا');
       }
       if (startWithSave) { await save(null); return; }
@@ -3428,7 +3423,7 @@ class _ChartScreenState extends State<ChartScreen>
         case 'delete':
           if (await _confirmWorkspaceAction('حذف القالب', 'حذف هذا القالب المحلي فقط؟')) {
             library = library.remove(result.name);
-            await _panelSettingsStorage.write(key: ChartLayoutLibrary.storageKey, value: library.encode());
+            await _records.saveLayouts(original, library, () => mounted);
             if (mounted) _drawingNotice('حُذف القالب');
           }
         case 'apply':

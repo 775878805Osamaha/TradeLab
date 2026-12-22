@@ -382,3 +382,7 @@ Product b15edf79 passed all five push runs. [Caller coverage](evidence/P06-27-CO
 ## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
 
 The actual Flutter secure storage plugin uses its default RSA-wrapped AES-CBC preference format. A separate test channel uses Tink 1.24.0 AEAD with an AndroidKeyStore-wrapped keyset. The plugin stores that sealed fixture. Wrong AAD and changed ciphertext refused, original reopened. No replacement of the product storage format. No per-record crash claim from a stop after completed writes.
+
+## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
+
+Compare restored checkpoint bytes before saving or retiring the matching scope. Require explicit restore after read or commit failure. Check the original layout after modal edits.

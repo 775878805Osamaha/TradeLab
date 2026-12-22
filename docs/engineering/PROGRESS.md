@@ -309,3 +309,7 @@ Product b15edf79 passed all five push runs. [Caller coverage](evidence/P06-27-CO
 ## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
 
 Product b15edf79 · 5 successful push workflows. Recovery 36, studies 4, favorites 6, DOM 13. Pine 957 passed / 4 skipped. Companion 55 passed / 1 skipped. Replay 14 passed. The historical VectorBT comparison was not rerun.
+
+## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
+
+Compare restored checkpoint bytes before saving or retiring the matching scope. Require explicit restore after read or commit failure. Check the original layout after modal edits.

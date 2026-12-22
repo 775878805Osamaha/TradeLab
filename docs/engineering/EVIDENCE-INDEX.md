@@ -374,3 +374,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
 
 [51059478696](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696) · [51059478490](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478490) · [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) · [51057124935](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935) · [51060158863](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863) · [51060158925](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158925) · [51060158814](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158814) · [51060158825](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158825) · [51060158813](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158813) · [Android results](evidence/P06-27-ANDROID.md)
+
+## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
+
+[51059478696](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696) · [51060158863](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863) Added corruption, delayed writes, remount, simulated interruption and native report recovery checks. Await push CI.
