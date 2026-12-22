@@ -612,3 +612,7 @@ abb300a1 all three workflows passed. 0dfcbbf2 passed 28 recovery, display and Qu
 ## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
 
 a651c9ed arm64-native passed 20 tests and both static payload comparisons with CPython license. Public observation skipped. 0dfcbbf2 UI passed 28 + 4, journeys and 05B passed. [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057726207](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207) · [51057726328](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328)
+
+## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
+
+8fdfbe83 locked online/offline profile passed 52 Maven coordinates, six projects and 48 hashes. Source ARM64 592001, both private service declarations and accounts App Link passed. 0dfcbbf2 all 4 workflows passed. [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057726223](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726223) · [51057726328](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328) · [51057726207](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207)

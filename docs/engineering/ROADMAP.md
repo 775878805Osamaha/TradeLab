@@ -217,3 +217,7 @@ Check profile, native audit, attribution and caller recovery.
 ## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
 
 Check targeted UI, report and host outcomes. Track all 22 consumers separately.
+
+## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
+
+Inspect history, intent UI and distribution job logs.

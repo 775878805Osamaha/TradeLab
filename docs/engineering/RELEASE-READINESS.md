@@ -302,3 +302,7 @@ NO-GO · Do not infer installed or runtime ARM64 compatibility. No product APK.
 ## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
 
 NO-GO · Flutter integration APK approval pending. No installed phone acceptance.
+
+## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
+
+NO-GO · Full runtime Flutter channel and distribution review pending. No S20 or real EP38 precondition.

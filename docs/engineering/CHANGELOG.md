@@ -305,3 +305,7 @@ Reconcile native and product profile gates with the guarded dependency set
 ## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
 
 Protect intent and agent timeline independently across failed reads and stale saves
+
+## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
+
+Preserve pending public history on malformed restore or stale completion

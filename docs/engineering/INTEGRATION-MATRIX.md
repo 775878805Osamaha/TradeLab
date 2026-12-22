@@ -358,3 +358,7 @@ Check full ARM64 payload and CPython notices. Require unchanged binary records e
 ## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
 
 Intent and timeline independently retry failed reads. Compare stored bytes before changing intent, timeline, risk, forward and non-Replay assistant history.
+
+## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
+
+Validate existing and proposed bookmarks, keep corrupt records unchanged, and serialize completion against current requests. Include the intent screen suite explicitly in recovery CI.

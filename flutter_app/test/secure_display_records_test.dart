@@ -1,3 +1,4 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_public_history.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_interval_memory.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_style_memory.dart';
 import 'package:tradelab_flutter/chart/chart_series_renderer.dart';
@@ -58,6 +59,24 @@ void main() {
     expect(await styles.save('BTCUSDT','5m',style,()=>true), isTrue);
     expect(await const Preview34ChartStyleStore().read('BTCUSDT','5m'), style);
   });
+  test('history retains damaged bytes and ignores stale completion', () async {
+    const store = PlatformPublicBookmarkStore();
+    const key = 'preview34-public-history-pending-v1';
+    final start = DateTime.utc(2025, 1, 1).millisecondsSinceEpoch;
+    String hint(String symbol) => PreviewPublicPendingDownload.prepare(
+        symbol, start, start + 60000, start + 120000)!.encode();
+    final first = hint('BTCUSDT'), second = hint('ETHUSDT');
+    FlutterSecureStorage.setMockInitialValues({key: '{'});
+    await expectLater(store.save(first), throwsFormatException);
+    await store.clearIf('{');
+    expect(await store.read(), '{');
+    FlutterSecureStorage.setMockInitialValues({});
+    await Future.wait([store.save(first), store.save(second), store.clearIf(first)]);
+    expect(await const PlatformPublicBookmarkStore().read(), second);
+    await expectLater(store.save('{'), throwsFormatException);
+    expect(await store.read(), second);
+  });
+
   const dark = Preview34Preferences(dark: true, language: 'en');
   const light = Preview34Preferences();
   for (final mode in ['locked', 'interrupted', 'malformed', 'newer']) {

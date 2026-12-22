@@ -1,3 +1,4 @@
+import '../data/secure_record_queue.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -101,26 +102,30 @@ abstract interface class PreviewPublicBookmarkStore {
   Future<void> clearIf(String bookmark);
 }
 
-final class _PlatformPublicBookmarkStore implements PreviewPublicBookmarkStore {
-  const _PlatformPublicBookmarkStore();
+final class PlatformPublicBookmarkStore implements PreviewPublicBookmarkStore {
+  const PlatformPublicBookmarkStore();
   static const _storage = FlutterSecureStorage();
   static const _key = 'preview34-public-history-pending-v1';
-  static Future<void> _tail = Future.value();
-
-  Future<T> _ordered<T>(Future<T> Function() call) {
-    final next = _tail.then((_) => call());
-    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    return next;
-  }
+  Future<T> _ordered<T>(Future<T> Function() call) =>
+      SecureRecordQueue.run(_key, call);
 
   @override
   Future<String?> read() => _ordered(() => _storage.read(key: _key));
   @override
   Future<void> save(String bookmark) =>
-      _ordered(() => _storage.write(key: _key, value: bookmark));
+      _ordered(() async {
+        final now = DateTime.now().millisecondsSinceEpoch ~/ _minute * _minute;
+        final prior = await _storage.read(key: _key);
+        if (PreviewPublicPendingDownload.decode(bookmark, now) == null ||
+            (prior != null && PreviewPublicPendingDownload.decode(prior, now) == null)) {
+          throw const FormatException('Unsupported history bookmark');
+        }
+        if (prior != bookmark) await _storage.write(key: _key, value: bookmark);
+      });
   @override
   Future<void> clearIf(String bookmark) => _ordered(() async {
-        if (await _storage.read(key: _key) == bookmark)
+        if (PreviewPublicPendingDownload.decode(bookmark, DateTime.now().millisecondsSinceEpoch) != null &&
+            await _storage.read(key: _key) == bookmark)
           await _storage.delete(key: _key);
       });
 }
@@ -264,7 +269,7 @@ Future<void> showPreview34PublicHistory(
         pageBuilder: (_, __, ___) => Preview34PublicHistoryPane(
           openWorker: openWorker,
           initialSymbol: initialSymbol,
-          bookmarks: const _PlatformPublicBookmarkStore(),
+          bookmarks: const PlatformPublicBookmarkStore(),
         ),
       ),
     );

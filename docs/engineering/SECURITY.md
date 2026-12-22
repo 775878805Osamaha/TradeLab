@@ -301,3 +301,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

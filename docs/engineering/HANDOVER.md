@@ -12,7 +12,7 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-01** · Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates. Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed. Next · Review 05B/05C and storage UI. Extend per-record coverage.
 
-[51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057726207](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207) · [51057726328](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328)
+[51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057726223](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726223) · [51057726328](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328) · [51057726207](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

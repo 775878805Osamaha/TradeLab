@@ -672,10 +672,21 @@
     ],
     "executed": [],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726223",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207"
     ],
     "acceptance": "resume interrupted import",
-    "remaining": "resume interrupted import"
+    "remaining": "resume interrupted import",
+    "checkpoint": {
+      "base": "b7b50344a4f16d874fb3d010a4671882c6ba8e65",
+      "summary": "Validate existing and proposed bookmarks, keep corrupt records unchanged, and serialize completion against current requests. Include the intent screen suite explicitly in recovery CI.",
+      "tests": "8fdfbe83 locked online/offline profile passed 52 Maven coordinates, six projects and 48 hashes. Source ARM64 592001, both private service declarations and accounts App Link passed. 0dfcbbf2 all 4 workflows passed.",
+      "next": "Inspect history, intent UI and distribution job logs."
+    }
   },
   {
     "id": "P06-21",
