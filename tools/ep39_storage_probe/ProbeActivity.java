@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class ProbeActivity extends Activity {
   private static final AtomicBoolean busy = new AtomicBoolean();
+  private static volatile boolean seededHere;
   private TextView status;
   private Button begin;
   private boolean arabic;
@@ -54,6 +55,11 @@ public final class ProbeActivity extends Activity {
 
   private void execute() {
     if (!busy.compareAndSet(false,true)) return;
+    if (seededHere) {
+      busy.set(false);
+      status.setText(t("أوقف تطبيق الاختبار إجباريًا ثم افتحه من جديد.", "Force-stop the test app and reopen it."));
+      return;
+    }
     begin.setEnabled(false);
     status.setText(t("جارٍ التحقق…", "Checking…"));
     new Thread(() -> {
@@ -65,7 +71,10 @@ public final class ProbeActivity extends Activity {
         Probe.check(dir.isDirectory());
         Probe p = new Probe(dir, load("old.dex"),load("next.dex"));
         p.checkTink();
-        if (fresh) p.seed();
+        if (fresh) {
+          seededHere = true;
+          p.seed();
+        }
         DefaultStore.exercise(getApplicationContext(),fresh);
         p.reopen(fresh);
         result = fresh

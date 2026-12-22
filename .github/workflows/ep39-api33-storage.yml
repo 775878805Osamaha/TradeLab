@@ -21,6 +21,7 @@ jobs:
           bash tools/ep39_storage_probe/compile.sh "$RUNNER_TEMP/dex"
           curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/fixture.tar.gz"
           python3 tools/ep39_storage_probe/check_source.py "$RUNNER_TEMP/fixture.tar.gz" "$ANDROID_HOME/platforms/android-35/android.jar" "$RUNNER_TEMP/compile"
+          python3 tools/ep39_storage_probe/check_caller.py "$RUNNER_TEMP/fixture.tar.gz" "$RUNNER_TEMP/dispatch"
       - name: Start fresh disposable Android 13 x86_64 emulator
         run: |
           set -euo pipefail
@@ -32,12 +33,15 @@ jobs:
           fi
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-33;google_apis;x86_64'
-          sdkmanager "$image" 'emulator' > "$RUNNER_TEMP/sdk-manager.log"
-          emulator -version
+          timeout 300 sdkmanager "$image" 'emulator' > "$RUNNER_TEMP/sdk-manager.log"
+          timeout 30 emulator -version
           printf 'no\n' | avdmanager create avd -n ep39probe -k "$image"
           adb start-server
-          nohup emulator -avd ep39probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
-          timeout 360 bash -c 'until [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          nohup emulator -avd ep39probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 3072 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
+          pid=$!
+          sleep 8
+          kill -0 "$pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout -k 10 360 bash -c 'until [[ "$(timeout 8 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb -e shell getprop ro.build.fingerprint
       - name: Validate ART and report Keystore independently
         run: |

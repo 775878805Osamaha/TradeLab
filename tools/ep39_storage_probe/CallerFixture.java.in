@@ -1,0 +1,65 @@
+// Modified plugin dispatcher, test doubles only. See staged LICENSE.txt.
+import java.io.FileNotFoundException;
+import java.security.GeneralSecurityException;
+import java.util.Map;
+
+@SuppressWarnings("unchecked")
+public class CallerFixture {
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    record MethodCall(String method, Object arguments) {}
+    static final class Result {
+        int calls;
+        Object value;
+        boolean failed;
+        void success(Object v) { calls++; value = v; }
+        void notImplemented() { throw new AssertionError(); }
+        void error(String code, String message, Object details) {
+            check("storage_unavailable".equals(code) && details == null);
+            check("Retry without resetting storage".equals(message));
+            calls++;
+            failed = true;
+        }
+    }
+    static final class Store {
+        Map<String,Object> options;
+        Exception failure;
+        boolean onRead;
+        void ensureOptions() {}
+        String addPrefixToKey(String k) { return "prefix_" + k; }
+        void open() throws Exception { if (failure != null) throw failure; }
+        boolean containsKey(String k) throws Exception {
+            if (!onRead) open();
+            return "prefix_session".equals(k);
+        }
+        String read(String k) throws Exception { open(); return "original"; }
+        Map<String,String> readAll() throws Exception { open(); return Map.of("session","original"); }
+        void write(String k, String v) throws Exception { open(); throw new AssertionError(); }
+        void delete(String k) { throw new AssertionError(); }
+        void deleteAll() { throw new AssertionError(); }
+    }
+    final Store secureStorage = new Store();
+    Result invoke(String method, String reset) {
+        Result r = new Result();
+        new MethodRunner(new MethodCall(method, Map.of("options", Map.of("resetOnError",reset),
+                         "key","session","value","forbidden")),r).run();
+        check(r.calls == 1);
+        return r;
+    }
+    public static void main(String[] args) {
+        CallerFixture f = new CallerFixture();
+        int pairs = 0;
+        for (String reset : new String[]{"true","false"})
+            for (Exception fault : new Exception[]{new GeneralSecurityException("private"),
+                    new FileNotFoundException("private"),new IllegalStateException("private")})
+                for (String op : new String[]{"containsKey","read","readAll","write","decrypt"}) {
+                    f.secureStorage.failure = fault;
+                    f.secureStorage.onRead = op.equals("decrypt");
+                    check(f.invoke(f.secureStorage.onRead ? "read" : op, reset).failed);
+                    f.secureStorage.failure = null;
+                    Result ok = f.invoke("read",reset);
+                    check(!ok.failed && "original".equals(ok.value));
+                    pairs++;
+                }
+        check(pairs == 30);
+        System.out.println("PASS 30 dispatcher error/retry pairs (JVM doubles only)");
+    }

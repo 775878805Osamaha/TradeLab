@@ -29,7 +29,13 @@ public final class Probe {
     marker = root.toPath().resolve("identity");
     old = worker(legacy);
     next = worker(candidate);
+    check(old.getClassLoader() != next.getClassLoader());
+    for (Class<?> w : new Class<?>[]{old, next}) {
+      ClassLoader loader = w.getClassLoader();
+      check(loader.loadClass("com.google.crypto.tink.KeysetHandle").getClassLoader() == loader);
+    }
     Class<?> ver = next.getClassLoader().loadClass("com.google.crypto.tink.shaded.protobuf.RuntimeVersion");
+    check(ver.getClassLoader() == next.getClassLoader());
     String version = ver.getField("MAJOR").get(null)+"."+ver.getField("MINOR").get(null)+"."+
         ver.getField("PATCH").get(null)+ver.getField("SUFFIX").get(null);
     check("4.33.6".equals(version));
@@ -145,15 +151,23 @@ public final class Probe {
     reject(() -> open(key, bad, AAD));
     check(Arrays.equals(original, Files.readAllBytes(state)));
     byte[] clear = open(existing(alias), original, AAD);
-    byte[] candidate = seal(key, migrate(clear, next));
-    Path draft = root.toPath().resolve("pending-"+UUID.randomUUID());
-    Files.write(draft, candidate, StandardOpenOption.CREATE_NEW, StandardOpenOption.SYNC);
-    if (interrupt) return;
-    migrate(open(existing(alias), Files.readAllBytes(draft), AAD), old);
-    check(Arrays.equals(original, Files.readAllBytes(state)));
-    // Keep the initial sealed fixture and write a separate committed generation.
+    Path draft = root.toPath().resolve("pending.bin");
     Path committed = root.toPath().resolve("verified.bin");
-    if (!Files.exists(committed)) Files.move(draft, committed, StandardCopyOption.ATOMIC_MOVE);
+    if (!Files.exists(committed)) {
+      if (!Files.exists(draft)) {
+        byte[] candidate = seal(key, migrate(clear, next));
+        Files.write(draft, candidate, StandardOpenOption.CREATE_NEW, StandardOpenOption.SYNC);
+      }
+      if (interrupt) return;
+      byte[] recovered = open(existing(alias), Files.readAllBytes(draft), AAD);
+      check(recovered.length > 32 && MessageDigest.isEqual(
+          Arrays.copyOf(clear,32), Arrays.copyOf(recovered,32)));
+      migrate(recovered, old);
+      migrate(recovered, next);
+      check(Arrays.equals(original, Files.readAllBytes(state)));
+      Files.move(draft, committed, StandardCopyOption.ATOMIC_MOVE);
+    }
+    check(!Files.exists(draft));
     migrate(open(existing(alias), Files.readAllBytes(committed), AAD), next);
     migrate(open(existing(alias), Files.readAllBytes(state), AAD), old);
   }
