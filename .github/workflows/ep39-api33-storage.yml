@@ -19,17 +19,21 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           java -version
           bash tools/ep39_storage_probe/compile.sh "$RUNNER_TEMP/dex"
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/fixture.tar.gz"
+          python3 tools/ep39_storage_probe/check_source.py "$RUNNER_TEMP/fixture.tar.gz" "$ANDROID_HOME/platforms/android-35/android.jar" "$RUNNER_TEMP/compile"
       - name: Start fresh disposable Android 13 x86_64 emulator
         run: |
           set -euo pipefail
           test -c /dev/kvm
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends acl libpulse0 libxkbcommon-x11-0 libnss3 libxcomposite1 libxdamage1 libasound2t64 libglu1-mesa
           if ! test -w /dev/kvm; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image='system-images;android-33;google_apis;x86_64'
           sdkmanager "$image" 'emulator' > "$RUNNER_TEMP/sdk-manager.log"
-          emulator -version | head -n 3
+          emulator -version
           printf 'no\n' | avdmanager create avd -n ep39probe -k "$image"
           adb start-server
           nohup emulator -avd ep39probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
