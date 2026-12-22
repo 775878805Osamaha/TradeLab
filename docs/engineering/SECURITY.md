@@ -333,3 +333,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

@@ -390,3 +390,7 @@ Compare restored checkpoint bytes before saving or retiring the matching scope. 
 ## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
 
 Serialize callback owners across screens. On unreadable or malformed startup preserve bytes and block automatic reconnect. Require proof equality before consuming a return. Keep read-only accounts scope.
+
+## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
+
+Engine origin reconciled with pinned Maven binaries including 454 classes and two native payloads. Verified plugin BSD license. Added modification notes and corrected nested Protobuf version. Verify every staged ELF dependency.

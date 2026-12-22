@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/verify-android-quant-native.yml'
       - 'flutter_app/tool/engineering_preview/test_ep39_lock.py'
+      - 'flutter_app/tool/engineering_preview/verify_android_quant_native.sh'
   pull_request:
     paths:
       - 'flutter_app/tool/engineering_preview/**'
@@ -89,6 +90,7 @@ jobs:
             ${{ runner.temp }}/tl-quant-native/cpython-notices.json
             ${{ runner.temp }}/tl-quant-native/compile-and-audit.log
             ${{ runner.temp }}/tl-quant-native/evidence/*-abi-evidence.json
+            ${{ runner.temp }}/tl-quant-native/evidence/*-links.json
             ${{ runner.temp }}/tl-quant-native/evidence/*-owner.json
           if-no-files-found: error
 

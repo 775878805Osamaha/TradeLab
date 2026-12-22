@@ -337,3 +337,7 @@ Guard Replay checkpoints and named layouts across overlapping chart editors
 ## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
 
 Bind cTrader pending record consumption to the exact restored device proof
+
+## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
+
+Bind product notices and inspect staged ARM64 dependencies for both runtimes

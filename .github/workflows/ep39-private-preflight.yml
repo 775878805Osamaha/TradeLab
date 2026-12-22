@@ -3,6 +3,8 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'docs/engineering/evidence/product-592001/THIRD-PARTY-NOTICES.zip'
+      - 'docs/engineering/evidence/build_product_notices.py'
       - 'flutter_app/tool/engineering_preview/ep39_guard_compile.sh'
       - 'flutter_app/tool/engineering_preview/ep39_guard.py'
       - 'docs/engineering/evidence/candidate-1.24/**'
@@ -49,6 +51,15 @@ jobs:
           cd flutter_app/tool/engineering_preview
           python3 -c 'import ep39_source as s; assert s.broker.PACKAGE == "com.tradelab.integratedpreview.ctrader" and s.BUILD+s.ARM64_OFFSET == 592001 and s.broker.EP38_ARM64_CODE == 582001 and s.broker.REGISTERED_VERCEL_SIGNER.replace(":","").lower() == s.EP38_CERT; print("PASS source package, version transition and certificate pin only")'
           python3 ../../../docs/engineering/evidence/check_ep39_candidate.py
+          python3 ../../../docs/engineering/evidence/build_product_notices.py "$RUNNER_TEMP/product-notices.zip"
+          python3 - "$RUNNER_TEMP/product-notices.zip" <<'PY'
+          import ep39_source as s, sys, zipfile
+          if s.ep39_lock.digest(s.NOTICE_SOURCE) != s.NOTICE_PIN: raise ValueError("notice pin")
+          with zipfile.ZipFile(sys.argv[1]) as ref, zipfile.ZipFile(s.NOTICE_SOURCE) as z:
+              if ref.namelist()!=z.namelist() or any(ref.read(n)!=z.read(n) for n in ref.namelist()):
+                  raise ValueError("notice content mismatch")
+              print("Verified product notice files", len(z.namelist()))
+          PY
           python3 -m unittest -v test_ep39_delivery
           python3 ep39_delivery.py "$GITHUB_SHA" > "$RUNNER_TEMP/fixture-report.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

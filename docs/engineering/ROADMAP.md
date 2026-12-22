@@ -249,3 +249,7 @@ Check focused CI and protect the separate pending callback store.
 ## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
 
 Check pending-return regression and reconcile engine and plugin attribution.
+
+## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
+
+Inspect DT_NEEDED graph. Qualify private path handling on inert files.

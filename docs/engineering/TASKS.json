@@ -1169,15 +1169,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570462",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570370",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570287"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570287",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "3e3e5646fb5eb7842c022ba65e5106e04710f371",
-      "summary": "Serialize callback owners across screens. On unreadable or malformed startup preserve bytes and block automatic reconnect. Require proof equality before consuming a return. Keep read-only accounts scope.",
-      "tests": "3e3e5646 passed eight chart/layout checks, one native interrupted-save case and one Replay scope check. Added four synthetic cold-return cases.",
-      "next": "Check pending-return regression and reconcile engine and plugin attribution."
+      "base": "18d5ec0b27d740600055abac71e2ac0228784e36",
+      "summary": "Engine origin reconciled with pinned Maven binaries including 454 classes and two native payloads. Verified plugin BSD license. Added modification notes and corrected nested Protobuf version. Verify every staged ELF dependency.",
+      "tests": "3e3e5646 passed all 3 workflows. 18d5ec0b focused tests passed including 18 cold return cases. Await native and notice CI.",
+      "next": "Inspect DT_NEEDED graph. Qualify private path handling on inert files."
     }
   },
   {

@@ -276,3 +276,7 @@ Remaining per-consumer cases, attribution and private delivery. No actual device
 ## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
 
 No live authentication or credential handling. Caller interruption coverage incomplete.
+
+## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
+
+Do not distribute unresolved native inputs. Effective protected reviewer and recipient still need confirmation.

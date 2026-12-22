@@ -79,6 +79,29 @@ for mode in (False, True):
         receipt = audit(host, research=mode)
         receipt.update(inventory)
         name = "research" if mode else "replay"
+        # Inspect exactly what the generated host would package, not the whole NDK.
+        import re
+        rows = {}
+        libraries = receipt["arm64_library_sha256"]
+        platform = {"libc.so","libm.so","libdl.so","liblog.so","libandroid.so","libz.so"}
+        with zipfile.ZipFile(main / "assets/tl_runtime.zip") as runtime:
+            for member, pin in {**libraries, **receipt["extension_sha256"]}.items():
+                if member in libraries:
+                    path = main / "jniLibs/arm64-v8a" / member
+                else:
+                    path = folder / "inspect-extension.so"
+                    path.write_bytes(runtime.read(member))
+                if hashlib.sha256(path.read_bytes()).hexdigest() != pin:
+                    raise ValueError("ELF source drift")
+                output = subprocess.check_output(["readelf", "-dW", path], text=True, timeout=15)
+                needed = sorted(re.findall(r"\(NEEDED\)[^\n]*?\[([^\]]+)\]", output))
+                rows[member] = needed
+        unknown = sorted({dep for deps in rows.values() for dep in deps} - set(libraries) - platform)
+        (out / f"{name}-links.json").write_text(json.dumps(rows, indent=2, sort_keys=True)+"\n")
+        print(name, "ELF linkage", len(rows), "unresolved", unknown)
+        if unknown:
+            raise ValueError("unreviewed native dependency")
+
         if not mode:
             assert not (main / "jniLibs/arm64-v8a" / SQLITE_LIBRARY).exists()
         else:

@@ -382,3 +382,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
 
 [51063570462](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570462) · [51063570370](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570370) · [51063570287](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570287) 3e3e5646 passed eight chart/layout checks, one native interrupted-save case and one Replay scope check. Added four synthetic cold-return cases.
+
+## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
+
+[51063570462](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570462) · [51063865490](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490) · [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) 3e3e5646 passed all 3 workflows. 18d5ec0b focused tests passed including 18 cold return cases. Await native and notice CI.
