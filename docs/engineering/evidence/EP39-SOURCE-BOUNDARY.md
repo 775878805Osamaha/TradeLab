@@ -1,3 +1,5 @@
+> Current decision · [GO — EP39 PRIVATE BUILD READY](recipient-v2/DECISION.md). Await explicit owner approval for one private ARM64 EP39 build and encrypted delivery. No build or signing authorized yet. Earlier statements below describe the historical review.
+
 ## EP39 source assessment · 2026-12-22
 
 Candidate b80486f9cf147aefc411a05a4ff90e6ac213d627. This document is evidence, not a release instruction. From a checkout of the exact candidate use the [SHA-256 list](product-592001/candidate.sha256) provided at the documentation checkpoint. Verify from repository root with sha256sum -c and an absolute path to that list. All 34 entries matched locally. The 33 text inputs were individually checked against GitHub blob IDs. The archive was matched by Git object and SHA-256.

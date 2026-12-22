@@ -1,5 +1,12 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-22 · P06-27 · [Private build decision](evidence/recipient-v2/DECISION.md)
+
+Termux → private sender → phone proof verified. No APK recovery or installation claimed. After authorization inspect the signed artifact and final notices, then privately seal for the proven recipient. Verify recovery before installation. Samsung upgrade from 582001 to 592001, EP38 data preservation, installed App Links and device performance remain untested.
+
+### Earlier checkpoints (historical)
+
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Termux enrollment → local OpenSSL → inert round trip verified only on Linux. Private handoff still pending.

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2026-12-22 · P06-27 · [Private build decision](evidence/recipient-v2/DECISION.md)
+
+Added source and recipient checks in offline transport at 9c2fc6f0 and closed the independent challenge. No product change.
+
+### Earlier checkpoints (historical)
+
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Added Linux kernel socket restriction and terminal tests. Both phone scripts unchanged from dd5d9b0b.

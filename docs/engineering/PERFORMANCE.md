@@ -1,5 +1,12 @@
 # PERFORMANCE
 
+## 2026-12-22 · P06-27 · [Private build decision](evidence/recipient-v2/DECISION.md)
+
+No new performance measurement. Historical 638 anchors and 4,170 transitions are Linux evidence only.
+
+### Earlier checkpoints (historical)
+
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 The Linux socket restriction test provides no latency or Android performance measurement.

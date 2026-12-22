@@ -1,5 +1,12 @@
 # EVIDENCE-INDEX
 
+## 2026-12-22 · P06-27 · [Private build decision](evidence/recipient-v2/DECISION.md)
+
+[18/18 synthetic Linux transport checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) at 9c2fc6f0e984decc3f6312cb04cbce9710642a32, also 18/18 locally. Owner-confirmed public PEM hash and independent 48-byte challenge proof matched. Challenge consumed once.
+
+### Earlier checkpoints (historical)
+
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 [15/15 Linux synthetic tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51145656191/job/157952558862) at dc968257547e6b7a037d734aef813f3e4a4cb41a. Socket control killed by SIGSYS. PTY enrollment, incorrect passphrase rejection and recovery preserved both files. No Samsung evidence.

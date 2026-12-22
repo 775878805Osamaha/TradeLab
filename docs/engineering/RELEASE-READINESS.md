@@ -1,5 +1,23 @@
 # RELEASE-READINESS
 
+## 2026-12-22 · P06-27 · [Private build decision](evidence/recipient-v2/DECISION.md)
+
+GO — EP39 PRIVATE BUILD READY · Product `b80486f9cf147aefc411a05a4ff90e6ac213d627` only. All four pre-build gates CLOSED. Await explicit owner approval for one private ARM64 EP39 build and encrypted delivery. No build or signing authorized yet.
+
+| Pre-build gate | State | Evidence |
+| --- | --- | --- |
+| Storage qualification | CLOSED | [22 consumers](evidence/P06-27-CONSUMERS.md), scoped critical fault paths |
+| Distribution licenses | CLOSED | [144 decisions](evidence/product-592001/decisions.csv), 159 notice members, private owner only |
+| Private signing and delivery | CLOSED | [Protected EP38 certificate comparison](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283), one-time recovery and [bound transport](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) |
+| Qualified product source | CLOSED | [Candidate evidence](evidence/EP39-SOURCE-BOUNDARY.md), four successful push workflows on b80486f9 |
+
+[18/18 synthetic Linux transport checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) at 9c2fc6f0e984decc3f6312cb04cbce9710642a32, also 18/18 locally. Owner-confirmed public PEM hash and independent 48-byte challenge proof matched. Challenge consumed once.
+
+After authorization inspect the signed artifact and final notices, then privately seal for the proven recipient. Verify recovery before installation. Samsung upgrade from 582001 to 592001, EP38 data preservation, installed App Links and device performance remain untested.
+
+### Earlier checkpoints (historical)
+
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 NO-GO. Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Source BLOCKED. Compare the public certificate fingerprint on the phone before issuing a fresh private inert challenge. Verify the one-time proof and recipient binding. No APK approval.

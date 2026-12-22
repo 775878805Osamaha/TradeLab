@@ -1,3 +1,5 @@
+> Current decision · [GO — EP39 PRIVATE BUILD READY](DECISION.md). Await explicit owner approval for one private ARM64 EP39 build and encrypted delivery. No build or signing authorized yet. Earlier statements below describe the historical review.
+
 # Proposed private delivery · NO-GO
 
 The owner approved independent Termux recipient enrollment and inert tests only. Use enroll_check.py with the pinned phone_receiver.py in an isolated private folder. The new wrapper exercises the encrypted synthetic file before displaying the public certificate. Reopening an existing enrollment never replaces a key. Confirm the public certificate digest on the phone before issuing the independent challenge. No package authorization.

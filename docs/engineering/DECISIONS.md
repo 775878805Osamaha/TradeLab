@@ -1,5 +1,12 @@
 # DECISIONS
 
+## 2026-12-22 · P06-27 · [Private build decision](evidence/recipient-v2/DECISION.md)
+
+GO — EP39 PRIVATE BUILD READY · Product `b80486f9cf147aefc411a05a4ff90e6ac213d627` only. All four pre-build gates CLOSED. Await explicit owner approval for one private ARM64 EP39 build and encrypted delivery. No build or signing authorized yet.
+
+### Earlier checkpoints (historical)
+
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Separate the reviewed download from offline entry. Trust the local runtime only on an uncompromised device.
