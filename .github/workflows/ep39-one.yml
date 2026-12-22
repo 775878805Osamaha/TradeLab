@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   owner:
-    if: github.repository == '775878805Osamaha/TradeLab' && github.event.before == 'a5fa1faf3facf2dec0512d17912c1a4aec114d03' && github.run_attempt == 1 && github.event.forced == false
+    if: github.repository == '775878805Osamaha/TradeLab' && github.event.before == '952273202836806cf6ee2da1cb6a0577bce4dc17' && github.run_attempt == 1 && github.event.forced == false
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     environment: ctrader-signing
@@ -22,17 +22,23 @@ jobs:
       - name: Require the proven recipient before any build or signing
         env:
           PEM: ${{ secrets.EP39_RECIPIENT_PEM }}
+          SIGNER_PRESENT: ${{ secrets.TL_CTRADER_RELEASE_SIGNING_BUNDLE_V1 != '' }}
         shell: python
         run: |
           from pathlib import Path
           import os, hashlib, subprocess, sys
           os.umask(0o077)
           pem = os.environ.pop("PEM").strip().replace("\r\n","\n").encode()+b"\n"
+          if not pem.strip():
+              sys.exit("Recipient secret unavailable in ctrader-signing. No assembly.")
           if hashlib.sha256(b"EP39/592001/b80486f9cf147aefc411a05a4ff90e6ac213d627\0"+pem).hexdigest() != "af2cc152a3f23333b586203c1c6aab4186b0015f55a0c4d26b08dbc198699dc0":
-              sys.exit("EP39_RECIPIENT_PEM missing or wrong. No assembly.")
+              sys.exit("Recipient fingerprint or source mismatch. No assembly.")
           subprocess.run(["openssl","x509","-checkend","3600","-noout"],input=pem,check=True)
           with (Path(os.environ["RUNNER_TEMP"])/"recipient.pem").open("xb") as f:
               f.write(pem)
+          print("RECIPIENT_PIN_AND_SOURCE_MATCH")
+          if os.environ.get("SIGNER_PRESENT") != "true":
+              sys.exit("Existing protected signer unavailable. No assembly.")
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
