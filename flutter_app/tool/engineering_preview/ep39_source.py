@@ -13,12 +13,13 @@ ARM64_OFFSET = 2000
 EP38_CERT = '7cbca427e30f209d05bd20d1b1ffa5ab475c2fcf6866596eb440e2110a9d4468'
 
 
-NOTICE_PIN = '8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144'
+NOTICE_PIN = '75d650b99542b71b78624301e1bf233186f377d5c3e98e2037d2227426d7dbb4'
+NOTICE_SOURCE = ep39_lock.EVIDENCE / 'candidate-1.24' / 'THIRD-PARTY-NOTICES.zip'
 
 
 def stage_notices(app):
     name = 'THIRD-PARTY-NOTICES.zip'
-    source = ep39_lock.EVIDENCE / name
+    source = NOTICE_SOURCE
     if source.is_symlink() or ep39_lock.digest(source) != NOTICE_PIN:
         raise ValueError('unreviewed notice candidate')
     assets = app / 'src/main/assets'
@@ -37,6 +38,24 @@ def stage(root, out):
     ep39_lock.verify(out)
     app = root / "android/app"
     ep39_lock.check_lock(app / "gradle.lockfile")
+    import ep39_candidate
+    if (app / "gradle.lockfile").read_bytes() != (ep39_lock.LOCKS / "gradle.lockfile").read_bytes():
+        raise ValueError("profile lock mismatch")
+    if 'project(":flutter_secure_storage").projectDir = file("../guarded-storage/android")' not in (root / 'android/settings.gradle.kts').read_text():
+        raise ValueError("guarded plugin required")
+    import ep39_guard
+    import tempfile
+    def snapshot(folder):
+        if folder.is_symlink() or any(path.is_symlink() for path in folder.rglob('*')):
+            raise ValueError("redirected plugin")
+        return {path.relative_to(folder): ep39_lock.digest(path)
+                for path in folder.rglob('*') if path.is_file()}
+    with tempfile.TemporaryDirectory() as scratch:
+        reference = Path(scratch) / "reference"
+        ep39_guard.stage(root.parent / "plugin.tar.gz", reference)
+        if snapshot(root / "guarded-storage") != snapshot(reference):
+            raise ValueError("guarded plugin source drift")
+    ep39_candidate.verify(app)
     if (ep39_lock.digest(root / 'pubspec.yaml') != ep39_lock.PUBSPEC or
             ep39_lock.digest(root / 'pubspec.lock') != ep39_lock.PUBLOCK or
             broker.REGISTERED_VERCEL_SIGNER.replace(':','').lower() != EP38_CERT or

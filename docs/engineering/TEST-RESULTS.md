@@ -588,3 +588,7 @@ Await 51054492211 and chart 6136b641. Strict compile 8c5f800e passed. [510544922
 ## 2026-12-22 · 305cf1f8 regression checkpoint
 
 305cf1f8 · 05B, 05C and storage UI passed, seven jobs. UI checks include 13 recovery and four study cases. Two older 6136b641 runs (51054280538 and 51054280627) were still in progress at review, excluded from acceptance. 05C Python suites reported 961 with four skips, 56 with one skip, and 14 tests. [51054826908](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826908) · [51054827482](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482) · [51054826984](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984) · [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51053690177](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173) · [51053037743](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743)
+
+## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
+
+Await product host, graph and inert rehearsal. Isolated cc1f681f evidence unchanged. [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)

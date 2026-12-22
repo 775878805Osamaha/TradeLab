@@ -193,3 +193,7 @@ Verify 05B/05C on 305cf1f8 and review theme and drawing recovery.
 ## 2026-12-22 · 305cf1f8 regression checkpoint
 
 P06-27 and P06-01 · protect theme and drawing preferences against failed or delayed restore. Test actual Flutter channel with synthetic inputs. Follow [caller queue](evidence/P06-27-CONSUMERS.md).
+
+## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
+
+Inspect product graph and host CI. Protect display and drawing preferences.

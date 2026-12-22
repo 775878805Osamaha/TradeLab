@@ -10,7 +10,7 @@ EVIDENCE = ROOT.parents[2] / "docs/engineering/evidence"
 PROJECTS = {"app_links", "flutter_secure_storage", "jni", "jni_flutter", "sqflite_android", "url_launcher_android"}
 PUBSPEC = "bfce7ac7130dc74923ae863f6569e3863d5c340510becb9fb074f1410ae61d60"
 PUBLOCK = "169f975d4a7c95e56d2972e2f9e71dbb0a602b1e9ed80b55ff6e2417aa731926"
-BOM = "ecf936f6f906b0792cfa49584811028c6cfd0bd65320c5abe7f81a94202962fb"
+BOM = "f377b6100be86363a0a89b20133b64b52152f297157418924254bb881877c8ea"
 
 
 def digest(path):
@@ -18,7 +18,7 @@ def digest(path):
 
 
 def expected():
-    bom = EVIDENCE / "845ad6da-profile.cdx.json"
+    bom = EVIDENCE / "ep39-product-maven.cdx.json"
     if digest(bom) != BOM:
         raise ValueError("reviewed SBOM changed")
     modules = sorted(c['group'] + ':' + c['name'] + ':' + c['version']

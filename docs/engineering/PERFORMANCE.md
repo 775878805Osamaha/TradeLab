@@ -279,3 +279,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## 2026-12-22 · 305cf1f8 regression checkpoint
 
 05C 157635868479 · synthetic Linux IPC, 4,170 requests. p50 1.391 ms, p95 1.715 ms, p99 1.902 ms, max 7.749 ms. Cold 6,000 unindexed 190.315 ms. Worker peak RSS 65,956 KiB. No device inference.
+
+## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

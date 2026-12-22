@@ -326,3 +326,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## 2026-12-22 · 305cf1f8 regression checkpoint
 
 [51054826908](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826908) · [51054827482](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482) · [51054826984](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984) · [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51053690177](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173) · [51053037743](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743) · Isolated cc1f681f · Android 13 x86_64 app Keystore passed in three processes. Fresh context and legacy CBC store are separate from the Tink migration fixture. Simulated temporary access failure. No ARM64 runtime or physical S20 claim. [Scope](evidence/P06-27-ANDROID.md).
+
+## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
+
+[51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173) Await product host, graph and inert rehearsal. Isolated cc1f681f evidence unchanged.

@@ -220,3 +220,7 @@ Guarded 1.24.0 profile staged only. Platform channel, remaining caller qualifica
 ## 2026-12-22 · 305cf1f8 regression checkpoint
 
 EP39 NO-GO. Candidate 1.24.0 with embedded Protobuf 4.33.6 remains staged. Resolve channel and caller coverage, native linkage and distribution notices, active locks and SBOM, exact source review, protected signing and authenticated recipient before requesting build approval.
+
+## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
+
+Flutter channel and caller review, source validation, distribution and signing still open.

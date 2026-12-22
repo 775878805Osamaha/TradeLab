@@ -233,3 +233,7 @@ Guarded 1.24.0 profile staged only. Platform channel, remaining caller qualifica
 ## 2026-12-22 · 305cf1f8 regression checkpoint
 
 Accept corrected product runs by SHA. Separate staged dependencies, test-only identities and approved delivery.
+
+## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
+
+Flutter channel and caller review, source validation, distribution and signing still open.

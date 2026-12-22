@@ -27,10 +27,6 @@ def stage(app):
     source = LOCKS / "gradle.lockfile"
     check_lock(source)
     lines = source.read_text()
-    for key in CHANGES:
-        if lines.count(key + "=") != 1:
-            raise ValueError(key)
-        lines = lines.replace(key + "=", candidate(key) + "=")
     with (app / "gradle.lockfile").open("x") as f:
         f.write(lines)
     with (app / "build.gradle.kts").open("a") as f:
@@ -41,7 +37,7 @@ def stage(app):
 
 
 def verify(app):
-    if sorted((app/"ep39-resolved.txt").read_text().splitlines()) != sorted(map(candidate, expected())):
+    if sorted((app/"ep39-resolved.txt").read_text().splitlines()) != sorted(expected()):
         raise ValueError("unexpected graph delta")
     base = EVIDENCE / "5d10ac38-binaries.json"
     if digest(base) != "8b69fcfec7e961092db5fed98fef95e3c873e0797b728e722d52389c2c8ae2ef":
@@ -62,7 +58,7 @@ def verify(app):
             changed[key] = dict(sha256=pins[key], notices=notices, **info)
     if seen.keys() != pins.keys() or len(changed) != 3:
         raise ValueError("incomplete files")
-    print(json.dumps(dict(scope="quarantined resolution only", files=len(seen), changed=changed,
+    print(json.dumps(dict(scope="guarded product resolution without packaging", files=len(seen), changed=changed,
                           graph_sha256=digest(app/"ep39-resolved.txt")), sort_keys=True, indent=2))
 
 

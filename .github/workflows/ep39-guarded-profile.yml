@@ -3,6 +3,9 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'flutter_app/tool/engineering_preview/ep39_source.py'
+      - 'flutter_app/tool/engineering_preview/ep39_lock.py'
+      - 'docs/engineering/evidence/ep39-product-maven.cdx.json'
       - '.github/workflows/ep39-guarded-profile.yml'
       - 'flutter_app/tool/engineering_preview/ep39_guard.py'
       - 'flutter_app/tool/engineering_preview/ep39_candidate.py'
@@ -37,7 +40,7 @@ jobs:
                   if 'FlutterSecureStorage' in data:
                       print('Storage consumer',p)
           PYTHON
-      - name: Resolve isolated Tink alternative without building or modifying the reviewed profile
+      - name: Verify locked product host, App Links and Binder service declarations
         run: |
           set -euo pipefail
           export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
@@ -50,7 +53,7 @@ jobs:
           cd "$stage"
           flutter pub get --enforce-lockfile
           cmp pubspec.lock "$PYTHONPATH/ep39/pubspec.lock"
-          python -c 'import prepare, pathlib; prepare.host(pathlib.Path.cwd(), full_replay=True, research=True)'
+          python -c 'import prepare, pathlib, ep39_source; prepare.FULL_REPLAY_LABEL=ep39_source.LABEL; prepare.host(pathlib.Path.cwd(), full_replay=True, research=True)'
           curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
           python -m ep39_guard "$RUNNER_TEMP/plugin.tar.gz" "$stage/guarded-storage"
           cd android
@@ -60,9 +63,15 @@ jobs:
             options=()
             if [[ "$mode" == offline ]]; then options+=(--offline); fi
             ./gradlew "${options[@]}" --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph :app:ep39ExternalFiles
+            cp app/ep39-resolved.txt "$out/$mode.txt"
             python -m ep39_candidate verify > "$out/$mode.json"
           done
           cmp "$out/online.json" "$out/offline.json"
           cp app/ep39-resolved.txt app/gradle.lockfile "$out/"
           python -c 'import json,sys; data=json.load(open(sys.argv[1])); print("Guarded graph", data["files"], data["graph_sha256"])' "$out/online.json"
+          cp ../pubspec.yaml ../pubspec.lock "$out/"
+          cp "$GITHUB_WORKSPACE/docs/engineering/evidence/ep39-product-maven.cdx.json" "$out/profile.cdx.json"
+          python -m ep39_lock "$out"
+          python -m ep39_source "$stage" "$out"
+          cat "$out/host.json"
           test -z "$(find "$stage" -name '*.apk' -print -quit)"

@@ -1,4 +1,4 @@
-# EP39 reviewed profile only. Source 3078181d Maven SBOM.
+# EP39 reviewed profile only. Guarded storage, ep39-product-maven.cdx.json.
 androidx.activity:activity:1.9.0=profileRuntimeClasspath
 androidx.annotation:annotation-experimental:1.4.1=profileRuntimeClasspath
 androidx.annotation:annotation-jvm:1.10.0=profileRuntimeClasspath
@@ -38,9 +38,9 @@ androidx.window:window-java:1.2.0=profileRuntimeClasspath
 androidx.window:window:1.2.0=profileRuntimeClasspath
 com.getkeepsafe.relinker:relinker:1.4.5=profileRuntimeClasspath
 com.google.code.findbugs:jsr305:3.0.2=profileRuntimeClasspath
-com.google.code.gson:gson:2.10.1=profileRuntimeClasspath
-com.google.crypto.tink:tink-android:1.9.0=profileRuntimeClasspath
-com.google.errorprone:error_prone_annotations:2.18.0=profileRuntimeClasspath
+com.google.code.gson:gson:2.13.2=profileRuntimeClasspath
+com.google.crypto.tink:tink-android:1.24.0=profileRuntimeClasspath
+com.google.errorprone:error_prone_annotations:2.41.0=profileRuntimeClasspath
 com.google.guava:listenablefuture:1.0=profileRuntimeClasspath
 io.flutter:arm64_v8a_profile:1.0.0-95122026668d749d712dbdb069255e7385e5029f=profileRuntimeClasspath
 io.flutter:flutter_embedding_profile:1.0.0-95122026668d749d712dbdb069255e7385e5029f=profileRuntimeClasspath

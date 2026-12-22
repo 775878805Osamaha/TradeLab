@@ -278,3 +278,7 @@ NO-GO · Guarded 1.24.0 profile staged only. Platform channel, remaining caller 
 ## 2026-12-22 · 305cf1f8 regression checkpoint
 
 EP39 NO-GO. Candidate 1.24.0 with embedded Protobuf 4.33.6 remains staged. Resolve channel and caller coverage, native linkage and distribution notices, active locks and SBOM, exact source review, protected signing and authenticated recipient before requesting build approval. After separate build authorization inspect the signed package, certificate and packaged notices. After install verify S20 upgrade over EP38, SQLite v3 to v4, sessions, chart state and App Links.
+
+## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
+
+NO-GO · Flutter channel and caller review, source validation, distribution and signing still open.

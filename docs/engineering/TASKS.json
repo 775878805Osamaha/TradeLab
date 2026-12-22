@@ -1114,15 +1114,10 @@
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "commit": "cc1f681f",
-      "summary": "Isolated API 33 x86_64 Keystore passed first use and old data. Staged profile 8d482c5e, strict compile 8c5f800e. No active promotion.",
-      "next": "Test full Flutter channel and unresolved callers. Review distribution and signing before any promotion.",
-      "runs": [
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051148724"
-      ]
+      "base": "ab058fa7b46144529aea0dcd7b3a1c35efab3257",
+      "summary": "Product input lock and Maven SBOM now select Tink 1.24.0. Host requires the guarded source tree and verified binary inputs. Receipt verifier and assets bind the same reviewed notice digest. Default RSA/CBC format preserved.",
+      "tests": "Await product host, graph and inert rehearsal. Isolated cc1f681f evidence unchanged.",
+      "next": "Inspect product graph and host CI. Protect display and drawing preferences."
     }
   },
   {

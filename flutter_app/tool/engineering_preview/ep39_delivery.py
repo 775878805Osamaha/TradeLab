@@ -84,7 +84,7 @@ def verify_apk(path, sdk):
     with ZipFile(path) as z:
         verify_members(z)
         notices = z.read("assets/THIRD-PARTY-NOTICES.zip")
-        require(sha(notices) == sha((ep39_native.EVIDENCE/"THIRD-PARTY-NOTICES.zip").read_bytes()))
+        require(sha(notices) == ep39_source.NOTICE_PIN)
         expected = owner_receipt["arm64_library_sha256"]
         libs = {n for n in z.namelist() if n.startswith("lib/") and not n.endswith("/")}
         required = {"lib/arm64-v8a/"+n for n in set(expected) | {"libapp.so","libflutter.so"}}
