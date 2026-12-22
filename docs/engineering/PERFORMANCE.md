@@ -311,3 +311,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
+
+7719c5e5 Linux synthetic IPC 638 anchors and 4170 frames. p50 1.499 ms, p95 1.992 ms, p99 2.101 ms, cold unindexed 267.916 ms, peak worker RSS 66096 KiB. Host metrics only.

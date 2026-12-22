@@ -366,3 +366,7 @@ Validate existing and proposed bookmarks, keep corrupt records unchanged, and se
 ## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
 
 Product 7719c5e5. [22 consumer rows](evidence/P06-27-CONSUMERS.md) distinguish store reopen, simulated errors and missing Android interruptions. [Source inputs](evidence/EP39-DISTRIBUTION.md) updated.
+
+## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
+
+7719c5e5 all 3 runs passed. b7b50344 all 5 runs passed. [317 product inputs and 119 license records](evidence/product-592001/README.md). Flutter test only approved separately. cc6aedda pending.

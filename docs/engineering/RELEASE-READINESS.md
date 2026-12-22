@@ -310,3 +310,7 @@ NO-GO · Full runtime Flutter channel and distribution review pending. No S20 or
 ## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
 
 NO-GO · Separate Flutter probe authorization pending. Confirm signing policy and recipient. Real S20 upgrade is post-install.
+
+## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
+
+NO-GO · Flutter engine notices, modified plugin and native obligations, remaining callers and private controls open.

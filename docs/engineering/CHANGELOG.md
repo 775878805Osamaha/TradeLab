@@ -313,3 +313,7 @@ Preserve pending public history on malformed restore or stale completion
 ## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
 
 Record per-consumer storage coverage and post-integration binary evidence
+
+## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
+
+Archive verified post-integration SBOM, attribution and regression receipts

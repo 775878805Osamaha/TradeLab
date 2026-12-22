@@ -2,7 +2,7 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · Product 7719c5e5. [22 consumer rows](evidence/P06-27-CONSUMERS.md) distinguish store reopen, simulated errors and missing Android interruptions. [Source inputs](evidence/EP39-DISTRIBUTION.md) updated. 35 recovery cases plus 4 study tests passed. Guarded profile 8fdfbe83 verified 48 binary inputs. ARM64 native job passed. Full attribution pending. Next · Check expanded attribution and product regressions. Prioritize missing Flutter caller trials.
+**P06-27** · 7719c5e5 all 3 runs passed. b7b50344 all 5 runs passed. [317 product inputs and 119 license records](evidence/product-592001/README.md). Flutter test only approved separately. cc6aedda pending. a651c9ed product profile passed, observation skipped. All 13 ZIP digests matched. 119 OSV lookups returned no IDs. JVM shaded protobuf 4.33.6 passed. Pine 957 passed, 4 skipped. Companion suite 55 passed, one skipped. Next · Verify Flutter probe and check source parity.
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
@@ -12,10 +12,10 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-01** · Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates. Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed. Next · Review 05B/05C and storage UI. Extend per-record coverage.
 
-[51058593737](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) · [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034)
+[51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) · [51058593737](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737) · [51058593797](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593797) · [51058593812](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593812) · [51059478696](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 
-Only the disposable com.tradelab.storageprobe.ep39 APK on a fresh emulator is authorized. Do not build EP39. Keep EP38, keys and data intact. No main merge, force push, public release, holdout, paid inference or real trading. cTrader accounts only. AHV10 BLOCKED_SOURCE_MISSING.
+The separate synthetic Java probe and com.tradelab.storageprobe.flutter on a disposable emulator only are authorized. Do not build EP39. Keep EP38, keys and data intact. No main merge, force push, public release, holdout, paid inference or real trading. cTrader accounts only. AHV10 BLOCKED_SOURCE_MISSING.
 
 Earlier product ea3e9555, delivery c68caf80 and policy 2441ca3f. DOM, Footprint and Replay fixtures already checked, sustained feeds and Samsung still open. Continue partial systems from TASKS.json.

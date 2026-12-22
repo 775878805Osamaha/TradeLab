@@ -225,3 +225,7 @@ Inspect history, intent UI and distribution job logs.
 ## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
 
 Check expanded attribution and product regressions. Prioritize missing Flutter caller trials.
+
+## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
+
+Verify Flutter probe and check source parity.

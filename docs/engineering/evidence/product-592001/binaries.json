@@ -1,0 +1,458 @@
+{
+  "androidx.activity:activity:1.9.0": {
+    "bytes": 214105,
+    "classes": 150,
+    "file": "activity-1.9.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "46fc8e842d9a4e030dfd9e108c3bc08310f922bd7421f29f67dcaaa4adac3764"
+  },
+  "androidx.annotation:annotation-experimental:1.4.1": {
+    "bytes": 39841,
+    "classes": 17,
+    "file": "annotation-experimental-1.4.1.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "6bd4c7c7476f8260cd3bdbb81183583e93fc9f790c27dea7dc314181cbf87aa0"
+  },
+  "androidx.annotation:annotation-jvm:1.10.0": {
+    "bytes": 62171,
+    "classes": 77,
+    "file": "annotation-jvm-1.10.0.jar",
+    "native": 0,
+    "notices": {
+      "META-INF/androidx/annotation/annotation/LICENSE.txt": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    "references": 1,
+    "sha256": "ddd072ddbb553178e205517ce777b2f05aa9e412982d9ecb4eedc74f1212f697"
+  },
+  "androidx.annotation:annotation:1.10.0": {
+    "metadata_only": "androidx.annotation:annotation-jvm:1.10.0"
+  },
+  "androidx.arch.core:core-common:2.2.0": {
+    "bytes": 11657,
+    "classes": 9,
+    "file": "core-common-2.2.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "65308a06b1c00ee186cb9e19321383f043b993813f1522c47f4a3e3303bdba41"
+  },
+  "androidx.arch.core:core-runtime:2.2.0": {
+    "bytes": 7577,
+    "classes": 5,
+    "file": "core-runtime-2.2.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "a1be5e0caa2b07623862af6ae21b3ab0718123245184d0e30dea81b53f990a47"
+  },
+  "androidx.browser:browser:1.9.0": {
+    "bytes": 288013,
+    "classes": 187,
+    "file": "browser-1.9.0.aar",
+    "native": 0,
+    "notices": {
+      "META-INF/androidx/browser/browser/LICENSE.txt": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    "references": 1,
+    "sha256": "b6aa2d575d27252233aee98fd93575e8327715f2ebd1dc14ad7ea4a7d2ec4592"
+  },
+  "androidx.collection:collection-jvm:1.4.2": {
+    "bytes": 775789,
+    "classes": 143,
+    "file": "collection-jvm-1.4.2.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "984ce9bd780055eafb8a105aca3f514686bf7b1b6272ec7c645a98ce40fc7db4"
+  },
+  "androidx.collection:collection:1.4.2": {
+    "metadata_only": "androidx.collection:collection-jvm:1.4.2"
+  },
+  "androidx.concurrent:concurrent-futures:1.1.0": {
+    "bytes": 25987,
+    "classes": 19,
+    "file": "concurrent-futures-1.1.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "0ce067c514a0d1049d1bebdf709e344ed3266fe9744275682937cdcb13334e9e"
+  },
+  "androidx.core:core-ktx:1.17.0": {
+    "bytes": 172506,
+    "classes": 129,
+    "file": "core-ktx-1.17.0.aar",
+    "native": 0,
+    "notices": {
+      "META-INF/androidx/core/core-ktx/LICENSE.txt": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    "references": 1,
+    "sha256": "4d23190b8623b8abb3c5247a0a7727eca347062d026335c427a09e82711b15f8"
+  },
+  "androidx.core:core-viewtree:1.0.0": {
+    "bytes": 6980,
+    "classes": 1,
+    "file": "core-viewtree-1.0.0.aar",
+    "native": 0,
+    "notices": {
+      "META-INF/androidx/core/core-viewtree/LICENSE.txt": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    "references": 1,
+    "sha256": "dc1b678d58ebcf2bfa1587be68ff826694ce3d221251b9ef30d4d4b36297e6de"
+  },
+  "androidx.core:core:1.17.0": {
+    "bytes": 1409473,
+    "classes": 936,
+    "file": "core-1.17.0.aar",
+    "native": 0,
+    "notices": {
+      "META-INF/androidx/core/core/LICENSE.txt": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    "references": 2,
+    "sha256": "e1bd22bbcf5cee3a992dedb7d2d3c3b31c9f761c01e56d00ea443c8aaa981182"
+  },
+  "androidx.customview:customview:1.0.0": {
+    "bytes": 33238,
+    "classes": 15,
+    "file": "customview-1.0.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "20e5b8f6526a34595a604f56718da81167c0b40a7a94a57daa355663f2594df2"
+  },
+  "androidx.exifinterface:exifinterface:1.4.1": {
+    "bytes": 75523,
+    "classes": 12,
+    "file": "exifinterface-1.4.1.aar",
+    "native": 0,
+    "notices": {
+      "META-INF/androidx/exifinterface/exifinterface/LICENSE.txt": "809fa1ed21450f59827d1e9aec720bbc4b687434fa22283c6cb5dd82a47ab9c0"
+    },
+    "references": 1,
+    "sha256": "17e17a6b86bb54074d3a7ecfa695ab920eaff4cf667a8371ed82e377580cfcf6"
+  },
+  "androidx.fragment:fragment:1.7.1": {
+    "bytes": 381295,
+    "classes": 182,
+    "file": "fragment-1.7.1.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "7ddebe9d830a04963733dcb340cab4bac1e69dfca797a6d59aa7bc56282150af"
+  },
+  "androidx.interpolator:interpolator:1.0.0": {
+    "bytes": 7669,
+    "classes": 4,
+    "file": "interpolator-1.0.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "33193135a64fe21fa2c35eec6688f1a76e512606c0fc83dc1b689e37add7732a"
+  },
+  "androidx.lifecycle:lifecycle-common-java8:2.7.0": {
+    "bytes": 261,
+    "classes": 0,
+    "file": "lifecycle-common-java8-2.7.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "c6deada2fac53b8ea6523dbda77597b128006674616f140f04df23264c6d1aa3"
+  },
+  "androidx.lifecycle:lifecycle-common:2.7.0": {
+    "bytes": 56617,
+    "classes": 38,
+    "file": "lifecycle-common-2.7.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "533ded8ee0645a18f6653da53fe1ec5a15430e7f36a737d45e410531f30f3318"
+  },
+  "androidx.lifecycle:lifecycle-livedata-core-ktx:2.7.0": {
+    "bytes": 20190,
+    "classes": 10,
+    "file": "lifecycle-livedata-core-ktx-2.7.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "a97f4c2191ebdd32f99ac229597bd1a92446b01cd1a088d13494cc05cabf0def"
+  },
+  "androidx.lifecycle:lifecycle-livedata-core:2.7.0": {
+    "bytes": 11311,
+    "classes": 7,
+    "file": "lifecycle-livedata-core-2.7.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "af8e11b87e030d6e3107ed39adcf01fa10d6259eb15c43cba6e7b4e3ffaedf27"
+  },
+  "androidx.lifecycle:lifecycle-livedata:2.7.0": {
+    "bytes": 57786,
+    "classes": 39,
+    "file": "lifecycle-livedata-2.7.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "9affa24c6160dc8cadaac9422d4f714e5009537d0243afc4bc74b5b7cf0de4ad"
+  },
+  "androidx.lifecycle:lifecycle-process:2.7.0": {
+    "bytes": 16079,
+    "classes": 10,
+    "file": "lifecycle-process-2.7.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "6fb33d9473a4933da9d98a0b12b606127e80681bd9b90309ccd2c2230863b939"
+  },
+  "androidx.lifecycle:lifecycle-runtime:2.7.0": {
+    "bytes": 21940,
+    "classes": 12,
+    "file": "lifecycle-runtime-2.7.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "81c6fb1dbb6a3cd7dc827d7b08e1c8142ed3a400a3422441108480e22f8937c4"
+  },
+  "androidx.lifecycle:lifecycle-viewmodel-savedstate:2.7.0": {
+    "bytes": 39363,
+    "classes": 20,
+    "file": "lifecycle-viewmodel-savedstate-2.7.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "57c578862e219e360c6957ff0bca6f169707b1e5582d4fa593e284f7f63e33f6"
+  },
+  "androidx.lifecycle:lifecycle-viewmodel:2.7.0": {
+    "bytes": 39819,
+    "classes": 31,
+    "file": "lifecycle-viewmodel-2.7.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 2,
+    "sha256": "4e1d92e289920cd7b50e3671b9191bd413407349cda6f602b0285464f41c1c82"
+  },
+  "androidx.loader:loader:1.0.0": {
+    "bytes": 33445,
+    "classes": 23,
+    "file": "loader-1.0.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "11f735cb3b55c458d470bed9e25254375b518b4b1bad6926783a7026db0f5025"
+  },
+  "androidx.profileinstaller:profileinstaller:1.3.1": {
+    "bytes": 47619,
+    "classes": 27,
+    "file": "profileinstaller-1.3.1.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "d0e402ec31f24028a1dc7eb6a0a3f9d9635c1459392cd734396343b73d673948"
+  },
+  "androidx.savedstate:savedstate:1.2.1": {
+    "bytes": 20217,
+    "classes": 13,
+    "file": "savedstate-1.2.1.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "21a7d4bcf6bdb94ad7b9283801529300b4fbb8808ca4f191e0cdce6fd8e4705a"
+  },
+  "androidx.security:security-crypto:1.1.0-alpha06": {
+    "bytes": 32306,
+    "classes": 21,
+    "file": "security-crypto-1.1.0-alpha06.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "976111170b3f13d2f0f9457d9f9f579347143cb65c054265906d33c7618a4c2a"
+  },
+  "androidx.startup:startup-runtime:1.1.1": {
+    "bytes": 19371,
+    "classes": 11,
+    "file": "startup-runtime-1.1.1.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "e0a6329a371262fe4c450372b70fdaf33b769ef6917094723787cfce896b1dd3"
+  },
+  "androidx.tracing:tracing:1.2.0": {
+    "bytes": 6060,
+    "classes": 3,
+    "file": "tracing-1.2.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "6faa90390d1fdbf0adb9a99bf99de67b94c6c6f35aea9510593a9d17973736a2"
+  },
+  "androidx.versionedparcelable:versionedparcelable:1.1.1": {
+    "bytes": 31061,
+    "classes": 15,
+    "file": "versionedparcelable-1.1.1.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "57e8d93260d18d5b9007c9eed3c64ad159de90c8609ebfc74a347cbd514535a4"
+  },
+  "androidx.viewpager:viewpager:1.0.0": {
+    "bytes": 53513,
+    "classes": 24,
+    "file": "viewpager-1.0.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "147af4e14a1984010d8f155e5e19d781f03c1d70dfed02a8e0d18428b8fc8682"
+  },
+  "androidx.window.extensions.core:core:1.0.0": {
+    "bytes": 3737,
+    "classes": 3,
+    "file": "core-1.0.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "3100854b2dc0de5c4d88b47e1c5db30801770c821dca28189443b7624f4008ae"
+  },
+  "androidx.window:window-java:1.2.0": {
+    "bytes": 11547,
+    "classes": 6,
+    "file": "window-java-1.2.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "e3defb5ee3857757505d7ad66275dc3a0b014169301b89d6e4eec03b0e45bcab"
+  },
+  "androidx.window:window:1.2.0": {
+    "bytes": 347924,
+    "classes": 221,
+    "file": "window-1.2.0.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "a834c217d973112777533daf1281dab33bd778fadd2d66bebc39b5fe81a890ac"
+  },
+  "com.getkeepsafe.relinker:relinker:1.4.5": {
+    "bytes": 27284,
+    "classes": 28,
+    "file": "relinker-1.4.5.aar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "b03b4d113a9fef79400ae854c17757c2915725e6ffd1d61116eadaeb5613374a"
+  },
+  "com.google.code.findbugs:jsr305:3.0.2": {
+    "bytes": 19936,
+    "classes": 35,
+    "file": "jsr305-3.0.2.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "766ad2a0783f2687962c8ad74ceecc38a28b9f72a2d085ee438b7813e928d0c7"
+  },
+  "com.google.code.gson:gson:2.13.2": {
+    "bytes": 289901,
+    "classes": 204,
+    "file": "gson-2.13.2.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0"
+  },
+  "com.google.crypto.tink:tink-android:1.24.0": {
+    "bytes": 3508938,
+    "classes": 1993,
+    "file": "tink-android-1.24.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "86ff5d879d4ac5e827ae3974c90fce1a25e7c2698538af833ed824efbfe4c06e"
+  },
+  "com.google.errorprone:error_prone_annotations:2.41.0": {
+    "bytes": 20389,
+    "classes": 30,
+    "file": "error_prone_annotations-2.41.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "a56e782b5b50811ac204073a355a21d915a2107fce13ec711331ad036f660fcc"
+  },
+  "com.google.guava:listenablefuture:1.0": {
+    "bytes": 3149,
+    "classes": 1,
+    "file": "listenablefuture-1.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "e4ad7607e5c0477c6f890ef26a49cb8d1bb4dffb650bab4502afee64644e3069"
+  },
+  "io.flutter:arm64_v8a_profile:1.0.0-95122026668d749d712dbdb069255e7385e5029f": {
+    "bytes": 46463742,
+    "classes": 0,
+    "file": "arm64_v8a_profile-1.0.0-95122026668d749d712dbdb069255e7385e5029f.jar",
+    "native": 2,
+    "notices": {},
+    "references": 1,
+    "sha256": "2457f188f3d765c16e38f6de59cae5e2884d7e3057a264699ba07d42102cf1bc"
+  },
+  "io.flutter:flutter_embedding_profile:1.0.0-95122026668d749d712dbdb069255e7385e5029f": {
+    "bytes": 1619878,
+    "classes": 454,
+    "file": "flutter_embedding_profile-1.0.0-95122026668d749d712dbdb069255e7385e5029f.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "ebcc4cca64373efba4603f61d3fe2626aa5b5aa2b0154db9bd30a9acf3050f9f"
+  },
+  "org.jetbrains.kotlin:kotlin-stdlib:2.4.20": {
+    "bytes": 1853314,
+    "classes": 995,
+    "file": "kotlin-stdlib-2.4.20.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f"
+  },
+  "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1": {
+    "bytes": 20466,
+    "classes": 9,
+    "file": "kotlinx-coroutines-android-1.8.1.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "a134dacf4e6578b29b32e97aa50548d09cb45e3cb3551ce77ac27e55e265d8f5"
+  },
+  "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.8.1": {
+    "metadata_only": "platform"
+  },
+  "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1": {
+    "bytes": 1546991,
+    "classes": 868,
+    "file": "kotlinx-coroutines-core-jvm-1.8.1.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "f3d4f5de1c391bbcc20f3b3435ccbac013521e76b6902d7d59635ec15c1f797e"
+  },
+  "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1": {
+    "metadata_only": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.8.1"
+  },
+  "org.jetbrains:annotations:23.0.0": {
+    "bytes": 29371,
+    "classes": 58,
+    "file": "annotations-23.0.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "7b0f19724082cbfcbc66e5abea2b9bc92cf08a1ea11e191933ed43801eb3cd05"
+  },
+  "org.jspecify:jspecify:1.0.0": {
+    "bytes": 3819,
+    "classes": 5,
+    "file": "jspecify-1.0.0.jar",
+    "native": 0,
+    "notices": {},
+    "references": 1,
+    "sha256": "1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab"
+  }
+}

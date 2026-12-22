@@ -620,3 +620,7 @@ a651c9ed arm64-native passed 20 tests and both static payload comparisons with C
 ## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
 
 35 recovery cases plus 4 study tests passed. Guarded profile 8fdfbe83 verified 48 binary inputs. ARM64 native job passed. Full attribution pending. [51058593737](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) · [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034)
+
+## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
+
+a651c9ed product profile passed, observation skipped. All 13 ZIP digests matched. 119 OSV lookups returned no IDs. JVM shaded protobuf 4.33.6 passed. Pine 957 passed, 4 skipped. Companion suite 55 passed, one skipped. [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) · [51058593737](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737) · [51058593797](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593797) · [51058593812](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593812) · [51059478696](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696)
