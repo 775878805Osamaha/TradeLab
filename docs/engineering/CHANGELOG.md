@@ -249,3 +249,7 @@ Protect pending read-only authorization across storage faults
 ## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
 
 Compile all guarded Java plugin sources against the Flutter profile embedding
+
+## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
+
+Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation

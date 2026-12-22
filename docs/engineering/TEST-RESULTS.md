@@ -556,3 +556,7 @@ Pending targeted fault cases. 05B acda7da5 confirmed both Pine receipt rejection
 ## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
 
 51052819567 passed 12 watchlist and risk tests. Full plugin compilation awaiting inert CI. [51052819567](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567) · [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)
+
+## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
+
+12 storage UI tests and 19 cTrader tests passed. New forward retry and strict compile pending. [51053253592](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053253592) · [51053037743](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743) · [51052819567](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567) · [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)

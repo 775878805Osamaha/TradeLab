@@ -1,3 +1,4 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_quant_forward_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
@@ -85,6 +86,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(retry, findsNothing);
     expect(find.textContaining('No saved risk review'), findsOneWidget);
+    expect(store.writes, isEmpty);
+  });
+  testWidgets('forward read failure is distinct from an empty receipt', (tester) async {
+    final store = _Store();
+    final body = jsonEncode({
+      for (final field in ['experiment','strategy_revision','development_plan','development_data','engine'])
+        '${field}_sha256': 'a' * 64,
+      'schema':'tradelab.quant.intent-backtest.v1',
+      'scope':'local_binance_spot_development_only',
+      'status':'COMPILE_REJECTED', 'executed':false, 'validation_performed':false,
+      'paper_eligible':false, 'backtest':null,
+      'compile':{'outcome':'rejected','script_kind':null,'diagnostics':[]},
+    });
+    final backtest = QuantIntentReceipt.parse(jsonEncode({
+      'body':body, 'sha256':sha256.convert(utf8.encode(body)).toString(),
+    }));
+    await tester.pumpWidget(MaterialApp(home: QuantForwardScreen(backtest:backtest,storage:store)));
+    await tester.pumpAndSettle();
+    final retry = find.byKey(const Key('quant-forward-retry-read'));
+    expect(retry, findsOneWidget);
+    expect(find.textContaining('No saved diagnostic'), findsNothing);
+    await tester.tap(find.byKey(const Key('quant-forward-advanced-import')));
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('quant-forward-save'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(save).onPressed, isNull);
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    store.readNow = () async => null;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(find.textContaining('No saved diagnostic'), findsOneWidget);
     expect(store.writes, isEmpty);
   });
 }

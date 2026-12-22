@@ -229,3 +229,7 @@ Guard callback re-entry. Do not remove an unreadable or superseded pending recor
 ## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
 
 Android 13 Keystore a8218c3f passed. Candidate profile 8d482c5e resolved 48 files. Added undoubled Java compilation for all nine production plugin sources.
+
+## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
+
+a8218c3f isolated Android Keystore and 8d482c5e product graph passed. e332754b compiled all 9 plugin sources but emitted 18 Kotlin annotation warnings. New gate adds pinned Kotlin stdlib and -Werror.

@@ -18,7 +18,8 @@ fetch https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz plugin.ta
 python3 "$here/ep39_guard.py" plugin.tar.gz guarded
 mapfile -t sources < <(find guarded/android/src/main/java -type f -name '*.java' | sort)
 test "${#sources[@]}" = 9
-javac -proc:none -encoding UTF-8 -d classes -cp "$ANDROID_HOME/platforms/android-35/android.jar:flutter.jar:annotations.jar:security.jar" "${sources[@]}"
+fetch https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.4.20/kotlin-stdlib-2.4.20.jar kotlin.jar 2226de463d309d4a5500a481320b3dea515a6981dcae1def531fbc158884e25f
+javac -Werror -proc:none -encoding UTF-8 -d classes -cp "$ANDROID_HOME/platforms/android-35/android.jar:flutter.jar:annotations.jar:security.jar:kotlin.jar" "${sources[@]}"
 test -s 'classes/com/it_nomads/fluttersecurestorage/FlutterSecureStoragePlugin$MethodRunner.class'
 test -s guarded/LICENSE
 grep -F "com.google.crypto.tink:tink-android:1.24.0" guarded/android/build.gradle

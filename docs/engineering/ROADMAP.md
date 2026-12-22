@@ -161,3 +161,7 @@ Check synthetic pending state failures and existing cold return tests.
 ## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
 
 Inspect Java compilation and private gate. Review remaining mobile storage failure paths.
+
+## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
+
+Check both new workflows and review consumer recovery matrix.

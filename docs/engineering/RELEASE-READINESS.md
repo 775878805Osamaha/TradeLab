@@ -246,3 +246,7 @@ NO-GO · P06-25 remains blocked on protected preview and physical S20. No creden
 ## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
 
 NO-GO · No authorization for EP39. Full app-channel behavior, remaining storage consumers and independent private handoff remain open.
+
+## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
+
+NO-GO · Production migration, final notices, recipient verification and protected signing still open.

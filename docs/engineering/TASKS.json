@@ -1048,15 +1048,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051148724",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053253592",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "8b7cd82083b853a91df7d6cf387d8b9771afd87b",
-      "summary": "Android 13 Keystore a8218c3f passed. Candidate profile 8d482c5e resolved 48 files. Added undoubled Java compilation for all nine production plugin sources.",
-      "tests": "51052819567 passed 12 watchlist and risk tests. Full plugin compilation awaiting inert CI.",
-      "next": "Inspect Java compilation and private gate. Review remaining mobile storage failure paths."
+      "base": "e332754b54036aab84a469be179773d121915045",
+      "summary": "a8218c3f isolated Android Keystore and 8d482c5e product graph passed. e332754b compiled all 9 plugin sources but emitted 18 Kotlin annotation warnings. New gate adds pinned Kotlin stdlib and -Werror.",
+      "tests": "12 storage UI tests and 19 cTrader tests passed. New forward retry and strict compile pending.",
+      "next": "Check both new workflows and review consumer recovery matrix."
     }
   },
   {

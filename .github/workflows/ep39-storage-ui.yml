@@ -3,6 +3,7 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'flutter_app/lib/engineering_preview/preview34_quant_forward_screen.dart'
       - '.github/workflows/ep39-storage-ui.yml'
       - 'flutter_app/test/preview34_storage_recovery_test.dart'
       - 'flutter_app/test/watchlist_controller_test.dart'

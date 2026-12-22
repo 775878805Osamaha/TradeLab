@@ -245,3 +245,7 @@ No change to OAuth endpoints, scope, issuance or ticket handling. Fixtures conta
 ## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
 
 Compilation uses pinned plugin, Flutter embedding and AndroidX archives. No real credentials, signing, APK or changes to shared plugin installation.
+
+## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
+
+Pin Kotlin stdlib 2.4.20 by hash for the isolated compilation classpath. Preserve active locks.

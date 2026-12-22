@@ -23,7 +23,7 @@ class _QuantForwardState extends State<QuantForwardScreen> {
   final input = TextEditingController();
   QuantForwardReceipt? receipt;
   bool busy = true;
-  bool unavailable = false;
+  bool unavailable = false, readFailed = false;
   bool error = false;
   bool showImport = false;
 
@@ -35,26 +35,33 @@ class _QuantForwardState extends State<QuantForwardScreen> {
 
   Future<void> load() async {
     QuantForwardReceipt? loaded;
-    bool hidden = false;
+    bool hidden = false, failed = false;
+    if (!busy) setState(() => busy = true);
     try {
       final wire =
           await widget.storage.read(key: QuantForwardScreen.storageKey);
-      if (wire != null)
-        loaded = QuantForwardReceipt.parse(wire, widget.backtest);
+      if (wire != null) {
+        try {
+          loaded = QuantForwardReceipt.parse(wire, widget.backtest);
+        } on FormatException {
+          hidden = true;
+        }
+      }
     } on Object {
-      hidden = true;
+      failed = true;
     }
     if (!mounted) return;
     setState(() {
       receipt = loaded;
       unavailable = hidden;
+      readFailed = failed;
       showImport = false;
       busy = false;
     });
   }
 
   Future<void> save() async {
-    if (busy) return;
+    if (busy || readFailed) return;
     setState(() {
       busy = true;
       error = false;
@@ -147,10 +154,18 @@ class _QuantForwardState extends State<QuantForwardScreen> {
           ),
         if (busy && current == null)
           note(l('جارٍ التحقق من الإيصال المحلي…', 'Checking local receipt…')),
+        if (readFailed)
+          TextButton.icon(
+            key: const Key('quant-forward-retry-read'),
+            onPressed: busy ? null : load,
+            icon: const Icon(Icons.refresh),
+            label: Text(l('تعذّرت قراءة التشخيص المحفوظ. أعد المحاولة.',
+                'Could not read the saved diagnostic. Retry.')),
+          ),
         if (unavailable)
           note(l('لا يمكن عرض الإيصال المخزّن لهذا الاختبار.',
               'The saved receipt cannot be shown for this backtest.')),
-        if (!busy && current == null && !unavailable)
+        if (!busy && current == null && !unavailable && !readFailed)
           note(l('لا يوجد تشخيص محفوظ لهذا الاختبار.',
               'No saved diagnostic for this backtest.')),
         const SizedBox(height: 12),
@@ -190,7 +205,7 @@ class _QuantForwardState extends State<QuantForwardScreen> {
                 key: const Key('quant-forward-error')),
           OutlinedButton(
             key: const Key('quant-forward-save'),
-            onPressed: busy ? null : save,
+            onPressed: busy || readFailed ? null : save,
             child: Text(l('تحقق من التطابق واحفظ', 'Check match and save')),
           ),
         ],

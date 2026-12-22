@@ -247,3 +247,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
