@@ -536,3 +536,7 @@ New Flutter cases for stale selection, late policy failure and late older draft 
 ## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
 
 Guard generation on pinned plugin archive passed locally. Android a8218c3f and graph pending. [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452)
+
+## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
+
+Added rejection and compile-refusal cases. Real synthetic archive journey pending CI. [51050053041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041) · [51050052853](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853)

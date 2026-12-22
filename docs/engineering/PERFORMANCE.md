@@ -227,3 +227,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

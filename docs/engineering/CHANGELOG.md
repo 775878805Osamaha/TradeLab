@@ -229,3 +229,7 @@ Record Android dispatcher recovery and candidate identity evidence
 ## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
 
 Stage guarded Android plugin in the generated TradeLab candidate profile
+
+## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
+
+Bind saved agent reviews to their Pine experiment, source and dataset

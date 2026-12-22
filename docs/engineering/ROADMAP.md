@@ -141,3 +141,7 @@ Verify default path plugin integration without packaging TradeLab. Retain separa
 ## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
 
 Check 51051623117 and guarded profile resolution. Separate EP39 approval still required.
+
+## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
+
+Check the live Flutter to local CPython tests for archive, review and reopen.

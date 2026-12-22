@@ -18,6 +18,34 @@ import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
 
 void main() {
+  test('agent review refuses mixed Pine receipts and permission drift', () {
+    final context = <String, dynamic>{
+      'experiment_sha256': 'a' * 64, 'strategy_revision_sha256': 'b' * 64,
+      'data_sha256': 'c' * 64,
+    };
+    final source = 'd' * 64;
+    final receipt = <String, dynamic>{
+      'schema': 'tradelab.quant.intent-backtest.v1',
+      'scope': 'local_binance_spot_development_only',
+      'experiment_sha256': 'a' * 64, 'strategy_revision_sha256': 'b' * 64,
+      'development_data_sha256': 'c' * 64, 'status': 'BACKTESTED',
+      'executed': true, 'paper_eligible': false, 'validation_performed': false,
+      'backtest': <String, dynamic>{'source_sha256': source},
+    };
+    expect(preview34AgentReceiptMatches(context, receipt, source), isTrue);
+    expect(preview34AgentReceiptMatches(context, {...receipt,
+      'executed': false, 'status': 'COMPILE_REJECTED', 'backtest': null}, source), isTrue);
+    for (final key in receipt.keys) {
+      expect(preview34AgentReceiptMatches(context, {...receipt}..remove(key), source),
+          isFalse, reason: key);
+    }
+    for (final key in ['experiment_sha256','strategy_revision_sha256','development_data_sha256']) {
+      expect(preview34AgentReceiptMatches(context, {...receipt, key: 'e' * 64}, source), isFalse);
+    }
+    expect(preview34AgentReceiptMatches(context, {...receipt, 'paper_eligible': true}, source), isFalse);
+    expect(preview34AgentReceiptMatches(context, receipt, 'f' * 64), isFalse);
+  });
+
   final locale = Platform.environment['TRADELAB_04C_RENDER_LANGUAGE'] ?? 'en';
   final frames = Platform.environment['TRADELAB_04C_RENDER_DIR'];
   testWidgets('admitted archive from Quant Desk runs CPython roles and reopens',

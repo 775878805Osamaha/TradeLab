@@ -225,3 +225,7 @@ Real isolated Keystore and synthetic faults passed. Inert private path 6 evidenc
 ## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
 
 Plugin rejects unsupported migration modes, missing paired key material and failed unwrap. No automatic retry/reset, no exception trace returned. Original alias, namespace and default algorithms retained.
+
+## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

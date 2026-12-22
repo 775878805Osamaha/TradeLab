@@ -209,3 +209,7 @@ Android Keystore b02a5c0b passed three distinct processes on API 33 x86_64. Expa
 ## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
 
 Product host candidate substitutes the guarded plugin in its disposable Gradle project and pins Tink 1.24.0 without altering Pub cache, installed apps or signing.
+
+## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
+
+Agent review requires matching intent on reopen and matching Pine receipt pins for completed sessions. Only complete verified results expose Pine metrics.

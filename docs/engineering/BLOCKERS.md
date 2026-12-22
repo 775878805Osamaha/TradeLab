@@ -168,3 +168,7 @@ Guard must be staged against the exact plugin. Release activation and in-place u
 ## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
 
 No release switch. Require Android legacy session preservation, exact product graph and review of all application-side exception handlers.
+
+## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
+
+Agent and risk review remain research-only. No model execution or permission change.

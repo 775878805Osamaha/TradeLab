@@ -274,3 +274,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
 
 [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452) Guard generation on pinned plugin archive passed locally. Android a8218c3f and graph pending.
+
+## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
+
+[51050053041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041) · [51050052853](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853) Added rejection and compile-refusal cases. Real synthetic archive journey pending CI.
