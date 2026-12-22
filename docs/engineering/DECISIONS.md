@@ -141,3 +141,7 @@ Avoid using a later prefix on rewind. Evaluate gap before prefix reuse.
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 Reject a prior close if the underlying candle begins before the admitted archive.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+Fail rehearsal on evidence changes requiring human review. Never infer release clearance from an empty Tink advisory list.

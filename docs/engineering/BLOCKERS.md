@@ -128,3 +128,7 @@ Android app-context probe pending separate consent. No live transport or phone r
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 Public profile fixture absent in targeted Linux gate. App-context storage and S20 open.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+Keystore provider missing from shell. Storage selection, distribution closure and independent reviewer remain blocked.

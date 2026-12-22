@@ -996,14 +996,19 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876041",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876088"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "97db091e1f69882d4680f63983c787849818aead",
-      "summary": "ART Tink round trip with shaded 4.33.6 passed. No Keystore result. Reject ambiguous paths, links and nested APKs before archive CRC.",
-      "next": "Review delivery workflow and product jobs on b0dc6bce. App-context probe requires separate consent. Do not build EP39."
+      "base": "ea3e9555759acc395c07541c8942adc20502ebc6",
+      "summary": "119 baseline Maven and Pub coordinates match December 22 stored OSV snapshot. 42 binary hashes and dispositions agree with register. Old JAR pin linked to explicit hold. Public API correspondence alone does not establish provenance. No new online scan.",
+      "next": "Verify inert rehearsal and 05B/C at ea3e9555. Preserve Tink hold. No APK."
     }
   },
   {

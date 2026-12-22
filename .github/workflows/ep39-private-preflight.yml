@@ -9,6 +9,10 @@ on:
       - 'docs/engineering/evidence/check_ep39_notices.py'
       - 'docs/engineering/evidence/check_ep39_conditions.py'
       - 'flutter_app/tool/engineering_preview/test_ep39_delivery.py'
+      - 'docs/engineering/evidence/test_ep39_coverage.py'
+      - 'docs/engineering/evidence/check_ep39_coverage.py'
+      - 'docs/engineering/evidence/ep39-android-osv.json'
+      - 'docs/engineering/evidence/ep39-shading.json'
       - 'docs/engineering/evidence/ep39-42.csv'
       - 'docs/engineering/evidence/ep39-component-register.csv'
       - 'docs/engineering/evidence/ep39-profile.cdx.json'
@@ -30,6 +34,8 @@ jobs:
           echo "8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144  docs/engineering/evidence/THIRD-PARTY-NOTICES.zip" | sha256sum -c -
           unzip -tq docs/engineering/evidence/THIRD-PARTY-NOTICES.zip
           python3 docs/engineering/evidence/check_ep39_conditions.py
+          python3 docs/engineering/evidence/check_ep39_coverage.py
+          (cd docs/engineering/evidence && python3 -m unittest -v test_ep39_coverage)
           cd flutter_app/tool/engineering_preview
           python3 -m unittest -v test_ep39_delivery
           python3 ep39_delivery.py "$GITHUB_SHA" > "$RUNNER_TEMP/fixture-report.json"

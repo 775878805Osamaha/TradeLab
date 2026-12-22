@@ -186,3 +186,7 @@ Inert delivery passed on a070fbf5. EP39 stays blocked on storage and distributio
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 NO-GO. No change to package or distribution.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+NO-GO. 40 conditional mappings, one metadata and one held binary in the 42-file subset. Keep final linkage and installed notices separate.

@@ -189,3 +189,7 @@ Add branch Footprint fixture workflow and direct failure type imports.
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 Added Replay comparison limits and focused workflow.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+Added coverage consistency check to inert workflow.

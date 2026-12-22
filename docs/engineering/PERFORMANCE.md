@@ -187,3 +187,7 @@ Same-index reads reuse totals. Adjacent forward movement adds one interval after
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 One retained prefix. Synthetic cursor totals passed without claiming latency improvement.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+Replay correctness only, no physical measurements.

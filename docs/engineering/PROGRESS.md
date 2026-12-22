@@ -169,3 +169,7 @@ Fixed missing direct Dart import and introduced a one-entry cumulative delta cac
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 8aef2619 targeted suites green. New comparison window guard.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+Joined baseline scan to register and 42 binary rows. Added six negative checks.

@@ -488,3 +488,7 @@ a070fbf5 inert rehearsal 5 tests and 40 conditional credits passed. b0dc6bce 05B
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 51042876144 13/13 passed. 51042876413 19 passed including 167 cursor selections, one external public profile fixture skipped. No live validation.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+51043188636 20/20 Deep Replay including partial and pre-archive candles. 8aef2619 all four workflows passed. Local check_ep39_coverage.py and python3 -m unittest -v test_ep39_coverage exited 0, six negative cases.

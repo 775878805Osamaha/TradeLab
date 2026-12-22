@@ -237,3 +237,7 @@ Order Flow prefix reused only after witness validation on same projection. DOM m
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 Deep Replay validates previous close against frame duration and optional earliest open. Pending test covering two refusals and earliest valid point.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+Replay keeps visible cursor unchanged on invalid comparison and accepts first complete candle.

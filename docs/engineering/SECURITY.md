@@ -185,3 +185,7 @@ No key, dependency or deployment changes.
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 Replay checks do not alter checkpoints, signer or storage.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+119 baseline Maven and Pub coordinates match December 22 stored OSV snapshot. 42 binary hashes and dispositions agree with register. Old JAR pin linked to explicit hold. Public API correspondence alone does not establish provenance. No new online scan.

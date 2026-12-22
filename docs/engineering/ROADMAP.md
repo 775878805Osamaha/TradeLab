@@ -101,3 +101,7 @@ Inspect both targeted gates and product jobs before qualifying.
 ## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
 
 Check selected Replay suite and branch workflows.
+
+## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
+
+Keep disposable app consent separate from any future EP39 decision.
