@@ -250,3 +250,7 @@ NO-GO · No authorization for EP39. Full app-channel behavior, remaining storage
 ## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
 
 NO-GO · Production migration, final notices, recipient verification and protected signing still open.
+
+## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
+
+NO-GO · Release disabled. No signer, review or recipient approval.

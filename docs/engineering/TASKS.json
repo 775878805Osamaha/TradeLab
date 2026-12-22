@@ -1050,15 +1050,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053253592",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487022",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "e332754b54036aab84a469be179773d121915045",
-      "summary": "a8218c3f isolated Android Keystore and 8d482c5e product graph passed. e332754b compiled all 9 plugin sources but emitted 18 Kotlin annotation warnings. New gate adds pinned Kotlin stdlib and -Werror.",
-      "tests": "12 storage UI tests and 19 cTrader tests passed. New forward retry and strict compile pending.",
-      "next": "Check both new workflows and review consumer recovery matrix."
+      "base": "a1cdfe000fc1c197f5099250c7d37c2f855413c6",
+      "summary": "Verified 13 storage UI cases including forward retry. Kotlin 2.4.20 matched SHA-256 from both Maven Central and mirror.",
+      "tests": "Strict compile 51053487022 stopped before javac on HTTP 429. Same digest required regardless of endpoint.",
+      "next": "Check strict compilation and delivery rehearsal on corrected fetch, retain Android and host evidence."
     }
   },
   {

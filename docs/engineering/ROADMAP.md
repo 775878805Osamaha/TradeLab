@@ -165,3 +165,7 @@ Inspect Java compilation and private gate. Review remaining mobile storage failu
 ## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
 
 Check both new workflows and review consumer recovery matrix.
+
+## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
+
+Check strict compilation and delivery rehearsal on corrected fetch, retain Android and host evidence.

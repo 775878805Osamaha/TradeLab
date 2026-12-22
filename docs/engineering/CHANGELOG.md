@@ -253,3 +253,7 @@ Compile all guarded Java plugin sources against the Flutter profile embedding
 ## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
 
 Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation
+
+## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
+
+Recover rate-limited Kotlin fetch with identical pinned Maven mirror

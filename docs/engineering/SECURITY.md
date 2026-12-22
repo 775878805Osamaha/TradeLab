@@ -249,3 +249,7 @@ Compilation uses pinned plugin, Flutter embedding and AndroidX archives. No real
 ## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
 
 Pin Kotlin stdlib 2.4.20 by hash for the isolated compilation classpath. Preserve active locks.
+
+## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

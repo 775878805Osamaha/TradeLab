@@ -2,7 +2,7 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · a8218c3f isolated Android Keystore and 8d482c5e product graph passed. e332754b compiled all 9 plugin sources but emitted 18 Kotlin annotation warnings. New gate adds pinned Kotlin stdlib and -Werror. 12 storage UI tests and 19 cTrader tests passed. New forward retry and strict compile pending. Next · Check both new workflows and review consumer recovery matrix.
+**P06-27** · Verified 13 storage UI cases including forward retry. Kotlin 2.4.20 matched SHA-256 from both Maven Central and mirror. Strict compile 51053487022 stopped before javac on HTTP 429. Same digest required regardless of endpoint. Next · Check strict compilation and delivery rehearsal on corrected fetch, retain Android and host evidence.
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
@@ -10,7 +10,7 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-25** · 8b7cd820 · synthetic callback and cold return 19/19 passed. No live callback, deployment or credentials. Protected preview and S20 remain blocked.
 
-[51053253592](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053253592) · [51053037743](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743) · [51052819567](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567) · [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)
+[51053487022](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487022) · [51053487051](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051) · [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

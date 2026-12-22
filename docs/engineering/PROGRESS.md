@@ -233,3 +233,7 @@ Android 13 Keystore a8218c3f passed. Candidate profile 8d482c5e resolved 48 file
 ## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
 
 a8218c3f isolated Android Keystore and 8d482c5e product graph passed. e332754b compiled all 9 plugin sources but emitted 18 Kotlin annotation warnings. New gate adds pinned Kotlin stdlib and -Werror.
+
+## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
+
+Verified 13 storage UI cases including forward retry. Kotlin 2.4.20 matched SHA-256 from both Maven Central and mirror.

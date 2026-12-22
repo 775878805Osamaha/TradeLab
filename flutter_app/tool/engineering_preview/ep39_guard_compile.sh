@@ -6,7 +6,10 @@ work=$(mktemp -d "${RUNNER_TEMP:?}/guard-compile.XXXXXXXX")
 cd "$work"
 export PATH="$JAVA_HOME_17_X64/bin:$PATH"
 fetch() {
-  curl -fsS --proto '=https' --retry 3 --max-time 90 "$1" -o "$2"
+  if ! curl -fsS --proto '=https' --retry 2 --max-time 90 "$1" -o "$2"; then
+    [[ "$1" == https://repo.maven.apache.org/maven2/* ]] || return 1
+    curl -fsS --proto '=https' --retry 2 --max-time 90 "https://maven-central.storage-download.googleapis.com/maven2/${1#https://repo.maven.apache.org/maven2/}" -o "$2"
+  fi
   echo "$3  $2" | sha256sum -c -
 }
 version=1.0.0-95122026668d749d712dbdb069255e7385e5029f

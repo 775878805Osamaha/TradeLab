@@ -205,3 +205,7 @@ No authorization for EP39. Full app-channel behavior, remaining storage consumer
 ## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
 
 Production migration, final notices, recipient verification and protected signing still open.
+
+## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
+
+Fallback only on Maven download failure. A hash mismatch is fatal.

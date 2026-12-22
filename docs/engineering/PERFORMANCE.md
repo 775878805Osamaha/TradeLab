@@ -251,3 +251,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

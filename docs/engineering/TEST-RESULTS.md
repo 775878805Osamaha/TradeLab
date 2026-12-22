@@ -560,3 +560,7 @@ Pending targeted fault cases. 05B acda7da5 confirmed both Pine receipt rejection
 ## P06-27 · Protect forward diagnostic recovery and enforce warning-free guarded plugin compilation · base e332754b
 
 12 storage UI tests and 19 cTrader tests passed. New forward retry and strict compile pending. [51053253592](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053253592) · [51053037743](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743) · [51052819567](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567) · [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)
+
+## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
+
+Strict compile 51053487022 stopped before javac on HTTP 429. Same digest required regardless of endpoint. [51053487022](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487022) · [51053487051](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051) · [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)
