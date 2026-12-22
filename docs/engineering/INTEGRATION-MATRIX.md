@@ -1,5 +1,11 @@
 # INTEGRATION-MATRIX
 
+## P06-29 · Depth imbalance · 90a54807
+
+[CI 51164432862](https://github.com/775878805Osamaha/TradeLab/actions/runs/51164432862/job/158017860605) at 90a548077730e20ec50e596fe73db82f88a9e7c4 passed 17 Flutter tests and four Python transport cases. The DOM displays signed bid versus ask size imbalance over 1, 5, 10 or 20 levels per side. Sum each side with BigInt, round the signed difference divided by the combined quantity to 0.01 percentage points. Hide on disconnect and use an em dash for insufficient coverage. No fill inference or live feed claim. Keep isolated from EP39. Check sustained live venue reconnection separately. Integration release decisions remain on integration/ai-quant-lab.
+
+### Earlier branch notes
+
 ## P06-29 · Resume sequence protection · aa2ccfdd
 
 [CI 51162724640](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162724640/job/158011928081) at aa2ccfdde97b9d97673da4ace7e60726f5337450 passed 15/15 Flutter depth cases and 4/4 transport cases. After suspension BTC → ETH → BTC accepts a lower independent ETH sequence and rejects a duplicate BTC snapshot. Only high-water IDs for at most 20 inactive markets are retained, no previous quotes. No live feed or phone performance claim. Keep this branch separate from EP39. Continue venue reconnect and manual refusal checks. Refer to integration/ai-quant-lab for release decisions.

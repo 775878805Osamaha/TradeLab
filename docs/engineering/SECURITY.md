@@ -1,5 +1,11 @@
 # SECURITY
 
+## P06-29 · Depth imbalance · 90a54807
+
+Quantity imbalance uses up to 20 levels per side and drops on disconnect. No new permissions or phone benchmark. Keep isolated from EP39. Check sustained live venue reconnection separately. Integration release decisions remain on integration/ai-quant-lab.
+
+### Earlier branch notes
+
 ## P06-29 · Resume sequence protection · aa2ccfdd
 
 The recent ID cache is bounded to 20 inactive markets. No stored depth snapshots or new app permissions. Keep this branch separate from EP39. Continue venue reconnect and manual refusal checks. Refer to integration/ai-quant-lab for release decisions.
