@@ -608,3 +608,7 @@ abb300a1 passed 22 display and recovery tests plus four study cases. Added overl
 ## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
 
 abb300a1 all three workflows passed. 0dfcbbf2 passed 28 recovery, display and Quant cases and four study cases. New ARM64 static audit pending. [51057416479](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479) · [51057416646](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416646) · [51057416552](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416552) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811)
+
+## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
+
+a651c9ed arm64-native passed 20 tests and both static payload comparisons with CPython license. Public observation skipped. 0dfcbbf2 UI passed 28 + 4, journeys and 05B passed. [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057726207](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207) · [51057726328](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328)

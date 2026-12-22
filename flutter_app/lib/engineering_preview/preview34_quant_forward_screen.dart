@@ -1,3 +1,4 @@
+import '../data/secure_record_queue.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -22,6 +23,7 @@ class QuantForwardScreen extends StatefulWidget {
 class _QuantForwardState extends State<QuantForwardScreen> {
   final input = TextEditingController();
   QuantForwardReceipt? receipt;
+  String? _observed;
   bool busy = true;
   bool unavailable = false, readFailed = false;
   bool error = false;
@@ -40,6 +42,7 @@ class _QuantForwardState extends State<QuantForwardScreen> {
     try {
       final wire =
           await widget.storage.read(key: QuantForwardScreen.storageKey);
+      _observed = wire;
       if (wire != null) {
         try {
           loaded = QuantForwardReceipt.parse(wire, widget.backtest);
@@ -68,8 +71,14 @@ class _QuantForwardState extends State<QuantForwardScreen> {
     });
     try {
       final verified = QuantForwardReceipt.parse(input.text, widget.backtest);
-      await widget.storage
-          .write(key: QuantForwardScreen.storageKey, value: verified.envelope);
+      try {
+        await SecureRecordQueue.replace(widget.storage, QuantForwardScreen.storageKey,
+            _observed, verified.envelope, () => mounted);
+        _observed = verified.envelope;
+      } on Object {
+        if (mounted) setState(() => readFailed = true);
+        rethrow;
+      }
       if (!mounted) return;
       input.clear();
       setState(() {

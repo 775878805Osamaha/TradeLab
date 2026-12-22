@@ -6,13 +6,13 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
-**P06-15** · Corrected acda7da5 passed the 05B Flutter and CPython journey in both languages, including mixed Pine rejection and reopening.
+**P06-15** · Intent and timeline independently retry failed reads. Compare stored bytes before changing intent, timeline, risk, forward and non-Replay assistant history. a651c9ed arm64-native passed 20 tests and both static payload comparisons with CPython license. Public observation skipped. 0dfcbbf2 UI passed 28 + 4, journeys and 05B passed. Next · Check targeted UI, report and host outcomes. Track all 22 consumers separately.
 
 **P06-25** · 8b7cd820 · synthetic callback and cold return 19/19 passed. No live callback, deployment or credentials. Protected preview and S20 remain blocked.
 
 **P06-01** · Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates. Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed. Next · Review 05B/05C and storage UI. Extend per-record coverage.
 
-[51057416479](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479) · [51057416646](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416646) · [51057416552](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416552) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811)
+[51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057726207](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207) · [51057726328](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

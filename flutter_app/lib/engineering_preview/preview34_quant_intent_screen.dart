@@ -1,3 +1,4 @@
+import '../data/secure_record_queue.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -42,6 +43,7 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
   _SavedEvidence<QuantForwardReceipt> _forward =
       (state: _SavedEvidenceState.missing, receipt: null);
   var _evidenceGeneration = 0;
+  final _loaded = <String, String?>{};
   var _busy = true;
   (String, String)? _expandedRole;
   late bool _diagnostics = widget.diagnosticsInitiallyOpen;
@@ -54,6 +56,11 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
   }
 
   Future<void> _load() async {
+    if (!_busy) setState(() { _busy = true; _error = null; });
+    _evidenceGeneration++;
+    _receipt = null;
+    _timeline = null;
+    _loaded.clear();
     QuantRoleReceipt? timeline;
     var timelineReadError = false;
     try {
@@ -61,6 +68,7 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
         key: Preview34QuantIntentScreen.timelineKey,
       );
       timeline = text == null ? null : QuantRoleReceipt.parse(text);
+      _loaded[Preview34QuantIntentScreen.timelineKey] = text;
     } on Object {
       timelineReadError = true;
     }
@@ -69,6 +77,7 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
         key: Preview34QuantIntentScreen.storageKey,
       );
       final receipt = text == null ? null : QuantIntentReceipt.parse(text);
+      _loaded[Preview34QuantIntentScreen.storageKey] = text;
       if (!mounted) return;
       setState(() {
         _receipt = receipt;
@@ -88,7 +97,8 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
   }
 
   Future<void> _save() async {
-    if (_busy) return;
+    const key = Preview34QuantIntentScreen.storageKey;
+    if (_busy || !_loaded.containsKey(key)) return;
     final QuantIntentReceipt receipt;
     try {
       receipt = QuantIntentReceipt.parse(_input.text);
@@ -101,10 +111,14 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
       _error = null;
     });
     try {
-      await widget.storage.write(
-        key: Preview34QuantIntentScreen.storageKey,
-        value: receipt.envelope,
-      );
+      try {
+        await SecureRecordQueue.replace(widget.storage, key, _loaded[key],
+            receipt.envelope, () => mounted);
+        _loaded[key] = receipt.envelope;
+      } on Object {
+        _loaded.remove(key);
+        rethrow;
+      }
       if (!mounted) return;
       _input.clear();
       setState(() {
@@ -122,7 +136,8 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
   }
 
   Future<void> _saveTimeline() async {
-    if (_busy) return;
+    const key = Preview34QuantIntentScreen.timelineKey;
+    if (_busy || !_loaded.containsKey(key)) return;
     final QuantRoleReceipt timeline;
     try {
       timeline = QuantRoleReceipt.parse(_input.text);
@@ -135,10 +150,14 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
       _error = null;
     });
     try {
-      await widget.storage.write(
-        key: Preview34QuantIntentScreen.timelineKey,
-        value: timeline.envelope,
-      );
+      try {
+        await SecureRecordQueue.replace(widget.storage, key, _loaded[key],
+            timeline.envelope, () => mounted);
+        _loaded[key] = timeline.envelope;
+      } on Object {
+        _loaded.remove(key);
+        rethrow;
+      }
       if (!mounted) return;
       _input.clear();
       setState(() {
@@ -707,7 +726,7 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
           ),
           OutlinedButton(
             key: const Key('quant-intent-save'),
-            onPressed: _busy ? null : _save,
+            onPressed: _busy || !_loaded.containsKey(Preview34QuantIntentScreen.storageKey) ? null : _save,
             child: Text(receipt == null
                 ? l('تحقق واحفظ على الجهاز', 'Check and save on device')
                 : l('تحقق واستبدل الإيصال المحفوظ',
@@ -715,10 +734,16 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
           ),
           OutlinedButton(
             key: const Key('quant-timeline-save'),
-            onPressed: _busy ? null : _saveTimeline,
+            onPressed: _busy || !_loaded.containsKey(Preview34QuantIntentScreen.timelineKey) ? null : _saveTimeline,
             child: Text(
                 l('تحقق واحفظ سجل الوكلاء', 'Check and save agent timeline')),
           ),
+          if (!_busy && _loaded.length < 2)
+            OutlinedButton(
+              key: const Key('quant-intent-retry-read'),
+              onPressed: _load,
+              child: Text(l('إعادة قراءة السجلات', 'Retry reading records')),
+            ),
           if (_error != null)
             Text(
                 switch (_error) {

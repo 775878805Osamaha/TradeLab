@@ -1,3 +1,4 @@
+import '../data/secure_record_queue.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -119,6 +120,7 @@ class _ResearchState extends State<_ResearchSession> {
           "Timing includes imports. Memory is process peak. These figures cannot rank the engines.")),
     ]);
   }
+  String? _restoredNotes;
   bool failed = false, busy = true;
   String get scope => 'research.v1.${snapshot.symbol}.${snapshot.interval}';
   String t(String ar, String en) => previewLabel(context, ar, en);
@@ -139,6 +141,7 @@ class _ResearchState extends State<_ResearchSession> {
     try {
       if (!snapshot.replay) {
         final raw = await storage.read(key: scope);
+        _restoredNotes = raw;
         if (!mounted) return;
         if (raw != null) {
           final decoded = jsonDecode(raw);
@@ -164,7 +167,11 @@ class _ResearchState extends State<_ResearchSession> {
     });
     if (!snapshot.replay && !failed) {
       try {
-        await storage.write(key: scope, value: jsonEncode(notes));
+        final key = scope;
+        final next = jsonEncode(notes);
+        await SecureRecordQueue.replace(storage, key, _restoredNotes, next,
+            () => mounted && scope == key && !snapshot.replay);
+        _restoredNotes = next;
       } catch (_) {
         failed = true;
       }

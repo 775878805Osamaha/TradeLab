@@ -354,3 +354,7 @@ Reject stale cross-screen pins and removals until reload. Keep unreadable interv
 ## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
 
 Check full ARM64 payload and CPython notices. Require unchanged binary records except three pinned replacements. Keep Tink 1.9.0 outside product for legacy compatibility tests.
+
+## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
+
+Intent and timeline independently retry failed reads. Compare stored bytes before changing intent, timeline, risk, forward and non-Replay assistant history.

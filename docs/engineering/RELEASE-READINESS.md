@@ -298,3 +298,7 @@ NO-GO · Flutter test channel not yet exercised. Android process tests scoped to
 ## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
 
 NO-GO · Do not infer installed or runtime ARM64 compatibility. No product APK.
+
+## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
+
+NO-GO · Flutter integration APK approval pending. No installed phone acceptance.

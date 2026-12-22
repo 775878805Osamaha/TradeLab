@@ -49,6 +49,27 @@ String fixture({bool paperEligible = false}) {
 }
 
 void main() {
+  testWidgets('unreadable intent is preserved independently of the agent timeline',
+      (tester) async {
+    const key = Preview34QuantIntentScreen.storageKey;
+    FlutterSecureStorage.setMockInitialValues({key: '{'});
+    await tester.pumpWidget(const MaterialApp(home:
+        Preview34QuantIntentScreen(diagnosticsInitiallyOpen: true)));
+    await tester.pumpAndSettle();
+    final save = find.byKey(const Key('quant-intent-save'));
+    final retry = find.byKey(const Key('quant-intent-retry-read'));
+    expect(tester.widget<OutlinedButton>(save).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('quant-timeline-save'))).onPressed, isNotNull);
+    expect(await const FlutterSecureStorage().read(key: key), '{');
+    FlutterSecureStorage.setMockInitialValues({});
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(tester.widget<OutlinedButton>(save).onPressed, isNotNull);
+    expect(retry, findsNothing);
+  });
+
   test('accepts exact decimals, rejects rehashed paper eligibility', () {
     expect(
       QuantIntentReceipt.parse(fixture()).backtest!['final_equity'],

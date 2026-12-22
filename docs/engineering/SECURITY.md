@@ -297,3 +297,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

@@ -3,10 +3,13 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'flutter_app/lib/engineering_preview/preview34_quant_intent_screen.dart'
+      - 'flutter_app/lib/engineering_preview/preview34_chart_research.dart'
+      - 'flutter_app/test/preview34_quant_intent_screen_test.dart'
       - 'flutter_app/lib/engineering_preview/preview34_chart_style_memory.dart'
       - 'flutter_app/lib/engineering_preview/preview34_chart_interval_memory.dart'
       - 'flutter_app/lib/engineering_preview/preview34_quant_report_store.dart'
-      - 'flutter_app/test/preview34_quant_report_store_test.dart'
+      - 'flutter_app/test/preview34_quant_report_store_test.dart test/preview34_quant_intent_screen_test.dart'
       - 'flutter_app/lib/data/secure_record_queue.dart'
       - 'flutter_app/lib/pine_runtime/pine_viewport_gesture_pane.dart'
       - 'flutter_app/lib/engineering_preview/preview34_preferences.dart'

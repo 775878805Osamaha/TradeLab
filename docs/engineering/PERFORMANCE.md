@@ -299,3 +299,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-15 · Protect intent and agent timeline independently across failed reads and stale saves · base a651c9ed
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

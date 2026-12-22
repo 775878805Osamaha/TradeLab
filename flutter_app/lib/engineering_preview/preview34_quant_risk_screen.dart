@@ -1,3 +1,4 @@
+import '../data/secure_record_queue.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -30,6 +31,7 @@ class QuantRiskScreen extends StatefulWidget {
 class _QuantRiskState extends State<QuantRiskScreen> {
   final input = TextEditingController();
   QuantRiskReceipt? receipt;
+  String? _observed;
   bool busy = true;
   bool unavailable = false, readFailed = false;
   bool error = false;
@@ -47,6 +49,7 @@ class _QuantRiskState extends State<QuantRiskScreen> {
     if (!busy) setState(() => busy = true);
     try {
       final wire = await widget.storage.read(key: QuantRiskScreen.storageKey);
+      _observed = wire;
       if (wire != null) {
         try {
           loaded = QuantRiskReceipt.parse(wire, widget.backtest);
@@ -75,8 +78,14 @@ class _QuantRiskState extends State<QuantRiskScreen> {
     });
     try {
       final verified = QuantRiskReceipt.parse(input.text, widget.backtest);
-      await widget.storage
-          .write(key: QuantRiskScreen.storageKey, value: verified.envelope);
+      try {
+        await SecureRecordQueue.replace(widget.storage, QuantRiskScreen.storageKey,
+            _observed, verified.envelope, () => mounted);
+        _observed = verified.envelope;
+      } on Object {
+        if (mounted) setState(() => readFailed = true);
+        rethrow;
+      }
       if (!mounted) return;
       input.clear();
       setState(() {

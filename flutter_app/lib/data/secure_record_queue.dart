@@ -1,3 +1,5 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 /// Serializes operations on a record within the UI isolate. No retained
 /// completed futures, retries or background writes after a failure.
 abstract final class SecureRecordQueue {
@@ -19,4 +21,14 @@ abstract final class SecureRecordQueue {
     _pending[key] = barrier;
     return result;
   }
+
+  static Future<void> replace(FlutterSecureStorage storage, String key,
+      String? observed, String next, bool Function() active) =>
+      run(key, () async {
+        final current = await storage.read(key: key);
+        if (!active() || current != observed) {
+          throw StateError('Reopen the changed record');
+        }
+        if (current != next) await storage.write(key: key, value: next);
+      });
 }
