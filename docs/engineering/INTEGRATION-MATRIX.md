@@ -1,5 +1,10 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
+
+Refuse import over malformed receipts. Queue restores behind pending writes, fence old widget replies and let the user reload saved history after conflict. Added 13 fault cases. Isolated Android experiment 337439f5 observes actual XML modifications and checks for backup and partial file.
+
+
 Recovery scope from prior reports and CI. Partial throughout. No device certification. Unchecked work remains open.
 
 |Surface|Observed scope|Open acceptance|

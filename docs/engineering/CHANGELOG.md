@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
+
+Protect risk, forward and chart history from stale or unreadable records
+
+
 2026-12-21 · Recovered 208c48ea, indexed historical evidence and created Phase 06 ledger.
 
 P06-21 · Reconcile fill price, quantity, fees, event timing, all six marks and cash. Show gross, savings and net. No broker change.

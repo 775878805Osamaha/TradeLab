@@ -1103,7 +1103,8 @@
       "Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery.",
       "The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution.",
       "Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions.",
-      "Guarded checks, precommit emulator stop, 157 notices, SHA-256 comparison of 60 Research and 58 Replay inputs and inert transport."
+      "Guarded checks, precommit emulator stop, 157 notices, SHA-256 comparison of 60 Research and 58 Replay inputs and inert transport.",
+      "Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1206,15 +1207,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285364",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Finish documented row-level gaps, static and nested distribution conditions, protected signer, recipient and source activation.",
+    "remaining": "Verify new widget cases and Android recovery. Resolve static and nested attribution by component and update the four gates.",
     "checkpoint": {
-      "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
-      "summary": "Guarded checks, precommit emulator stop, 157 notices, SHA-256 comparison of 60 Research and 58 Replay inputs and inert transport.",
-      "tests": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018 https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429 https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514 https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293 https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381 https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
-      "next": "Finish documented row-level gaps, static and nested distribution conditions, protected signer, recipient and source activation."
+      "base": "88e6c663a0ac8e1e7c5a3f575599c85db2f23825",
+      "summary": "Refuse import over malformed receipts. Queue restores behind pending writes, fence old widget replies and let the user reload saved history after conflict. Added 13 fault cases. Isolated Android experiment 337439f5 observes actual XML modifications and checks for backup and partial file.",
+      "tests": "Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe.",
+      "next": "Verify new widget cases and Android recovery. Resolve static and nested attribution by component and update the four gates."
     }
   },
   {

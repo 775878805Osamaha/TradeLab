@@ -1,5 +1,10 @@
 # DECISIONS
 
+## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
+
+Storage BLOCKED · Licenses BLOCKED · Signing OWNER_ACTION_REQUIRED · Source BLOCKED
+
+
 Keep deterministic research and paper only. Preserve distinct Pine price improvement and Nautilus limit recording. No engine behavior changes to match results.
 
 

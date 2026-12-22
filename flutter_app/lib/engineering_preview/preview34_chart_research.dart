@@ -20,7 +20,9 @@ import 'preview34_research_series.dart';
 class ChartResearch extends StatelessWidget {
   const ChartResearch({super.key, required this.symbol, required this.interval,
     required this.source, required this.step, required this.bars,
-    required this.studies, required this.replay, this.readPortfolio, this.readRuns, this.readAgents});
+    required this.studies, required this.replay, this.readPortfolio, this.readRuns, this.readAgents,
+    this.storage = const FlutterSecureStorage()});
+  final FlutterSecureStorage storage;
   final Future<(PaperPortfolioSnapshot, bool)> Function()? readPortfolio;
   final Future<List<QuantNativeSavedRun>> Function()? readRuns;
   final Future<Widget?> Function(bool Function() current)? readAgents;
@@ -35,7 +37,7 @@ class ChartResearch extends StatelessWidget {
     // Retire controllers, pending report reads and transient answers together.
     // A rewind must never reuse the previous cursor's State, even on one route.
     return _ResearchSession(this, key: ValueKey((
-      symbol, interval, step, source, replay,
+      symbol, interval, step, source, replay, storage,
       bars.firstOrNull?.openUtcMs, bars.length, _EvidenceWindow(bars, studies),
     )));
   }
@@ -70,7 +72,7 @@ class _ResearchSession extends StatefulWidget {
 
 class _ResearchState extends State<_ResearchSession> {
   ChartResearch get snapshot => widget.snapshot;
-  static const storage = FlutterSecureStorage();
+  FlutterSecureStorage get storage => snapshot.storage;
   late final Future<Map> archive = DefaultAssetBundle.of(context).loadString('assets/research/january-risk.json').then(validateModelArchive);
   late final Future<String> comparison = DefaultAssetBundle.of(context).loadString('assets/research/close-control.json');
   final query = TextEditingController();
@@ -138,18 +140,24 @@ class _ResearchState extends State<_ResearchSession> {
   }
 
   Future<void> restore() async {
+    if (!busy) setState(() => busy = true);
     try {
       if (!snapshot.replay) {
-        final raw = await storage.read(key: scope);
-        _restoredNotes = raw;
+        final key = scope;
+        final store = storage;
+        final raw = await SecureRecordQueue.run(key, () => store.read(key: key));
         if (!mounted) return;
+        final restored = <String>[];
         if (raw != null) {
           final decoded = jsonDecode(raw);
-          if (decoded is! List || decoded.any((entry) => entry is! String)) {
+          if (decoded is! List || decoded.length > 20 || decoded.any((entry) => entry is! String)) {
             throw const FormatException('Invalid chart history');
           }
-          notes.addAll(decoded.take(20).cast<String>());
+          restored.addAll(decoded.cast<String>());
         }
+        _restoredNotes = raw;
+        notes..clear()..addAll(restored);
+        failed = false;
       }
     } catch (_) {
       failed = true;
@@ -473,7 +481,13 @@ class _ResearchState extends State<_ResearchSession> {
             label: Text(t('فجوات التنفيذ التجريبية','Explain synthetic execution gaps')),
             onPressed: busy || _reading ? null : () => _askGaps(t('فجوات التنفيذ','Execution gaps'))),
         if (_reading) const LinearProgressIndicator(),
-        if (failed) Text(t('تعذر حفظ السجل محليًا','Local history unavailable')),
+        if (failed) TextButton.icon(
+          key: const Key('research-reload'),
+          onPressed: busy ? null : restore,
+          icon: const Icon(Icons.refresh),
+          label: Text(t('تعذر الحفظ. استعادة السجل المحفوظ بدل الإجابات المؤقتة',
+              'Not saved. Replace temporary answers with saved history')),
+        ),
         if (notes.isNotEmpty)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(snapshot.replay

@@ -35,13 +35,31 @@ class _QuantForwardState extends State<QuantForwardScreen> {
     unawaited(load());
   }
 
+  int _epoch = 0;
+
+  @override
+  void didUpdateWidget(covariant QuantForwardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.storage != widget.storage ||
+        oldWidget.backtest.digest != widget.backtest.digest) {
+      input.clear();
+      receipt = null;
+      _observed = null;
+      showImport = false;
+      unawaited(load());
+    }
+  }
+
   Future<void> load() async {
+    final epoch = ++_epoch;
+    final storage = widget.storage;
+    const key = QuantForwardScreen.storageKey;
     QuantForwardReceipt? loaded;
     bool hidden = false, failed = false;
     if (!busy) setState(() => busy = true);
     try {
-      final wire =
-          await widget.storage.read(key: QuantForwardScreen.storageKey);
+      final wire = await SecureRecordQueue.run(key, () => storage.read(key: key));
+      if (!mounted || epoch != _epoch) return;
       _observed = wire;
       if (wire != null) {
         try {
@@ -53,8 +71,9 @@ class _QuantForwardState extends State<QuantForwardScreen> {
     } on Object {
       failed = true;
     }
-    if (!mounted) return;
+    if (!mounted || epoch != _epoch) return;
     setState(() {
+      error = false;
       receipt = loaded;
       unavailable = hidden;
       readFailed = failed;
@@ -64,7 +83,9 @@ class _QuantForwardState extends State<QuantForwardScreen> {
   }
 
   Future<void> save() async {
-    if (busy || readFailed) return;
+    if (busy || readFailed || unavailable) return;
+    final epoch = _epoch;
+    bool active() => mounted && epoch == _epoch;
     setState(() {
       busy = true;
       error = false;
@@ -73,10 +94,11 @@ class _QuantForwardState extends State<QuantForwardScreen> {
       final verified = QuantForwardReceipt.parse(input.text, widget.backtest);
       try {
         await SecureRecordQueue.replace(widget.storage, QuantForwardScreen.storageKey,
-            _observed, verified.envelope, () => mounted);
+            _observed, verified.envelope, active);
+        if (!active()) return;
         _observed = verified.envelope;
       } on Object {
-        if (mounted) setState(() => readFailed = true);
+        if (active()) setState(() => readFailed = true);
         rethrow;
       }
       if (!mounted) return;
@@ -86,9 +108,9 @@ class _QuantForwardState extends State<QuantForwardScreen> {
         unavailable = false;
       });
     } on Object {
-      if (mounted) setState(() => error = true);
+      if (active()) setState(() => error = true);
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (active()) setState(() => busy = false);
     }
   }
 
@@ -163,7 +185,7 @@ class _QuantForwardState extends State<QuantForwardScreen> {
           ),
         if (busy && current == null)
           note(l('جارٍ التحقق من الإيصال المحلي…', 'Checking local receipt…')),
-        if (readFailed)
+        if (readFailed || unavailable)
           TextButton.icon(
             key: const Key('quant-forward-retry-read'),
             onPressed: busy ? null : load,
@@ -214,7 +236,7 @@ class _QuantForwardState extends State<QuantForwardScreen> {
                 key: const Key('quant-forward-error')),
           OutlinedButton(
             key: const Key('quant-forward-save'),
-            onPressed: busy || readFailed ? null : save,
+            onPressed: busy || readFailed || unavailable ? null : save,
             child: Text(l('تحقق من التطابق واحفظ', 'Check match and save')),
           ),
         ],

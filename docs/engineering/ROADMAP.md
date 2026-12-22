@@ -1,5 +1,10 @@
 # ROADMAP
 
+## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
+
+Verify new widget cases and Android recovery. Resolve static and nested attribution by component and update the four gates.
+
+
 Phase 06 · Check both CI events. Verify assistant to ten-agent saved report at and before the cutoff, then qualify the Android dependency graph and exact runtime inventory. Next scope price-source and indicator length changes over restored layouts and evaluate live depth sequence integrity. No APK before separate permission.
 
 ## Phase 06 · 2026-12-21 · P06-27 / P06-26 / P06-29 / P06-08

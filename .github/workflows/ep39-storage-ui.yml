@@ -3,6 +3,7 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'flutter_app/test/ep39_critical_records_test.dart'
       - 'flutter_app/lib/engineering_preview/preview34_quant_scout_screen.dart'
       - 'flutter_app/test/preview34_quant_visual_evidence_test.dart'
       - 'flutter_app/lib/pine_runtime/pine_viewport_gesture_pane.dart'
@@ -62,6 +63,7 @@ jobs:
           export QUANT_FIXTURES="$RUNNER_TEMP/quant-synthetic-fixtures"
           python ../scripts/check_quant_intent_roundtrip.py --dart "$(command -v dart)" --visual-fixtures "$QUANT_FIXTURES"
           test -s "$QUANT_FIXTURES/scout.json"
+          flutter test --no-pub --reporter expanded test/ep39_critical_records_test.dart
           flutter test --no-pub --reporter expanded test/preview34_quant_visual_evidence_test.dart --name 'Scout imports'
           python ../scripts/export_quant_native_archive_fixture.py "$RUNNER_TEMP/quant-native-signed-wire.json"
           sudo apt-get update -qq

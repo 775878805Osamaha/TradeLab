@@ -1,5 +1,10 @@
 # EVIDENCE-INDEX
 
+## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
+
+[51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942) Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe.
+
+
 PR [761](https://github.com/775878805Osamaha/TradeLab/pull/761). See [runs](TEST-RESULTS.md). Private Library TradeLab-b89a5b33-Evidence.zip SHA-256 6628a08b70c53dc0de7d779012682b88fd49544ab4e38a2a5654e423c971c6f0, 100 entries CRC OK. Integration.md and reports/comparison.json byte-identical to standalone copies. Sampled bd8aae36 and d567467e assistant and paper recordings and 208c48ea Quant Desk Linux. Media filenames alone cannot prove revision. No new device evidence.
 
 Verified historical artifacts by SHA-256 then ZIP CRC and byte comparison. bd8aae36 assistant-ar, paper-en, differences-ar and archive-answer-en match 17386435284. d567467e assistant-ar and paper-en match 17388439239. 208c48ea Quant-Desk-ar-Linux matches 05B 17389491936, not 05C 17389023118. Android note and external SBOM have no independent commit signature.

@@ -1,5 +1,10 @@
 # TEST-RESULTS
 
+## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
+
+Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe. [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942)
+
+
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50684114489) success, 3 jobs, 10 skipped steps
 - [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50684114452) success, 1 jobs, 0 skipped steps
 - [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50684114381) success, 1 jobs, 0 skipped steps
