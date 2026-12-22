@@ -1,0 +1,15 @@
+--- a/ep39_delivery.py
++++ b/ep39_delivery.py
+@@ -90,9 +90,10 @@
+         require(sha(notices) == ep39_source.NOTICE_PIN)
+         expected = owner_receipt["arm64_library_sha256"]
+         libs = {n for n in z.namelist() if n.startswith("lib/") and not n.endswith("/")}
+-        required = {"lib/arm64-v8a/"+n for n in set(expected) | {"libapp.so","libflutter.so"}}
++        required = {"lib/arm64-v8a/"+n for n in set(expected) | {"libapp.so","libflutter.so","libdartjni.so"}}
+         require(required <= libs and libs <= required | {"lib/arm64-v8a/libvmservice_snapshot.so"})
+-        engine = {"libflutter.so": "1e948464431b81e41a86a960c8a2cc4f424550f10f2b8f7c7e5edae64398f0f8",
++        engine = {"libdartjni.so": "448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b",
++                  "libflutter.so": "1e948464431b81e41a86a960c8a2cc4f424550f10f2b8f7c7e5edae64398f0f8",
+                   "libvmservice_snapshot.so": "8c73bd85b5b02c3e4c82675c469f4efc64cc3f85fec83ab100c3147771c0fd6b"}
+         for name, digest in engine.items():
+             entry = "lib/arm64-v8a/" + name
