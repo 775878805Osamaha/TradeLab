@@ -1,5 +1,16 @@
 # PERFORMANCE
 
+## 2026-12-23 · P06-27 · Protected recipient verified, one build job active
+
+Job 158101575594 passed both recipient checks, immutable source b80486f9, native pins, SDK, storage and guarded host checks. Assembly step entered. Treat authorization as reserved. No delivered APK or signing attestation claimed at this checkpoint. Independent depth fix f894e6ab remains isolated.
+
+[Evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/51188614118/job/158101575594)
+
+Monitor 51188614118 only. Verify assembly marker, EP38 signer, package, manifest and sealed output. Do not dispatch another build.
+
+### Historical checkpoints
+
+
 ## 2026-12-23 · P06-27 · Recipient environment corrected by owner, protected review pending
 
 51163521552 stopped on empty recipient input before checkout, build or signing. Zero artifacts. Owner reports both inputs in ctrader-signing. Rebound the previous-head guard to bb895155 without changing the qualified product b80486f9 or signing permissions. Local gate tests 3/3. Job 158101575594 waiting for reviewer. Environment pin and APK unverified. Isolated depth work 088039dc is outside EP39.
