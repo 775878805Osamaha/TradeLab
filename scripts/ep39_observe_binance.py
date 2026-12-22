@@ -94,6 +94,7 @@ async def observe(gate):
                     task.cancel()
                     await asyncio.gather(task,return_exceptions=True)
     except Exception as e:
+        report["qualified"] = False
         report["reason"]=type(e).__name__
     finally:
         gate.disconnect()

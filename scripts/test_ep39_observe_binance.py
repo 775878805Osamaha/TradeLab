@@ -36,3 +36,55 @@ class Bootstrap(unittest.TestCase):
         event = self.event(25, 10016)
         self.assertIsNone(admit(self.gate, self.gen, [event], 10017)[0])
         self.assertEqual(admit(self.gate, fresh, [event], 10018)[0]["sequence"], 25)
+
+
+class Transport(unittest.IsolatedAsyncioTestCase):
+    async def window(self, fail_close=False):
+        import asyncio
+        import sys
+        from unittest.mock import patch, MagicMock
+        import ep39_observe_binance as diagnostic
+
+        ready = asyncio.Event()
+        ready.set()
+
+        async def messages():
+            for _ in range(10):
+                await ready.wait()
+                ready.clear()
+                yield "{}"
+            await ready.wait()
+            await asyncio.Event().wait()
+
+        rows = iter(range(10))
+
+        def admit(*args):
+            ready.set()
+            return {"complete": True, "available": 1800 * next(rows)}, {}
+
+        client = MagicMock()
+        stream = client.connect.return_value
+        stream.__aenter__.return_value.__aiter__.side_effect = messages
+        if fail_close:
+            stream.__aexit__.side_effect = ConnectionError()
+        gate = MagicMock()
+        gate.begin.return_value = gate.generation = 1
+        clock = MagicMock()
+        clock.monotonic.side_effect = [0, *range(0, 22, 2)]
+        with patch.dict(sys.modules, {"websockets.asyncio.client": client}), \
+             patch.object(diagnostic, "time", clock), \
+             patch.object(diagnostic, "now", return_value=42), \
+             patch.object(diagnostic, "snapshot", return_value=({},42)), \
+             patch.object(diagnostic, "admit", side_effect=admit):
+            report = await diagnostic.observe(gate)
+        self.assertEqual(len(report["frames"]), 10)
+        gate.disconnect.assert_called_once()
+        return report
+
+    async def test_close_error_revokes_success(self):
+        report = await self.window(fail_close=True)
+        self.assertEqual(report["reason"], "ConnectionError")
+        self.assertFalse(report["qualified"])
+
+    async def test_clean_close_retains_success(self):
+        self.assertTrue((await self.window())["qualified"])
