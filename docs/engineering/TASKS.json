@@ -703,15 +703,20 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188170",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052989",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052891",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452"
     ],
     "acceptance": "timeouts and budgets",
     "remaining": "timeouts and budgets",
     "checkpoint": {
-      "base": "e2399bf287e15c5c4aa223119346128f639c4a02",
-      "summary": "Expire the local model selection after two minutes, reject stale modal results and preserve the saved draft. Explicit refresh only.",
-      "tests": "New Flutter cases for stale selection, late policy failure and late older draft pending 05B/C.",
-      "next": "Review Flutter and worker CI. Check draft save conflict behavior independently."
+      "base": "0710c8f9d4938221a2a9be016352d1a96077bf4b",
+      "summary": "052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux.",
+      "tests": "05B/05C main subsets 46 and 68 passed respectively, one skip each. Dedicated worker workflow passed. Android 3af6ff5c run 51050640452 pending.",
+      "next": "Review revision conflicts and reject older draft receipts. Keep execution budget zero."
     }
   },
   {

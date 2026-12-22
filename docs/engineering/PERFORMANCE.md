@@ -211,3 +211,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

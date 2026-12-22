@@ -4,9 +4,9 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-27** · b02a5c0b · Android 13 API 33 x86_64 application UID passed. Ephemeral independent signer, package com.tradelab.storageprobe.ep39 version 1. No EP38, ARM64 or Samsung access. [Run 51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107/job/157618569161) STAGED 3132, RECOVERED 3338, RESTARTED 3488. AES-GCM AndroidKeyStore wrapped the synthetic Tink fixture, RSA guarded default cipher recovered after injected unwrap failure. Rejected wrong AAD, tamper and missing alias. Original digest and decryption verified after forced stop between synced staging and commit. JVM 30 dispatch pairs separate. Next · Qualify guarded default plugin dispatch with actual Android preferences and missing wrapped key, then check the candidate profile.
 
-**P06-23** · Expire the local model selection after two minutes, reject stale modal results and preserve the saved draft. Explicit refresh only. New Flutter cases for stale selection, late policy failure and late older draft pending 05B/C. Next · Review Flutter and worker CI. Check draft save conflict behavior independently.
+**P06-23** · 052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux. 05B/05C main subsets 46 and 68 passed respectively, one skip each. Dedicated worker workflow passed. Android 3af6ff5c run 51050640452 pending. Next · Review revision conflicts and reject older draft receipts. Keep execution budget zero.
 
-[51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107)
+[51050052989](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052989) · [51050053041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041) · [51050052853](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853) · [51050052891](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052891) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

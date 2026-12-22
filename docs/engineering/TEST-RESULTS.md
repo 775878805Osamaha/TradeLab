@@ -520,3 +520,7 @@ New Flutter cases for stale selection, late policy failure and late older draft 
 ## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
 
 [Run 51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107/job/157618569161) STAGED 3132, RECOVERED 3338, RESTARTED 3488. AES-GCM AndroidKeyStore wrapped the synthetic Tink fixture, RSA guarded default cipher recovered after injected unwrap failure. Rejected wrong AAD, tamper and missing alias. Original digest and decryption verified after forced stop between synced staging and commit. JVM 30 dispatch pairs separate. [51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107)
+
+## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
+
+05B/05C main subsets 46 and 68 passed respectively, one skip each. Dedicated worker workflow passed. Android 3af6ff5c run 51050640452 pending. [51050052989](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052989) · [51050053041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041) · [51050052853](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853) · [51050052891](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052891) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452)

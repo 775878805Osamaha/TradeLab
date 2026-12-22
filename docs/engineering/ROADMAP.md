@@ -125,3 +125,7 @@ Review Flutter and worker CI. Check draft save conflict behavior independently.
 ## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
 
 Qualify guarded default plugin dispatch with actual Android preferences and missing wrapped key, then check the candidate profile.
+
+## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
+
+Review revision conflicts and reject older draft receipts. Keep execution budget zero.

@@ -193,3 +193,7 @@ Expire the local model selection after two minutes, reject stale modal results a
 ## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
 
 b02a5c0b · Android 13 API 33 x86_64 application UID passed. Ephemeral independent signer, package com.tradelab.storageprobe.ep39 version 1. No EP38, ARM64 or Samsung access.
+
+## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
+
+052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux.

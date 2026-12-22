@@ -213,3 +213,7 @@ Expire stale model catalogs and test delayed policy and plan replies
 ## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
 
 Record real application Keystore and interrupted migration results
+
+## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
+
+Verify catalog and policy recovery and launch Android caller qualification
