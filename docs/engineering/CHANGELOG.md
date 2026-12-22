@@ -205,3 +205,7 @@ Reconciled targeted workflow logs and per-task checkpoints. No runtime changes i
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 Launch approved isolated app-context qualification
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+Expire stale model catalogs and test delayed policy and plan replies

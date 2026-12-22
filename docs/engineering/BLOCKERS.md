@@ -144,3 +144,7 @@ No Keystore app-context result or permission for the separate disposable fixture
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 Only synthetic Android app qualification authorized. Tink production migration, notice closure and independent private handoff remain blocked.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+No paid inference, native Binder or phone claim. EP39 storage and private distribution open.

@@ -157,3 +157,7 @@ Count only executed tests. Preserve separate Linux, ART, app-context and physica
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 Only synthetic Android app qualification authorized. Tink production migration, notice closure and independent private handoff remain blocked.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+Expired model lists must not be available for inspection or draft selection. Retain observation history.

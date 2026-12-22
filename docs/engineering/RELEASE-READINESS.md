@@ -202,3 +202,7 @@ NO-GO. Passing offline coverage only validates stored evidence.
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 NO-GO · Only synthetic Android app qualification authorized. Tink production migration, notice closure and independent private handoff remain blocked.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+NO-GO · No paid inference, native Binder or phone claim. EP39 storage and private distribution open.

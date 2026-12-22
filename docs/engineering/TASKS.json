@@ -708,10 +708,10 @@
     "acceptance": "timeouts and budgets",
     "remaining": "timeouts and budgets",
     "checkpoint": {
-      "commit": "2441ca3f",
-      "summary": "Flutter to CPython 3.12.16 returned all seven inspection policies. One selected test executed. No inference.",
-      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428",
-      "next": "Exercise worker and draft timeout recovery with synthetic responses."
+      "base": "e2399bf287e15c5c4aa223119346128f639c4a02",
+      "summary": "Expire the local model selection after two minutes, reject stale modal results and preserve the saved draft. Explicit refresh only.",
+      "tests": "New Flutter cases for stale selection, late policy failure and late older draft pending 05B/C.",
+      "next": "Review Flutter and worker CI. Check draft save conflict behavior independently."
     }
   },
   {

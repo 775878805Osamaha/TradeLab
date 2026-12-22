@@ -203,3 +203,7 @@ Host-only IPC results above use synthetic frames. No device latency, RAM or endu
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

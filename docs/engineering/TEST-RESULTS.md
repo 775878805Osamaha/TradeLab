@@ -512,3 +512,7 @@ ea3e9555 both Pine invocations collected the same 961 tests, 4 skipped each. 05B
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 Run 51049751107 pending. Prior ART pass is not a Keystore result. [51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107)
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+New Flutter cases for stale selection, late policy failure and late older draft pending 05B/C. [51043935428](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428)

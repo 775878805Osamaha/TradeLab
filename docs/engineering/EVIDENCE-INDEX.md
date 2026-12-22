@@ -250,3 +250,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 [51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107) Run 51049751107 pending. Prior ART pass is not a Keystore result.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+[51043935428](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428) New Flutter cases for stale selection, late policy failure and late older draft pending 05B/C.

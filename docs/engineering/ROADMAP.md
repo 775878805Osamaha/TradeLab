@@ -117,3 +117,7 @@ P06-27 stays open for app-context tests and guarded storage selection. Independe
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 Inspect STAGED, RECOVERED and RESTARTED with three distinct PIDs and actual ABI. Keep guarded production caller review separate.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+Review Flutter and worker CI. Check draft save conflict behavior independently.

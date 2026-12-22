@@ -254,12 +254,28 @@ class _Preview34QuantModelProviderScreenState
   static const _historyLimit = 12;
   static const _deadline = Duration(seconds: 8);
   static const _catalogLifetime = Duration(minutes: 2);
+  Timer? _expiry;
   DateTime? _checkedAt;
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    super.dispose();
+  }
+
+  void _expireCatalog() {
+    if (!mounted) return;
+    setState(() {
+      _checkedAt = null;
+      _modelForInspection = null;
+    });
+  }
+
   bool get _recent {
     final stamp = _checkedAt;
     if (stamp == null) return false;
     final age = DateTime.now().toUtc().difference(stamp);
-    return !age.isNegative && age <= _catalogLifetime;
+    return !age.isNegative && age < _catalogLifetime;
   }
   final _history = <QuantOllamaProbeResult>[];
   String? _modelForInspection;
@@ -474,6 +490,10 @@ class _Preview34QuantModelProviderScreenState
       if (!mounted) return;
       setState(() {
         _checkedAt = result.status == QuantOllamaProbeStatus.available ? DateTime.now().toUtc() : null;
+        _expiry?.cancel();
+        if (_checkedAt != null) {
+          _expiry = Timer(_catalogLifetime, _expireCatalog);
+        }
         _history.insert(0, result);
         if (_history.length > _historyLimit) _history.removeLast();
         if (!result.models.contains(_modelForInspection)) {
@@ -523,7 +543,8 @@ class _Preview34QuantModelProviderScreenState
   Widget build(BuildContext context) {
     String label(String ar, String en) => previewLabel(context, ar, en);
     final latest = _history.firstOrNull;
-    final selection = _modelForInspection;
+    final current = _recent;
+    final selection = current ? _modelForInspection : null;
     final localProbeReady =
         widget.checkLocal != null || QuantOllamaProbe.enabled;
     return Scaffold(
@@ -579,7 +600,9 @@ class _Preview34QuantModelProviderScreenState
                                         'الفحص متاح فقط عبر عامل البحث المحلي المهيأ على Linux.',
                                         'Discovery requires a configured local Linux research worker.',
                                       )
-                              : _status(context, latest.status),
+                              : !current && latest.status == QuantOllamaProbeStatus.available
+                                  ? label('انتهت صلاحية القائمة. أعد الفحص.', 'Model list expired. Check again.')
+                                  : _status(context, latest.status),
                         ),
                         const SizedBox(height: 12),
                         PreviewAction(
@@ -592,7 +615,7 @@ class _Preview34QuantModelProviderScreenState
                               ? null
                               : _check,
                         ),
-                        if (latest != null && latest.models.isNotEmpty) ...[
+                        if (current && latest != null && latest.models.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           PreviewAction(
                             key: const ValueKey('quant-ollama-inspect'),
@@ -601,7 +624,7 @@ class _Preview34QuantModelProviderScreenState
                               'Inspect an installed model',
                             ),
                             showLabel: true,
-                            onPressed: _checking
+                            onPressed: _checking || _draftPending
                                 ? null
                                 : () => _inspect(context, latest.models),
                           ),
@@ -738,6 +761,7 @@ class _Preview34QuantModelProviderScreenState
   }
 
   Future<void> _inspect(BuildContext context, List<String> models) async {
+    if (!_recent || _draftPending) return;
     final result = await showPreviewPanel<String>(
       context,
       previewLabel(context, 'النماذج المثبتة', 'Installed models'),
@@ -760,7 +784,7 @@ class _Preview34QuantModelProviderScreenState
       waitForDismissal: true,
     );
     if (!mounted ||
-        result == null ||
+        !_recent || _draftPending || result == null ||
         _history.firstOrNull?.models.contains(result) != true) {
       return;
     }

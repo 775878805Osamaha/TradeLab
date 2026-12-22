@@ -185,3 +185,7 @@ Recovered dc7848cd. Product ea3e9555, evidence check c68caf80, policy workflow 2
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 Isolated branch audit/ep39-api33-storage-4554752a at b02a5c0b replaces shell-only testing with ephemeral signing, an independent UID and forced process boundaries.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+Expire the local model selection after two minutes, reject stale modal results and preserve the saved draft. Explicit refresh only.

@@ -184,6 +184,93 @@ void main() {
     );
   });
 
+  testWidgets('expired catalog cannot accept a selection from an open panel', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(home: Preview34QuantModelProviderScreen(
+      checkLocal: () async {
+        calls++;
+        return QuantOllamaProbeResult(QuantOllamaProbeStatus.available,
+            Duration.zero, DateTime.now().toUtc(), models: const ['fixture:1']);
+      },
+    )));
+    final check = find.byKey(const ValueKey('quant-ollama-check'));
+    final inspect = find.byKey(const ValueKey('quant-ollama-inspect'));
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    await tester.tap(inspect);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 2));
+    await tester.tap(find.text('fixture:1'));
+    await tester.pumpAndSettle();
+    expect(find.text('fixture:1'), findsNothing);
+    expect(find.text('Model list expired. Check again.'), findsOneWidget);
+    expect(inspect, findsNothing);
+    expect(calls, 1);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(inspect, findsOneWidget);
+    expect(calls, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('worker timeout cannot clear a newer successful inspection', (tester) async {
+    final first = Completer<QuantProviderWorkerPolicy>();
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(home: Preview34QuantModelProviderScreen(
+      checkWorker: () => ++calls == 1 ? first.future :
+          Future.value(QuantProviderWorkerPolicy.decode(_workerReply())),
+    )));
+    final action = find.byKey(const ValueKey('quant-provider-worker-check'));
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no authorization changed'), findsOneWidget);
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    first.completeError(StateError('retired inspection'));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.textContaining('Request limit: 0 tokens'), findsOneWidget);
+    expect(find.textContaining('no authorization changed'), findsNothing);
+  });
+
+  testWidgets('late plan read cannot roll back a newer revision', (tester) async {
+    final first = Completer<QuantProviderDraft>();
+    final ops = <String>[];
+    QuantProviderDraft plan(int revision) => QuantProviderDraft.decode({
+      'schema': 'tradelab.quant.local-provider-draft.v1',
+      'provider': 'ollama', 'model': 'fixture:$revision', 'role': 'SCOUT',
+      'planned_tokens': 256, 'revision': revision,
+      'inference_allowed': false, 'request_token_limit': 0,
+    });
+    await tester.pumpWidget(MaterialApp(home: Preview34QuantModelProviderScreen(
+      requestDraft: (op, args) {
+        ops.add(op);
+        return ops.length == 1 ? first.future : Future.value(plan(2));
+      },
+    )));
+    final read = find.byKey(const ValueKey('quant-provider-draft-read'));
+    await tester.scrollUntilVisible(read, 240);
+    await tester.ensureVisible(read);
+    await tester.tap(read);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Reload the plan'), findsOneWidget);
+    await tester.ensureVisible(read);
+    await tester.tap(read);
+    await tester.pumpAndSettle();
+    first.complete(plan(1));
+    await tester.pumpAndSettle();
+    expect(ops, ['provider_draft_read', 'provider_draft_read']);
+    expect(find.textContaining('fixture:2'), findsOneWidget);
+    expect(find.textContaining('fixture:1'), findsNothing);
+    expect(find.text('Execution limit: 0 tokens'), findsOneWidget);
+  });
+
   final visual = Platform.environment['TRADELAB_PROVIDER_RENDER'];
   if (visual != null) {
     for (final language in ['ar', 'en']) {

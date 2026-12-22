@@ -258,3 +258,7 @@ Provider policy inspection only. Linux synthetic archive and local CPython. No e
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 Isolated branch audit/ep39-api33-storage-4554752a at b02a5c0b replaces shell-only testing with ephemeral signing, an independent UID and forced process boundaries.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+Expire the local model selection after two minutes, reject stale modal results and preserve the saved draft. Explicit refresh only.

@@ -201,3 +201,7 @@ Stored scan and notice cross-check passed. Keep distribution hold until guarded 
 ## P06-27 · Launch approved isolated app-context qualification · base 97568d5a
 
 Approved test APK only, no permissions, no artifact upload, ephemeral runner signing, synthetic keys and data. No EP38 or release credentials.
+
+## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.
