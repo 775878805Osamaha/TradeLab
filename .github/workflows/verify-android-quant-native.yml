@@ -1,6 +1,11 @@
 name: Verify TradeLab Android Quant native payload (no APK)
 
 on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - '.github/workflows/verify-android-quant-native.yml'
+      - 'flutter_app/tool/engineering_preview/test_ep39_lock.py'
   pull_request:
     paths:
       - 'flutter_app/tool/engineering_preview/**'
@@ -118,9 +123,12 @@ jobs:
           prepare.FULL_REPLAY_LABEL = ep39_source.LABEL
           prepare.host(Path.cwd(), full_replay=True, research=True)
           PY
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
+          python -m ep39_guard "$RUNNER_TEMP/plugin.tar.gz" "$stage/guarded-storage"
           cd android
+          python -c 'from pathlib import Path; import ep39_candidate; ep39_candidate.stage(Path.cwd()/"app")'
           chmod +x gradlew
-          ./gradlew --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:dependencies --configuration profileRuntimeClasspath > "$RUNNER_TEMP/profile.log"
+          ./gradlew --max-workers=2 --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:dependencies --configuration profileRuntimeClasspath > "$RUNNER_TEMP/profile.log"
           sed -n '/^profileRuntimeClasspath /,/^A web-based/p' "$RUNNER_TEMP/profile.log" > "$out/profile.txt"
           test -s "$out/profile.txt"
           grep -q 'androidx' "$out/profile.txt"
@@ -130,23 +138,37 @@ jobs:
           fi
           test -z "$(find "$stage" -name '*.apk' -print -quit)"
           python -m ep39_profile audit "$out"
-          cp "$PYTHONPATH/ep39/gradle.lockfile" app/
-          cat "$PYTHONPATH/ep39/profile.gradle.kts" >> app/build.gradle.kts
-          ./gradlew --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph
+
+
+          ./gradlew --max-workers=2 --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph
           mv app/ep39-resolved.txt "$out/online.txt"
           ./gradlew --offline --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph
-          mv app/ep39-resolved.txt "$out/offline.txt"
+          cp app/ep39-resolved.txt "$out/offline.txt"
           cp app/gradle.lockfile "$out/"
           python -m ep39_notices android "$out" "$out/component-notices.json"
-          cat "$PYTHONPATH/ep39/binaries.gradle.kts" >> app/build.gradle.kts
-          ./gradlew --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39ExternalFiles
+
+          ./gradlew --max-workers=2 --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39ExternalFiles
           python -m ep39_binaries app/ep39-files.tsv "$out/binaries.json"
           ./gradlew --offline --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39ExternalFiles
           python -m ep39_binaries app/ep39-files.tsv "$stage/binaries-offline.json"
           cmp "$out/binaries.json" "$stage/binaries-offline.json"
           baseline="$GITHUB_WORKSPACE/docs/engineering/evidence/5d10ac38-binaries.json"
           echo "8b69fcfec7e961092db5fed98fef95e3c873e0797b728e722d52389c2c8ae2ef  $baseline" | sha256sum -c -
-          cmp "$baseline" "$out/binaries.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          import ep39_candidate as product
+          previous = json.loads(Path(os.environ["GITHUB_WORKSPACE"], "docs/engineering/evidence/5d10ac38-binaries.json").read_text())
+          actual = json.loads(Path(os.environ["RUNNER_TEMP"], "ep39-inventory/binaries.json").read_text())
+          if set(actual) != {product.candidate(k) for k in previous}:
+              raise ValueError("unexpected modules")
+          for key, record in previous.items():
+              if key in product.CHANGES:
+                  if actual[product.candidate(key)]["sha256"] != product.CHANGES[key][1]:
+                      raise ValueError("changed replacement pin")
+              elif actual[key] != record:
+                  raise ValueError("unexpected inventory change: " + key)
+          PY
           # Only after all unsigned resolution tasks, inspect the final signing template.
           python -m ep39_source "$stage" "$out"
           test -z "$(find "$stage" -name '*.apk' -print -quit)"
@@ -161,37 +183,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Resolve isolated Tink alternative without building or modifying the reviewed profile
+      - name: Compare pinned historical Tink with the selected product library
         run: |
           set -euo pipefail
           export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
-          stage="$RUNNER_TEMP/ep39-candidate"
+          cd "$RUNNER_TEMP/ep39-graph/android"
           out="$RUNNER_TEMP/candidate-report"
-          mkdir "$stage" "$out"
-          flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
-          python -m ep39_tools "$stage/android"
-          cp "$RUNNER_TEMP/ep39-inventory/pubspec.yaml" "$PYTHONPATH/ep39/pubspec.lock" "$stage/"
-          cd "$stage"
-          flutter pub get --enforce-lockfile
-          cmp pubspec.lock "$PYTHONPATH/ep39/pubspec.lock"
-          python -c 'import prepare, pathlib; prepare.host(pathlib.Path.cwd(), full_replay=True, research=True)'
-          cd android
-          chmod +x gradlew
-          python -m ep39_candidate stage
-          for mode in online offline; do
-            options=()
-            if [[ "$mode" == offline ]]; then options+=(--offline); fi
-            ./gradlew "${options[@]}" --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph :app:ep39ExternalFiles
-            python -m ep39_candidate verify > "$out/$mode.json"
-          done
-          cmp "$out/online.json" "$out/offline.json"
-          # Both inputs were verified against the approved/experimental SHA inventories.
+          mkdir "$out"
+          python -c 'from pathlib import Path; import ep39_candidate; ep39_candidate.verify(Path.cwd()/"app")' > "$out/product.json"
           classes="$RUNNER_TEMP/ep39-interop"
           mkdir "$classes"
           extract_jar() {
             awk -F '\t' -v id="$1" '$1 == id { print $2 }' "$2" | sort -u
           }
-          old="$(extract_jar com.google.crypto.tink:tink-android:1.9.0 "$RUNNER_TEMP/ep39-graph/android/app/ep39-files.tsv")"
+          old="$RUNNER_TEMP/tink-android-1.9.0.jar"
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://maven-central.storage-download.googleapis.com/maven2/com/google/crypto/tink/tink-android/1.9.0/tink-android-1.9.0.jar -o "$old"
           next="$(extract_jar com.google.crypto.tink:tink-android:1.24.0 app/ep39-files.tsv)"
           test -f "$old" && test -f "$next"
           echo "d49bdd9ac249e09a717d51dfa36a54ff25f09ff90e0fbc309f53879e69cb7889  $old" | sha256sum -c -
@@ -199,10 +205,10 @@ jobs:
           javac -proc:none -d "$classes" -cp "$old" "$PYTHONPATH/Ep39Storage.java"
           java -cp "$classes" Ep39Storage "$old" "$next"
           cp app/ep39-resolved.txt app/gradle.lockfile "$out/"
-          test -z "$(find "$stage" -name '*.apk' -print -quit)"
+          test -z "$(find "$RUNNER_TEMP/ep39-graph" -name '*.apk' -print -quit)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: quarantined-tink-experiment
+          name: guarded-product-interop
           path: ${{ runner.temp }}/candidate-report/
           if-no-files-found: error
 

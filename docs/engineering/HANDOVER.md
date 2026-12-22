@@ -2,7 +2,7 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · c3c0dc5d product lock, guarded source, binary verifier, notice pin. 51057124935 inert checks passed. 51057124897 blocked by Maven Central HTTP 429 resolving Kotlin plugin BOM before product resolution. No graph pass claimed. Next · Verify guarded profile graph, source template, and UI recovery results.
+**P06-27** · Check full ARM64 payload and CPython notices. Require unchanged binary records except three pinned replacements. Keep Tink 1.9.0 outside product for legacy compatibility tests. abb300a1 all three workflows passed. 0dfcbbf2 passed 28 recovery, display and Quant cases and four study cases. New ARM64 static audit pending. Next · Check profile, native audit, attribution and caller recovery.
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
@@ -12,7 +12,7 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-01** · Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates. Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed. Next · Review 05B/05C and storage UI. Extend per-record coverage.
 
-[51057416479](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811)
+[51057416479](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479) · [51057416646](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416646) · [51057416552](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416552) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

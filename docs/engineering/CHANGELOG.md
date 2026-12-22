@@ -297,3 +297,7 @@ Retry only rate-limited online Gradle checks with bounded parallelism
 ## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
 
 Protect Quant report snapshots and chart interval and style memory
+
+## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
+
+Reconcile native and product profile gates with the guarded dependency set

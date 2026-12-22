@@ -1117,15 +1117,20 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416646",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416552",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "abb300a1acbeef534c6eb65e137cd2a4786ceb5d",
-      "summary": "c3c0dc5d product lock, guarded source, binary verifier, notice pin. 51057124935 inert checks passed.",
-      "tests": "51057124897 blocked by Maven Central HTTP 429 resolving Kotlin plugin BOM before product resolution. No graph pass claimed.",
-      "next": "Verify guarded profile graph, source template, and UI recovery results."
+      "base": "0dfcbbf29104267c90116a767a19da41494632a8",
+      "summary": "Check full ARM64 payload and CPython notices. Require unchanged binary records except three pinned replacements. Keep Tink 1.9.0 outside product for legacy compatibility tests.",
+      "tests": "abb300a1 all three workflows passed. 0dfcbbf2 passed 28 recovery, display and Quant cases and four study cases. New ARM64 static audit pending.",
+      "next": "Check profile, native audit, attribution and caller recovery."
     }
   },
   {

@@ -249,3 +249,7 @@ Full channel, caller matrix, license review and private controls pending.
 ## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
 
 Flutter test channel not yet exercised. Android process tests scoped to isolated app.
+
+## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
+
+Do not infer installed or runtime ARM64 compatibility. No product APK.

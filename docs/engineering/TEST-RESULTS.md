@@ -604,3 +604,7 @@ Added simulated interrupted write, delayed commit, unreadable and unsupported re
 ## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
 
 abb300a1 passed 22 display and recovery tests plus four study cases. Added overlapping report screens and stale chart owner tests. [51057416479](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811)
+
+## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
+
+abb300a1 all three workflows passed. 0dfcbbf2 passed 28 recovery, display and Quant cases and four study cases. New ARM64 static audit pending. [51057416479](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479) · [51057416646](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416646) · [51057416552](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416552) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811)

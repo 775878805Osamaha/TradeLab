@@ -16,7 +16,7 @@ class LockTests(unittest.TestCase):
             for file in ("pubspec.lock", "gradle.lockfile"):
                 shutil.copyfile(lock.LOCKS / file, out / file)
             (out / "pubspec.yaml").write_text(product_manifest((lock.ROOT.parents[1] / "pubspec.yaml").read_text()))
-            shutil.copyfile(lock.EVIDENCE / "845ad6da-profile.cdx.json", out / "profile.cdx.json")
+            shutil.copyfile(lock.EVIDENCE / "ep39-product-maven.cdx.json", out / "profile.cdx.json")
             for name in ("online.txt", "offline.txt"):
                 (out / name).write_text("\n".join(sorted(lock.expected())) + "\n")
             lock.verify(out)

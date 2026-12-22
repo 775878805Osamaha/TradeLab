@@ -294,3 +294,7 @@ NO-GO · Full channel, caller matrix, license review and private controls pendin
 ## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
 
 NO-GO · Flutter test channel not yet exercised. Android process tests scoped to isolated app.
+
+## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
+
+NO-GO · Do not infer installed or runtime ARM64 compatibility. No product APK.

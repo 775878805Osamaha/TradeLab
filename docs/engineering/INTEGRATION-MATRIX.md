@@ -350,3 +350,7 @@ c3c0dc5d product lock, guarded source, binary verifier, notice pin. 51057124935 
 ## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
 
 Reject stale cross-screen pins and removals until reload. Keep unreadable intervals intact, serialize style and interval I/O without retaining completed futures.
+
+## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
+
+Check full ARM64 payload and CPython notices. Require unchanged binary records except three pinned replacements. Keep Tink 1.9.0 outside product for legacy compatibility tests.

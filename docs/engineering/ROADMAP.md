@@ -209,3 +209,7 @@ Verify guarded profile graph, source template, and UI recovery results.
 ## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
 
 Inspect host graph and report tests, continue caller coverage.
+
+## P06-27 · Reconcile native and product profile gates with the guarded dependency set · base 0dfcbbf2
+
+Check profile, native audit, attribution and caller recovery.
