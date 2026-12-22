@@ -261,3 +261,7 @@ Temporary unavailability injected. Guarded candidate only. Active pins unchanged
 ## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

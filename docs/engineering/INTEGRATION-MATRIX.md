@@ -318,3 +318,7 @@ a8218c3f API 33 x86_64 Keystore passed in three processes. Candidate graph 8d482
 ## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
 
 Study drag stays in memory until valid restore or confirmed absence. Serialized preset writes recheck existing enum values.
+
+## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
+
+See [22 storage consumers](evidence/P06-27-CONSUMERS.md). Legacy Keystore a8218c3f passed. cc1f681f adds separate first use, synthetic namespace and RSA identity check.

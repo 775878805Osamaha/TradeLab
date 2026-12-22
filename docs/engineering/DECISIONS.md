@@ -217,3 +217,7 @@ Before build verify fresh initialization, Flutter channel and storage callers, l
 ## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
 
 ARM64 and installed-device paths open.
+
+## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
+
+Candidate only. Flutter channel, remaining callers, native and license review, promotion, signing and private delivery still open.

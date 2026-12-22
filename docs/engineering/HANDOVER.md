@@ -2,7 +2,7 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · a8218c3f API 33 x86_64 Keystore passed in three processes. Candidate graph 8d482c5e and candidate notices 28e1c3bd remain staged. Watchlist, risk and forward retries passed. a1cdfe00 passed 05B, 05C, journeys and 13 UI tests. HTTP 429 in 51053487022 resolved by pinned fallback at 8c5f800e. Nine Java sources passed strict compile, 6 coverage and 5 inert delivery tests passed. Source package com.tradelab.integratedpreview.ctrader, 582001 → 592001 and certificate pin checked. Next · Protect study chart preferences, test remaining callers. No ARM64 runtime or Samsung evidence.
+**P06-27** · See [22 storage consumers](evidence/P06-27-CONSUMERS.md). Legacy Keystore a8218c3f passed. cc1f681f adds separate first use, synthetic namespace and RSA identity check. Await 51054492211 and chart 6136b641. Strict compile 8c5f800e passed. Next · Read Android and layout logs, then prioritize theme and drawing restore paths.
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
@@ -12,7 +12,7 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-01** · Study drag stays in memory until valid restore or confirmed absence. Serialized preset writes recheck existing enum values. Added unknown preset recovery and invalid height drag checks. Await push CI. Next · Check Flutter layout, replay isolation and recovery journeys.
 
-[51053690177](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177)
+[51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51054280538](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538) · [51054280557](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557) · [51054280627](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

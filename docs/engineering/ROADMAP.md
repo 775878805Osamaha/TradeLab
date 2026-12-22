@@ -177,3 +177,7 @@ Protect study chart preferences, test remaining callers. No ARM64 runtime or Sam
 ## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
 
 Check Flutter layout, replay isolation and recovery journeys.
+
+## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
+
+Read Android and layout logs, then prioritize theme and drawing restore paths.

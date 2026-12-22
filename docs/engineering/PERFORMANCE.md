@@ -263,3 +263,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

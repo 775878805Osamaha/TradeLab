@@ -310,3 +310,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
 
 [51053690177](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177) Added unknown preset recovery and invalid height drag checks. Await push CI.
+
+## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
+
+[51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51054280538](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538) · [51054280557](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557) · [51054280627](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627) Await 51054492211 and chart 6136b641. Strict compile 8c5f800e passed.

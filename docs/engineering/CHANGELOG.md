@@ -265,3 +265,7 @@ Record Android probe and strict plugin compile outcomes
 ## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
 
 Preserve unreadable study layout during chart edits
+
+## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
+
+Index storage consumers and isolate first-use tests
