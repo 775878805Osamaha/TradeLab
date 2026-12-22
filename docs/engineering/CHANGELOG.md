@@ -357,3 +357,7 @@ Protect scoped indicator edits against partial decode and concurrent updates
 ## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
 
 Recheck drawing shelf snapshots after confirmation and test remount recovery
+
+## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
+
+Fence stale Market Scout receipts, expose reload and exercise signed native reports

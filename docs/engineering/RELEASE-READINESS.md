@@ -354,3 +354,7 @@ NO-GO · Study, guarded graph and emulator evidence pending. Other secure consum
 ## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
 
 NO-GO · Do not infer process protection from UI fixtures. Platform coverage, attribution and private approvals remain scoped.
+
+## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
+
+NO-GO · Outstanding consumer coverage and attribution reconciliation. Real recipient and signing evidence pending.

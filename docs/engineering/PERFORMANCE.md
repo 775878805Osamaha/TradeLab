@@ -355,3 +355,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
+
+9aa40634 host only · 638 anchors, 4170 frames, indexed IPC p50 1.668 ms p95 2.155 ms p99 2.494 ms peak worker 66164 KiB.

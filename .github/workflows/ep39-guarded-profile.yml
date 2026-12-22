@@ -3,6 +3,7 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'flutter_app/lib/engineering_preview/preview34_quant_scout_screen.dart'
       - 'flutter_app/lib/pine_runtime/pine_viewport_gesture_pane.dart'
       - 'flutter_app/lib/engineering_preview/preview34_indicator_studies.dart'
       - 'flutter_app/tool/engineering_preview/ep39_source.py'

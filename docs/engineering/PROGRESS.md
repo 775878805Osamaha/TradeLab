@@ -337,3 +337,7 @@ Indicator pane queues reads with writes, validates the entire record and compare
 ## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
 
 Queue shelf reads and reject restore if its bytes changed while the user confirmed. Keep existing chart anchors and isolate replay.
+
+## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
+
+Market Scout uses the shared queue and a validated exact-byte witness. Reload on demand and invalidate an old experiment on widget changes. Updated six consumer rows.

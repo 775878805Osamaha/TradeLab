@@ -353,3 +353,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

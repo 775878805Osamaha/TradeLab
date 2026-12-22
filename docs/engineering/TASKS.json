@@ -1181,15 +1181,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332105",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064711301",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066359408",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907960"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "85f89c8ff0a263ab62eff85eb84ae30cf4348682",
-      "summary": "Guarded default plugin now checks commit acknowledgement and refuses uncertain cached state until restart. Preserve alias, cipher format and guarded read behavior. Profile checks eight fingerprints.",
-      "tests": "a0e8f231 all three workflows green, public observation job skipped. Delivery rehearsal 85f89c8f passed. ca42f218 Java emulator passed, Flutter result pending.",
-      "next": "Check Flutter job 157670519480 and the guarded profile, then reconcile consumer evidence."
+      "base": "1bcff47c64475af0718204cb8eab8241cf07a026",
+      "summary": "Market Scout uses the shared queue and a validated exact-byte witness. Reload on demand and invalidate an old experiment on widget changes. Updated six consumer rows.",
+      "tests": "1bcff47c passed 36+12+6+3 UI cases. ca42f218 isolated Flutter debug package on Android 13 x86_64 reached BEFORE_COMMIT 2951, RECOVERED 3564 and RESTARTED 3967. No physical phone test. New Scout suite pending.",
+      "next": "Verify synthetic Scout/worker cases and final guarded graph, then reconcile release evidence."
     }
   },
   {

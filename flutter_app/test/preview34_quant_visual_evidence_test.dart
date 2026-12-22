@@ -30,6 +30,28 @@ class _AuditBundle extends CachingAssetBundle {
       key.endsWith('execution-audit.json') ? raw : super.loadString(key, cache: cache);
 }
 
+class _ScoutFaultStore implements FlutterSecureStorage {
+  String? raw;
+  bool offline = true;
+  bool interrupted = false;
+  int writes = 0;
+  Future<String?> _read() async {
+    if (offline) throw StateError('offline');
+    return raw;
+  }
+  Future<void> _write(String value) async {
+    if (interrupted) throw StateError('interrupted');
+    writes++;
+    raw = value;
+  }
+  @override
+  dynamic noSuchMethod(Invocation call) {
+    if (call.memberName == #read) return _read();
+    if (call.memberName == #write) return _write(call.namedArguments[#value] as String);
+    throw StateError('unexpected operation');
+  }
+}
+
 void main() {
   final file = File('assets/research/execution-audit.json');
   test('execution evidence rejects inconsistent economic and timing data', () async {
@@ -54,6 +76,43 @@ void main() {
   });
   final fixtures = Platform.environment['QUANT_FIXTURES'];
   final render = Platform.environment['QUANT_RENDER'];
+  testWidgets('Scout imports only against a fresh witness and recovers after failure', (tester) async {
+    String fixture(String name) => File('$fixtures/$name.json').readAsStringSync();
+    final wire = fixture('scout');
+    final store = _ScoutFaultStore()..raw = '{';
+    final page = MaterialApp(home: QuantScoutScreen(
+      backtest: QuantIntentReceipt.parse(fixture('intent')),
+      timeline: QuantRoleReceipt.parse(fixture('timeline')),
+      storage: store,
+    ));
+    Future<void> tap(String suffix) async {
+      final target = find.byKey(Key('quant-scout-$suffix'));
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(page);
+    await tester.pumpAndSettle();
+    store.offline = false;
+    await tap('retry');
+    expect(store.raw, '{');
+    store.raw = null;
+    await tap('retry');
+    await tap('diagnostics');
+    await tester.enterText(find.byKey(const Key('quant-scout-paste')), wire);
+    store.interrupted = true;
+    await tap('save');
+    expect(store.raw, isNull);
+    store.interrupted = false;
+    store.raw = ' $wire';
+    await tap('save');
+    expect(store.writes, 0);
+    expect(store.raw, ' $wire');
+    await tap('retry');
+    expect(find.text('Last 256 closed bars from development data'), findsOneWidget);
+    expect(store.writes, 0);
+  }, skip: fixtures == null);
   for (final code in ['ar', 'en']) {
     testWidgets('Scout imports, reopens and isolates actual evidence in $code',
         (tester) async {

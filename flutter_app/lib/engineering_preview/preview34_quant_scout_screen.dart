@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../data/secure_record_queue.dart';
 import '../widgets/trade_design_system.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_quant_scout_receipt.dart';
@@ -27,6 +28,8 @@ class QuantScoutScreen extends StatefulWidget {
 class _QuantScoutState extends State<QuantScoutScreen> {
   final input = TextEditingController();
   QuantScoutReceipt? receipt;
+  String? _observed;
+  int _epoch = 0;
   bool busy = true;
   bool unavailable = false;
   bool error = false;
@@ -38,18 +41,40 @@ class _QuantScoutState extends State<QuantScoutScreen> {
     unawaited(load());
   }
 
+  @override
+  void didUpdateWidget(covariant QuantScoutScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.storage != widget.storage ||
+        oldWidget.backtest != widget.backtest ||
+        oldWidget.timeline != widget.timeline) {
+      input.clear();
+      receipt = null;
+      diagnosticsOpen = false;
+      unawaited(load());
+    }
+  }
+
   Future<void> load() async {
+    final epoch = ++_epoch;
+    final storage = widget.storage;
+    const key = QuantScoutScreen.storageKey;
+    setState(() {
+      busy = true;
+      error = false;
+    });
     QuantScoutReceipt? loaded;
     bool hidden = false;
     try {
-      final wire = await widget.storage.read(key: QuantScoutScreen.storageKey);
+      final wire = await SecureRecordQueue.run(key, () => storage.read(key: key));
+      if (!mounted || epoch != _epoch) return;
+      _observed = wire;
       if (wire != null)
         loaded =
             QuantScoutReceipt.parse(wire, widget.backtest, widget.timeline);
     } on Object {
       hidden = true;
     }
-    if (!mounted) return;
+    if (!mounted || epoch != _epoch) return;
     setState(() {
       receipt = loaded;
       unavailable = hidden;
@@ -59,6 +84,8 @@ class _QuantScoutState extends State<QuantScoutScreen> {
 
   Future<void> save() async {
     if (busy || unavailable) return;
+    final epoch = _epoch;
+    bool active() => mounted && epoch == _epoch;
     setState(() {
       busy = true;
       error = false;
@@ -66,16 +93,11 @@ class _QuantScoutState extends State<QuantScoutScreen> {
     try {
       final verified =
           QuantScoutReceipt.parse(input.text, widget.backtest, widget.timeline);
-      // One bounded slot. Recheck immediately before saving so a receipt
-      // belonging to a different witness cannot be silently overwritten.
-      final previous =
-          await widget.storage.read(key: QuantScoutScreen.storageKey);
-      if (previous != null) {
-        QuantScoutReceipt.parse(previous, widget.backtest, widget.timeline);
-      }
-      await widget.storage
-          .write(key: QuantScoutScreen.storageKey, value: verified.envelope);
-      if (!mounted) return;
+      // Only an exact, previously validated witness can be replaced.
+      await SecureRecordQueue.replace(widget.storage, QuantScoutScreen.storageKey,
+          _observed, verified.envelope, active);
+      if (!active()) return;
+      _observed = verified.envelope;
       input.clear();
       setState(() {
         receipt = verified;
@@ -83,9 +105,9 @@ class _QuantScoutState extends State<QuantScoutScreen> {
         diagnosticsOpen = false;
       });
     } on Object {
-      if (mounted) setState(() => error = true);
+      if (active()) setState(() => error = true);
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (active()) setState(() => busy = false);
     }
   }
 
@@ -116,6 +138,12 @@ class _QuantScoutState extends State<QuantScoutScreen> {
             if (unavailable)
               Text(l('الإيصال المخزّن غير مطابق؛ لم يُستبدل.',
                   'The saved receipt did not match and was not replaced.')),
+            if (unavailable || error)
+              TextButton(
+                key: const Key('quant-scout-retry'),
+                onPressed: busy ? null : load,
+                child: Text(l('إعادة قراءة التقرير', 'Reload report')),
+              ),
             if (busy && current == null)
               Semantics(
                   liveRegion: true,

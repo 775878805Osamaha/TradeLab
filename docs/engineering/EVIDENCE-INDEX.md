@@ -402,3 +402,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
 
 [51065907844](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907844) · [51065907988](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429) 9aa40634 recovery ran 36 host, 12 study and 6 favorite tests successfully, including invalid and stale ink records. New drawing fault cases pending.
+
+## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
+
+[51066359408](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066359408) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429) · [51064953514](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514) · [51065612119](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119) · [51065907960](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907960) 1bcff47c passed 36+12+6+3 UI cases. ca42f218 isolated Flutter debug package on Android 13 x86_64 reached BEFORE_COMMIT 2951, RECOVERED 3564 and RESTARTED 3967. No physical phone test. New Scout suite pending.

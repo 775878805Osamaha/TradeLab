@@ -269,3 +269,7 @@ Check study UI, graph and interrupted emulator jobs against exact source before 
 ## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
 
 Verify bilingual drawing journeys, emulator and guarded profile. Update individual matrix rows.
+
+## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
+
+Verify synthetic Scout/worker cases and final guarded graph, then reconcile release evidence.
