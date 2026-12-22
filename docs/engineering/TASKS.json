@@ -1161,7 +1161,8 @@
       "Owner reported provisioning the recipient. The [original protected job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818/job/158007542285) received an empty PEM field. Its assembly, signing and upload steps were skipped, zero artifacts. No evidence of a mismatched certificate. Revised request cc3817d7eb244d876167feba631c1543c4de512a checks the pinned certificate plus source commitment and only the presence of the existing signer before continuing. Local checks passed 5/5 including CRLF, missing, altered and absent signer, with no PEM printed. No change to environment permissions. [Native reproduction](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched 34 inputs, 8 ARM64 libraries and 961 runtime entries. [CI 51162724640](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162724640/job/158011928081) at aa2ccfdde97b9d97673da4ace7e60726f5337450 passed 15/15 Flutter depth cases and 4/4 transport cases. After suspension BTC → ETH → BTC accepts a lower independent ETH sequence and rejects a duplicate BTC snapshot. Only high-water IDs for at most 20 inactive markets are retained, no previous quotes. No live feed or phone performance claim. Isolated branch only.",
       "[Owner job 158007542285](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818/job/158007542285) exited 1 in recipient preflight at 20:33:19 UTC. The workflow received an empty PEM input. No logged evidence identifies why the secret was unavailable. Checkout, signing, assembly and upload were skipped. Zero artifacts, zero builds. Reproduced the exit with the exact old step. Matched the revised first step at cc3817d7eb244d876167feba631c1543c4de512a against GitHub. Five local cases passed (correct, CRLF, absent, altered, unavailable signer flag). [Isolated job 158018388858](https://github.com/775878805Osamaha/TradeLab/actions/runs/51164584714/job/158018388858) at a64f00d61d34b2c8b54b726d9507ac0409d678c9 passed 3/3 gate regressions and 6/6 inert receiver checks. This does not attest the environment value. Product b80486f9cf147aefc411a05a4ff90e6ac213d627 and signing permissions unchanged.",
       "51163521552 stopped on empty recipient input before checkout, build or signing. Zero artifacts. Owner reports both inputs in ctrader-signing. Rebound the previous-head guard to bb895155 without changing the qualified product b80486f9 or signing permissions. Local gate tests 3/3. Job 158101575594 waiting for reviewer. Environment pin and APK unverified. Isolated depth work 088039dc is outside EP39.",
-      "Job 158101575594 passed both recipient checks, immutable source b80486f9, native pins, SDK, storage and guarded host checks. Assembly step entered. Treat authorization as reserved. No delivered APK or signing attestation claimed at this checkpoint. Independent depth fix f894e6ab remains isolated."
+      "Job 158101575594 passed both recipient checks, immutable source b80486f9, native pins, SDK, storage and guarded host checks. Assembly step entered. Treat authorization as reserved. No delivered APK or signing attestation claimed at this checkpoint. Independent depth fix f894e6ab remains isolated.",
+      "51188614118 job 158101575594 completed a single assembly. EP38 signer, package/592001 identity, zipalign, notices and both Binder declarations passed before ep39_delivery.py:94 rejected the extra ARM64 libdartjni.so (448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b). All eight MATCH records agree with APK ELF hashes. No completed runtime attestation, final APK hash, encryption or artifact. Upload skipped. Source b80486f9 unchanged."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1294,32 +1295,35 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51188614118/job/158101575594"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Monitor 51188614118 only. Verify assembly marker, EP38 signer, package, manifest and sealed output. Do not dispatch another build.",
+    "remaining": "Track native-only proof 51201471789. Test a narrow verifier change. New owner authorization required before any additional APK. Do not rerun 51188614118.",
     "checkpoint": {
       "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
       "transport": "9c2fc6f0e984decc3f6312cb04cbce9710642a32",
-      "summary": "Job 158101575594 passed both recipient checks, immutable source b80486f9, native pins, SDK, storage and guarded host checks. Assembly step entered. Treat authorization as reserved. No delivered APK or signing attestation claimed at this checkpoint. Independent depth fix f894e6ab remains isolated.",
+      "summary": "51188614118 job 158101575594 completed a single assembly. EP38 signer, package/592001 identity, zipalign, notices and both Binder declarations passed before ep39_delivery.py:94 rejected the extra ARM64 libdartjni.so (448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b). All eight MATCH records agree with APK ELF hashes. No completed runtime attestation, final APK hash, encryption or artifact. Upload skipped. Source b80486f9 unchanged.",
       "tests": "[18/18 synthetic Linux transport checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) at 9c2fc6f0e984decc3f6312cb04cbce9710642a32, also 18/18 locally. Owner-confirmed public PEM hash and independent 48-byte challenge proof matched. Challenge consumed once.",
-      "next": "Monitor 51188614118 only. Verify assembly marker, EP38 signer, package, manifest and sealed output. Do not dispatch another build.",
+      "next": "Track native-only proof 51201471789. Test a narrow verifier change. New owner authorization required before any additional APK. Do not rerun 51188614118.",
       "gates": {
         "storage": "CLOSED",
         "licenses": "CLOSED",
         "signing": "CLOSED",
         "source": "CLOSED"
       },
-      "build_authorized": true,
+      "build_authorized": false,
       "limit": 1,
       "request": "7219d90a5ad73df64de442804b30ee39111fc46e",
       "run": 51188614118,
-      "assembly_started": null,
+      "assembly_started": true,
       "receiver": "a2b83282132ba5255735da3ed8f331e77081a699",
       "recipient_gate": "PASSED",
       "previous_request": 51163521552,
       "provisioning": "VERIFIED",
-      "failed_stage": null,
+      "failed_stage": "verify_apk:94",
       "original_run": 51161459818,
       "isolated_gate_ci": 51164584714,
-      "assembly_step": "IN_PROGRESS"
+      "assembly_step": "SUCCESS",
+      "consumed": 1,
+      "artifacts": 0,
+      "proof_run": 51201471789
     }
   },
   {
