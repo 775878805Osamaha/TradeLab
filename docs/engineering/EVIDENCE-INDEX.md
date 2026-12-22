@@ -195,3 +195,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## P06-27 · version fields and distribution evidence
 
 [Isolated JVM run](https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890/job/157223686461) · [exact engine and JCIP receipt](evidence/ep39-distribution-inputs.json) · [distribution audit](evidence/ep39_distribution_inputs.py).
+
+## d0037628 · source qualification
+
+[Actions and job receipt](evidence/d0037628-source.json) · [isolated field and unwrap comparison](https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890).

@@ -142,3 +142,11 @@ PRE-BUILD HOLD · shaded runtime, four distribution holds, linkage, toolchain an
 ## P06-27 · version fields and distribution evidence
 
 PRE-BUILD HOLD · Tink selection, storage recovery, linkage and protected delivery pending. POST-BUILD · [15 device checks](evidence/EP39-SAMSUNG.md) remain pending. FEATURE COMPLETION · workspaces, agent and market coverage progress independently.
+
+## d0037628 · source qualification
+
+**PRE-BUILD BLOCKERS** · HOLD. One explicit source attribution hold on Tink, 40 conditional and one manifest-only entry. Resolve dependency choice and storage preservation, native linkage, selected toolchain, protected recipient and recovery. No build authorization.
+
+**POST-BUILD ACCEPTANCE** · all 15 Samsung checks pending including signature and update over EP38. Source checks do not establish final APK contents.
+
+**FEATURE COMPLETION** · mobile transport, workspace and broader integration continue independently of the release gate.

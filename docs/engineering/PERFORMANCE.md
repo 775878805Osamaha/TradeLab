@@ -155,3 +155,7 @@ Bounded 100-candle evidence now includes the last eligible indicator row only. N
 ## P06-27 · version fields and distribution evidence
 
 No Samsung measurements. Pending preference writes are unlinked when completed.
+
+## d0037628 · source qualification
+
+No new device benchmark. JDK and Flutter CI durations are excluded from phone measurements.

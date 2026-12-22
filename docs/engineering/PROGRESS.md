@@ -137,3 +137,7 @@ The candidate has an independent Maven inventory and unchanged production lock. 
 ## P06-27 · version fields and distribution evidence
 
 Exact engine ZIP matched 454 Java classes and two ARM64 libraries. Four JCIP credits are now explicit. Conditional source attribution only.
+
+## d0037628 · source qualification
+
+The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution.

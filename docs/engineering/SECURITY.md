@@ -153,3 +153,7 @@ Pinned asset passed inventory reconciliation and the disposable Android host sta
 ## P06-27 · version fields and distribution evidence
 
 Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery.
+
+## d0037628 · source qualification
+
+Generated Android profile and seven inert delivery rejection cases passed on Linux. Engine notice digest and all four JCIP credits checked. Never promote the baseline with unresolved shaded provenance.

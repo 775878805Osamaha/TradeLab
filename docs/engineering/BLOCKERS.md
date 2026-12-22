@@ -96,3 +96,7 @@ Exact embedded release and Android migration unverified. Retain the four explici
 ## P06-27 · version fields and distribution evidence
 
 One explicit hold remains within the 42-file source register, Tink Android. 40 conditional inputs and one metadata-only JAR. Actual packaging and linkage remain unverified.
+
+## d0037628 · source qualification
+
+HTTP 429 resolved on retry. No configured Android 13 ARM64 target was available. Synthetic host testing cannot decide Android alias or key recovery behavior.

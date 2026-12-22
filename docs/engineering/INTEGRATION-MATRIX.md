@@ -205,3 +205,7 @@ Public spot study ink uses symbol and interval with legacy fallback. Replay edit
 ## P06-27 · version fields and distribution evidence
 
 P06-08 use only active writes for the relevant key during remount. P06-13 agent invalidation passed. Recheck the full Flutter suite before declaring a green source.
+
+## d0037628 · source qualification
+
+P06-08 same test now passes for symbol, interval, remount and Replay. P06-28 fixed-range net volume confirmed on the marked profile. P06-14 and P06-17 bilingual offline reopening confirmed.

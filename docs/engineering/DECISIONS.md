@@ -109,3 +109,7 @@ Do not override external protobuf alone or alter storage to bypass the alert. Pr
 ## P06-27 · version fields and distribution evidence
 
 Keep the replacement and the failure guard outside product storage. Retain original recovery paths and require Android checks. No signing permission changes.
+
+## d0037628 · source qualification
+
+Record d0037628 as source-qualified only. Keep Tink 1.24.0 and the guarded plugin simulation outside production.

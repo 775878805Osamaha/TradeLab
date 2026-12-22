@@ -157,3 +157,7 @@ Added isolated JVM storage checks, shaded inventory, scope-specific chart stylin
 ## P06-27 · version fields and distribution evidence
 
 Scoped pending style writes, added runtime version guard, recipient binding and seven negative delivery cases. Updated notice coverage and both SBOMs.
+
+## d0037628 · source qualification
+
+Saved release evidence, scoped failures and retries. No activation, signing or deployment.

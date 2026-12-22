@@ -32,7 +32,8 @@
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
-      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
@@ -205,7 +206,8 @@
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
-      "d6f094ba5c06bc2662a9714727eb356d27412a47"
+      "d6f094ba5c06bc2662a9714727eb356d27412a47",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source",
@@ -221,7 +223,8 @@
       "Persist preset by symbol and interval, awaiting CI.",
       "Preset persistence and hidden EMA configuration tested.",
       "Added scoped ink and legacy fallback.",
-      "P06-08 use only active writes for the relevant key during remount. P06-13 agent invalidation passed. Recheck the full Flutter suite before declaring a green source."
+      "P06-08 use only active writes for the relevant key during remount. P06-13 agent invalidation passed. Recheck the full Flutter suite before declaring a green source.",
+      "Scoped ink regression passed unchanged after lifetime correction."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -372,7 +375,8 @@
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
       "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
-      "d6f094ba5c06bc2662a9714727eb356d27412a47"
+      "d6f094ba5c06bc2662a9714727eb356d27412a47",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -414,14 +418,16 @@
       "flutter_app/test/preview34_quant_agent_journey_test.dart"
     ],
     "commits": [
-      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7"
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "full configuration roundtrip",
       "Open exact saved intent via assistant and reject one millisecond before its close"
     ],
     "executed": [
-      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture"
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
+      "Arabic and English offline workflows reopened."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -448,7 +454,8 @@
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
-      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22"
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "seven and ten agent evidence freshness",
@@ -515,7 +522,8 @@
     "commits": [
       "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
       "aad482b7cc376325c8b3538914686da08d8c9df6",
-      "67cc92769abdd711afb64817e10ffc28ef9768c1"
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
@@ -525,7 +533,8 @@
     "executed": [
       "SQLite suspend/resume, pending quote and offline marks in ar/en",
       "SQLite partial close 0.2, suspend during bid, retry once, remaining 0.3, offline reopen, quote predating entry rejected",
-      "Stop, trail and partial reductions reject a pre-entry bid. Prior operation receipts survive migration."
+      "Stop, trail and partial reductions reject a pre-entry bid. Prior operation receipts survive migration.",
+      "EP38 SQLite migration and receipt preservation passed on host."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -767,7 +776,8 @@
       "55e067d520d45981ee8727b3b7a7990f95a6ef1d",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
-      "5a65984f5fe2c4b9c0eef6de78be519570444dd4"
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "Offline signing, ABI and code gates",
@@ -879,7 +889,8 @@
       "7ada313d01da8c349fa94911566163d56c831308",
       "e469bf9e18bec40934efaf8b4a81644f4c9119c8",
       "6237ae4dd61806586197821915465f5cd76feb4f",
-      "d6f094ba5c06bc2662a9714727eb356d27412a47"
+      "d6f094ba5c06bc2662a9714727eb356d27412a47",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -911,7 +922,8 @@
       "Verified Kotlin 2.4.20 JVM and shared source origins and four third-party license texts. Verified two internal coroutine 1.8.1 version markers and upstream attribution. Lifecycle-common-java8 2.7.0 source and binary both contain only a version manifest. No blanket distribution authorization.",
       "Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile.",
       "The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data.",
-      "Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery."
+      "Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery.",
+      "The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution."
     ],
     "evidence": [
       "SECURITY.md",
@@ -968,7 +980,8 @@
     ],
     "commits": [
       "517cc5274634336c86563ef60aa1c302604f9535",
-      "d6f094ba5c06bc2662a9714727eb356d27412a47"
+      "d6f094ba5c06bc2662a9714727eb356d27412a47",
+      "d0037628685715868b016612355f6e1b2b4a2ac4"
     ],
     "required": [
       "Exclude boundary witnesses, preserve tied trade IDs, reject hidden and retired projections, verify both locales and side filters"
@@ -976,7 +989,8 @@
     "executed": [
       "Hidden, retired and right-boundary guard tests",
       "Arabic dark and English light synthetic Flutter journeys at 390×840, equal timestamps, bidirectional side filters, prior interval selection",
-      "Display witnessed fixed-range net volume."
+      "Display witnessed fixed-range net volume.",
+      "Fixed-range buy minus sell integration passed."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",

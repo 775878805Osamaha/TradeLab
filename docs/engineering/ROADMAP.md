@@ -69,3 +69,7 @@ P06-27 inspect generated storage selectors and Android compatibility. P06-08 and
 ## P06-27 · version fields and distribution evidence
 
 Verify integration correction, then Android migration and key failure behavior. Keep firmware and mobile connectivity acceptance separate.
+
+## d0037628 · source qualification
+
+Next P06-27 run Android-specific preservation checks, establish the release storage choice, then repeat distribution and private path qualification.
