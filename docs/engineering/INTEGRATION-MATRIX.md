@@ -270,3 +270,7 @@ b02a5c0b · Android 13 API 33 x86_64 application UID passed. Ephemeral independe
 ## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
 
 052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux.
+
+## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
+
+Android Keystore b02a5c0b passed three distinct processes on API 33 x86_64. Expanded 3af6ff5c caller test pending. Candidate documents under evidence/candidate-1.24 only.

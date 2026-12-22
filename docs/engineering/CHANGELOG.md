@@ -217,3 +217,7 @@ Record real application Keystore and interrupted migration results
 ## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
 
 Verify catalog and policy recovery and launch Android caller qualification
+
+## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
+
+Add isolated candidate SBOM and notice verification plus source identity gate

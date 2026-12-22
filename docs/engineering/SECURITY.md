@@ -213,3 +213,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
+
+Verified 52 candidate Maven entries and 3 changed modules. Added independent package, ARM64 code and public certificate pin checks. No signing or packaging.

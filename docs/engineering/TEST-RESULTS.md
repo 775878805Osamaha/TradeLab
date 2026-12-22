@@ -524,3 +524,7 @@ New Flutter cases for stale selection, late policy failure and late older draft 
 ## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
 
 05B/05C main subsets 46 and 68 passed respectively, one skip each. Dedicated worker workflow passed. Android 3af6ff5c run 51050640452 pending. [51050052989](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052989) · [51050053041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041) · [51050052853](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853) · [51050052891](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052891) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452)
+
+## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
+
+9 Maven inputs digest matched. Local candidate verification passed. Active pins unchanged. [51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452)

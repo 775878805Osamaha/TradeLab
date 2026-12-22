@@ -1026,15 +1026,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876041",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876088",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "052703f193b128cd702df08dc802223a6c2fa6ca",
-      "summary": "b02a5c0b · Android 13 API 33 x86_64 application UID passed. Ephemeral independent signer, package com.tradelab.storageprobe.ep39 version 1. No EP38, ARM64 or Samsung access.",
-      "tests": "[Run 51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107/job/157618569161) STAGED 3132, RECOVERED 3338, RESTARTED 3488. AES-GCM AndroidKeyStore wrapped the synthetic Tink fixture, RSA guarded default cipher recovered after injected unwrap failure. Rejected wrong AAD, tamper and missing alias. Original digest and decryption verified after forced stop between synced staging and commit. JVM 30 dispatch pairs separate.",
-      "next": "Qualify guarded default plugin dispatch with actual Android preferences and missing wrapped key, then check the candidate profile."
+      "base": "6f779476fd402b6313adba8fdaa62448c6f08dc2",
+      "summary": "Android Keystore b02a5c0b passed three distinct processes on API 33 x86_64. Expanded 3af6ff5c caller test pending. Candidate documents under evidence/candidate-1.24 only.",
+      "tests": "9 Maven inputs digest matched. Local candidate verification passed. Active pins unchanged.",
+      "next": "Review Android caller 51050640452 and inert source check on this batch."
     }
   },
   {

@@ -3,6 +3,12 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'docs/engineering/evidence/candidate-1.24/**'
+      - 'docs/engineering/evidence/check_ep39_candidate.py'
+      - 'docs/engineering/evidence/ep39-isolated.cdx.json'
+      - 'docs/engineering/evidence/ep39-isolated-terms.json'
+      - 'flutter_app/tool/engineering_preview/ep39_source.py'
+      - 'flutter_app/tool/engineering_preview/preview_ctrader_android.py'
       - '.github/workflows/ep39-private-preflight.yml'
       - 'flutter_app/tool/engineering_preview/ep39_delivery.py'
       - 'docs/engineering/evidence/THIRD-PARTY-NOTICES.zip'
@@ -37,6 +43,8 @@ jobs:
           python3 docs/engineering/evidence/check_ep39_coverage.py
           (cd docs/engineering/evidence && python3 -m unittest -v test_ep39_coverage)
           cd flutter_app/tool/engineering_preview
+          python3 -c 'import ep39_source as s; assert s.broker.PACKAGE == "com.tradelab.integratedpreview.ctrader" and s.BUILD+s.ARM64_OFFSET == 592001 and s.broker.EP38_ARM64_CODE == 582001 and s.broker.REGISTERED_VERCEL_SIGNER.replace(":","").lower() == s.EP38_CERT; print("PASS source package, version transition and certificate pin only")'
+          python3 ../../../docs/engineering/evidence/check_ep39_candidate.py
           python3 -m unittest -v test_ep39_delivery
           python3 ep39_delivery.py "$GITHUB_SHA" > "$RUNNER_TEMP/fixture-report.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

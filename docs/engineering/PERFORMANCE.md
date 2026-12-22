@@ -215,3 +215,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

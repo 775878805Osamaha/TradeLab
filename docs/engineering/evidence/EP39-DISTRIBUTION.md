@@ -52,3 +52,12 @@ The new delivery gate retains the distinction between neutral test inputs and th
 [Alternative comparison](comparison39.json) records Maven file digests and separate lookup rows. Compare upstream [1.16.0](https://github.com/tink-crypto/tink-java/blob/v1.16.0/tink_java_deps.bzl) and [1.24.0](https://github.com/tink-crypto/tink-java/blob/v1.24.0/MODULE.bazel). A declared dependency is not proof of the shaded file version. The isolated 1.24.0 experiment also pins Gson 2.13.2 and Error Prone annotations 2.41.0 from Maven Central. It cannot update the reviewed lock or trigger assembly. Verify removed API usage, stored-key migration, notices and shaded components independently before any product change. Do not regenerate or reset user keys.
 
 [AndroidX storage references](ep39-storage-refs.json) list 19 direct public member descriptors from security-crypto 1.1.0-alpha06. The arrays keyed by Tink version list missing descriptors, both empty. Reproduce with ep39_storage_refs.py and the digest-checked AAR followed by the two JARs. The SHA-matched flutter_secure_storage 9.2.4 archive uses EncryptedSharedPreferences and requests 1.9.0 in its Android build.gradle. Check initialization failures explicitly, since falling back to a different store may look like data loss.
+
+## Candidate-only documents · 2026-12-22
+
+[Candidate SBOM](candidate-1.24/profile.cdx.json) and [notice bundle](candidate-1.24/THIRD-PARTY-NOTICES.zip) keep active pins untouched. [Consistency check](check_ep39_candidate.py). All 52 Maven module names agree. The changed binaries, sources and POMs were downloaded from the [recorded Maven URLs](ep39-isolated-terms.json) and all nine SHA256 values matched. No LICENSE, NOTICE or COPYING filename in those six JARs. Preserve Apache-2.0 text, source credits and the nested Protobuf 4.33.6 BSD-3-Clause text. The unchanged security-crypto POM still describes a requested dependency, not the selected resolution.
+
+- SBOM SHA256 3b87fa9dff32bfc7a19929feda4467d1063fc84e65200bb3c2ee1a1bf9a81ba5
+- Notices SHA256 75d650b99542b71b78624301e1bf233186f377d5c3e98e2037d2227426d7dbb4
+
+Projected inventory only. Verify the guarded plugin source, resolved graph, embedded linkage, complete native notices and sign-off before promotion. Inspect packaged assets and installed readability after separate approval.

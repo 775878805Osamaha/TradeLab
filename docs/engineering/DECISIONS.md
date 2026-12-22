@@ -169,3 +169,7 @@ Full plugin caller, ARM64, distribution and private signing acceptance remain op
 ## P06-23 · Verify catalog and policy recovery and launch Android caller qualification · base 0710c8f9
 
 No Android provider, inference, device or release claim.
+
+## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
+
+Hold release until guarded integration, distribution and private handoff acceptance.
