@@ -1348,7 +1348,8 @@
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
       "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
       "c4e28fe33c79e29acbab4fc4ce826a6d419afde6",
-      "7ada313d01da8c349fa94911566163d56c831308"
+      "7ada313d01da8c349fa94911566163d56c831308",
+      "088039dc2dfff5f29760e1e71598d366d842903f"
     ],
     "required": [
       "Verified stream reconnect, real archive replay and both UI locales"
@@ -1366,7 +1367,8 @@
       "Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availability spans 20138 and 20939 ms. Two 20 s targets at nominal 1 Hz with a deliberate disconnect give multiple sequence boundaries and a fresh bootstrap. Last read may cross the target. No Samsung or endurance result.",
       "DOM · a dedicated silence deadline closes the stream without waiting for the next chart-context poll. Duplicate IDs cannot extend freshness, revive a retired ladder or replenish retries. A stable run of accepted frames can restore automatic retries after 30 seconds. Mobile transport remains unverified on Samsung.",
       "Six Linux Flutter depth checks passed. No mobile network, lifecycle endurance or Samsung acceptance inferred.",
-      "DOM cancels a pending opener when chart authority expires and bounds a stalled opener to 12 seconds. Test late completion, replacement socket, pause and resume with old then new IDs. No live-feed or device claim."
+      "DOM cancels a pending opener when chart authority expires and bounds a stalled opener to 12 seconds. Test late completion, replacement socket, pause and resume with old then new IDs. No live-feed or device claim.",
+      "088039dc passed 18 Flutter and 4 Python cases in job 158102963277. Index each side per visible column, retain 24 samples and skip missing prices. Added a large BigInt price, side change, clipped peak and input mutation test. Removed per-cell Builder and linear scans. No device timing claim. Outside EP39."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",
@@ -1391,15 +1393,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042010981",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51189021134"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
-    "remaining": "Keep isolated from EP39. Check sustained live venue reconnection separately. Integration release decisions remain on integration/ai-quant-lab.",
+    "remaining": "Check sustained reconnection and frame timing on device. Track protected EP39 only on integration/ai-quant-lab, run 51188614118.",
     "checkpoint": {
-      "commit": "90a548077730e20ec50e596fe73db82f88a9e7c4",
-      "summary": "[CI 51164432862](https://github.com/775878805Osamaha/TradeLab/actions/runs/51164432862/job/158017860605) at 90a548077730e20ec50e596fe73db82f88a9e7c4 passed 17 Flutter tests and four Python transport cases. The DOM displays signed bid versus ask size imbalance over 1, 5, 10 or 20 levels per side. Sum each side with BigInt, round the signed difference divided by the combined quantity to 0.01 percentage points. Hide on disconnect and use an em dash for insufficient coverage. No fill inference or live feed claim.",
-      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51164432862",
-      "next": "Keep isolated from EP39. Check sustained live venue reconnection separately. Integration release decisions remain on integration/ai-quant-lab.",
+      "commit": "088039dc2dfff5f29760e1e71598d366d842903f",
+      "summary": "088039dc passed 18 Flutter and 4 Python cases in job 158102963277. Index each side per visible column, retain 24 samples and skip missing prices. Added a large BigInt price, side change, clipped peak and input mutation test. Removed per-cell Builder and linear scans. No device timing claim. Outside EP39.",
+      "run": 51189021134,
+      "next": "Check sustained reconnection and frame timing on device. Track protected EP39 only on integration/ai-quant-lab, run 51188614118.",
       "transport": {
         "summary": "Isolated diagnostics commit 711c29301ff5b5660f1544c663bfa6d88ce77bae. Reproduced stale qualification after WebSocket exit raised ConnectionError. Revoke qualification on exception. Local synthetic unittest 4/4 including clean close. No push CI observed, no live feed or phone coverage. EP39 unchanged and NO-GO.",
         "next": "Review isolated diagnostics before integration. Sustained Hyperliquid and mobile reconnect remain open."

@@ -1,5 +1,16 @@
 # TEST-RESULTS
 
+## 2026-12-23 · P06-29 · Exact price heatmap indexing
+
+088039dc passed 18 Flutter and 4 Python cases in job 158102963277. Index each side per visible column, retain 24 samples and skip missing prices. Added a large BigInt price, side change, clipped peak and input mutation test. Removed per-cell Builder and linear scans. No device timing claim. Outside EP39.
+
+[Actions](https://github.com/775878805Osamaha/TradeLab/actions/runs/51189021134) · 088039dc2dfff5f29760e1e71598d366d842903f
+
+Check sustained reconnection and frame timing on device. Track protected EP39 only on integration/ai-quant-lab, run 51188614118.
+
+### Historical checkpoints
+
+
 ## P06-29 · Depth imbalance · 90a54807
 
 [CI 51164432862](https://github.com/775878805Osamaha/TradeLab/actions/runs/51164432862/job/158017860605) at 90a548077730e20ec50e596fe73db82f88a9e7c4 passed 17 Flutter tests and four Python transport cases. The DOM displays signed bid versus ask size imbalance over 1, 5, 10 or 20 levels per side. Sum each side with BigInt, round the signed difference divided by the combined quantity to 0.01 percentage points. Hide on disconnect and use an em dash for insufficient coverage. No fill inference or live feed claim. Keep isolated from EP39. Check sustained live venue reconnection separately. Integration release decisions remain on integration/ai-quant-lab.
