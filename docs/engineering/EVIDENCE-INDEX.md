@@ -254,3 +254,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
 
 [51043935428](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428) New Flutter cases for stale selection, late policy failure and late older draft pending 05B/C.
+
+## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
+
+[51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107) [Run 51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107/job/157618569161) STAGED 3132, RECOVERED 3338, RESTARTED 3488. AES-GCM AndroidKeyStore wrapped the synthetic Tink fixture, RSA guarded default cipher recovered after injected unwrap failure. Rejected wrong AAD, tamper and missing alias. Original digest and decryption verified after forced stop between synced staging and commit. JVM 30 dispatch pairs separate.

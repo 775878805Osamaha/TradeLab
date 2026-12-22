@@ -209,3 +209,7 @@ Launch approved isolated app-context qualification
 ## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
 
 Expire stale model catalogs and test delayed policy and plan replies
+
+## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
+
+Record real application Keystore and interrupted migration results

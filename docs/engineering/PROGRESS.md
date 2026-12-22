@@ -189,3 +189,7 @@ Isolated branch audit/ep39-api33-storage-4554752a at b02a5c0b replaces shell-onl
 ## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
 
 Expire the local model selection after two minutes, reject stale modal results and preserve the saved draft. Explicit refresh only.
+
+## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
+
+b02a5c0b · Android 13 API 33 x86_64 application UID passed. Ephemeral independent signer, package com.tradelab.storageprobe.ep39 version 1. No EP38, ARM64 or Samsung access.

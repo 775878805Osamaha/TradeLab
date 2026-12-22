@@ -148,3 +148,7 @@ Only synthetic Android app qualification authorized. Tink production migration, 
 ## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
 
 No paid inference, native Binder or phone claim. EP39 storage and private distribution open.
+
+## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
+
+Full plugin caller, ARM64, distribution and private signing acceptance remain open.

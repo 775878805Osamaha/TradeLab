@@ -207,3 +207,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

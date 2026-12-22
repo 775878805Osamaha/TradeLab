@@ -1026,10 +1026,10 @@
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "97568d5aaef70bc29b7cb2aeff729f0237bdca64",
-      "summary": "Isolated branch audit/ep39-api33-storage-4554752a at b02a5c0b replaces shell-only testing with ephemeral signing, an independent UID and forced process boundaries.",
-      "tests": "Run 51049751107 pending. Prior ART pass is not a Keystore result.",
-      "next": "Inspect STAGED, RECOVERED and RESTARTED with three distinct PIDs and actual ABI. Keep guarded production caller review separate."
+      "base": "052703f193b128cd702df08dc802223a6c2fa6ca",
+      "summary": "b02a5c0b · Android 13 API 33 x86_64 application UID passed. Ephemeral independent signer, package com.tradelab.storageprobe.ep39 version 1. No EP38, ARM64 or Samsung access.",
+      "tests": "[Run 51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107/job/157618569161) STAGED 3132, RECOVERED 3338, RESTARTED 3488. AES-GCM AndroidKeyStore wrapped the synthetic Tink fixture, RSA guarded default cipher recovered after injected unwrap failure. Rejected wrong AAD, tamper and missing alias. Original digest and decryption verified after forced stop between synced staging and commit. JVM 30 dispatch pairs separate.",
+      "next": "Qualify guarded default plugin dispatch with actual Android preferences and missing wrapped key, then check the candidate profile."
     }
   },
   {

@@ -205,3 +205,7 @@ Approved test APK only, no permissions, no artifact upload, ephemeral runner sig
 ## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

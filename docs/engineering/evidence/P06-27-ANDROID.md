@@ -20,3 +20,11 @@
 Run python3 docs/engineering/evidence/check_ep39_conditions.py for SHA records, POM identity, source credits, Flutter terms, coroutine license, JCIP attribution and Kotlin third-party texts. Of 42 reviewed files, 40 conditional source records matched, one metadata-only, one Tink hold. This cannot verify complete linkage, installed license access or a replacement package.
 
 Read-only signing environment observations agree with [earlier scope](e357e929-environment.json). One reviewer entry, self-review prevention disabled. Do not infer independent reviewer approval. Do not alter environment rules. Delivery now rejects unexpected fields, an alternate valid source hash, invalid size type, changed path and a second recipient. Only synthetic CMS content was used. Recipient identity, source commitment and final private delivery remain pending.
+
+## Authorized isolated app result · 2026-12-22
+
+b02a5c0b · Android 13 API 33 x86_64 application UID passed. Ephemeral independent signer, package com.tradelab.storageprobe.ep39 version 1. No EP38, ARM64 or Samsung access.
+
+[Run 51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107/job/157618569161) STAGED 3132, RECOVERED 3338, RESTARTED 3488. AES-GCM AndroidKeyStore wrapped the synthetic Tink fixture, RSA guarded default cipher recovered after injected unwrap failure. Rejected wrong AAD, tamper and missing alias. Original digest and decryption verified after forced stop between synced staging and commit. JVM 30 dispatch pairs separate.
+
+The previous NOT RUN applies only to app_process. The old and candidate libraries used separate in-memory loaders in one test application. This does not prove Android package replacement or the Flutter plugin dispatch path. No fixture artifact upload.

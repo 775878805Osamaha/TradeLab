@@ -206,3 +206,7 @@ NO-GO · Only synthetic Android app qualification authorized. Tink production mi
 ## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
 
 NO-GO · No paid inference, native Binder or phone claim. EP39 storage and private distribution open.
+
+## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
+
+NO-GO · Full plugin caller, ARM64, distribution and private signing acceptance remain open.

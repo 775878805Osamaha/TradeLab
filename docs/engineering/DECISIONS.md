@@ -161,3 +161,7 @@ Only synthetic Android app qualification authorized. Tink production migration, 
 ## P06-23 · Expire stale model catalogs and test delayed policy and plan replies · base e2399bf2
 
 Expired model lists must not be available for inspection or draft selection. Retain observation history.
+
+## P06-27 · Record real application Keystore and interrupted migration results · base 052703f1
+
+Full plugin caller, ARM64, distribution and private signing acceptance remain open.
