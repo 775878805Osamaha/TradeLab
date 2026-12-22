@@ -339,3 +339,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

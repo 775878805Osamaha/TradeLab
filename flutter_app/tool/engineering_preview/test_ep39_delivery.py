@@ -58,3 +58,37 @@ class Gate(unittest.TestCase):
 
     def test_inert_round_trip(self):
         self.assertEqual(d.smoke('a'*40)['negative_cases'],12)
+
+    def test_manifest_requires_independent_digest_and_canonical_json(self):
+        raw = d.manifest_bytes({"name": "fixture", "bytes": 1})
+        self.assertEqual(d.read_manifest(raw, d.sha(raw))["bytes"], 1)
+        with self.assertRaises(ValueError):
+            d.read_manifest(raw, "0"*64)
+        duplicate = b'{"bytes":1,"bytes":2}'
+        with self.assertRaises(ValueError):
+            d.read_manifest(duplicate, d.sha(duplicate))
+
+    def test_exclusive_private_transport(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as root:
+            folder = Path(root).resolve()
+            out = folder / "out"
+            out.mkdir(mode=0o700)
+            alias = folder / "redirect"
+            alias.symlink_to(out)
+            record = dict(name=d.STEM+".fixture", encrypted_sha256=d.sha(b"inert"))
+            def write(path, data=record):
+                d.write_transport(path,b"inert",data,fixture=True)
+            with self.assertRaises(ValueError):
+                write(alias)
+            with self.assertRaises(ValueError):
+                write(out,dict(record,name="../not-allowed"))
+            with self.assertRaises(ValueError):
+                write(out,dict(record,encrypted_sha256="0"*64))
+            self.assertFalse(list(out.iterdir()))
+            write(out)
+            with self.assertRaises(ValueError):
+                write(out)
+            self.assertEqual({x.name for x in out.iterdir()}, {"manifest.json",d.STEM+".fixture.cms"})
+            self.assertTrue(all(x.stat().st_mode & 0o077 == 0 for x in out.iterdir()))

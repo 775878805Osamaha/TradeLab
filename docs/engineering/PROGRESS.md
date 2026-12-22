@@ -321,3 +321,7 @@ Serialize callback owners across screens. On unreadable or malformed startup pre
 ## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
 
 Engine origin reconciled with pinned Maven binaries including 454 classes and two native payloads. Verified plugin BSD license. Added modification notes and corrected nested Protobuf version. Verify every staged ELF dependency.
+
+## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
+
+Output exclusively to a fresh private directory, reject redirects, require a canonical receipt and independently authenticated digest, and check the pinned public recipient certificate validity interval. No production key used.

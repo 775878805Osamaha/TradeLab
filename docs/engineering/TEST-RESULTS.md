@@ -648,3 +648,7 @@ Added corruption, delayed writes, remount, simulated interruption and native rep
 ## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
 
 3e3e5646 passed all 3 workflows. 18d5ec0b focused tests passed including 18 cold return cases. Await native and notice CI. [51063570462](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570462) · [51063865490](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490) · [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034)
+
+## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
+
+Seven local tests passed after correcting newline encoding. 18d5ec0b all three runs passed. a0e8f231 inert test passed. Native job 157668416580 found 58 Replay and 60 Research ELF records without unresolved dependencies. [51063865537](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865537) · [51063865456](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865456) · [51063865490](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018) · [51064332045](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332045)

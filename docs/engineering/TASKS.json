@@ -1170,15 +1170,19 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570462",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570370",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570287",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865537",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865456",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332045"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "18d5ec0b27d740600055abac71e2ac0228784e36",
-      "summary": "Engine origin reconciled with pinned Maven binaries including 454 classes and two native payloads. Verified plugin BSD license. Added modification notes and corrected nested Protobuf version. Verify every staged ELF dependency.",
-      "tests": "3e3e5646 passed all 3 workflows. 18d5ec0b focused tests passed including 18 cold return cases. Await native and notice CI.",
-      "next": "Inspect DT_NEEDED graph. Qualify private path handling on inert files."
+      "base": "a0e8f2318c36da830f3aaf1e4a4d64ebf795a3a5",
+      "summary": "Output exclusively to a fresh private directory, reject redirects, require a canonical receipt and independently authenticated digest, and check the pinned public recipient certificate validity interval. No production key used.",
+      "tests": "Seven local tests passed after correcting newline encoding. 18d5ec0b all three runs passed. a0e8f231 inert test passed. Native job 157668416580 found 58 Replay and 60 Research ELF records without unresolved dependencies.",
+      "next": "Verify GitHub rehearsal, final profile and native evidence, then update release assessment."
     }
   },
   {

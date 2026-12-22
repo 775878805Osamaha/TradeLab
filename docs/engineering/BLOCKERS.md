@@ -280,3 +280,7 @@ No live authentication or credential handling. Caller interruption coverage inco
 ## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
 
 Do not distribute unresolved native inputs. Effective protected reviewer and recipient still need confirmation.
+
+## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
+
+One configured reviewer, self-review prevention off. No approval or private recipient recovery inferred from that setting.

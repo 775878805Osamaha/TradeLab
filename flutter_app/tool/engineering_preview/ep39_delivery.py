@@ -3,6 +3,9 @@ from hashlib import sha256
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from stat import S_ISLNK
+import os
+import ssl
+import time
 import json
 from copy import deepcopy
 import re
@@ -114,14 +117,73 @@ def cms(args, data):
                           stderr=subprocess.DEVNULL, check=True).stdout
 
 
+def validate_recipient(certificate, pin, *, now=None):
+    """Check a separately pinned recipient, without opening any private key."""
+    require(certificate.is_file() and not certificate.is_symlink())
+    pem = certificate.read_bytes()
+    require(sha(pem) == pin and pem.count(b"-----BEGIN ") == 1 and
+            pem.strip().startswith(b"-----BEGIN CERTIFICATE-----") and
+            pem.strip().endswith(b"-----END CERTIFICATE-----"))
+    dates = subprocess.run(["openssl","x509","-noout","-dates"], input=pem,
+                           check=True, capture_output=True).stdout.decode("ascii")
+    validity = dict(line.split("=", 1) for line in dates.splitlines())
+    instant = time.time() if now is None else now
+    require(ssl.cert_time_to_seconds(validity["notBefore"]) <= instant <
+            ssl.cert_time_to_seconds(validity["notAfter"]))
+
+
+def manifest_bytes(record):
+    return (json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode()
+
+
+def read_manifest(raw, independent_digest):
+    """Digest must arrive through the authenticated channel, never the same archive."""
+    require(len(raw) <= 4096 and sha(raw) == independent_digest)
+    record = json.loads(raw)
+    require(type(record) is dict and manifest_bytes(record) == raw)
+    return record
+
+
+def write_transport(folder, encrypted, manifest, *, fixture=False):
+    """Only sealed data, in a fresh private directory. No path from the receipt."""
+    name = STEM + ".fixture" if fixture else APK
+    require(manifest["name"] == name and sha(encrypted) == manifest["encrypted_sha256"])
+    if not fixture:
+        require(encrypted[:1] == bytes([0x30]))
+        cms(["-cmsout","-inform","DER","-noout"], encrypted)
+        # ContentInfo begins with the authEnvelopedData object identifier.
+        tag = bytes.fromhex("060b2a864886f70d0109100117")
+        require(tag in encrypted[:20])
+    require(folder.is_absolute() and folder.resolve(strict=True) == folder)
+    directory = os.open(folder, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
+    try:
+        info = os.fstat(directory)
+        require(info.st_uid == os.getuid() and info.st_mode & 0o077 == 0 and not os.listdir(directory))
+        raw = manifest_bytes(manifest)
+        for leaf, content in [(name + ".cms", encrypted), ("manifest.json", raw)]:
+            fd = os.open(leaf, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         0o600, dir_fd=directory)
+            with os.fdopen(fd, "wb") as dest:
+                dest.write(content)
+                dest.flush()
+                os.fsync(dest.fileno())
+        os.fsync(directory)
+        return sha(raw)
+    finally:
+        os.close(directory)
+
+
 def seal(raw, certificate, cert_pin, source, *, fixture=False):
+    validate_recipient(certificate, cert_pin)
     require(sha(certificate.read_bytes()) == cert_pin and re.fullmatch("[0-9a-f]{40}",source))
     name = STEM + ".fixture" if fixture else APK
     if fixture:
         require(raw.startswith(b"NON-INSTALLABLE\n"))
+    require(raw and (fixture or raw.startswith(b"PK\x03\x04")))
     encrypted = cms(["-encrypt","-binary","-outform","DER","-aes-256-gcm",
                      "-recip",certificate,"-keyopt","rsa_padding_mode:oaep",
                      "-keyopt","rsa_oaep_md:sha256"],raw)
+    require(bytes.fromhex("060b2a864886f70d0109100117") in encrypted[:20])
     return encrypted, dict(name=name, source=source, bytes=len(raw), sha256=sha(raw),
                            encrypted_sha256=sha(encrypted), recipient=cert_pin)
 
@@ -152,9 +214,18 @@ def smoke(source):
         raw = b"NON-INSTALLABLE\nTradeLab private handoff test\n"
         receiver = dict(certificate=cert, cert_pin=sha(cert.read_bytes()), fixture=True)
         ciphertext, m = seal(raw, cert, receiver["cert_pin"], source, fixture=True)
-        target = folder/(m["name"]+".cms")
-        target.write_bytes(ciphertext)
-        require(recover(target.read_bytes(),m,key,source,**receiver) == raw)
+        out = folder / "encrypted"
+        out.mkdir(mode=0o700)
+        pin_manifest = write_transport(out,ciphertext,m,fixture=True)
+        trusted = read_manifest((out/"manifest.json").read_bytes(), pin_manifest)
+        target = out/(m["name"]+".cms")
+        require(recover(target.read_bytes(),trusted,key,source,**receiver) == raw)
+        for instant in (0, time.time() + 172800):
+            try:
+                validate_recipient(cert, receiver["cert_pin"], now=instant)
+            except ValueError:
+                continue
+            raise ValueError("recipient outside validity window")
         damaged = ciphertext[:-1]+bytes([ciphertext[-1]^1])
         other = ("1" if source[0] == "0" else "0") + source[1:]
         cases = [(ciphertext,dict(m,source=other)), (ciphertext,dict(m,bytes=True)),

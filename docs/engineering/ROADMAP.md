@@ -253,3 +253,7 @@ Check pending-return regression and reconcile engine and plugin attribution.
 ## P06-27 · Bind product notices and inspect staged ARM64 dependencies for both runtimes · base 18d5ec0b
 
 Inspect DT_NEEDED graph. Qualify private path handling on inert files.
+
+## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
+
+Verify GitHub rehearsal, final profile and native evidence, then update release assessment.
