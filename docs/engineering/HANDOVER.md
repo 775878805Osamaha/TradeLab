@@ -1,5 +1,9 @@
 # HANDOVER
 
+## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
+
+NO-GO. Keep b80486f9 unchanged. [15/15 Linux synthetic tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51145656191/job/157952558862) at dc968257547e6b7a037d734aef813f3e4a4cb41a. Socket control killed by SIGSYS. PTY enrollment, incorrect passphrase rejection and recovery preserved both files. No Samsung evidence. Compare the public certificate fingerprint on the phone before issuing a fresh private inert challenge. Verify the one-time proof and recipient binding. No APK approval.
+
 2026-12-22 · Phase 06 · P06-27 · NO-GO
 
 Candidate b80486f9cf147aefc411a05a4ff90e6ac213d627 remains unchanged. Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Final source BLOCKED.

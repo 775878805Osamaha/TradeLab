@@ -1,5 +1,9 @@
 # DECISIONS
 
+## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
+
+Separate the reviewed download from offline entry. Trust the local runtime only on an uncompromised device.
+
 ## P06-27 · Termux enrollment approved for testing only
 
 Wait for public certificate only. Return its SHA-256 for owner comparison. Then issue an independent one-time encrypted challenge, authenticate the receipt separately, verify the proof and bind private handoff. No private key or passphrase in chat. Keep b80486f9 unchanged.

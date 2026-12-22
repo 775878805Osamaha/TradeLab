@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
+
+The Linux socket restriction test provides no latency or Android performance measurement.
+
 ## P06-27 · Termux enrollment approved for testing only
 
 No phone timing or new Replay measurement.

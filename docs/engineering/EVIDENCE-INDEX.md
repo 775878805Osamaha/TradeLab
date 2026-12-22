@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
+
+[15/15 Linux synthetic tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51145656191/job/157952558862) at dc968257547e6b7a037d734aef813f3e4a4cb41a. Socket control killed by SIGSYS. PTY enrollment, incorrect passphrase rejection and recovery preserved both files. No Samsung evidence.
+
 ## P06-27 · Termux enrollment approved for testing only
 
 https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723

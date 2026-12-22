@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
+
+Delivery OWNER_ACTION_REQUIRED. Compare the public certificate fingerprint on the phone before issuing a fresh private inert challenge. Verify the one-time proof and recipient binding. No APK approval. Final source BLOCKED.
+
 ## P06-27 · Termux enrollment approved for testing only
 
 Owner authorized independent Termux enrollment and inert qualification only. No EP39 build or distribution. Protected signer matches EP38. Private delivery remains OWNER_ACTION_REQUIRED and source designation BLOCKED.

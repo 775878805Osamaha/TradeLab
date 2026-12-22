@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
+
+Added Linux kernel socket restriction and terminal tests. Both phone scripts unchanged from dd5d9b0b.
+
 ## P06-27 · Termux enrollment approved for testing only
 
 [13/13 Linux synthetic cases](https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723) at d6aa4eb2602a66d70372ed87d16f40f01c4c5a36. Both pinned raw scripts matched SHA-256. New local file round trip rejected wrong password and preserved encrypted key bytes. No Samsung execution attested.

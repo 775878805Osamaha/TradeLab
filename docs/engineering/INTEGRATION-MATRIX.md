@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
+
+Termux enrollment → local OpenSSL → inert round trip verified only on Linux. Private handoff still pending.
+
 ## P06-27 · Termux enrollment approved for testing only
 
 Owner authorized independent Termux enrollment and inert qualification only. No EP39 build or distribution. Protected signer matches EP38. Private delivery remains OWNER_ACTION_REQUIRED and source designation BLOCKED.

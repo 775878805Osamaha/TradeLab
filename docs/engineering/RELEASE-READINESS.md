@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
+
+NO-GO. Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Source BLOCKED. Compare the public certificate fingerprint on the phone before issuing a fresh private inert challenge. Verify the one-time proof and recipient binding. No APK approval.
+
 ## P06-27 · Termux enrollment approved for testing only
 
 Owner authorized independent Termux enrollment and inert qualification only. No EP39 build or distribution. Protected signer matches EP38. Private delivery remains OWNER_ACTION_REQUIRED and source designation BLOCKED. [13/13 Linux synthetic cases](https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723) at d6aa4eb2602a66d70372ed87d16f40f01c4c5a36. Both pinned raw scripts matched SHA-256. New local file round trip rejected wrong password and preserved encrypted key bytes. No Samsung execution attested. Wait for public certificate only. Return its SHA-256 for owner comparison. Then issue an independent one-time encrypted challenge, authenticate the receipt separately, verify the proof and bind private handoff. No private key or passphrase in chat. Keep b80486f9 unchanged.
