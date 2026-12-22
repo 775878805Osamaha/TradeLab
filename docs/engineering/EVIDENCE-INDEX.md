@@ -231,3 +231,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
 
 [51043188636](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636) · [51042876144](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144) · [51042876413](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413) · [51042876041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876041) · [51042876088](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876088) · [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869)
+
+## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
+
+[51043188636](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636) · [51043188349](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188349) · [51043188170](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188170) · [51043586265](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265) · [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869)

@@ -193,3 +193,7 @@ Added Replay comparison limits and focused workflow.
 ## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
 
 Added coverage consistency check to inert workflow.
+
+## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
+
+New targeted provider policy workflow.

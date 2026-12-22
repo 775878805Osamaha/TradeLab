@@ -241,3 +241,7 @@ Deep Replay validates previous close against frame duration and optional earlies
 ## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
 
 Replay keeps visible cursor unchanged on invalid comparison and accepts first complete candle.
+
+## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
+
+Provider policy inspection only. Linux synthetic archive and local CPython. No external inference.

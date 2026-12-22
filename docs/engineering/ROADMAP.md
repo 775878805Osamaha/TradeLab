@@ -105,3 +105,7 @@ Check selected Replay suite and branch workflows.
 ## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
 
 Keep disposable app consent separate from any future EP39 decision.
+
+## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
+
+Verify bridge test actually ran. Keep provider inference disabled.

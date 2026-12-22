@@ -132,3 +132,7 @@ Public profile fixture absent in targeted Linux gate. App-context storage and S2
 ## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
 
 Keystore provider missing from shell. Storage selection, distribution closure and independent reviewer remain blocked.
+
+## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
+
+Android Binder, budgets and model timeout behavior not qualified.

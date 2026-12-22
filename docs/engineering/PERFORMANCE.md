@@ -191,3 +191,7 @@ One retained prefix. Synthetic cursor totals passed without claiming latency imp
 ## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
 
 Replay correctness only, no physical measurements.
+
+## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
+
+ea3e9555 hosted synthetic IPC 05B/05C: 4170 frames each, 638 anchors, p50 1.375/1.839 ms and p95 1.692/2.360 ms. No Samsung extrapolation.

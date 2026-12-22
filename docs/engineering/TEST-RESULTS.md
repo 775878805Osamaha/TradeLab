@@ -492,3 +492,7 @@ a070fbf5 inert rehearsal 5 tests and 40 conditional credits passed. b0dc6bce 05B
 ## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
 
 51043188636 20/20 Deep Replay including partial and pre-archive candles. 8aef2619 all four workflows passed. Local check_ep39_coverage.py and python3 -m unittest -v test_ep39_coverage exited 0, six negative cases.
+
+## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
+
+ea3e9555 both Pine invocations collected the same 961 tests, 4 skipped each. 05B/C Flutter main subsets passed 43/65 with one skip each. Gateway 197 passed and 4 skipped per run. c68caf80 coverage 6 and delivery 5 passed.

@@ -145,3 +145,7 @@ Reject a prior close if the underlying candle begins before the admitted archive
 ## P06-27 reconcile dependency, notice and shaded runtime evidence · ea3e9555 baseline
 
 Fail rehearsal on evidence changes requiring human review. Never infer release clearance from an empty Tink advisory list.
+
+## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
+
+Require a positive test count so a disabled transport cannot silently pass.

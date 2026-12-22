@@ -693,10 +693,20 @@
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
     ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188349",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188170",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869"
     ],
     "acceptance": "timeouts and budgets",
-    "remaining": "timeouts and budgets"
+    "remaining": "timeouts and budgets",
+    "checkpoint": {
+      "base": "c68caf808f65d6c04a5e3bcb88981dcf76ebd7dd",
+      "summary": "Provider policy inspection only. Linux synthetic archive and local CPython. No external inference.",
+      "next": "Inspect provider-policy-bridge, then record precise results. No APK."
+    }
   },
   {
     "id": "P06-24",
