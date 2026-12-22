@@ -2377,7 +2377,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
     _drawingShelfBusy = true;
     try {
-      final raw = await store.read(scope);
+      final recordKey = PineDrawingShelfStore.key(scope);
+      final raw = await SecureRecordQueue.run(recordKey, () => store.read(scope));
       if (!fresh()) return;
       if (!save && raw == null) {
         notice('لا توجد رسومات محفوظة', 'No saved drawings');
@@ -2405,6 +2406,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         }
         notice('حُفظت الرسومات على هذا الجهاز', 'Drawings saved on this device');
       } else {
+        // The sheet can remain open across a write by another chart.
+        // Restore only the snapshot the user agreed to load.
+        final current = await SecureRecordQueue.run(recordKey, () => store.read(scope));
+        if (!fresh()) return;
+        if (current != raw) {
+          notice('تغيرت الرسومات المحفوظة. أعد المحاولة', 'Saved drawings changed. Retry');
+          return;
+        }
         final restored = PineDrawingShelfCodec.decode(scope, raw!, _axisTimes);
         notice('استُعيدت الرسومات المحلية', 'Local drawings restored');
         setState(() {

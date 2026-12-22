@@ -353,3 +353,7 @@ Bind checked background commits, staged Android sources and distribution notices
 ## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
 
 Protect scoped indicator edits against partial decode and concurrent updates
+
+## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
+
+Recheck drawing shelf snapshots after confirmation and test remount recovery

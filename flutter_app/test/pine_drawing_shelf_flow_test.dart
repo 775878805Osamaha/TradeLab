@@ -11,6 +11,25 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
+class _FaultShelf extends PineDrawingShelfStore {
+  bool failRead = false;
+  bool failWrite = false;
+  int committed = 0;
+
+  @override
+  Future<String?> read(PineDrawingShelfScope scope) async {
+    if (failRead) throw StateError('offline');
+    return super.read(scope);
+  }
+
+  @override
+  Future<void> write(PineDrawingShelfScope scope, String value) async {
+    if (failWrite) throw StateError('interrupted');
+    await super.write(scope, value);
+    committed++;
+  }
+}
+
 void main() {
   final fontPath = Platform.environment['TRADELAB_PINE_SHELF_FONT_DIR'];
   if (fontPath != null) {
@@ -48,6 +67,7 @@ void main() {
           ar ? 'استعادة الرسومات المحلية' : 'Restore local drawings';
       final save = ar ? 'حفظ الرسومات محليًا' : 'Save drawings locally';
       final cross = ar ? 'خط متقاطع' : 'Cross line';
+      final shelf = _FaultShelf();
       var revision = 0;
       Future<void> mount(String? symbol, {bool older = false}) async {
         final pane = Function.apply(PineViewportGesturePane.new, [], {
@@ -57,6 +77,7 @@ void main() {
           #plot: (dynamic _, dynamic __, Size ___) =>
               const SizedBox.expand(key: layer),
           #drawingWitness: true,
+          if (!baseline) #drawingShelfStore: shelf,
           #seriesIdentity: symbol ?? 'Replay',
           #witnessStyle: const PineViewportWitnessStyle(
               reserveCompactLegend: true, editDrawings: true),
@@ -162,6 +183,57 @@ void main() {
               .read(key: 'legacy-drawing-workspace'),
           'legacy-data');
 
+      if (!ar && !baseline && folder == null) {
+        const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+        const storage = FlutterSecureStorage();
+        final key = PineDrawingShelfStore.key(scope);
+        final prior = (await shelf.read(scope))!;
+        final visible = first();
+        Future<void> drainNotice() async {
+          await tester.pump(const Duration(seconds: 5));
+          await tester.pumpAndSettle();
+        }
+        await drainNotice();
+        shelf.failRead = true;
+        await menu();
+        await choose(save);
+        shelf.failRead = false;
+        expect(await shelf.read(scope), prior);
+        await drainNotice();
+        await storage.write(key: key, value: '{');
+        await menu();
+        await choose(save);
+        expect(await shelf.read(scope), '{');
+        await drainNotice();
+        await storage.write(key: key, value: prior);
+        shelf.failWrite = true;
+        await menu();
+        await choose(save);
+        await choose('Overwrite');
+        shelf.failWrite = false;
+        expect(await shelf.read(scope), prior);
+        await drainNotice();
+        for (final saving in [true, false]) {
+          await menu();
+          await choose(saving ? save : restore);
+          await storage.write(key: key, value: ' $prior');
+          await choose(saving ? 'Overwrite' : 'Restore');
+          expect(find.text('Saved drawings changed. Retry'), findsOneWidget);
+          expect(first(), same(visible));
+          expect(await shelf.read(scope), ' $prior');
+          await storage.write(key: key, value: prior);
+          await drainNotice();
+        }
+        expect(shelf.committed, 1);
+        await menu();
+        await choose(save);
+        await choose('Overwrite');
+        expect(shelf.committed, 2);
+        await mount('BTCUSDT');
+        await menu();
+        await choose(restore);
+        expect(first().first, original.first);
+      }
       await mount('BTCUSDT', older: true);
       await menu();
       await choose(restore);

@@ -660,3 +660,7 @@ a0e8f231 all three workflows green, public observation job skipped. Delivery reh
 ## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
 
 Added six widget fault scenarios and included prior inheritance and remount cases. CI pending. 867c6876 inert delivery passed. [51065612030](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612030) · [51065612119](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429)
+
+## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
+
+9aa40634 recovery ran 36 host, 12 study and 6 favorite tests successfully, including invalid and stale ink records. New drawing fault cases pending. [51065907844](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907844) · [51065907988](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429)

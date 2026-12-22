@@ -265,3 +265,7 @@ Check Flutter job 157670519480 and the guarded profile, then reconcile consumer 
 ## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
 
 Check study UI, graph and interrupted emulator jobs against exact source before classifying coverage.
+
+## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
+
+Verify bilingual drawing journeys, emulator and guarded profile. Update individual matrix rows.

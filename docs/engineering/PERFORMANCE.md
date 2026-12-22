@@ -351,3 +351,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

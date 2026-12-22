@@ -350,3 +350,7 @@ NO-GO · Pending Flutter precommit recovery and guarded product graph. Consumer 
 ## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
 
 NO-GO · Study, guarded graph and emulator evidence pending. Other secure consumers and recipient proof remain open.
+
+## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
+
+NO-GO · Do not infer process protection from UI fixtures. Platform coverage, attribution and private approvals remain scoped.

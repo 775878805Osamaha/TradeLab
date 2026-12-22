@@ -406,3 +406,7 @@ Guarded default plugin now checks commit acknowledgement and refuses uncertain c
 ## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
 
 Indicator pane queues reads with writes, validates the entire record and compares the observed style again before save. Retry after a fault reloads prior state. Replay remains presentation only.
+
+## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
+
+Queue shelf reads and reject restore if its bytes changed while the user confirmed. Keep existing chart anchors and isolate replay.

@@ -349,3 +349,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-01 · Recheck drawing shelf snapshots after confirmation and test remount recovery · base 9aa40634
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.
