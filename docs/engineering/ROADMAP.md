@@ -173,3 +173,7 @@ Check strict compilation and delivery rehearsal on corrected fetch, retain Andro
 ## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
 
 Protect study chart preferences, test remaining callers. No ARM64 runtime or Samsung evidence.
+
+## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
+
+Check Flutter layout, replay isolation and recovery journeys.

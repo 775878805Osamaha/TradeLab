@@ -38,6 +38,7 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
   double? _preferredHeight;
   bool _focused = false;
   int _revision = 0;
+  bool _canPersist = false;
   bool _dragging = false;
   static const _storage = FlutterSecureStorage();
   // Drain completed gestures in order, including across a fast remount.
@@ -57,15 +58,23 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
 
   Future<void> _restore() async {
     final key = _keyFor(widget);
+    _canPersist = false;
     final revision = ++_revision;
     if (key == null) return;
     try {
       await _writes;
       if (!mounted || revision != _revision) return;
-      final saved = double.tryParse(await _storage.read(key: key) ?? '');
-      if (!mounted || revision != _revision || saved == null ||
+      final raw = await _storage.read(key: key);
+      if (!mounted || revision != _revision) return;
+      if (raw == null) {
+        _canPersist = true;
+        return;
+      }
+      final saved = double.tryParse(raw);
+      if (saved == null ||
           !saved.isFinite || saved < Preview34StudyHeight.compact.logicalPixels ||
           saved > _studyCeiling) return;
+      _canPersist = true;
       setState(() => _preferredHeight = saved);
     } on Object {
       // Optional geometry must never block chart startup.
@@ -75,7 +84,7 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
   void _remember() {
     final key = _keyFor(widget);
     final height = _preferredHeight;
-    if (key == null || height == null) return;
+    if (!_canPersist || key == null || height == null) return;
     _writes = _writes.then((_) async {
       try {
         await _storage.write(key: key, value: height.toString());
@@ -247,7 +256,15 @@ abstract final class Preview34StudyPresets {
   static Future<void> save(String symbol, String interval, Preview34StudyHeight height) {
     _tail = _tail.then((_) async {
       try {
-        await _storage.write(key: _key(symbol, interval), value: height.name);
+        final key = _key(symbol, interval);
+        // Recheck on the serialized write path. A future enum value, or an
+        // inaccessible preference, must survive edits in this version.
+        final prior = await _storage.read(key: key);
+        if (prior != null &&
+            !Preview34StudyHeight.values.any((item) => item.name == prior)) {
+          return;
+        }
+        await _storage.write(key: key, value: height.name);
       } on Object {
         // A failed preference write must not fail a Pine edit.
       }

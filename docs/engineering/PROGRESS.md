@@ -241,3 +241,7 @@ Verified 13 storage UI cases including forward retry. Kotlin 2.4.20 matched SHA-
 ## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
 
 a8218c3f API 33 x86_64 Keystore passed in three processes. Candidate graph 8d482c5e and candidate notices 28e1c3bd remain staged. Watchlist, risk and forward retries passed.
+
+## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
+
+Study drag stays in memory until valid restore or confirmed absence. Serialized preset writes recheck existing enum values.

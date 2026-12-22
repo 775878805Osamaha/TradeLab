@@ -3,6 +3,8 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'flutter_app/lib/engineering_preview/preview34_study_frame.dart'
+      - 'flutter_app/test/preview34_indicator_studies_test.dart'
       - 'flutter_app/lib/engineering_preview/preview34_quant_forward_screen.dart'
       - '.github/workflows/ep39-storage-ui.yml'
       - 'flutter_app/test/preview34_storage_recovery_test.dart'
@@ -29,3 +31,4 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test --no-pub --reporter expanded test/watchlist_controller_test.dart test/preview34_storage_recovery_test.dart
+      - run: flutter test --no-pub --reporter expanded test/preview34_indicator_studies_test.dart --name 'study layout|preset writes|study height restores|drag adjusts'

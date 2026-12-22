@@ -16,6 +16,19 @@ import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
 void main() {
+  testWidgets('study layout keeps unknown presets until a readable retry',
+      (tester) async {
+    const key = 'preview34.study.preset.v1.ETHUSDT.5m';
+    const storage = FlutterSecureStorage();
+    FlutterSecureStorage.setMockInitialValues({key: 'future-mode'});
+    expect(await Preview34StudyPresets.read('ETHUSDT', '5m'), isNull);
+    await Preview34StudyPresets.save('ETHUSDT', '5m', Preview34StudyHeight.compact);
+    expect(await storage.read(key: key), 'future-mode');
+    FlutterSecureStorage.setMockInitialValues({key: 'expanded'});
+    await Preview34StudyPresets.save('ETHUSDT', '5m', Preview34StudyHeight.compact);
+    expect(await storage.read(key: key), 'compact');
+  });
+
   testWidgets('preset writes drain before remount, isolated by symbol and frame', (tester) async {
     FlutterSecureStorage.setMockInitialValues({'preview34.study.preset.v1.ETHUSDT.5m': 'unknown'});
     final first = Preview34StudyPresets.save('BTCUSDT', '5m', Preview34StudyHeight.balanced);
@@ -278,6 +291,12 @@ void main() {
     expect(height(), 140);
     await show(symbol: 'ETHUSDT');
     expect(height(), 140);
+    await tester.drag(grip, const Offset(0, -125));
+    await tester.pumpAndSettle();
+    expect(height(), 228);
+    expect(await const FlutterSecureStorage().read(
+      key: 'preview34.study.height.v1.ETHUSDT.5m.balanced',
+    ), 'Infinity');
     await show();
     expect(height(), 228);
     expect(tester.takeException(), isNull);

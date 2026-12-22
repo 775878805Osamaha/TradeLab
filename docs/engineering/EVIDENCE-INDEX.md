@@ -306,3 +306,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
 
 [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173) · [51053690177](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177) · [51053487051](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051) · [51053487103](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487103) · [51053487210](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487210) · [51053486924](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053486924) · [51053037743](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743) a1cdfe00 passed 05B, 05C, journeys and 13 UI tests. HTTP 429 in 51053487022 resolved by pinned fallback at 8c5f800e. Nine Java sources passed strict compile, 6 coverage and 5 inert delivery tests passed. Source package com.tradelab.integratedpreview.ctrader, 582001 → 592001 and certificate pin checked.
+
+## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
+
+[51053690177](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177) Added unknown preset recovery and invalid height drag checks. Await push CI.

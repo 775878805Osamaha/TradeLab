@@ -261,3 +261,7 @@ Recover rate-limited Kotlin fetch with identical pinned Maven mirror
 ## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
 
 Record Android probe and strict plugin compile outcomes
+
+## P06-01 · Preserve unreadable study layout during chart edits · base e651eadc
+
+Preserve unreadable study layout during chart edits

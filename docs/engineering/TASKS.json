@@ -66,15 +66,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
     "checkpoint": {
-      "commit": "8aef2619",
-      "summary": "Footprint 19 passed, external profile fixture skipped. 167 cursor selections compared with independent integer sums.",
-      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
-      "next": "Price source and parameter edits across restored layouts, process restart and device verification"
+      "base": "e651eadc96b58be3999f6f6b0b61a7c4de743495",
+      "summary": "Study drag stays in memory until valid restore or confirmed absence. Serialized preset writes recheck existing enum values.",
+      "tests": "Added unknown preset recovery and invalid height drag checks. Await push CI.",
+      "next": "Check Flutter layout, replay isolation and recovery journeys."
     }
   },
   {
