@@ -137,3 +137,7 @@ Resume must not override provider refusal or exhausted attempts.
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 Avoid using a later prefix on rewind. Evaluate gap before prefix reuse.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+Reject a prior close if the underlying candle begins before the admitted archive.

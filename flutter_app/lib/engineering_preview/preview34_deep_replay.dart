@@ -275,8 +275,13 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       final comparison = await (driver as Preview34CheckpointComparisonDriver)
           .compareCheckpoint(displayedClose);
       if (!mounted || stamp != _generation || !identical(driver, widget.driver)) return;
+      final earlier = comparison.checkpoint.closeUtcMs;
+      final step = driver.durationMs;
       if (comparison.displayed.closeUtcMs != displayedClose ||
-          comparison.checkpoint.closeUtcMs >= displayedClose) {
+          step <= 0 || earlier < 0 || earlier >= displayedClose ||
+          (displayedClose - earlier) % step != 0 ||
+          (driver is Preview34BoundedDeepReplayDriver &&
+              earlier - step < driver.firstOpenUtcMs)) {
         throw const FormatException('Unverified comparison window');
       }
       setState(() => _comparison = comparison);

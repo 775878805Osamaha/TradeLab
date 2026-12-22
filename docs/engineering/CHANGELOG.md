@@ -185,3 +185,7 @@ Persist manual retry state in DOM screen and add widget tests for each refusal k
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 Add branch Footprint fixture workflow and direct failure type imports.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+Added Replay comparison limits and focused workflow.

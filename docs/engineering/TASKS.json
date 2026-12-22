@@ -353,10 +353,19 @@
       "evidence/95a47248-results.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250/artifacts/17438005491",
       "evidence/db553177-results.txt",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513"
     ],
     "acceptance": "S20 recovery",
-    "remaining": "Price source and parameter edits across restored layouts, process restart and device verification"
+    "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
+    "checkpoint": {
+      "base": "8aef26199944b1668d7131fb15e5a91a8c5ea302",
+      "summary": "Deep Replay validates previous close against frame duration and optional earliest open. Pending test covering two refusals and earliest valid point.",
+      "next": "Inspect deep-replay-cursor and 05B/C. Retain storage hold and separate app consent."
+    }
   },
   {
     "id": "P06-13",

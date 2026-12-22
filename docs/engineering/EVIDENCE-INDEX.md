@@ -223,3 +223,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 [51042660167](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167) · [51042469513](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513) · [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869)
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+[51042876144](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144) · [51042876413](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413) · [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869) · [51042469513](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513)

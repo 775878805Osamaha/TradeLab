@@ -181,3 +181,7 @@ No real package. Inert rehearsal a070fbf5 passed. Keystore and signing still ope
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 No key, dependency or deployment changes.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+Replay checks do not alter checkpoints, signer or storage.

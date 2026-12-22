@@ -165,3 +165,7 @@ Both 05B/C workflows on b0dc6bce passed. Dedicated gate superseded its setup fai
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 Fixed missing direct Dart import and introduced a one-entry cumulative delta cache.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+8aef2619 targeted suites green. New comparison window guard.

@@ -233,3 +233,7 @@ Access and rate-limit refusal now require explicit retry within the mounted dept
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 Order Flow prefix reused only after witness validation on same projection. DOM manual retry test imports corrected.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+Deep Replay validates previous close against frame duration and optional earliest open. Pending test covering two refusals and earliest valid point.

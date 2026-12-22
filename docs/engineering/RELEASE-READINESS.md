@@ -182,3 +182,7 @@ NO-GO. Passing archive policy fixtures do not establish signature, app-context m
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 Inert delivery passed on a070fbf5. EP39 stays blocked on storage and distribution.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+NO-GO. No change to package or distribution.

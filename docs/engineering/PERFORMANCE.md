@@ -183,3 +183,7 @@ Two synthetic pause cycles per refusal kind. No measured S20 timings.
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 Same-index reads reuse totals. Adjacent forward movement adds one interval after a continuity check. Backward seeks recompute. One prefix retained. No wall-clock claim.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+One retained prefix. Synthetic cursor totals passed without claiming latency improvement.

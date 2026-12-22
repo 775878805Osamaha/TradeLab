@@ -484,3 +484,7 @@ a070fbf5 inert rehearsal 5 tests and 40 conditional credits passed. b0dc6bce 05B
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 51042660167 failed at compile on missing PreviewSpotFailureKind and PreviewSpotFailure imports. Corrected. 167 synthetic cursor selections across 80 intervals added, pending execution.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+51042876144 13/13 passed. 51042876413 19 passed including 167 cursor selections, one external public profile fixture skipped. No live validation.

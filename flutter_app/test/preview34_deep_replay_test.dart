@@ -78,11 +78,12 @@ final class StrategyDriver extends Driver
   @override
   bool canCompareCheckpoint = false;
   final comparisons = <int>[];
+  int checkpointDistance = step;
   @override
   Future<Preview34ReplayEquityComparison> compareCheckpoint(int displayedCloseUtcMs) async {
     comparisons.add(displayedCloseUtcMs);
     return (
-      checkpoint: (closeUtcMs: displayedCloseUtcMs-step, equity: '100.125'),
+      checkpoint: (closeUtcMs: displayedCloseUtcMs-checkpointDistance, equity: '100.125'),
       displayed: (closeUtcMs: displayedCloseUtcMs, equity: '102.750'),
     );
   }
@@ -105,6 +106,11 @@ final class StrategyDriver extends Driver
     persistence.add(persist);
     return read(closeUtcMs);
   }
+}
+
+final class _BoundedStrategy extends StrategyDriver implements Preview34BoundedDeepReplayDriver {
+  @override
+  int get firstOpenUtcMs => stop - 3 * step;
 }
 
 final class BoundedDriver extends Driver implements Preview34BoundedDeepReplayDriver {
@@ -253,6 +259,29 @@ void main() {
         .historicalCandles.single.closeUtcMs, stop);
   });
 
+
+  testWidgets('comparison rejects a partial candle and pre-archive close without moving Replay',
+      (tester) async {
+    final driver = _BoundedStrategy()..canCompareCheckpoint = true;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Preview34DeepReplayPane(
+        driver: driver, initialCloseUtcMs: stop, onExit: () {}))));
+    await tester.pump();
+    driver.outcome = (cursor: 3, anchor: null, checkpointSaved: false, equity: '102.750');
+    driver.requests.single.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    final compare = find.byKey(const Key('preview34-strategy-replay-compare'));
+    final result = find.byKey(const Key('preview34-replay-equity-comparison'));
+    for (final distance in [step - 1, 3 * step, 2 * step]) {
+      driver.checkpointDistance = distance;
+      await tester.ensureVisible(compare);
+      await tester.tap(compare);
+      await tester.pumpAndSettle();
+      expect(result, distance == 2 * step ? findsOneWidget : findsNothing);
+      expect(displayed(tester), stop);
+      expect(driver.requests, hasLength(1));
+    }
+    expect(driver.comparisons, [stop, stop, stop]);
+  });
 
   testWidgets('date reopen uses an earlier exact ceiling without an ordinary seek',
       (tester) async {

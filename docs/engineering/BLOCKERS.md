@@ -124,3 +124,7 @@ No device reconnect or cross-route provider pause qualification.
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 Android app-context probe pending separate consent. No live transport or phone result.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+Public profile fixture absent in targeted Linux gate. App-context storage and S20 open.

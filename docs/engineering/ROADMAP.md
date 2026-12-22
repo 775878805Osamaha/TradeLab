@@ -97,3 +97,7 @@ Test the manual boundary separately from automatic network retries.
 ## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
 
 Inspect both targeted gates and product jobs before qualifying.
+
+## P06-12 reject off-grid and pre-archive Replay comparisons · 8aef2619 baseline
+
+Check selected Replay suite and branch workflows.
