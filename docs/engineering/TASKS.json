@@ -1144,7 +1144,8 @@
       "379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending.",
       "379d9e86 all five workflows passed, 82 recovery tests. Isolated 337439f5 PID 3211 died after writing 294556 bytes with 1021-byte backup present. 3852 and 4479 restored. Local product archive generated with 159 entries. New profile checks pending.",
       "656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML.",
-      "Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries."
+      "Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries.",
+      "Linux synthetic recipient rehearsal passed 12 tests. CI pending."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1260,15 +1261,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
+      "docs/engineering/evidence/recipient-v2/README.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "P06-27 · inspect run 51074632765 after protected review. Verify the [recipient challenge](evidence/EP39-RECIPIENT-CHECK.md) locally on the original receiver. If both pass, bind the signer evidence and recipient to the unchanged candidate, check the diff for drift, then issue a new decision. Separate build approval still required. Independent follow-up · P06-01 low-risk ordering under offline chart preference changes.",
+    "remaining": "Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.",
     "checkpoint": {
       "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
-      "summary": "Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries.",
-      "tests": "51075924009 · 86 passed",
-      "next": "P06-27 · inspect run 51074632765 after protected review. Verify the [recipient challenge](evidence/EP39-RECIPIENT-CHECK.md) locally on the original receiver. If both pass, bind the signer evidence and recipient to the unchanged candidate, check the diff for drift, then issue a new decision. Separate build approval still required. Independent follow-up · P06-01 low-risk ordering under offline chart preference changes.",
+      "summary": "Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. Linux synthetic recipient rehearsal passed 12 tests. CI pending.",
+      "tests": "Linux synthetic recipient rehearsal passed 12 tests. CI pending.",
+      "next": "Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.",
       "gates": {
         "storage": "CLOSED",
         "licenses": "CLOSED",

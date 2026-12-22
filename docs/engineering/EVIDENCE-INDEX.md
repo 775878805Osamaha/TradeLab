@@ -1,5 +1,10 @@
 # EVIDENCE-INDEX
 
+## 2026-12-22 · P06-27 · recipient transition
+
+[Protected signer](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283) Linux synthetic recipient rehearsal passed 12 tests. CI pending.
+
+
 ## 2026-12-22 · P06-27 · b80486f9 · current
 
 [51075924009](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009) · [51075923967](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967) · [51075924275](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275) · [51075924016](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016) · [51075557860](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860) · [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942) · [51074632765](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018)

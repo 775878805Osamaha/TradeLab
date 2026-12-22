@@ -1,5 +1,10 @@
 # PERFORMANCE
 
+## 2026-12-22 · P06-27 · recipient transition
+
+No new performance measurements. Prior Linux IPC evidence unchanged.
+
+
 ## 2026-12-22 · P06-27 · b80486f9 · current
 
 Phase 05B job 157708236345 · synthetic Linux IPC only. 638 authenticated anchors and 4170 independent frames, p50 1.343 ms, p95 1.656 ms, p99 1.708 ms. Cold 6000 seek 191.628 ms, peak worker 65872 KiB. Not a Samsung benchmark.

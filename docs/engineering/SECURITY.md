@@ -1,5 +1,10 @@
 # SECURITY
 
+## 2026-12-22 · P06-27 · recipient transition
+
+Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. Linux synthetic recipient rehearsal passed 12 tests. CI pending. No real key enrolled. Preserve EP38 and its application signing identity.
+
+
 ## 2026-12-22 · P06-27 · b80486f9 · current
 
 [Protected comparison](evidence/EP39-PRIVATE-GATE.md) waiting. [Actual emulator file interruption](evidence/P06-27-ANDROID.md) passed. No EP38 data or secrets exposed. No real signing or distribution.

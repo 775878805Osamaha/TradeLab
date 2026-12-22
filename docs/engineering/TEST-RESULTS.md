@@ -1,5 +1,10 @@
 # TEST-RESULTS
 
+## 2026-12-22 · P06-27 · recipient transition
+
+Linux synthetic recipient rehearsal passed 12 tests. CI pending. [Protected signer](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283)
+
+
 ## 2026-12-22 · P06-27 · b80486f9 · current
 
 b80486f9cf147aefc411a05a4ff90e6ac213d627 passed its four push workflows. Storage groups 39 + 12 + 6 + 3 + 14 + 3 + 9 = 86 passes, including 17 newly added fault or concurrency scenarios across 379d9e86 and b80486f9. Phase 05B job 157708236345 counted 961 Pine cases with 4 skipped and 52 supplemental cases with 1 skipped. Its 14 Replay tests passed. Phase 05C shares cases, do not sum the totals. Prior VectorBT 896/896 remains bounded historical evidence. Native public observation was skipped.

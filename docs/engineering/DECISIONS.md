@@ -1,5 +1,10 @@
 # DECISIONS
 
+## 2026-12-22 · P06-27 · recipient transition
+
+Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Final source BLOCKED. Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.
+
+
 ## 2026-12-22 · P06-27 · b80486f9 · current
 
 Close only critical prebuild storage and private license scopes. No package until protected comparison, recipient proof and owner authorization.

@@ -1,0 +1,23 @@
+name: EP39 offline recipient rehearsal (inert only)
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - '.github/workflows/ep39-inert-recipient.yml'
+      - 'docs/engineering/evidence/recipient-v2/*.py'
+permissions:
+  contents: read
+jobs:
+  challenge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test disposable recipients only without Android, signing or upload
+        run: |
+          set -euo pipefail
+          echo '828a7bad10235d8cde2c156f49c1d802f70e7abb4aeec52442e862d872b0b034  flutter_app/tool/engineering_preview/ep39_delivery.py' | sha256sum -c -
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          python3 docs/engineering/evidence/recipient-v2/test_receiver.py -v
