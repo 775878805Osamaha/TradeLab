@@ -150,3 +150,15 @@ PRE-BUILD HOLD · Tink selection, storage recovery, linkage and protected delive
 **POST-BUILD ACCEPTANCE** · all 15 Samsung checks pending including signature and update over EP38. Source checks do not establish final APK contents.
 
 **FEATURE COMPLETION** · mobile transport, workspace and broader integration continue independently of the release gate.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+NO-GO. Keep Tink 1.9.0 on distribution hold. Do not promote 1.24.0 or change user aliases.
+
+**Pre-build** · Guard the plugin caller on missing or unreadable storage, test with disposable Android keys and recover across restart. Resolve Tink, final source linkage, replacement notices, source SHA, protected reviewer and private recipient binding before a build request.
+
+**After approval and build** · Inspect actual package, SHA-256, signature, 592001, embedded components and readable notices. No APK exists from this check.
+
+**Physical Samsung** · Verify Keystore, update over 582001 without clearing, SQLite v3 to v4, credentials, sessions and chart state, signed imports, native services and device metrics. See [plan](evidence/EP39-SAMSUNG.md).
+
+**Independent** · Live feed endurance, chart features, isolated AHV10 and broker activation remain separate.

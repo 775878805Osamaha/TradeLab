@@ -115,6 +115,8 @@ def seal(raw, certificate, cert_pin, source, *, fixture=False):
 def recover(encrypted, trusted_manifest, key, source, *, certificate, cert_pin, fixture=False):
     # Manifest must arrive via an authenticated channel independent of the ciphertext.
     m = trusted_manifest
+    require(type(m) is dict and set(m) == {
+        "name", "source", "bytes", "sha256", "encrypted_sha256", "recipient"})
     require(re.fullmatch("[0-9a-f]{40}", source) and sha(certificate.read_bytes()) == cert_pin
             and m["recipient"] == cert_pin and type(m["bytes"]) is int and m["bytes"] > 0)
     require(m["source"] == source and m["name"] == (STEM+".fixture" if fixture else APK)
@@ -140,7 +142,10 @@ def smoke(source):
         target.write_bytes(ciphertext)
         require(recover(target.read_bytes(),m,key,source,**receiver) == raw)
         damaged = ciphertext[:-1]+bytes([ciphertext[-1]^1])
-        cases = [(damaged,m), (damaged,dict(m,encrypted_sha256=sha(damaged))),
+        other = ("1" if source[0] == "0" else "0") + source[1:]
+        cases = [(ciphertext,dict(m,source=other)), (ciphertext,dict(m,bytes=True)),
+                 (ciphertext,dict(m,path="../extra")), (ciphertext,dict(m,name="../"+m["name"])),
+                 (damaged,m), (damaged,dict(m,encrypted_sha256=sha(damaged))),
                                   (ciphertext,dict(m,sha256="0"*64)),
                                   (ciphertext,dict(m,name=APK)), (ciphertext,dict(m,source="invalid")),
                                   (ciphertext,dict(m,recipient="0"*64)),
@@ -151,8 +156,21 @@ def smoke(source):
             except (ValueError,subprocess.CalledProcessError):
                 continue
             raise ValueError("damaged delivery accepted")
+        # A different recipient with an internally consistent pin still cannot open it.
+        other_key, other_cert = folder/"other.key", folder/"other.crt"
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:3072","-nodes","-days","1",
+                        "-subj","/CN=Unrelated fixture","-keyout",other_key,"-out",other_cert],
+                       stderr=subprocess.DEVNULL,check=True)
+        pin = sha(other_cert.read_bytes())
+        try:
+            recover(ciphertext,dict(m,recipient=pin),other_key,source,
+                    certificate=other_cert,cert_pin=pin,fixture=True)
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise ValueError("wrong recipient accepted")
         return {"scope":"non-installable temporary recipient only", "manifest":m,
-                "round_trip":True,"negative_cases":len(cases),"apk_built":False}
+                "round_trip":True,"negative_cases":len(cases)+1,"apk_built":False}
 
 
 if __name__ == "__main__":

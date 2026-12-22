@@ -113,3 +113,7 @@ Keep the replacement and the failure guard outside product storage. Retain origi
 ## d0037628 · source qualification
 
 Record d0037628 as source-qualified only. Keep Tink 1.24.0 and the guarded plugin simulation outside production.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+Require a new process before accepting fixture recovery. Keep original data, refuse key recreation, require independent manifest trust and reject extra delivery fields.

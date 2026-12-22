@@ -157,3 +157,7 @@ Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write o
 ## d0037628 · source qualification
 
 Generated Android profile and seven inert delivery rejection cases passed on Linux. Engine notice digest and all four JCIP credits checked. Never promote the baseline with unresolved shaded provenance.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+NO-GO. Keep Tink 1.9.0 on distribution hold. Do not promote 1.24.0 or change user aliases. [OSV snapshot](evidence/ep39-android-osv.json) covers 125 distinct coordinates. Only reference rows 3.19.6 and 3.21.9 matched GHSA-735f-pc8j-v9w8. Shaded code needs separate analysis. [Android scope and run links](evidence/P06-27-ANDROID.md)

@@ -168,11 +168,17 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
       retry = Timer(Duration(seconds: 2 << attempts++), () => unawaited(connect()));
     }
     try {
+      // Revoke the transport while DNS/TLS is pending, before any book exists.
+      watchdog = Timer.periodic(const Duration(milliseconds: 250), (_) {
+        if (!owns()) lost();
+      });
+      silence = Timer(const Duration(seconds: 12), lost);
       final opened = await widget.open(Preview34TickerPlan.depth(widget.symbol), ticket.future);
       if (!owns()) {
         await opened.close();
         return;
       }
+      watchdog?.cancel();
       socket = opened;
       int? stableSince;
       var deadline = clock.elapsedMilliseconds + ObservedSpotDepth.maxSilence;

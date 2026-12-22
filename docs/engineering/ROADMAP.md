@@ -73,3 +73,7 @@ Verify integration correction, then Android migration and key failure behavior. 
 ## d0037628 · source qualification
 
 Next P06-27 run Android-specific preservation checks, establish the release storage choice, then repeat distribution and private path qualification.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+Finish disposable Android storage qualification, guarded plugin integration and source review. Continue mobile depth recovery independently.

@@ -102,6 +102,70 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  for (final revoke in [true, false]) {
+    testWidgets('pending depth handshake loses its lease on ${revoke ? "Replay" : "timeout"}', (tester) async {
+      var active = true;
+      var cancelled = false;
+      var calls = 0;
+      final pending = Completer<PreviewTickerSocket>();
+      final lateSocket = _Socket();
+      final replacement = _Socket();
+      await tester.pumpWidget(MaterialApp(home: Preview34SpotDepth(
+        symbol: btc, current: () => active, open: (plan, stop) {
+          if (++calls > 1) return Future.value(replacement);
+          unawaited(stop.then<void>((_) { cancelled = true; }));
+          return pending.future;
+        })));
+      active = !revoke;
+      await tester.pump(revoke ? const Duration(milliseconds: 300) : const Duration(seconds: 12));
+      expect(cancelled, isTrue);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(calls, revoke ? 1 : 2);
+      pending.complete(lateSocket);
+      await tester.pump();
+      expect(lateSocket.stream.isClosed, isTrue);
+      expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
+      if (!revoke) {
+        replacement.stream.add(frame(snapshots.last));
+        await tester.idle();
+        await tester.pump();
+        expect(find.text('#105799988801'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('background clears DOM and resume requires newer depth', (tester) async {
+    final sockets = <_Socket>[];
+    await tester.pumpWidget(MaterialApp(home: Preview34SpotDepth(
+      symbol: btc, current: () => true, open: (plan, _) async {
+        sockets.add(_Socket());
+        return sockets.last;
+      })));
+    await tester.pump();
+    Future<void> send(Map data) async {
+      sockets.last.stream.add(frame(data));
+      await tester.idle();
+      await tester.pump();
+    }
+    await send(snapshots.first);
+    expect(find.text('#105799984164'), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 15));
+    expect(sockets.single.stream.isClosed, isTrue);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(sockets, hasLength(2));
+    await send(snapshots.first);
+    expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
+    await send(snapshots.last);
+    expect(find.text('#105799988801'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('duplicate cannot postpone expiry or revive a reconnected ladder', (tester) async {
     final sockets = <_Socket>[];
     await tester.pumpWidget(MaterialApp(home: Preview34SpotDepth(

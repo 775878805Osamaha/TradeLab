@@ -159,3 +159,7 @@ No Samsung measurements. Pending preference writes are unlinked when completed.
 ## d0037628 · source qualification
 
 No new device benchmark. JDK and Flutter CI durations are excluded from phone measurements.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+12 s is a defensive limit for a stalled opener, 250 ms is the chart validity check interval. Neither is a latency measurement. No new device measurements.

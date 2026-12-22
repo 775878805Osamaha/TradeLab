@@ -100,3 +100,7 @@ One explicit hold remains within the 42-file source register, Tink Android. 40 c
 ## d0037628 · source qualification
 
 HTTP 429 resolved on retry. No configured Android 13 ARM64 target was available. Synthetic host testing cannot decide Android alias or key recovery behavior.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+NO-GO. Keep Tink 1.9.0 on distribution hold. Do not promote 1.24.0 or change user aliases. Android app-context execution needs separate permission. Protected recipient and reviewer checks remain.

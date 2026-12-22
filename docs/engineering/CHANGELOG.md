@@ -161,3 +161,7 @@ Scoped pending style writes, added runtime version guard, recipient binding and 
 ## d0037628 · source qualification
 
 Saved release evidence, scoped failures and retries. No activation, signing or deployment.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+Bound pending DOM connections and tighten receipt schema, source and recipient tests. Recheck conditional credits in inert CI. Separate Android fixture development from product code.

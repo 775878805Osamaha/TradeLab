@@ -209,3 +209,7 @@ P06-08 use only active writes for the relevant key during remount. P06-13 agent 
 ## d0037628 · source qualification
 
 P06-08 same test now passes for symbol, interval, remount and Replay. P06-28 fixed-range net volume confirmed on the marked profile. P06-14 and P06-17 bilingual offline reopening confirmed.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+DOM cancels a pending opener when chart authority expires and bounds a stalled opener to 12 seconds. Test late completion, replacement socket, pause and resume with old then new IDs. No live-feed or device claim. Storage fixture isolated. No runtime dependency change.

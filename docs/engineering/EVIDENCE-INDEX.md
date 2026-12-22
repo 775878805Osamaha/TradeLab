@@ -199,3 +199,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## d0037628 · source qualification
 
 [Actions and job receipt](evidence/d0037628-source.json) · [isolated field and unwrap comparison](https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890).
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+[Android scope and run links](evidence/P06-27-ANDROID.md) · [OSV](evidence/ep39-android-osv.json) · [conditional credits](evidence/check_ep39_conditions.py)

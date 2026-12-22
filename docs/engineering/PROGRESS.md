@@ -141,3 +141,7 @@ Exact engine ZIP matched 454 Java classes and two ARM64 libraries. Four JCIP cre
 ## d0037628 · source qualification
 
 The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution.
+
+## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
+
+Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions.

@@ -766,7 +766,9 @@
       "quant_lab/runtime_probe/test_preview_ctrader_android.py",
       "vercel-gateway/scripts/package-private-owner-passkey-fixture.mjs",
       ".github/workflows/verify-android-quant-native.yml",
-      "flutter_app/tool/engineering_preview/verify_android_quant_native.sh"
+      "flutter_app/tool/engineering_preview/verify_android_quant_native.sh",
+      "flutter_app/tool/engineering_preview/ep39_delivery.py",
+      "flutter_app/tool/engineering_preview/test_ep39_delivery.py"
     ],
     "commits": [
       "a45520c163dfc0790d1379d6a57e419266adb1b2",
@@ -795,7 +797,8 @@
       "Linux v3-to-v4 EP38 fixture passed with partial receipts and fees.",
       "Non-installable receipt and environment inspection only.",
       "Inert rehearsal passed. Owner-enabled runtime comparison pending.",
-      "Both generated archives match the EP38 public import anchor projections. The digest is independent of the APK signing certificate. The fixture round trip and its five rejection cases passed."
+      "Both generated archives match the EP38 public import anchor projections. The digest is independent of the APK signing certificate. The fixture round trip and its five rejection cases passed.",
+      "Inert handoff checks valid but different source, unrelated CMS recipient and strict manifest schema."
     ],
     "evidence": [
       "evidence/android-source.txt",
@@ -803,7 +806,8 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
-      "docs/engineering/evidence/5a65984f-inert.json"
+      "docs/engineering/evidence/5a65984f-inert.json",
+      "docs/engineering/evidence/P06-27-ANDROID.md"
     ],
     "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
     "remaining": "S20 certificate, version and data-preserving in-place upgrade remain unverified"
@@ -864,7 +868,8 @@
       "docs/engineering/evidence/check_ep39_notices.py",
       "flutter_app/tool/engineering_preview/Ep39Storage.java",
       "flutter_app/tool/engineering_preview/ep39_shading.py",
-      "flutter_app/tool/engineering_preview/ep39_storage_refs.py"
+      "flutter_app/tool/engineering_preview/ep39_storage_refs.py",
+      "docs/engineering/evidence/check_ep39_conditions.py"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
@@ -923,7 +928,8 @@
       "Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile.",
       "The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data.",
       "Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery.",
-      "The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution."
+      "The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution.",
+      "Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions."
     ],
     "evidence": [
       "SECURITY.md",
@@ -959,7 +965,8 @@
       "docs/engineering/evidence/ep39-shading.json",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651",
       "docs/engineering/evidence/ep39-distribution-inputs.json",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890",
+      "docs/engineering/evidence/P06-27-ANDROID.md"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery."
@@ -1044,7 +1051,8 @@
       "Two test failures on disconnect, correction pending.",
       "Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availability spans 20138 and 20939 ms. Two 20 s targets at nominal 1 Hz with a deliberate disconnect give multiple sequence boundaries and a fresh bootstrap. Last read may cross the target. No Samsung or endurance result.",
       "DOM · a dedicated silence deadline closes the stream without waiting for the next chart-context poll. Duplicate IDs cannot extend freshness, revive a retired ladder or replenish retries. A stable run of accepted frames can restore automatic retries after 30 seconds. Mobile transport remains unverified on Samsung.",
-      "Six Linux Flutter depth checks passed. No mobile network, lifecycle endurance or Samsung acceptance inferred."
+      "Six Linux Flutter depth checks passed. No mobile network, lifecycle endurance or Samsung acceptance inferred.",
+      "DOM cancels a pending opener when chart authority expires and bounds a stalled opener to 12 seconds. Test late completion, replacement socket, pause and resume with old then new IDs. No live-feed or device claim."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",
@@ -1056,7 +1064,8 @@
       "docs/engineering/evidence/5a65984f-public-depth.json",
       "docs/engineering/evidence/5a65984f-depth-ar.png",
       "docs/engineering/evidence/5a65984f-depth-en.png",
-      "docs/engineering/evidence/c4e28fe3-public-depth.json"
+      "docs/engineering/evidence/c4e28fe3-public-depth.json",
+      "docs/engineering/evidence/P06-27-ANDROID.md"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
     "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills."
