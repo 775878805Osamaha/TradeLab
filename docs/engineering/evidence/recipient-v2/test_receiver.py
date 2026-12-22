@@ -125,4 +125,5 @@ class RoundTrip(unittest.TestCase):
 
 if __name__ == "__main__":
     os.umask(0o077)
+    from test_offline import Offline  # Include isolated Linux terminal coverage in CI.
     unittest.main()
