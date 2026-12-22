@@ -1,5 +1,16 @@
 # TEST-RESULTS
 
+## 2026-12-23 · P06-27 · Recipient environment corrected by owner, protected review pending
+
+51163521552 stopped on empty recipient input before checkout, build or signing. Zero artifacts. Owner reports both inputs in ctrader-signing. Rebound the previous-head guard to bb895155 without changing the qualified product b80486f9 or signing permissions. Local gate tests 3/3. Job 158101575594 waiting for reviewer. Environment pin and APK unverified. Isolated depth work 088039dc is outside EP39.
+
+[Actions](https://github.com/775878805Osamaha/TradeLab/actions/runs/51188614118) · 7219d90a5ad73df64de442804b30ee39111fc46e
+
+Review only 51188614118. Verify the pin before the single assembly, then verify signer, APK contents, hashes and sealed artifact. Never rerun assembly. Samsung upgrade follows delivery.
+
+### Historical checkpoints
+
+
 ## 2026-12-22 · P06-27 · Owner job failure reproduced, credential-free regression suite passed
 
 [Owner job 158007542285](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818/job/158007542285) exited 1 in recipient preflight at 20:33:19 UTC. The workflow received an empty PEM input. No logged evidence identifies why the secret was unavailable. Checkout, signing, assembly and upload were skipped. Zero artifacts, zero builds. Reproduced the exit with the exact old step. Matched the revised first step at cc3817d7eb244d876167feba631c1543c4de512a against GitHub. Five local cases passed (correct, CRLF, absent, altered, unavailable signer flag). [Isolated job 158018388858](https://github.com/775878805Osamaha/TradeLab/actions/runs/51164584714/job/158018388858) at a64f00d61d34b2c8b54b726d9507ac0409d678c9 passed 3/3 gate regressions and 6/6 inert receiver checks. This does not attest the environment value. Product b80486f9cf147aefc411a05a4ff90e6ac213d627 and signing permissions unchanged.
