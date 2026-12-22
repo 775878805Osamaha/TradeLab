@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## P06-27 · Termux enrollment approved for testing only
+
+No phone timing or new Replay measurement.
+
 ## 2026-12-22 · P06-27 · recipient transition
 
 No new performance measurements. Prior Linux IPC evidence unchanged.

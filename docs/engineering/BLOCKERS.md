@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## P06-27 · Termux enrollment approved for testing only
+
+Owner authorized independent Termux enrollment and inert qualification only. No EP39 build or distribution. Protected signer matches EP38. Private delivery remains OWNER_ACTION_REQUIRED and source designation BLOCKED.
+
 ## 2026-12-22 · P06-27 · recipient transition
 
 Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Final source BLOCKED.

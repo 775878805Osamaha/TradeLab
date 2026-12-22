@@ -1,5 +1,9 @@
 # PROGRESS
 
+## P06-27 · Termux enrollment approved for testing only
+
+Owner authorized independent Termux enrollment and inert qualification only. No EP39 build or distribution. Protected signer matches EP38. Private delivery remains OWNER_ACTION_REQUIRED and source designation BLOCKED.
+
 ## 2026-12-22 · P06-27 · recipient transition
 
 Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. 12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested.

@@ -1146,7 +1146,8 @@
       "656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML.",
       "Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries.",
       "Linux synthetic recipient rehearsal passed 12 tests. CI pending.",
-      "12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested."
+      "12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested.",
+      "[13/13 Linux synthetic cases](https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723) at d6aa4eb2602a66d70372ed87d16f40f01c4c5a36. Both pinned raw scripts matched SHA-256. New local file round trip rejected wrong password and preserved encrypted key bytes. No Samsung execution attested."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1265,15 +1266,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
       "docs/engineering/evidence/recipient-v2/README.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51083853377/job/157735717243"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51083853377/job/157735717243",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.",
+    "remaining": "Wait for public certificate only. Return its SHA-256 for owner comparison. Then issue an independent one-time encrypted challenge, authenticate the receipt separately, verify the proof and bind private handoff. No private key or passphrase in chat. Keep b80486f9 unchanged.",
     "checkpoint": {
       "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
-      "summary": "Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. 12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested.",
-      "tests": "12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested.",
-      "next": "Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.",
+      "summary": "Owner authorized independent Termux enrollment and inert qualification only. No EP39 build or distribution. Protected signer matches EP38. Private delivery remains OWNER_ACTION_REQUIRED and source designation BLOCKED.",
+      "tests": "[13/13 Linux synthetic cases](https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723) at d6aa4eb2602a66d70372ed87d16f40f01c4c5a36. Both pinned raw scripts matched SHA-256. New local file round trip rejected wrong password and preserved encrypted key bytes. No Samsung execution attested.",
+      "next": "Wait for public certificate only. Return its SHA-256 for owner comparison. Then issue an independent one-time encrypted challenge, authenticate the receipt separately, verify the proof and bind private handoff. No private key or passphrase in chat. Keep b80486f9 unchanged.",
       "gates": {
         "storage": "CLOSED",
         "licenses": "CLOSED",

@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## P06-27 · Termux enrollment approved for testing only
+
+[13/13 Linux synthetic cases](https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723) at d6aa4eb2602a66d70372ed87d16f40f01c4c5a36. Both pinned raw scripts matched SHA-256. New local file round trip rejected wrong password and preserved encrypted key bytes. No Samsung execution attested.
+
 ## 2026-12-22 · P06-27 · recipient transition
 
 12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested. [Protected signer](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283) · [Inert CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/51083853377/job/157735717243)

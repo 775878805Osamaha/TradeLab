@@ -1,5 +1,9 @@
 # DECISIONS
 
+## P06-27 · Termux enrollment approved for testing only
+
+Wait for public certificate only. Return its SHA-256 for owner comparison. Then issue an independent one-time encrypted challenge, authenticate the receipt separately, verify the proof and bind private handoff. No private key or passphrase in chat. Keep b80486f9 unchanged.
+
 ## 2026-12-22 · P06-27 · recipient transition
 
 Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Final source BLOCKED. Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.
