@@ -4,9 +4,9 @@
 
 Candidate b80486f9cf147aefc411a05a4ff90e6ac213d627 remains unchanged. Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Final source BLOCKED.
 
-Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. Linux synthetic recipient rehearsal passed 12 tests. CI pending.
+Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. 12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested.
 
-[Protected signer](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283)
+[Protected signer](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283) · [Inert CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/51083853377/job/157735717243)
 
 Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.
 

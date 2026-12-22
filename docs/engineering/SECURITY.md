@@ -2,7 +2,8 @@
 
 ## 2026-12-22 · P06-27 · recipient transition
 
-Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. Linux synthetic recipient rehearsal passed 12 tests. CI pending. No real key enrolled. Preserve EP38 and its application signing identity.
+Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. 12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested. No real key enrolled. Preserve EP38 and its application signing identity.
+
 
 
 ## 2026-12-22 · P06-27 · b80486f9 · current

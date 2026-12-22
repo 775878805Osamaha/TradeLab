@@ -2,7 +2,8 @@
 
 ## 2026-12-22 · P06-27 · recipient transition
 
-Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Final source BLOCKED. Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. Linux synthetic recipient rehearsal passed 12 tests. CI pending. Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.
+Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Final source BLOCKED. Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. 12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested. Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.
+
 
 
 ## 2026-12-22 · P06-27 · b80486f9 · current

@@ -1,5 +1,11 @@
 # Private candidate contract
 
+## Current decision · 2026-12-22
+
+[Protected signer](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283) · [Inert CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/51083853377/job/157735717243). Certificate comparison passed. The earlier EP38 recipient is unavailable and must not be used. Any older request to approve that signer comparison or recover that recipient is superseded. [Proposed private route](recipient-v2/README.md). 12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested. Route approval, live enrollment, recipient possession and verified private handoff remain open. NO-GO.
+
+## Historical notes
+
 The real build is disabled. No signing secret or public artifact upload is part of the current rehearsal. The separate [workflow](../../../.github/workflows/ep39-private-preflight.yml) only tests non-installable data.
 
 ## Profile and source

@@ -1145,7 +1145,8 @@
       "379d9e86 all five workflows passed, 82 recovery tests. Isolated 337439f5 PID 3211 died after writing 294556 bytes with 1021-byte backup present. 3852 and 4479 restored. Local product archive generated with 159 entries. New profile checks pending.",
       "656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML.",
       "Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries.",
-      "Linux synthetic recipient rehearsal passed 12 tests. CI pending."
+      "Linux synthetic recipient rehearsal passed 12 tests. CI pending.",
+      "12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1263,14 +1264,15 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
       "docs/engineering/evidence/recipient-v2/README.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51083853377/job/157735717243"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.",
     "checkpoint": {
       "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
-      "summary": "Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. Linux synthetic recipient rehearsal passed 12 tests. CI pending.",
-      "tests": "Linux synthetic recipient rehearsal passed 12 tests. CI pending.",
+      "summary": "Protected signer job 157703763283 succeeded. EP38 recipient unavailable, no reuse. New offline phone recipient proposed only. 12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested.",
+      "tests": "12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested.",
       "next": "Request route approval only. Then verify fresh public pin and one-time challenge on owner phone. Bind actual private transport before requesting separate build approval.",
       "gates": {
         "storage": "CLOSED",
