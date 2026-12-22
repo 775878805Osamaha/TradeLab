@@ -65,3 +65,7 @@ Continue P06-27 from shaded provenance and storage migration. P06-29 needs mobil
 ## P06-27 · storage isolation and chart evidence
 
 P06-27 inspect generated storage selectors and Android compatibility. P06-08 and P06-13 verify study remount and delayed agent handling.
+
+## P06-27 · version fields and distribution evidence
+
+Verify integration correction, then Android migration and key failure behavior. Keep firmware and mobile connectivity acceptance separate.

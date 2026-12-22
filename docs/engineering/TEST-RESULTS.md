@@ -432,3 +432,18 @@ Final product 7ada313d · eight workflows and 21 job conclusions successful. 13 
 ## P06-27 · storage isolation and chart evidence
 
 [Isolated CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651) passed at e469bf9e. Old-to-new and reverse, reopened candidate, six negative checks and isolated graph passed. Integration results pending.
+
+## P06-27 · version fields and distribution evidence
+
+d6f094ba · one Flutter command reported 552 passed, 1 failed and 9 skipped. Scoped ink test could not open Violet on the first edit. Kept the original assertion and changed the lifetime of pending writes. Other runs include a passed v3-to-v4 EP38 SQLite fixture, 9 chart research tests including corrected Pine and delayed-agent rejection, and real Gradle JAR interoperability on Linux.
+
+- [Phase 06 research and paper evidence (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50930757002) success
+- [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50930757014) success
+- [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50930756900) success
+- [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/50930764420) success
+- [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50930764348) success
+- [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/50930764448) success
+- [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50930764507) success
+- [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50930764680) failure
+
+[Isolated second run](https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890) passed at 6237ae4d. Direct embedded version fields, synthetic interop, disposable control and guarded unwrap fixture, and online/offline comparison passed. Local 19 Python tests passed including seven negative inert delivery cases. No phone tests.

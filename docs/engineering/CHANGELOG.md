@@ -153,3 +153,7 @@ Archived 7ada313d verification and inert receipt with explicit retry and skipped
 ## P06-27 · storage isolation and chart evidence
 
 Added isolated JVM storage checks, shaded inventory, scope-specific chart styling, Pine evidence invalidation and fixed-range volume delta.
+
+## P06-27 · version fields and distribution evidence
+
+Scoped pending style writes, added runtime version guard, recipient binding and seven negative delivery cases. Updated notice coverage and both SBOMs.

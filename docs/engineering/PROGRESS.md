@@ -133,3 +133,7 @@ Verified 7ada313d including Android source staging, controlled mobile depth expi
 ## P06-27 · storage isolation and chart evidence
 
 The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data.
+
+## P06-27 · version fields and distribution evidence
+
+Exact engine ZIP matched 454 Java classes and two ARM64 libraries. Four JCIP credits are now explicit. Conditional source attribution only.

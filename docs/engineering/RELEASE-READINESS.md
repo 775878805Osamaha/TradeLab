@@ -138,3 +138,7 @@ PRE-BUILD BLOCKED · eight attribution holds, final packaging and recipient conf
 ## P06-27 · storage isolation and chart evidence
 
 PRE-BUILD HOLD · shaded runtime, four distribution holds, linkage, toolchain and protected handoff remain unresolved. POST-BUILD · all Samsung checks pending. FEATURE COMPLETION · chart, agent and order flow enhancements are independent.
+
+## P06-27 · version fields and distribution evidence
+
+PRE-BUILD HOLD · Tink selection, storage recovery, linkage and protected delivery pending. POST-BUILD · [15 device checks](evidence/EP39-SAMSUNG.md) remain pending. FEATURE COMPLETION · workspaces, agent and market coverage progress independently.

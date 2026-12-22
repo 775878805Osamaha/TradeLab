@@ -56,6 +56,17 @@ public final class Ep39Storage {
   }
 
   public static void main(String[] args) throws Exception {
+    try (URLClassLoader candidate = new URLClassLoader(
+        new URL[]{new File(args[1]).toURI().toURL()}, ClassLoader.getPlatformClassLoader())) {
+      Class<?> runtime = candidate.loadClass("com.google.crypto.tink.shaded.protobuf.RuntimeVersion");
+      for (String prefix : new String[]{"OSS_", ""}) {
+        String version = runtime.getField(prefix+"MAJOR").get(null)+"."+
+            runtime.getField(prefix+"MINOR").get(null)+"."+
+            runtime.getField(prefix+"PATCH").get(null)+runtime.getField(prefix+"SUFFIX").get(null);
+        if (!"4.33.6".equals(version)) throw new AssertionError("Unexpected embedded version");
+      }
+      System.out.println("PASS candidate embedded protobuf RuntimeVersion 4.33.6");
+    }
     byte[] master = new byte[32];
     new SecureRandom().nextBytes(master);
     byte[][] original = round(args[0], master, null);

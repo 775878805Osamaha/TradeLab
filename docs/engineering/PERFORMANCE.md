@@ -151,3 +151,7 @@ CI completion records source validation only. No new phone timing or memory resu
 ## P06-27 · storage isolation and chart evidence
 
 Bounded 100-candle evidence now includes the last eligible indicator row only. No new Samsung latency or memory measurement.
+
+## P06-27 · version fields and distribution evidence
+
+No Samsung measurements. Pending preference writes are unlinked when completed.

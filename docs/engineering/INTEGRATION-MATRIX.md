@@ -201,3 +201,7 @@ Six Linux Flutter depth checks passed. No mobile network, lifecycle endurance or
 ## P06-27 · storage isolation and chart evidence
 
 Public spot study ink uses symbol and interval with legacy fallback. Replay edits stay local. The assistant lease includes the current Pine panel values. Footprint fixed-range profile shows actual buy minus sell quantity.
+
+## P06-27 · version fields and distribution evidence
+
+P06-08 use only active writes for the relevant key during remount. P06-13 agent invalidation passed. Recheck the full Flutter suite before declaring a green source.

@@ -25,6 +25,13 @@ def check():
             pins[name] = pin
         require(set(pins) == set(names) - {"SHA256SUMS"})
         require(z.read("42-component-review.csv") == (ROOT/"ep39-42.csv").read_bytes())
+        require(pins["engine/sky_engine-LICENSE.txt"] ==
+                "0d5050142d6b4605704d8844fcd5656ac23e718cf8f7d1e41149950da5edb4ef")
+        credit = z.read("native/GuardedBy-ATTRIBUTION.txt").decode()
+        for title in ("GuardedBy", "NotThreadSafe", "Immutable", "ThreadSafe"):
+            require("javax/annotation/concurrent/" + title + ".java" in credit.splitlines())
+        require("Copyright (c) 2005 Brian Goetz" in credit and
+                "https://creativecommons.org/licenses/by/2.5/legalcode.en" in credit)
         rows = list(csv.reader((ROOT/"ep39-42.csv").open(encoding="utf8")))[1:]
         reg = {r[1]:r for r in csv.reader((ROOT/"ep39-component-register.csv").open(encoding="utf8")) if r[0]=="Maven"}
         bom = {c["name"]:c for c in json.loads((ROOT/"ep39-profile.cdx.json").read_text())["components"]

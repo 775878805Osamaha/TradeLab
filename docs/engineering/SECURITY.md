@@ -149,3 +149,7 @@ Pinned asset passed inventory reconciliation and the disposable Android host sta
 ## P06-27 · storage isolation and chart evidence
 
 [Shaded review](evidence/P06-27-STORAGE.md) · 360/360 normalized surfaces match 3.21.9 inside 1.9.0 and 539/539 match 4.33.6 inside 1.24.0. Treat baseline as affected pending provenance. Two OSV reference hits among 125 lookups. No direct external parser route established. No keys or user data touched.
+
+## P06-27 · version fields and distribution evidence
+
+Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery.

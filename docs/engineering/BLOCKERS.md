@@ -92,3 +92,7 @@ Maven Central HTTP 429 recovered on the same source. No mirror, weaker lock or d
 ## P06-27 · storage isolation and chart evidence
 
 Exact embedded release and Android migration unverified. Retain the four explicit distribution holds and private delivery prerequisites.
+
+## P06-27 · version fields and distribution evidence
+
+One explicit hold remains within the 42-file source register, Tink Android. 40 conditional inputs and one metadata-only JAR. Actual packaging and linkage remain unverified.

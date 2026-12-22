@@ -112,13 +112,17 @@ def seal(raw, certificate, cert_pin, source, *, fixture=False):
                            encrypted_sha256=sha(encrypted), recipient=cert_pin)
 
 
-def recover(encrypted, trusted_manifest, key, source, *, fixture=False):
+def recover(encrypted, trusted_manifest, key, source, *, certificate, cert_pin, fixture=False):
     # Manifest must arrive via an authenticated channel independent of the ciphertext.
     m = trusted_manifest
+    require(re.fullmatch("[0-9a-f]{40}", source) and sha(certificate.read_bytes()) == cert_pin
+            and m["recipient"] == cert_pin and type(m["bytes"]) is int and m["bytes"] > 0)
     require(m["source"] == source and m["name"] == (STEM+".fixture" if fixture else APK)
             and m["encrypted_sha256"] == sha(encrypted))
-    data = cms(["-decrypt","-binary","-inform","DER","-inkey",key], encrypted)
+    data = cms(["-decrypt","-binary","-inform","DER","-inkey",key,"-recip",certificate], encrypted)
     require(len(data) == m["bytes"] and sha(data) == m["sha256"])
+    if fixture:
+        require(data.startswith(b"NON-INSTALLABLE\n"))
     return data
 
 
@@ -130,21 +134,25 @@ def smoke(source):
                         "-subj","/CN=Non-installable fixture","-keyout",key,"-out",cert],
                        stderr=subprocess.DEVNULL,check=True)
         raw = b"NON-INSTALLABLE\nTradeLab private handoff test\n"
-        ciphertext, m = seal(raw, cert, sha(cert.read_bytes()), source, fixture=True)
+        receiver = dict(certificate=cert, cert_pin=sha(cert.read_bytes()), fixture=True)
+        ciphertext, m = seal(raw, cert, receiver["cert_pin"], source, fixture=True)
         target = folder/(m["name"]+".cms")
         target.write_bytes(ciphertext)
-        require(recover(target.read_bytes(),m,key,source,fixture=True) == raw)
+        require(recover(target.read_bytes(),m,key,source,**receiver) == raw)
         damaged = ciphertext[:-1]+bytes([ciphertext[-1]^1])
-        for payload, contract in [(damaged,m), (damaged,dict(m,encrypted_sha256=sha(damaged))),
+        cases = [(damaged,m), (damaged,dict(m,encrypted_sha256=sha(damaged))),
                                   (ciphertext,dict(m,sha256="0"*64)),
-                                  (ciphertext,dict(m,name=APK)), (ciphertext,dict(m,source="invalid"))]:
+                                  (ciphertext,dict(m,name=APK)), (ciphertext,dict(m,source="invalid")),
+                                  (ciphertext,dict(m,recipient="0"*64)),
+                                  (ciphertext,dict(m,bytes=len(raw)+1))]
+        for payload, contract in cases:
             try:
-                recover(payload,contract,key,source,fixture=True)
+                recover(payload,contract,key,source,**receiver)
             except (ValueError,subprocess.CalledProcessError):
                 continue
             raise ValueError("damaged delivery accepted")
         return {"scope":"non-installable temporary recipient only", "manifest":m,
-                "round_trip":True,"negative_cases":5,"apk_built":False}
+                "round_trip":True,"negative_cases":len(cases),"apk_built":False}
 
 
 if __name__ == "__main__":

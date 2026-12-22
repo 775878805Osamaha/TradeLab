@@ -593,7 +593,30 @@
       "properties": [
         {
           "name": "tradelab:embedded",
-          "value": "Relocated protobuf-javalite, API matches 4.33.6. Exact revision unconfirmed."
+          "value": "Relocated protobuf, RuntimeVersion and OSS fields report 4.33.6. 539 normalized API surfaces match javalite."
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "group": "com.google.protobuf",
+          "name": "protobuf-javalite",
+          "version": "4.33.6",
+          "bom-ref": "tink-android-1.24.0/shaded-protobuf",
+          "scope": "optional",
+          "licenses": [
+            {
+              "license": {
+                "id": "BSD-3-Clause"
+              }
+            }
+          ],
+          "properties": [
+            {
+              "name": "tradelab:location",
+              "value": "com.google.crypto.tink.shaded.protobuf"
+            }
+          ]
         }
       ]
     },

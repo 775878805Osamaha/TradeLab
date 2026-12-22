@@ -37,4 +37,4 @@ class Gate(unittest.TestCase):
                 d.ep39_source.stage_notices(app)
 
     def test_inert_round_trip(self):
-        self.assertEqual(d.smoke('a'*40)['negative_cases'],5)
+        self.assertEqual(d.smoke('a'*40)['negative_cases'],7)

@@ -204,7 +204,8 @@
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
       "3078181d6b467e6d12708b41c825c92fb86f3341",
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
-      "b94a48ad007a965f9ff05b551e8d000d6c861374"
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "d6f094ba5c06bc2662a9714727eb356d27412a47"
     ],
     "required": [
       "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source",
@@ -219,7 +220,8 @@
       "Bilingual removal, re-addition and scope switch in existing study pane",
       "Persist preset by symbol and interval, awaiting CI.",
       "Preset persistence and hidden EMA configuration tested.",
-      "Added scoped ink and legacy fallback."
+      "Added scoped ink and legacy fallback.",
+      "P06-08 use only active writes for the relevant key during remount. P06-13 agent invalidation passed. Recheck the full Flutter suite before declaring a green source."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -369,7 +371,8 @@
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
-      "5a65984f5fe2c4b9c0eef6de78be519570444dd4"
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+      "d6f094ba5c06bc2662a9714727eb356d27412a47"
     ],
     "required": [
       "conversation restore, model budgets",
@@ -874,7 +877,9 @@
       "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
       "c4e28fe33c79e29acbab4fc4ce826a6d419afde6",
       "7ada313d01da8c349fa94911566163d56c831308",
-      "e469bf9e18bec40934efaf8b4a81644f4c9119c8"
+      "e469bf9e18bec40934efaf8b4a81644f4c9119c8",
+      "6237ae4dd61806586197821915465f5cd76feb4f",
+      "d6f094ba5c06bc2662a9714727eb356d27412a47"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -905,7 +910,8 @@
       "Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing.",
       "Verified Kotlin 2.4.20 JVM and shared source origins and four third-party license texts. Verified two internal coroutine 1.8.1 version markers and upstream attribution. Lifecycle-common-java8 2.7.0 source and binary both contain only a version manifest. No blanket distribution authorization.",
       "Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile.",
-      "The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data."
+      "The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data.",
+      "Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery."
     ],
     "evidence": [
       "SECURITY.md",
@@ -939,10 +945,12 @@
       "docs/engineering/evidence/ep39-p06-27-osv.json",
       "docs/engineering/evidence/ep39-isolated-terms.json",
       "docs/engineering/evidence/ep39-shading.json",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651",
+      "docs/engineering/evidence/ep39-distribution-inputs.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Obtain exact nested provenance or qualify a replacement. Validate Android storage paths, final attribution, native linkage and private delivery. No promotion from JVM checks alone."
+    "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery."
   },
   {
     "id": "P06-28",
@@ -959,7 +967,8 @@
       "P06-01"
     ],
     "commits": [
-      "517cc5274634336c86563ef60aa1c302604f9535"
+      "517cc5274634336c86563ef60aa1c302604f9535",
+      "d6f094ba5c06bc2662a9714727eb356d27412a47"
     ],
     "required": [
       "Exclude boundary witnesses, preserve tied trade IDs, reject hidden and retired projections, verify both locales and side filters"

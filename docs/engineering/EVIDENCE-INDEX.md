@@ -191,3 +191,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## P06-27 · storage isolation and chart evidence
 
 [Storage and provenance](evidence/P06-27-STORAGE.md) · [isolated SBOM](evidence/ep39-isolated.cdx.json) · [terms](evidence/ep39-isolated-terms.json) · [OSV](evidence/ep39-p06-27-osv.json).
+
+## P06-27 · version fields and distribution evidence
+
+[Isolated JVM run](https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890/job/157223686461) · [exact engine and JCIP receipt](evidence/ep39-distribution-inputs.json) · [distribution audit](evidence/ep39_distribution_inputs.py).

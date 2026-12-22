@@ -152,7 +152,28 @@ class Preview34StudyPane extends StatefulWidget {
 class _Preview34StudyPaneState extends State<Preview34StudyPane> {
   static const _storage = FlutterSecureStorage();
   static const _legacy = 'preview34.study.ink.v1';
-  static Future<void> _pending = Future<void>.value();
+  // Only keep active writes. A completed operation must not retain a stale
+  // scheduler or block another market when this pane is remounted.
+  static final _pending = <String, Future<void>>{};
+  static Future<String?> _read(String key) async {
+    final writing = _pending[key];
+    if (writing != null) await writing;
+    return _storage.read(key: key);
+  }
+
+  static Future<void> _write(String key, String value) async {
+    final prior = _pending[key];
+    final write = prior == null
+        ? _storage.write(key: key, value: value)
+        : prior.then((_) => _storage.write(key: key, value: value));
+    final tail = write.catchError((Object _) {});
+    _pending[key] = tail;
+    try {
+      await write;
+    } finally {
+      if (identical(_pending[key], tail)) _pending.remove(key);
+    }
+  }
   int _revision = 0;
   bool _readFailed = false;
   String get _key {
@@ -176,10 +197,8 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
     final revision = _revision;
     final key = _key;
     try {
-      await _pending;
-      if (!mounted || revision != _revision) return;
-      var saved = await _storage.read(key: key);
-      if (saved == null && key != _legacy) saved = await _storage.read(key: _legacy);
+      var saved = await _read(key);
+      if (saved == null && key != _legacy) saved = await _read(_legacy);
       if (!mounted || revision != _revision || saved == null) return;
       final fields = saved.split(',');
       setState(() {
@@ -246,9 +265,7 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
     final next = {..._styles,item.id:result};
     try {
       final value = next.entries.map((e) => '${e.key}=${e.value}').join(',');
-      final write = _pending.then((_) => _storage.write(key: key, value: value));
-      _pending = write.catchError((Object _) {});
-      await write;
+      await _write(key, value);
       if (current()) setState(() => _styles[item.id] = result);
     } catch (_) {
       if (mounted && current()) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
