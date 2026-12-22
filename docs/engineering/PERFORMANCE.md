@@ -271,3 +271,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-01 · Release completed chart storage futures across remounts · base 669418b6
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

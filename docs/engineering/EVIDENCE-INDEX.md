@@ -318,3 +318,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-01 · Release completed chart storage futures across remounts · base 669418b6
 
 [51054280538](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538) · [51054280557](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557) · [51054280627](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627) · [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) 05B passed. 51054280538 still on the study step. Added a bounded focused rerun.
+
+## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
+
+[51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51054826984](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984) · [51042876144](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144) · [51042876413](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413) 305cf1f8 passed 13 recovery and 4 study tests. Supersedes stalled study run 51054280538. DOM 13 passed and Footprint 19 passed with one external profile skip, verified from existing logs.

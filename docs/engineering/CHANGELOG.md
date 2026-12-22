@@ -273,3 +273,7 @@ Index storage consumers and isolate first-use tests
 ## P06-01 · Release completed chart storage futures across remounts · base 669418b6
 
 Release completed chart storage futures across remounts
+
+## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
+
+Capture first-use results and chart recovery checks

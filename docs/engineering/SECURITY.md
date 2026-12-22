@@ -269,3 +269,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-01 · Release completed chart storage futures across remounts · base 669418b6
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

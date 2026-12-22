@@ -185,3 +185,7 @@ Read Android and layout logs, then prioritize theme and drawing restore paths.
 ## P06-01 · Release completed chart storage futures across remounts · base 669418b6
 
 Inspect rerun logs including all four study gestures and preset tests.
+
+## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
+
+Verify 05B/05C on 305cf1f8 and review theme and drawing recovery.

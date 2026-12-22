@@ -1,6 +1,6 @@
 # P06-27 · Android storage callers
 
-Source inventory from the candidate profile audit, updated through 6136b641. Paths relative to flutter_app/lib. The table is a review queue. A source guard alone does not qualify a caller on Android.
+Source inventory from the candidate profile audit, updated through 305cf1f8. Paths relative to flutter_app/lib. The table is a review queue. A source guard alone does not qualify a caller on Android.
 
 | Consumer | Evidence or next exercise |
 | --- | --- |
@@ -13,7 +13,7 @@ Source inventory from the candidate profile audit, updated through 6136b641. Pat
 | `engineering_preview/preview34_quant_forward_screen.dart` | Failed read disables save until retry, tested |
 | `engineering_preview/preview34_chart_style_memory.dart` | Read prior style before update, verify malformed data |
 | `engineering_preview/preview34_indicator_studies.dart` | Read failure flag present, test remount |
-| `engineering_preview/preview34_study_frame.dart` | 6136b641 preset and height guards, verify CI |
+| `engineering_preview/preview34_study_frame.dart` | [305cf1f8](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984) four Flutter cases passed including invalid height and future preset preservation |
 | `engineering_preview/preview34_indicator_library.dart` | Persistence gate present, inject restore failure |
 | `engineering_preview/preview34_timeframe_favorites.dart` | Check delayed timeframe favorites |
 | `engineering_preview/preview34_quant_risk_screen.dart` | Failed read disables save until retry, tested |

@@ -2,7 +2,7 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · See [22 storage consumers](evidence/P06-27-CONSUMERS.md). Legacy Keystore a8218c3f passed. cc1f681f adds separate first use, synthetic namespace and RSA identity check. Await 51054492211 and chart 6136b641. Strict compile 8c5f800e passed. Next · Read Android and layout logs, then prioritize theme and drawing restore paths.
+**P06-27** · cc1f681f API 33 x86_64 passed, including new synthetic store, legacy store and interruption in three processes. [Android detail](evidence/P06-27-ANDROID.md) · [Caller inventory](evidence/P06-27-CONSUMERS.md). 305cf1f8 passed 13 recovery and 4 study tests. Supersedes stalled study run 51054280538. DOM 13 passed and Footprint 19 passed with one external profile skip, verified from existing logs. Next · Verify 05B/05C on 305cf1f8 and review theme and drawing recovery.
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
@@ -10,9 +10,9 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-25** · 8b7cd820 · synthetic callback and cold return 19/19 passed. No live callback, deployment or credentials. Protected preview and S20 remain blocked.
 
-**P06-01** · Retain only pending writes. Clear completed futures by identity so the next restore does not depend on an earlier widget test clock. 05B passed. 51054280538 still on the study step. Added a bounded focused rerun. Next · Inspect rerun logs including all four study gestures and preset tests.
+**P06-01** · 305cf1f8 · 13 UI recovery and 4 study tests passed. Check broader suites and preference restore.
 
-[51054280538](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538) · [51054280557](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557) · [51054280627](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627) · [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211)
+[51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51054826984](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984) · [51042876144](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144) · [51042876413](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

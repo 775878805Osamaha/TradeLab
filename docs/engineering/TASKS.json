@@ -1065,15 +1065,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "6136b641d2fc7f91fb0ef7439a97e2897e91eb70",
-      "summary": "See [22 storage consumers](evidence/P06-27-CONSUMERS.md). Legacy Keystore a8218c3f passed. cc1f681f adds separate first use, synthetic namespace and RSA identity check.",
-      "tests": "Await 51054492211 and chart 6136b641. Strict compile 8c5f800e passed.",
-      "next": "Read Android and layout logs, then prioritize theme and drawing restore paths."
+      "base": "305cf1f8d008f12c33ce559ec6bbe22605d2b357",
+      "summary": "cc1f681f API 33 x86_64 passed, including new synthetic store, legacy store and interruption in three processes. [Android detail](evidence/P06-27-ANDROID.md) · [Caller inventory](evidence/P06-27-CONSUMERS.md).",
+      "tests": "305cf1f8 passed 13 recovery and 4 study tests. Supersedes stalled study run 51054280538. DOM 13 passed and Footprint 19 passed with one external profile skip, verified from existing logs.",
+      "next": "Verify 05B/05C on 305cf1f8 and review theme and drawing recovery."
     }
   },
   {

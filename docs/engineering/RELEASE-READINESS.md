@@ -270,3 +270,7 @@ NO-GO · Candidate only. Flutter channel, remaining callers, native and license 
 ## P06-01 · Release completed chart storage futures across remounts · base 669418b6
 
 NO-GO · Device and platform channel remain open.
+
+## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
+
+NO-GO · Guarded 1.24.0 profile staged only. Platform channel, remaining caller qualification, distribution review, active promotion and signing controls remain.

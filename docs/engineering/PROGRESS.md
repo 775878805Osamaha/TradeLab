@@ -253,3 +253,7 @@ See [22 storage consumers](evidence/P06-27-CONSUMERS.md). Legacy Keystore a8218c
 ## P06-01 · Release completed chart storage futures across remounts · base 669418b6
 
 Retain only pending writes. Clear completed futures by identity so the next restore does not depend on an earlier widget test clock.
+
+## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
+
+cc1f681f API 33 x86_64 passed, including new synthetic store, legacy store and interruption in three processes. [Android detail](evidence/P06-27-ANDROID.md) · [Caller inventory](evidence/P06-27-CONSUMERS.md).
