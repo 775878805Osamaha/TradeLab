@@ -1,5 +1,14 @@
 # ROADMAP
 
+## 2026-12-22 · P06-27 · One approved request waiting for protected review
+
+One protected 592001 build authorized. Keep Phase 06 development separate.
+
+Set EP39_RECIPIENT_PEM to the proven public certificate only in ctrader-signing before GitHub review of [51161459818](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818). Check this run first. Do not repeat assembly. Require APK_SHA256, MANIFEST_SHA256 and CMS_SHA256 and retrieve ciphertext within one day. Samsung upgrade remains post-install.
+
+### Prior checkpoint
+
+
 ## 2026-12-22 · P06-27 · [Private build decision](evidence/recipient-v2/DECISION.md)
 
 GO — EP39 PRIVATE BUILD READY · Product `b80486f9cf147aefc411a05a4ff90e6ac213d627` only. All four pre-build gates CLOSED. Await explicit owner approval for one private ARM64 EP39 build and encrypted delivery. No build or signing authorized yet.

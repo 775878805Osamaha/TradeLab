@@ -1,5 +1,14 @@
 # SECURITY
 
+## 2026-12-22 · P06-27 · One approved request waiting for protected review
+
+No signing permission changes. Use ctrader-signing review and only the verified public PEM. Never commit it.
+
+Set EP39_RECIPIENT_PEM to the proven public certificate only in ctrader-signing before GitHub review of [51161459818](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818). Check this run first. Do not repeat assembly. Require APK_SHA256, MANIFEST_SHA256 and CMS_SHA256 and retrieve ciphertext within one day. Samsung upgrade remains post-install.
+
+### Prior checkpoint
+
+
 ## 2026-12-22 · P06-27 · [Private build decision](evidence/recipient-v2/DECISION.md)
 
 Public pin confirmed by owner and one-time proof consumed. Only the domain-separated binding is committed. Keep PEM, proof and commitment off public CI. Retired key identity denied. Use bound_transport.handoff from 9c2fc6f0 for this source only.
