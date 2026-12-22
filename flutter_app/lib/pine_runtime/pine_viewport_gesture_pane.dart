@@ -19,6 +19,7 @@ import '../chart/drawing_anchor_step.dart';
 import '../chart/drawing_tools_sheet.dart'
     show DrawingCatalogKind, DrawingToolGlyphPainter;
 import '../data/tradelab_data.dart';
+import '../data/secure_record_queue.dart';
 import 'pine_inspection_description.dart';
 import 'pine_viewport_witness_chrome.dart';
 import 'pine_chart_adapter.dart' show PineChartCandle;
@@ -2382,12 +2383,26 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         notice('لا توجد رسومات محفوظة', 'No saved drawings');
         return;
       }
+      if (save && raw != null) {
+        PineDrawingShelfCodec.decode(scope, raw, _axisTimes);
+      }
       final confirmation = save ? raw != null : observed.isNotEmpty;
       if (confirmation && !await _confirmShelfAction(save)) return;
       if (!fresh()) return;
       if (save) {
         final encoded = PineDrawingShelfCodec.encode(scope, observed, _axisTimes);
-        await store.write(scope, encoded);
+        final saved = await SecureRecordQueue.run(PineDrawingShelfStore.key(scope), () async {
+          final current = await store.read(scope);
+          if (!fresh() || current != raw) return false;
+          if (current != null) PineDrawingShelfCodec.decode(scope, current, _axisTimes);
+          PineDrawingShelfCodec.decode(scope, encoded, _axisTimes);
+          await store.write(scope, encoded);
+          return true;
+        });
+        if (!saved) {
+          notice('تغيرت الرسومات المحفوظة. أعد المحاولة', 'Saved drawings changed. Retry');
+          return;
+        }
         notice('حُفظت الرسومات على هذا الجهاز', 'Drawings saved on this device');
       } else {
         final restored = PineDrawingShelfCodec.decode(scope, raw!, _axisTimes);

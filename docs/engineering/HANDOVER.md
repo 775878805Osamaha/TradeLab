@@ -10,9 +10,9 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-25** · 8b7cd820 · synthetic callback and cold return 19/19 passed. No live callback, deployment or credentials. Protected preview and S20 remain blocked.
 
-**P06-01** · 305cf1f8 · 13 UI recovery and 4 study tests passed. Check broader suites and preference restore.
+**P06-01** · Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates. Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed. Next · Review 05B/05C and storage UI. Extend per-record coverage.
 
-[51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)
+[51057124935](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935) · [51057124897](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

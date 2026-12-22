@@ -338,3 +338,7 @@ P06-02 watchlist, P06-18 risk and forward, P06-01 study layouts now guard failed
 ## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
 
 Product input lock and Maven SBOM now select Tink 1.24.0. Host requires the guarded source tree and verified binary inputs. Receipt verifier and assets bind the same reviewed notice digest. Default RSA/CBC format preserved.
+
+## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
+
+Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates.

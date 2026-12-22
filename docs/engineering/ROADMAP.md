@@ -197,3 +197,7 @@ P06-27 and P06-01 · protect theme and drawing preferences against failed or del
 ## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
 
 Inspect product graph and host CI. Protect display and drawing preferences.
+
+## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
+
+Review 05B/05C and storage UI. Extend per-record coverage.

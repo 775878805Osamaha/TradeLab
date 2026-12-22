@@ -285,3 +285,7 @@ Capture first-use results and chart recovery checks
 ## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
 
 Bind EP39 source, dependency lock and private verifier to guarded storage
+
+## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
+
+Protect appearance, chart viewport and drawing edits during recovery

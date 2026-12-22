@@ -74,19 +74,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826908",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
     "checkpoint": {
-      "commit": "305cf1f8",
-      "summary": "13 recovery and 4 study cases passed. Invalid heights and unsupported presets survive editing. Completed writes released.",
-      "next": "Theme and drawing restore after failed or delayed reads, device testing.",
-      "runs": [
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826908",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482"
-      ]
+      "base": "c3c0dc5d2916c044d4c7847579483fbeb865051a",
+      "summary": "Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates.",
+      "tests": "Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed.",
+      "next": "Review 05B/05C and storage UI. Extend per-record coverage."
     }
   },
   {

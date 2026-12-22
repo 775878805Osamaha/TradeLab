@@ -21,14 +21,23 @@ class PineViewportBookmarkStore {
   }
 
   Future<String?> read(PineViewportBookmarkScope scope) =>
-      _storage.read(key: key(scope));
-  Future<void> write(PineViewportBookmarkScope scope, String raw) async {
-    // A malformed or cross-series value must not replace a recoverable view.
-    PineViewportBookmark.decode(scope, raw);
-    await _storage.write(key: key(scope), value: raw);
-  }
+      SecureRecordQueue.run(key(scope), () => _storage.read(key: key(scope)));
+
+  Future<void> write(PineViewportBookmarkScope scope, String raw) =>
+      SecureRecordQueue.run(key(scope), () async {
+        PineViewportBookmark.decode(scope, raw);
+        final prior = await _storage.read(key: key(scope));
+        if (prior != null) PineViewportBookmark.decode(scope, prior);
+        if (prior != raw) await _storage.write(key: key(scope), value: raw);
+      });
+
   Future<void> delete(PineViewportBookmarkScope scope) =>
-      _storage.delete(key: key(scope));
+      SecureRecordQueue.run(key(scope), () async {
+        final prior = await _storage.read(key: key(scope));
+        if (prior == null) return;
+        PineViewportBookmark.decode(scope, prior);
+        await _storage.delete(key: key(scope));
+      });
 }
 
 /// One scoped display view. Version 1 carried only time geometry. Version 2

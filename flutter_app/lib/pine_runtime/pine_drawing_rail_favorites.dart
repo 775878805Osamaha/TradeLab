@@ -308,7 +308,12 @@ class PineDrawingRailStore {
 
   Future<void> write(String payload) {
     final previous = _pendingWrite;
-    Future<void> save() => _storage.write(key: key, value: payload);
+    Future<void> save() async {
+      PineDrawingRailFavorites.decode(payload);
+      final previousValue = await _storage.read(key: key);
+      if (previousValue != null) PineDrawingRailFavorites.decode(previousValue);
+      if (previousValue != payload) await _storage.write(key: key, value: payload);
+    }
     final result = previous == null ? save() : previous.then((_) => save());
     late final Future<void> barrier;
     void clearIfLatest() {

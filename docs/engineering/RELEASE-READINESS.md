@@ -282,3 +282,7 @@ EP39 NO-GO. Candidate 1.24.0 with embedded Protobuf 4.33.6 remains staged. Resol
 ## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
 
 NO-GO · Flutter channel and caller review, source validation, distribution and signing still open.
+
+## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
+
+NO-GO · No real process interruption claim for Flutter units. Product host verification pending.

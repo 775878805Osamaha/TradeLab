@@ -283,3 +283,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

@@ -592,3 +592,7 @@ Await 51054492211 and chart 6136b641. Strict compile 8c5f800e passed. [510544922
 ## P06-27 · Bind EP39 source, dependency lock and private verifier to guarded storage · base ab058fa7
 
 Await product host, graph and inert rehearsal. Isolated cc1f681f evidence unchanged. [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173)
+
+## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
+
+Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed. [51057124935](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935) · [51057124897](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897)
