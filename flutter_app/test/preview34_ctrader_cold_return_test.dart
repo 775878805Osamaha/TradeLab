@@ -14,15 +14,20 @@ final _initial = DateTime.utc(2026,1,12,12);
 
 class _Store implements PreviewCTraderPendingReturnStore {
   String? value;
+  bool failRead = false, failWrite = false;
   bool failClear = false;
   Completer<void>? writing;
   Completer<void>? started;
   @override
-  Future<String?> read() async => value;
+  Future<String?> read() async {
+    if (failRead) throw StateError('locked');
+    return value;
+  }
   @override
   Future<void> write(String pending) async {
     started?.complete();
     await writing?.future;
+    if (failWrite) throw StateError('commit interrupted');
     value = pending;
   }
   @override
@@ -60,6 +65,58 @@ const _qualified = {
 };
 
 void main() {
+  test('failed read and damaged return do not erase the device record', () async {
+    for (final blocked in [true, false]) {
+      final store = _Store()..value = '{'..failRead = blocked;
+      final client = _client(store);
+      await client.acceptReturn(_linked);
+      await client.connect();
+      expect(client.phase, Preview34CTraderPhase.disconnected);
+      expect(store.value, '{');
+      client.dispose();
+    }
+  });
+  test('read failure permits later cold restoration without a new proof', () async {
+    final store = _Store();
+    final first = _client(store);
+    expect(await _open(first), isTrue);
+    first.dispose();
+    final saved = store.value;
+    store.failRead = true;
+    final locked = _client(store);
+    await locked.acceptReturn(_linked);
+    locked.dispose();
+    expect(store.value, saved);
+    store.failRead = false;
+    final retry = _client(store);
+    addTearDown(retry.dispose);
+    await retry.connect();
+    expect(retry.phase, Preview34CTraderPhase.authorizing);
+    expect(store.value, saved);
+  });
+  test('failed commit never launches the owner browser', () async {
+    final store = _Store()..failWrite = true;
+    var launches = 0;
+    final client = _client(store, launch: (_) async { launches++; return true; });
+    addTearDown(client.dispose);
+    expect(await _open(client), isFalse);
+    expect(launches, 0);
+    expect(store.value, isNull);
+  });
+  test('newer proof blocks consumption and cleanup by a stale screen', () async {
+    final store = _Store();
+    var posts = 0;
+    final client = _client(store, request: (_) async { posts++; throw StateError('unexpected'); });
+    addTearDown(client.dispose);
+    expect(await _open(client), isTrue);
+    final other = jsonEncode((jsonDecode(store.value!) as Map)..['verifier'] = 'X'*43);
+    store.value = other;
+    await client.acceptReturn(_linked);
+    await Future<void>.delayed(Duration.zero);
+    expect(posts,0);
+    expect(store.value,other);
+  });
+
   test('self-service opens only the exact owner gate and cold return redeems once', () async {
     final store = _Store();
     final opened = <Uri>[];

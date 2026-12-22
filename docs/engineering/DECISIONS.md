@@ -285,3 +285,7 @@ Preserve existing storage formats. Isolate Tink compatibility and avoid extrapol
 ## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
 
 Remaining per-consumer cases, attribution and private delivery. No actual device claims.
+
+## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
+
+No live authentication or credential handling. Caller interruption coverage incomplete.

@@ -331,3 +331,7 @@ b15edf79 · Linux synthetic host job 157654091823. 638 authenticated anchors, 4,
 ## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

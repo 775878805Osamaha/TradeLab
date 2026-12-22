@@ -640,3 +640,7 @@ cc6aedda · synthetic com.tradelab.storageprobe.flutter code 1. Android 13 API 3
 ## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
 
 Added corruption, delayed writes, remount, simulated interruption and native report recovery checks. Await push CI. [51059478696](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696) · [51060158863](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863)
+
+## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
+
+3e3e5646 passed eight chart/layout checks, one native interrupted-save case and one Replay scope check. Added four synthetic cold-return cases. [51063570462](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570462) · [51063570370](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570370) · [51063570287](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570287)

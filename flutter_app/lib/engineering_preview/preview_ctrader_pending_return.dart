@@ -15,14 +15,14 @@ final class SecurePreviewCTraderPendingReturnStore
     this.storage = const FlutterSecureStorage(),
   ]);
   final FlutterSecureStorage storage;
-  static const _key = 'tradelab.ctrader.pending-return.owner.v1';
+  static const recordKey = 'tradelab.ctrader.pending-return.owner.v1';
 
   @override
-  Future<String?> read() => storage.read(key: _key);
+  Future<String?> read() => storage.read(key: recordKey);
 
   @override
-  Future<void> write(String pending) => storage.write(key: _key, value: pending);
+  Future<void> write(String pending) => storage.write(key: recordKey, value: pending);
 
   @override
-  Future<void> clear() => storage.delete(key: _key);
+  Future<void> clear() => storage.delete(key: recordKey);
 }

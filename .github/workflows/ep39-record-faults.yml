@@ -3,6 +3,9 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'flutter_app/lib/engineering_preview/preview34_ctrader.dart'
+      - 'flutter_app/test/preview34_ctrader_cold_return_test.dart'
+      - 'flutter_app/lib/engineering_preview/preview_ctrader_pending_return.dart'
       - '.github/workflows/ep39-record-faults.yml'
       - 'flutter_app/lib/chart/chart_local_records.dart'
       - 'flutter_app/lib/screens/chart_screen.dart'
@@ -33,3 +36,4 @@ jobs:
       - run: flutter test --no-pub -r expanded test/ep39_chart_records_test.dart test/chart_layout_library_test.dart
       - run: flutter test --no-pub -r expanded test/preview34_quant_native_report_store_test.dart --plain-name 'native interrupted save'
       - run: flutter test --no-pub -r expanded test/replay_training_widget_test.dart --name 'checkpoint|resume'
+      - run: flutter test --no-pub -r expanded test/preview34_ctrader_cold_return_test.dart

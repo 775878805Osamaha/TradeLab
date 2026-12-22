@@ -1,3 +1,4 @@
+import '../data/secure_record_queue.dart';
 import 'preview_ctrader_foreground.dart';
 import 'preview_ctrader_pending_return.dart';
 
@@ -277,7 +278,7 @@ final class Preview34CTrader extends ChangeNotifier {
   final PreviewOwnerChartCache? _chartCache;
   final bool _autoSync;
   final PreviewCTraderPendingReturnStore? _pendingStore;
-  Future<void> _pendingIo = Future<void>.value();
+  String? _pendingProof;
   Future<void>? _pendingRestore;
   final Future<bool> Function(String host) _verifiedLink;
   final Future<bool> Function(Uri url) _launch;
@@ -404,31 +405,42 @@ final class Preview34CTrader extends ChangeNotifier {
 
   bool _current(int stamp) => !_closed && stamp == _generation;
 
-  Future<T> _serializePending<T>(Future<T> Function() call) {
-    final operation = _pendingIo.then((_) => call());
-    _pendingIo = operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    return operation;
+  Future<T> _serializePending<T>(Future<T> Function() call) =>
+      SecureRecordQueue.run(SecurePreviewCTraderPendingReturnStore.recordKey, call);
+
+  Future<void> _clearOwnedProof() async {
+    final store = _pendingStore!;
+    final prior = await store.read();
+    if (prior != _pendingProof) throw StateError('Pending return changed');
+    if (prior != null) await store.clear();
+    _pendingProof = null;
   }
 
   Future<void> _restorePendingReturn() async {
     final store = _pendingStore!;
+    var obsolete = false;
     final stamp = _generation;
     try {
       await _serializePending(() async {
         final text = await store.read();
         if (!_current(stamp) || phase != Preview34CTraderPhase.disconnected || text == null) return;
+        _pendingProof = text;
         final value = text.length <= 512 ? jsonDecode(text) : null;
         final now = _clock().millisecondsSinceEpoch;
         if (value is! Map ||
-            value.length != (_ownerSelfService ? 5 : 4) ||
-            (_ownerSelfService && value['mode'] != _ownerConnectProtocol) ||
+            !(value.length == 4 && !value.containsKey('mode') ||
+              value.length == 5 && value['mode'] == _ownerConnectProtocol) ||
             value['origin'] != _ownerQuoteOrigin ||
             value['verifier'] is! String || !_ownerOpaque.hasMatch(value['verifier'] as String) ||
             value['issuedUtcMs'] is! int || value['expiresUtcMs'] is! int) {
           throw const FormatException('Pending cTrader return is not eligible.');
         }
         final issued = value['issuedUtcMs'] as int, expires = value['expiresUtcMs'] as int;
-        if (issued > now || expires <= now || expires <= issued || expires-issued > 600000) {
+        if (issued > now || expires <= issued || expires-issued > 600000) {
+          throw const FormatException('Invalid proof lifetime');
+        }
+        if (expires <= now || _ownerSelfService != value.containsKey('mode')) {
+          obsolete = true;
           throw const FormatException('Pending cTrader return is not eligible.');
         }
         _verifier = value['verifier'] as String;
@@ -439,8 +451,14 @@ final class Preview34CTrader extends ChangeNotifier {
       });
     } on Object {
       if (!_current(stamp)) return;
-      // Corrupt or inaccessible storage cannot establish return authority.
-      await _retirePendingConnection(Preview34CTraderPhase.disconnected);
+      if (obsolete) {
+        await _retirePendingConnection(Preview34CTraderPhase.disconnected);
+      } else {
+        // Never erase unreadable bytes as a side effect of startup.
+        _clear(retirePending: false);
+        _pendingCancellation = PreviewCTraderPendingCancellation.failed;
+        _status(Preview34CTraderPhase.disconnected);
+      }
     }
   }
 
@@ -452,11 +470,14 @@ final class Preview34CTrader extends ChangeNotifier {
       final issued = _clock().millisecondsSinceEpoch;
       if (!_current(stamp) || verifier == null || expires == null || expires <= issued ||
           expires - issued > 600000 || !_ownerFlowOpened) return false;
-      await store.write(jsonEncode({
+      if (await store.read() != null || !_current(stamp)) return false;
+      final proof = jsonEncode({
         'origin': _ownerQuoteOrigin, 'verifier': verifier,
         'issuedUtcMs': issued, 'expiresUtcMs': expires,
         if (_ownerSelfService) 'mode': _ownerConnectProtocol,
-      }));
+      });
+      await store.write(proof);
+      _pendingProof = proof;
       return _current(stamp) && (_flowUntil?.isAfter(_clock()) ?? false);
     });
   }
@@ -486,7 +507,7 @@ final class Preview34CTrader extends ChangeNotifier {
     final store = _pendingStore;
     // Queue retirement before notifying: closing this view in a listener
     // must not cancel the device-local deletion already requested by the user.
-    final retirement = _ownerData && store != null ? _serializePending(store.clear) : null;
+    final retirement = _ownerData && store != null ? _serializePending(_clearOwnedProof) : null;
     _status(phase);
     try {
       await retirement;
@@ -508,7 +529,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _generation++;
     final store = _pendingStore;
     if (retirePending && _ownerData && store != null) {
-      unawaited(_serializePending(store.clear).catchError((Object _) {}));
+      unawaited(_serializePending(_clearOwnedProof).catchError((Object _) {}));
     }
     _timer?.cancel();
     _timer = null;
@@ -861,7 +882,8 @@ final class Preview34CTrader extends ChangeNotifier {
         // No HTTP is allowed after a failed secure-storage retirement.
         if (!await _serializePending(() async {
           if (!_current(stamp)) return false;
-          await store.clear();
+          if (_pendingProof == null) return false;
+          await _clearOwnedProof();
           return _current(stamp);
         })) return;
       }

@@ -245,3 +245,7 @@ P06-27 · inject delayed and failed reads, interrupted writes and simultaneous s
 ## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
 
 Check focused CI and protect the separate pending callback store.
+
+## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
+
+Check pending-return regression and reconcile engine and plugin attribution.

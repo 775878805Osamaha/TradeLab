@@ -313,3 +313,7 @@ Product b15edf79 · 5 successful push workflows. Recovery 36, studies 4, favorit
 ## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
 
 Compare restored checkpoint bytes before saving or retiring the matching scope. Require explicit restore after read or commit failure. Check the original layout after modal edits.
+
+## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
+
+Serialize callback owners across screens. On unreadable or malformed startup preserve bytes and block automatic reconnect. Require proof equality before consuming a return. Keep read-only accounts scope.

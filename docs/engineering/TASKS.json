@@ -1166,15 +1166,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593797",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593812",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570462",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570370",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570287"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "2196fc01735521a2057a91c343c0003fb4694934",
-      "summary": "Compare restored checkpoint bytes before saving or retiring the matching scope. Require explicit restore after read or commit failure. Check the original layout after modal edits.",
-      "tests": "Added corruption, delayed writes, remount, simulated interruption and native report recovery checks. Await push CI.",
-      "next": "Check focused CI and protect the separate pending callback store."
+      "base": "3e3e5646fb5eb7842c022ba65e5106e04710f371",
+      "summary": "Serialize callback owners across screens. On unreadable or malformed startup preserve bytes and block automatic reconnect. Require proof equality before consuming a return. Keep read-only accounts scope.",
+      "tests": "3e3e5646 passed eight chart/layout checks, one native interrupted-save case and one Replay scope check. Added four synthetic cold-return cases.",
+      "next": "Check pending-return regression and reconcile engine and plugin attribution."
     }
   },
   {

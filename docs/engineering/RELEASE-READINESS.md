@@ -330,3 +330,7 @@ Pre-build NO-GO. Remaining caller protection evidence, engine notices (ARM64 sou
 ## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
 
 NO-GO · Remaining per-consumer cases, attribution and private delivery. No actual device claims.
+
+## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
+
+NO-GO · No live authentication or credential handling. Caller interruption coverage incomplete.

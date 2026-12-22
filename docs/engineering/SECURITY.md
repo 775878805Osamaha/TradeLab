@@ -329,3 +329,7 @@ c3c0dc5d + 8fdfbe83 · guarded Tink 1.24.0, shaded Protobuf 4.33.6. a651c9ed · 
 ## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

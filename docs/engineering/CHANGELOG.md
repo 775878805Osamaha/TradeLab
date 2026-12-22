@@ -333,3 +333,7 @@ cc6aedda · synthetic com.tradelab.storageprobe.flutter code 1. Android 13 API 3
 ## P06-27 · Guard Replay checkpoints and named layouts across overlapping chart editors · base 2196fc01
 
 Guard Replay checkpoints and named layouts across overlapping chart editors
+
+## P06-27 · Bind cTrader pending record consumption to the exact restored device proof · base 3e3e5646
+
+Bind cTrader pending record consumption to the exact restored device proof
