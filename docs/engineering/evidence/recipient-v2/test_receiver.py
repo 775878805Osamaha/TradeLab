@@ -37,6 +37,41 @@ class RoundTrip(unittest.TestCase):
         args.update(kw)
         return phone.prove(**args)
 
+    def test_bound_transport(self):
+        import bound_transport as route
+        cert = self.a/"recipient-public.pem"
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                route, "BINDING", route.commitment(cert.read_bytes())):
+            out = Path(tmp).resolve()
+            receipt = route.handoff(cert, phone.SOURCE, out, sample=self.plain)
+            proof = phone.prove(self.a, self.password, (out/"manifest.json").read_bytes(),
+                               (out/(phone.NAME+".cms")).read_bytes(), receipt, self.pin)
+            self.assertEqual(proof, phone.digest(phone.DOMAIN + bytes.fromhex(self.pin)
+                             + bytes.fromhex(receipt) + self.plain))
+
+    def test_binding_no_override(self):
+        import bound_transport as route
+        cert = self.a/"recipient-public.pem"
+        with self.assertRaises(ValueError):
+            route.recipient(cert, phone.SOURCE)
+        with patch.object(route, "BINDING", route.commitment(cert.read_bytes())):
+            for wrong, source in [(self.b/"recipient-public.pem", phone.SOURCE), (cert, "a"*40)]:
+                with self.assertRaises(ValueError):
+                    route.recipient(wrong, source)
+            with patch.object(phone, "RETIRED_SPKI", phone.digest(phone.openssl(
+                    "pkey", "-pubin", "-outform", "DER", data=phone.openssl(
+                    "x509","-noout","-pubkey",data=cert.read_bytes())))):
+                with self.assertRaises(ValueError):
+                    route.recipient(cert, phone.SOURCE)
+
+    def test_binding_no_mixed_mode(self):
+        import bound_transport as route
+        cert = self.a/"recipient-public.pem"
+        with patch.object(route, "BINDING", route.commitment(cert.read_bytes())):
+            for args in [{}, dict(sample=self.plain, signed=cert), dict(sample=b"PK")]:
+                with self.assertRaises(ValueError):
+                    route.handoff(cert, phone.SOURCE, self.out, **args)
+
     def test_sender_compatible(self):
         expected = hashlib.sha256(b"TradeLab EP39 recipient proof v1\0" +
             bytes.fromhex(self.pin)+bytes.fromhex(self.trusted)+self.plain).hexdigest()
