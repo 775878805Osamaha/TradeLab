@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   owner:
-    if: github.repository == '775878805Osamaha/TradeLab' && github.event.before == '952273202836806cf6ee2da1cb6a0577bce4dc17' && github.run_attempt == 1 && github.event.forced == false
+    if: github.repository == '775878805Osamaha/TradeLab' && github.event.before == 'bb89515582b3ae2edce745270d45bb2f9ab49710' && github.run_attempt == 1 && github.event.forced == false
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     environment: ctrader-signing
