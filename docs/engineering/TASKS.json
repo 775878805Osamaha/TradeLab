@@ -1105,7 +1105,8 @@
       "Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions.",
       "Guarded checks, precommit emulator stop, 157 notices, SHA-256 comparison of 60 Research and 58 Replay inputs and inert transport.",
       "Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe.",
-      "379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending."
+      "379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending.",
+      "379d9e86 all five workflows passed, 82 recovery tests. Isolated 337439f5 PID 3211 died after writing 294556 bytes with 1021-byte backup present. 3852 and 4479 restored. Local product archive generated with 159 entries. New profile checks pending."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1210,15 +1211,20 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020306"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020306",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020405",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020353",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020369",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020495",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Approve only the certificate comparison in Actions. Confirm the inert digest on the original recipient and finish the Android partial-file and component checks.",
+    "remaining": "Match active decision hashes against SBOM and guarded resolution. Verify risk-based storage scope and protected review plus recipient proof.",
     "checkpoint": {
-      "base": "379d9e863140fc97dfbdd217bef9261571906f00",
-      "summary": "Owner approved a certificate-only comparison and revalidation of the previous recipient. Environment metadata shows one reviewer and integration branch only. No checkout, no signing and no upload. [Recipient test](evidence/EP39-RECIPIENT-CHECK.md).",
-      "tests": "379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending.",
-      "next": "Approve only the certificate comparison in Actions. Confirm the inert digest on the original recipient and finish the Android partial-file and component checks."
+      "base": "c2431573aff7a3aa71b3cd1a7bb858719a149869",
+      "summary": "Added 97 distinct Expat copyright lines, MIT terms and CC0 attribution. Compared 42 conditional identities against the resolved set. 135 approved, four local bridges restricted to owner and five lint tools excluded from runtime. New ZIP SHA-256 a371f00b4b74104b0a27909627aa2fbf7f06d47c7f08173a8204d7aab86c0605.",
+      "tests": "379d9e86 all five workflows passed, 82 recovery tests. Isolated 337439f5 PID 3211 died after writing 294556 bytes with 1021-byte backup present. 3852 and 4479 restored. Local product archive generated with 159 entries. New profile checks pending.",
+      "next": "Match active decision hashes against SBOM and guarded resolution. Verify risk-based storage scope and protected review plus recipient proof."
     }
   },
   {

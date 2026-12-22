@@ -3,6 +3,9 @@ from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import sys
+import csv
+import io
+import json
 
 ROOT = Path(__file__).resolve().parent
 BASE = "75d650b99542b71b78624301e1bf233186f377d5c3e98e2037d2227426d7dbb4"
@@ -17,9 +20,35 @@ def build(target):
     if sha256(hacl).hexdigest() != "998ce04fb8ad9dedb0bc1b44938f8c3dcf1089780fa105ce1c8c30fb5554d78c":
         raise ValueError("unexpected CPython HACL attribution")
     entries["native/HACL.txt"] = hacl
+    root = ROOT / "product-592001"
+    entries["native/EXPAT.txt"] = (root / "EXPAT.txt").read_bytes()
+    entries["decisions.csv"] = (root / "decisions.csv").read_bytes()
+    for path, pin in {
+        "native/EXPAT.txt": "9515bc6417aa6b1d28b414f57673534baee26817ac80dae6117d6a6004a4ba14",
+        "decisions.csv": "4f6e860aad5104c3de3f3296426e12101ce9f5a2cd49320d77d987f8f71bc31f",
+    }.items():
+        if sha256(entries[path]).hexdigest() != pin:
+            raise ValueError("reviewed distribution input changed")
+    records = list(csv.DictReader(io.StringIO(entries["decisions.csv"].decode())))
+    components = json.loads((root / "product.cdx.json").read_text())["components"]
+    expected = {(c["group"], c["name"], c["hashes"][0]["content"])
+                for c in components if c["group"] in ("Maven", "ARM64", "CPython extension") and c.get("hashes")}
+    decisions = {(r["group"], r["component"], r["sha256"]) for r in records}
+    if len(expected) != 108 or len(records) != len(decisions) or not expected <= decisions:
+        raise ValueError("decision coverage drift")
+    for r in records:
+        if r["decision"] not in ("APPROVED", "RESTRICTED", "EXCLUDED"):
+            raise ValueError("unresolved terms")
+        if r["decision"] == "EXCLUDED" and not r["component"].endswith("/lint.jar"):
+            raise ValueError("unexpected exclusion")
+        for member in r["notice"].split(" + "):
+            if not entries.get(member):
+                raise ValueError("missing notice")
     name = "THIRD-PARTY-NOTICES.txt"
     text = entries[name].decode()
     for before, after in (
+        ("Not cleared for redistribution. Keep this directory together.", "Private owner scope only. Keep this directory together. See decisions.csv."),
+        ("Resolve remaining native attributions before use.", "Retain the additional Expat 2.11.0 MIT and CC0 credits in native/EXPAT.txt."),
         ("Isolated candidate only. Not approved for distribution.", "TradeLab EP39 · guarded input notices. This is not a release authorization."),
         ("attribution review candidate", "third-party credits"),
         ("The precise embedded version remains unconfirmed.", "Relocated Protobuf Java Lite runtime 4.33.6 was verified."),

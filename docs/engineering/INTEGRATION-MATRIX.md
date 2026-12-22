@@ -1,5 +1,10 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-22 · P06-27 · Bind 144 private distribution decisions and complete the embedded Expat notices · prior c2431573
+
+Added 97 distinct Expat copyright lines, MIT terms and CC0 attribution. Compared 42 conditional identities against the resolved set. 135 approved, four local bridges restricted to owner and five lint tools excluded from runtime. New ZIP SHA-256 a371f00b4b74104b0a27909627aa2fbf7f06d47c7f08173a8204d7aab86c0605.
+
+
 ## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
 
 Owner approved a certificate-only comparison and revalidation of the previous recipient. Environment metadata shows one reviewer and integration branch only. No checkout, no signing and no upload. [Recipient test](evidence/EP39-RECIPIENT-CHECK.md).

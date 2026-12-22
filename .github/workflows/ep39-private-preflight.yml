@@ -3,6 +3,9 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'docs/engineering/evidence/product-592001/decisions.csv'
+      - 'docs/engineering/evidence/product-592001/EXPAT.txt'
+      - 'docs/engineering/evidence/product-592001/product.cdx.json'
       - 'docs/engineering/evidence/product-592001/THIRD-PARTY-NOTICES.zip'
       - 'docs/engineering/evidence/build_product_notices.py'
       - 'flutter_app/tool/engineering_preview/ep39_guard_compile.sh'

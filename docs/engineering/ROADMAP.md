@@ -1,5 +1,10 @@
 # ROADMAP
 
+## 2026-12-22 · P06-27 · Bind 144 private distribution decisions and complete the embedded Expat notices · prior c2431573
+
+Match active decision hashes against SBOM and guarded resolution. Verify risk-based storage scope and protected review plus recipient proof.
+
+
 ## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
 
 Approve only the certificate comparison in Actions. Confirm the inert digest on the original recipient and finish the Android partial-file and component checks.

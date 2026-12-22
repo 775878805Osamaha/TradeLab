@@ -42,6 +42,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.activity/activity@1.9.0",
@@ -90,6 +94,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.annotation/annotation-experimental@1.4.1",
@@ -138,6 +146,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.annotation/annotation-jvm@1.10.0",
@@ -205,6 +217,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.arch.core/core-common@2.2.0",
@@ -253,6 +269,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.arch.core/core-runtime@2.2.0",
@@ -301,6 +321,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.browser/browser@1.9.0",
@@ -349,6 +373,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.collection/collection-jvm@1.4.2",
@@ -416,6 +444,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.concurrent/concurrent-futures@1.1.0",
@@ -464,6 +496,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.core/core-ktx@1.17.0",
@@ -512,6 +548,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.core/core-viewtree@1.0.0",
@@ -560,6 +600,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.core/core@1.17.0",
@@ -608,6 +652,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.customview/customview@1.0.0",
@@ -656,6 +704,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.exifinterface/exifinterface@1.4.1",
@@ -704,6 +756,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.fragment/fragment@1.7.1",
@@ -752,6 +808,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.interpolator/interpolator@1.0.0",
@@ -800,6 +860,10 @@
         {
           "name": "ep39:status",
           "value": "Metadata only · no bytecode or resources beyond version manifest"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-common-java8@2.7.0",
@@ -848,6 +912,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-common@2.7.0",
@@ -896,6 +964,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-livedata-core-ktx@2.7.0",
@@ -944,6 +1016,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-livedata-core@2.7.0",
@@ -992,6 +1068,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-livedata@2.7.0",
@@ -1040,6 +1120,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-process@2.7.0",
@@ -1088,6 +1172,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-runtime@2.7.0",
@@ -1136,6 +1224,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-viewmodel-savedstate@2.7.0",
@@ -1184,6 +1276,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.lifecycle/lifecycle-viewmodel@2.7.0",
@@ -1232,6 +1328,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.loader/loader@1.0.0",
@@ -1280,6 +1380,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.profileinstaller/profileinstaller@1.3.1",
@@ -1328,6 +1432,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.savedstate/savedstate@1.2.1",
@@ -1376,6 +1484,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.security/security-crypto@1.1.0-alpha06",
@@ -1424,6 +1536,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.startup/startup-runtime@1.1.1",
@@ -1472,6 +1588,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.tracing/tracing@1.2.0",
@@ -1520,6 +1640,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.versionedparcelable/versionedparcelable@1.1.1",
@@ -1568,6 +1692,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.viewpager/viewpager@1.0.0",
@@ -1616,6 +1744,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.window.extensions.core/core@1.0.0",
@@ -1664,6 +1796,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.window/window-java@1.2.0",
@@ -1712,6 +1848,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/androidx.window/window@1.2.0",
@@ -1760,6 +1900,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/com.getkeepsafe.relinker/relinker@1.4.5",
@@ -1813,6 +1957,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/com.google.code.findbugs/jsr305@3.0.2",
@@ -1849,6 +1997,10 @@
         {
           "name": "ep39:source-sha256",
           "value": "058974b69cb7b0a04712278e11870e84ee8cd8fb5f551bd8401e72ba6638bfef"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/com.google.code.gson/gson@2.13.2",
@@ -1874,6 +2026,10 @@
             {
               "name": "tradelab:location",
               "value": "com.google.crypto.tink.shaded.protobuf"
+            },
+            {
+              "name": "tradelab:owner-preview-decision",
+              "value": "APPROVED"
             }
           ],
           "scope": "required",
@@ -1913,6 +2069,10 @@
         {
           "name": "ep39:source-sha256",
           "value": "2391f70aaf3ae470bde35101240a7f55ddeeb93844ab43da2ebce6c6661559d4"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/com.google.crypto.tink/tink-android@1.24.0",
@@ -1949,6 +2109,10 @@
         {
           "name": "ep39:source-sha256",
           "value": "8885bccb4277d4de785da8e5cd9b8610cc12fb3740776741555639afb92ec849"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/com.google.errorprone/error_prone_annotations@2.41.0",
@@ -1997,6 +2161,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/com.google.guava/listenablefuture@1.0",
@@ -2034,6 +2202,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/io.flutter/arm64_v8a_profile@1.0.0-95122026668d749d712dbdb069255e7385e5029f",
@@ -2071,6 +2243,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/io.flutter/flutter_embedding_profile@1.0.0-95122026668d749d712dbdb069255e7385e5029f",
@@ -2129,6 +2305,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.4.20",
@@ -2177,6 +2357,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-android@1.8.1",
@@ -2244,6 +2428,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm@1.8.1",
@@ -2311,6 +2499,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/org.jetbrains/annotations@23.0.0",
@@ -2359,6 +2551,10 @@
         {
           "name": "ep39:status",
           "value": "Conditional on complete notices and linkage review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "purl": "pkg:maven/org.jspecify/jspecify@1.0.0",
@@ -2756,7 +2952,7 @@
         },
         {
           "name": "tradelab:product-notices-sha256",
-          "value": "6ee68038e59150bec3f9cf3ce23e078aa0c5aa1c488e0acb03c766931e230fb7"
+          "value": "a371f00b4b74104b0a27909627aa2fbf7f06d47c7f08173a8204d7aab86c0605"
         },
         {
           "name": "tradelab:staged:LICENSE",
@@ -4171,6 +4367,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "OpenSSL 3.5.10 / Apache-2.0 upstream recipe"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4199,6 +4399,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "Python 3.14.11 PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4227,6 +4431,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "SQLite 3.53.4 per CPython recipe, core public domain / altered ELF runpath"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4255,6 +4463,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "OpenSSL 3.5.10 / Apache-2.0 upstream recipe"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4279,6 +4491,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "TradeLab native build / ownership and linked code review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "RESTRICTED"
         }
       ],
       "scope": "required",
@@ -4302,6 +4518,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "TradeLab native build / ownership and linked code review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "RESTRICTED"
         }
       ],
       "scope": "required",
@@ -4325,6 +4545,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "TradeLab native build / ownership and linked code review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "RESTRICTED"
         }
       ],
       "scope": "required",
@@ -4348,6 +4572,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "TradeLab native build / ownership and linked code review"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "RESTRICTED"
         }
       ],
       "scope": "required",
@@ -4371,6 +4599,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4395,6 +4627,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4419,6 +4655,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review BLAKE2"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4443,6 +4683,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review bzip2"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4467,6 +4711,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4491,6 +4739,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4515,6 +4767,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4539,6 +4795,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4563,6 +4823,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4587,6 +4851,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4611,6 +4879,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4635,6 +4907,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review libffi"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4659,6 +4935,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review libmpdec"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4683,6 +4963,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review XML parser"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4707,6 +4991,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review OpenSSL"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4731,6 +5019,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4755,6 +5047,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review HMAC implementation"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4779,6 +5075,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4803,6 +5103,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4827,6 +5131,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4851,6 +5159,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4875,6 +5187,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4899,6 +5215,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review XZ / liblzma"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4923,6 +5243,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review hash implementation"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4947,6 +5271,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4971,6 +5299,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -4995,6 +5327,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5019,6 +5355,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5043,6 +5383,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5067,6 +5411,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review hash implementation"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5091,6 +5439,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review hash implementation"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5115,6 +5467,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review hash implementation"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5139,6 +5495,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5163,6 +5523,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review SQLite"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5187,6 +5551,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review OpenSSL"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5211,6 +5579,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5235,6 +5607,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5259,6 +5635,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review tzdata"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5283,6 +5663,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review Zstandard"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5307,6 +5691,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5331,6 +5719,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review CRC and zlib"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5355,6 +5747,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5379,6 +5775,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5403,6 +5803,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5427,6 +5831,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5451,6 +5859,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review Expat"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5475,6 +5887,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5499,6 +5915,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5523,6 +5943,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5547,6 +5971,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5571,6 +5999,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review Unicode data"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",
@@ -5595,6 +6027,10 @@
         {
           "name": "tradelab:notice-review",
           "value": "PSF and bundled notices / review zlib"
+        },
+        {
+          "name": "tradelab:owner-preview-decision",
+          "value": "APPROVED"
         }
       ],
       "scope": "required",

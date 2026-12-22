@@ -1,5 +1,10 @@
 # SECURITY
 
+## 2026-12-22 · P06-27 · Bind 144 private distribution decisions and complete the embedded Expat notices · prior c2431573
+
+Synthetic evidence only. No EP39, production credentials, data migration or changes to signing permissions.
+
+
 ## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
 
 Synthetic evidence only. No EP39, production credentials, data migration or changes to signing permissions.
