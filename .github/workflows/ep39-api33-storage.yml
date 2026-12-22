@@ -52,6 +52,8 @@ jobs:
       - name: Validate ART and report Keystore independently
         run: |
           set -euo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb -e get-state | grep -Fx device
           cd "$RUNNER_TEMP/dex"
           base=/data/local/tmp/ep39-probe
           adb -e shell "mkdir $base && mkdir $base/data"
