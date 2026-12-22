@@ -1090,14 +1090,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011244",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011159",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042010981",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
     "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
     "checkpoint": {
-      "base": "97db091e1f69882d4680f63983c787849818aead",
-      "summary": "Depth 11/11 including ar/en, expiry, Replay cancellation, pause and inactive mount. No live or phone claim.",
-      "next": "Review delivery workflow and product jobs on b0dc6bce. App-context probe requires separate consent. Do not build EP39."
+      "base": "a070fbf5303db9c87b27f958eeaf0df0f3a3691a",
+      "summary": "Access and rate-limit refusal now require explicit retry within the mounted depth route. Exhausted retries stay paused.",
+      "next": "Verify explicit DOM retries and 05B/C. Continue independent product work. Separate approval required for isolated app probe and for EP39."
     }
   }
 ]

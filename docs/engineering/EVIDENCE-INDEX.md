@@ -215,3 +215,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869) · [51042212922](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922)
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+[51042011159](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011159) · [51042010981](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042010981) · [51042212922](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922) · [51042469513](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513) · [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869)

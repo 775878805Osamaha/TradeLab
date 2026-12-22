@@ -129,3 +129,7 @@ Follow existing 05B/C flutter pub get for Linux fixture tests.
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 Distinguish Android runtime from app-context key protection and JVM dispatch doubles.
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+Resume must not override provider refusal or exhausted attempts.

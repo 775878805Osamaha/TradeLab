@@ -225,3 +225,7 @@ Spot depth widget checks awaiting corrected dependency setup.
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 Depth 11/11 including ar/en, expiry, Replay cancellation, pause and inactive mount. No live or phone claim.
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+Access and rate-limit refusal now require explicit retry within the mounted depth route. Exhausted retries stay paused.

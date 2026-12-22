@@ -116,3 +116,7 @@ Missing workspace lock blocked first targeted run. Generated profile locks uncha
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 Shell lacks AndroidKeyStore. Independent disposable app approval needed. No production key changes.
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+No device reconnect or cross-route provider pause qualification.

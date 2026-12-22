@@ -119,6 +119,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
   Timer? watchdog, silence, retry;
   final scroll = ScrollController();
   int attempts = 0;
+  bool manualOnly = false;
   bool paused = false, failed = false, cumulative = false;
   DateTime? availableUtc;
   bool get active => mounted && !paused && widget.current() && widget.symbol.code == book.symbol;
@@ -157,7 +158,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
 
   Future<void> connect() async {
     retire();
-    if (!active) return;
+    if (!active || manualOnly) return;
     final ticket = lease = Completer<void>();
     bool owns() => active && identical(ticket, lease);
     void lost([Object? error]) {
@@ -165,8 +166,10 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
       retire();
       if (!mounted) return;
       setState(() => failed = true);
-      if (!active || attempts >= 3 ||
-          (error is PreviewSpotFailure && error.requiresManualRetry)) return;
+      // Foreground transitions are not consent to retry a provider refusal.
+      manualOnly = attempts >= 3 ||
+          (error is PreviewSpotFailure && error.requiresManualRetry);
+      if (!active || manualOnly) return;
       retry = Timer(Duration(seconds: 2 << attempts++), () => unawaited(connect()));
     }
     try {
@@ -246,7 +249,8 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
           isSelected: cumulative, icon: const Icon(Icons.functions))]),
       body: SafeArea(child: frames.isEmpty ? Center(child: !active
           ? Text(t('انتهى سياق الشارت', 'Chart context expired'))
-          : failed ? TextButton.icon(onPressed: () {
+          : failed ? TextButton.icon(key: const Key('depth-retry'), onPressed: () {
+              manualOnly = false;
               attempts = 0;
               setState(() => failed = false);
               unawaited(connect());

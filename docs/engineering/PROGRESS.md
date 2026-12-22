@@ -157,3 +157,7 @@ Separated Flutter workspace tests from generated profile verification.
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 Android test reached ART. Linux depth gate passed. Guarded future package inspection.
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+Both 05B/C workflows on b0dc6bce passed. Dedicated gate superseded its setup failure on 97db091e.

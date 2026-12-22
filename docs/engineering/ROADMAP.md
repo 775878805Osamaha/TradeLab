@@ -89,3 +89,7 @@ Inspect depth execution after dependency setup.
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 Continue disconnected market lifecycle work. Review isolated app consent before any APK.
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+Test the manual boundary separately from automatic network retries.

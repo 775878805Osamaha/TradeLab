@@ -175,3 +175,7 @@ No timing result from setup failure.
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 120 frames retained across 125 IDs and duplicates. No benchmark.
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+Two synthetic pause cycles per refusal kind. No measured S20 timings.

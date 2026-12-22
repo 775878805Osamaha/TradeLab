@@ -177,3 +177,7 @@ Corrected spot-depth-contract dependency setup.
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 New outer member validation and inert tests. Fixed stale Android run status.
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+Persist manual retry state in DOM screen and add widget tests for each refusal kind.

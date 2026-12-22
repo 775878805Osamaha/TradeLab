@@ -174,3 +174,7 @@ No change to storage or signing gate.
 ## P06-26 validate outer archive paths and record ART and DOM evidence · 97db091e baseline
 
 NO-GO. EP38 installed data, plugin recovery, app-context Keystore, component linkage, notices and private reviewer/recipient remain open.
+
+## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
+
+NO-GO. Passing archive policy fixtures do not establish signature, app-context migration or recipient.

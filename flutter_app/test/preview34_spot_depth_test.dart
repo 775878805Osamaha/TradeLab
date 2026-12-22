@@ -172,6 +172,35 @@ void main() {
     });
   }
 
+  for (final kind in [PreviewSpotFailureKind.access, PreviewSpotFailureKind.rateLimit]) {
+    testWidgets('foreground cannot retry a depth refusal: $kind', (tester) async {
+      var calls = 0;
+      final socket = _Socket();
+      await tester.pumpWidget(MaterialApp(home: Preview34SpotDepth(
+        symbol: btc, current: () => true, open: (plan, _) async {
+          if (++calls == 1) throw PreviewSpotFailure(kind);
+          return socket;
+        })));
+      await tester.pump();
+      for (var i = 0; i < 2; i++) {
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump(const Duration(seconds: 20));
+      }
+      expect(calls, 1);
+      await tester.tap(find.byKey(const Key('depth-retry')));
+      await tester.pump();
+      expect(calls, 2);
+      socket.stream.add(frame(snapshots.last));
+      await tester.idle();
+      await tester.pump();
+      expect(find.byKey(const Key('spot-depth-ladder')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(socket.stream.isClosed, isTrue);
+    });
+  }
+
   testWidgets('background clears DOM and resume requires newer depth', (tester) async {
     final sockets = <_Socket>[];
     await tester.pumpWidget(MaterialApp(home: Preview34SpotDepth(
