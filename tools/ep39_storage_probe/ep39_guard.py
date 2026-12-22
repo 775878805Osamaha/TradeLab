@@ -34,11 +34,31 @@ def caller(text):
 
 
 def backend(text):
+    # MethodRunner already runs on its HandlerThread. Do not acknowledge
+    # scheduled writes. A failed commit can still alter the in-process map,
+    # so require a process restart before reading that cache again.
+    if text.split("    private void ensureInitialized()")[0].count("editor.apply();") != 3:
+        raise ValueError("unexpected preference mutation paths")
+    text = text.replace("editor.apply();", "persist(editor);")
     # This profile only supports the existing default namespace and algorithms.
     start = text.index("    private void ensureInitialized()")
     end = text.index("    private String decodeRawValue")
     return text[:start] + """
+    private static volatile boolean uncertainDiskState;
+
+    private static synchronized void persist(SharedPreferences.Editor editor) {
+        if (uncertainDiskState) throw new IllegalStateException("storage_unavailable");
+        boolean durable = false;
+        try {
+            durable = editor.commit();
+            if (!durable) throw new IllegalStateException("storage_unavailable");
+        } finally {
+            if (!durable) uncertainDiskState = true;
+        }
+    }
+
     private void ensureInitialized() {
+        if (uncertainDiskState) throw new IllegalStateException("storage_unavailable");
         ensureOptions();
         if (getResetOnError() || getUseEncryptedSharedPreferences()
             || !"".equals(options.get("preferencesKeyPrefix"))

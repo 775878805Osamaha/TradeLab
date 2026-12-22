@@ -26,6 +26,24 @@ cp -R "$src/lib/." lib/
 flutter pub get
 curl -fsS --retry 3 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
 python "$GITHUB_WORKSPACE/tools/ep39_storage_probe/ep39_guard.py" "$RUNNER_TEMP/plugin.tar.gz" "$root/guarded-storage"
+# Test-only pause, after encryption and staging but before calling commit.
+python - <<'PY'
+from pathlib import Path
+p, = Path("guarded-storage/android/src/main/java").rglob("FlutterSecureStorage.java")
+v = p.read_text()
+marker = "        persist(editor);"
+assert v.count(marker) == 3
+hook = '''
+        if (key.endsWith("tradelab-preview34-ui-preferences-v1") &&
+            value.contains("false") &&
+            "com.tradelab.storageprobe.flutter".equals(applicationContext.getPackageName())) {
+            android.util.Log.i("flutter","TLFlutter BEFORE_COMMIT");
+            android.os.SystemClock.sleep(60000);
+            throw new IllegalStateException("test supervisor failed to stop");
+        }
+'''
+p.write_text(v.replace(marker, hook + marker, 1))
+PY
 cd android
 echo 'project(":flutter_secure_storage").projectDir = file("../guarded-storage/android")' >> settings.gradle.kts
 sed -i "s/com.tradelab.storageprobe.probe/$app/g" app/build.gradle.kts
@@ -78,7 +96,7 @@ wait_phase() {
   adb -e logcat --pid="$pid" -d -s AndroidRuntime:E flutter:E | tail -24
   exit 1
 }
-for phase in STAGED RECOVERED RESTARTED; do
+for phase in BEFORE_COMMIT RECOVERED RESTARTED; do
   adb -e shell am start -W -n "$app/.MainActivity"
   pid=$(adb -e shell pidof "$app" | tr -d '\r')
   [[ "$pid" =~ ^[0-9]+$ ]]
@@ -87,7 +105,7 @@ for phase in STAGED RECOVERED RESTARTED; do
   sleep 2
   adb -e shell input tap 540 960
   wait_phase "$phase"
-  sleep 2
+  if [[ "$phase" != BEFORE_COMMIT ]]; then sleep 2; fi
   adb -e shell am force-stop "$app"
   test -z "$(adb -e shell pidof "$app" || true)"
 done

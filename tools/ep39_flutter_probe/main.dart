@@ -44,6 +44,11 @@ class _Probe extends State<Probe> {
       require(raw != null && (old == null || raw == old));
       require(await channel.invokeMethod<String>('verify',raw) == 'verified');
       require(await store.read(key:key) == raw && (await preferences.load()).dark);
+      if (phase == null) {
+        step = 'interrupt';
+        await preferences.save(const Preview34Preferences());
+        throw StateError('test write unexpectedly returned');
+      }
       if (phase == 'draft') await store.write(key:'phase',value:'committed');
       status = phase == null ? 'STAGED' : phase == 'draft' ? 'RECOVERED' : 'RESTARTED';
     } catch (e) {
