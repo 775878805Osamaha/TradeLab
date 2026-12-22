@@ -33,6 +33,24 @@ String frame(Map data, {String symbol = 'btcusdt'}) =>
     jsonEncode({'stream': '$symbol@depth20', 'data': data});
 
 void main() {
+  test('heatmap clips old peaks and preserves exact prices, sides and gaps', () {
+    final price = BigInt.parse('9007199254740993000001');
+    final frames = List<DepthFrame>.generate(25, (i) => (
+      sequence: i, received: i,
+      bids: [(price: i == 1 ? price - BigInt.one : price,
+              size: BigInt.from(i == 0 ? 999 : i))],
+      asks: [(price: i == 1 ? price : price + BigInt.one, size: BigInt.from(50))],
+    ));
+    final window = DepthHeatmapWindow(frames);
+    frames.last.bids.clear();
+    expect(window.peak, BigInt.from(50));
+    expect(window.sizes(price, bid: true),
+        [null, for (var i = 2; i <= 24; i++) BigInt.from(i)]);
+    expect(window.sizes(price, bid: false),
+        [BigInt.from(50), ...List<BigInt?>.filled(23, null)]);
+    expect(window.sizes(price - BigInt.one, bid: true).first, BigInt.one);
+  });
+
   test('displayed imbalance uses symmetric depth, exact rounding and no padding', () {
     DepthLevel level(int n) => (price: BigInt.one, size: BigInt.from(n) * BigInt.from(10).pow(23));
     DepthFrame sample(int a, int b) => (sequence: 1, received: 0,

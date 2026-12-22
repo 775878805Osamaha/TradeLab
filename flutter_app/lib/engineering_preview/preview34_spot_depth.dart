@@ -10,6 +10,31 @@ import 'preview34_ui.dart';
 typedef DepthLevel = ({BigInt price, BigInt size});
 typedef DepthFrame = ({int sequence, int received, List<DepthLevel> bids, List<DepthLevel> asks});
 
+/// Index only frames already admitted by the freshness and replay clock.
+class DepthHeatmapWindow {
+  DepthHeatmapWindow(List<DepthFrame> history) {
+    for (final frame in history.skip(history.length > 24 ? history.length - 24 : 0)) {
+      _columns.add((bids: _index(frame.bids), asks: _index(frame.asks)));
+    }
+  }
+
+  final _columns = <({Map<BigInt, BigInt> bids, Map<BigInt, BigInt> asks})>[];
+  BigInt _peak = BigInt.zero;
+  BigInt get peak => _peak;
+
+  Map<BigInt, BigInt> _index(List<DepthLevel> levels) {
+    final map = <BigInt, BigInt>{};
+    for (final level in levels) {
+      map[level.price] = level.size;
+      if (level.size > _peak) _peak = level.size;
+    }
+    return map;
+  }
+
+  Iterable<BigInt?> sizes(BigInt price, {required bool bid}) =>
+      _columns.map((column) => (bid ? column.bids : column.asks)[price]);
+}
+
 /// Binance partial depth messages replace the whole visible ladder. IDs are
 /// not contiguous deltas. Never splice these samples into a diff-depth book.
 class ObservedSpotDepth {
@@ -300,7 +325,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
 
   Widget ladder(List<DepthFrame> history) {
     final frame = history.last;
-    final visible = history.skip(history.length > 24 ? history.length - 24 : 0).toList();
+    final window = DepthHeatmapWindow(history);
     final decimal = ObservedSpotDepth.decimal;
     BigInt total(List<DepthLevel> side) => side.fold(BigInt.zero, (sum, level) => sum + level.size);
     final buy = total(frame.bids), sell = total(frame.asks);
@@ -309,8 +334,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
     final rows = [...frame.asks.reversed, ...frame.bids];
     final totals = cumulative ? [...ObservedSpotDepth.cumulative(frame.asks).reversed,
         ...ObservedSpotDepth.cumulative(frame.bids)] : null;
-    final peak = visible.expand((f) => [...f.bids, ...f.asks]).map((l) => l.size)
-        .reduce((a, b) => a > b ? a : b);
+    final peak = window.peak;
     const bid = Color(0xff00856b), ask = Color(0xffcc4052);
     Widget number(String value, Color color) => Expanded(child: Align(
       alignment: Alignment.centerRight,
@@ -363,12 +387,9 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
                 ? Border(top: BorderSide(color: Theme.of(context).dividerColor, width: 2)) : null),
             child: Directionality(textDirection: TextDirection.ltr, child: Row(children: [
               Expanded(child: Row(children: [
-                for (final sample in visible)
-                  Expanded(child: Builder(builder: (_) {
-                    final match = (isBid ? sample.bids : sample.asks).where((l) => l.price == row.price).firstOrNull;
-                    return Container(height: 26, margin: const EdgeInsets.only(right: 1),
-                      color: match == null ? null : color.withValues(alpha: .12 + .88 * (match.size / peak)));
-                  })),
+                for (final size in window.sizes(row.price, bid: isBid))
+                  Expanded(child: Container(height: 26, margin: const EdgeInsets.only(right: 1),
+                    color: size == null ? null : color.withValues(alpha: .12 + .88 * (size / peak)))),
               ])),
               number(decimal(row.price), color),
               number(decimal(totals == null ? row.size : totals[i]), Theme.of(context).colorScheme.onSurface),
