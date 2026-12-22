@@ -362,3 +362,7 @@ NO-GO · Outstanding consumer coverage and attribution reconciliation. Real reci
 ## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
 
 NO-GO · Await guarded source and recovery CI. Other consumer scenarios, native attribution scope and private recipient remain open.
+
+## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
+
+NO-GO · Wait for corrected capture job and exact product graph. Signing and consumer holds retained.

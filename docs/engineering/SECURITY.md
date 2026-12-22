@@ -361,3 +361,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

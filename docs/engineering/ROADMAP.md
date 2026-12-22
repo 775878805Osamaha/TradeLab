@@ -277,3 +277,7 @@ Verify synthetic Scout/worker cases and final guarded graph, then reconcile rele
 ## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
 
 Verify the eight product pins, 157 archive entries and render results. Update final gate without packaging.
+
+## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
+
+Verify all 14 output hashes and consolidate GO/NO-GO on the product SHA.

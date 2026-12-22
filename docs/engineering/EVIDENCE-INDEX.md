@@ -410,3 +410,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
 
 [51066777256](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777256) · [51066777365](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777365) · [51065907988](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988) bd66796a recovery passed 36+12+6+3+3+7 cases. Two rendering cases skipped and excluded. Enabling their actual font and render inputs and requiring 14 nonempty captures.
+
+## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
+
+[51067285364](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285364) · [51067285381](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381) · [51067285293](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293) dec202fa all nine native tests ran, but job 157678532343 failed in the subsequent path check. Rehearsal verified 157 notices, six coverage tests and seven transport tests.

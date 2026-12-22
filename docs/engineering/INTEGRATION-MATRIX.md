@@ -418,3 +418,7 @@ Market Scout uses the shared queue and a validated exact-byte witness. Reload on
 ## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
 
 A 157-member notice bundle now includes the missing MIT copyright and permission header from CPython hash sources. Updated source pin, product SBOM, attribution register and generated archive.
+
+## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
+
+Corrected the omitted native- prefix in the CI check. Added explicit stale and migration columns to all 22 rows and documented the isolated precommit stop.

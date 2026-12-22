@@ -365,3 +365,7 @@ Fence stale Market Scout receipts, expose reload and exercise signed native repo
 ## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
 
 Include the missing CPython HACL attribution and require both signed Quant render journeys
+
+## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
+
+Match native Quant capture paths and verify PNG headers, dimensions and hashes

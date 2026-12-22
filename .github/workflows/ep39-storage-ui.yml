@@ -75,6 +75,17 @@ jobs:
           flutter test --no-pub --reporter expanded --dart-define=TRADELAB_NATIVE_QUANT_FIXTURE="$RUNNER_TEMP/quant-native-signed-wire.json" test/preview34_quant_native_report_store_test.dart
           for lang in ar en; do
             for view in desk run reopen drawdown unsaved-capacity history reload-retained; do
-              test -s "$QUANT_NATIVE_RENDER/$view-$lang.png"
+              test -s "$QUANT_NATIVE_RENDER/native-$view-$lang.png"
             done
           done
+          python - <<'PY'
+          import hashlib, os, pathlib, struct
+          images = sorted(pathlib.Path(os.environ["QUANT_NATIVE_RENDER"]).glob("*.png"))
+          if len(images) != 14:
+              raise ValueError("expected fourteen Quant captures")
+          for image in images:
+              raw = image.read_bytes()
+              if not raw.startswith(b"\x89PNG\r\n\x1a\n") or min(struct.unpack(">II", raw[16:24])) < 1:
+                  raise ValueError(image.name)
+              print("Quant capture", image.name, hashlib.sha256(raw).hexdigest())
+          PY

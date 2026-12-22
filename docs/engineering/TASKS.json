@@ -1187,15 +1187,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907960",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777256",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777365",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285364",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "bd66796acea5a62c94f03983ac8fcf49f22176c3",
-      "summary": "A 157-member notice bundle now includes the missing MIT copyright and permission header from CPython hash sources. Updated source pin, product SBOM, attribution register and generated archive.",
-      "tests": "bd66796a recovery passed 36+12+6+3+3+7 cases. Two rendering cases skipped and excluded. Enabling their actual font and render inputs and requiring 14 nonempty captures.",
-      "next": "Verify the eight product pins, 157 archive entries and render results. Update final gate without packaging."
+      "base": "dec202fa5718e830f0dc56994003f5c305ae1889",
+      "summary": "Corrected the omitted native- prefix in the CI check. Added explicit stale and migration columns to all 22 rows and documented the isolated precommit stop.",
+      "tests": "dec202fa all nine native tests ran, but job 157678532343 failed in the subsequent path check. Rehearsal verified 157 notices, six coverage tests and seven transport tests.",
+      "next": "Verify all 14 output hashes and consolidate GO/NO-GO on the product SHA."
     }
   },
   {

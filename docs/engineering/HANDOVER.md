@@ -2,13 +2,13 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · A 157-member notice bundle now includes the missing MIT copyright and permission header from CPython hash sources. Updated source pin, product SBOM, attribution register and generated archive. bd66796a recovery passed 36+12+6+3+3+7 cases. Two rendering cases skipped and excluded. Enabling their actual font and render inputs and requiring 14 nonempty captures. Next · Verify the eight product pins, 157 archive entries and render results. Update final gate without packaging.
+**P06-27** · Corrected the omitted native- prefix in the CI check. Added explicit stale and migration columns to all 22 rows and documented the isolated precommit stop. dec202fa all nine native tests ran, but job 157678532343 failed in the subsequent path check. Rehearsal verified 157 notices, six coverage tests and seven transport tests. Next · Verify all 14 output hashes and consolidate GO/NO-GO on the product SHA.
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
 Prior product b15edf79. Flutter probe cc6aedda passed in three emulator processes. See evidence/P06-27-CONSUMERS.md and evidence/product-592001/README.md.
 
-[51066777256](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777256) · [51066777365](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777365) · [51065907988](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988)
+[51067285364](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285364) · [51067285381](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381) · [51067285293](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

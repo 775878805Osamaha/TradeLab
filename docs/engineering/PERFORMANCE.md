@@ -363,3 +363,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
