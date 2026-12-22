@@ -229,3 +229,7 @@ Depth 11/11 including ar/en, expiry, Replay cancellation, pause and inactive mou
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 Access and rate-limit refusal now require explicit retry within the mounted depth route. Exhausted retries stay paused.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+Order Flow prefix reused only after witness validation on same projection. DOM manual retry test imports corrected.

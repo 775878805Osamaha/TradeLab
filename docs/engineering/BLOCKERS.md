@@ -120,3 +120,7 @@ Shell lacks AndroidKeyStore. Independent disposable app approval needed. No prod
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 No device reconnect or cross-route provider pause qualification.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+Android app-context probe pending separate consent. No live transport or phone result.

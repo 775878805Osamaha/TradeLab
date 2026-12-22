@@ -133,3 +133,7 @@ Distinguish Android runtime from app-context key protection and JVM dispatch dou
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 Resume must not override provider refusal or exhausted attempts.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+Avoid using a later prefix on rewind. Evaluate gap before prefix reuse.

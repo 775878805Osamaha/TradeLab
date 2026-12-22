@@ -292,6 +292,36 @@ void main() {
     }
   });
 
+  test('cursor walk preserves exact totals through gaps, rewinds and hidden witnesses', () {
+    final raw = [
+      _trade(0, 0, 10001, '999', true),
+      for (var i = 1; i <= 80; i++)
+        _trade(i, (i + (i - 1) ~/ 20) * 1000, 10001, '$i', i.isEven),
+      _trade(81, 84000, 10001, '999', false),
+    ];
+    final view = BinanceTradeFootprint.fromSnapshot(_admit(raw),
+        intervalMs: 1000, ticksPerLevel: 20);
+    final walk = List.generate(80, (i) => i);
+    for (final i in [...walk, ...walk.reversed, 0, 17, 22, 39, 40, 79, 79]) {
+      final address = view.tape.addressAt(i, revealedSourceCount: raw.length)!;
+      final start = i ~/ 20 * 20;
+      var buys = 0, sells = 0;
+      for (var j = start + 1; j <= i + 1; j++) {
+        if (j.isEven) {
+          sells += j;
+        } else {
+          buys += j;
+        }
+      }
+      final result = view.cumulativeDelta(address, revealedSourceCount: i + 3)!;
+      expect((result.firstTradeOrdinal, result.lastTradeOrdinal, result.intervals,
+          result.resetAfterGap), (start + 1, i + 1, i - start + 1, start > 0));
+      expect((qty(result.buy), qty(result.sell), qty(result.delta)),
+          ('$buys', '$sells', '${buys - sells}'));
+      expect(view.cumulativeDelta(address, revealedSourceCount: i + 2), isNull);
+    }
+  });
+
   test('an omitted time bucket starts a new cumulative delta run', () {
     final snapshot = _admit([
       _trade(0, 999, 10001, '999', false),

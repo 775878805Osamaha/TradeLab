@@ -1,3 +1,5 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart'
+    show PreviewSpotFailure, PreviewSpotFailureKind;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

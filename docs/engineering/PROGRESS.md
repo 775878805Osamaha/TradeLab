@@ -161,3 +161,7 @@ Android test reached ART. Linux depth gate passed. Guarded future package inspec
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 Both 05B/C workflows on b0dc6bce passed. Dedicated gate superseded its setup failure on 97db091e.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+Fixed missing direct Dart import and introduced a one-entry cumulative delta cache.

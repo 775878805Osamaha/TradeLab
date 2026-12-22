@@ -178,3 +178,7 @@ NO-GO. EP38 installed data, plugin recovery, app-context Keystore, component lin
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 NO-GO. Passing archive policy fixtures do not establish signature, app-context migration or recipient.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+Inert delivery passed on a070fbf5. EP39 stays blocked on storage and distribution.

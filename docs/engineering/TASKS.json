@@ -62,10 +62,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250/artifacts/17438005491",
       "evidence/db553177-results.txt",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
-    "remaining": "Price source and parameter edits across restored layouts, process restart and device verification"
+    "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
+    "checkpoint": {
+      "base": "d2b54000c7bb7dc581cb0e479fac2cd9f41b9a29",
+      "summary": "Order Flow prefix reused only after witness validation on same projection. DOM manual retry test imports corrected.",
+      "next": "Check footprint-cursor and spot-depth-contract. Preserve EP38. No APK."
+    }
   },
   {
     "id": "P06-02",
@@ -1093,14 +1101,15 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011159",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042010981",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
     "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
     "checkpoint": {
-      "base": "a070fbf5303db9c87b27f958eeaf0df0f3a3691a",
-      "summary": "Access and rate-limit refusal now require explicit retry within the mounted depth route. Exhausted retries stay paused.",
-      "next": "Verify explicit DOM retries and 05B/C. Continue independent product work. Separate approval required for isolated app probe and for EP39."
+      "base": "d2b54000c7bb7dc581cb0e479fac2cd9f41b9a29",
+      "summary": "Order Flow prefix reused only after witness validation on same projection. DOM manual retry test imports corrected.",
+      "next": "Check footprint-cursor and spot-depth-contract. Preserve EP38. No APK."
     }
   }
 ]

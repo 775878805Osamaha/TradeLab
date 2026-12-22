@@ -93,3 +93,7 @@ Continue disconnected market lifecycle work. Review isolated app consent before 
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 Test the manual boundary separately from automatic network retries.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+Inspect both targeted gates and product jobs before qualifying.

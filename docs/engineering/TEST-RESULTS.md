@@ -480,3 +480,7 @@ dc7848cd 05B/05C Flutter main selections 43 and 65 passed respectively with one 
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 a070fbf5 inert rehearsal 5 tests and 40 conditional credits passed. b0dc6bce 05B/C six job conclusions success. New depth tests pending.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+51042660167 failed at compile on missing PreviewSpotFailureKind and PreviewSpotFailure imports. Corrected. 167 synthetic cursor selections across 80 intervals added, pending execution.

@@ -179,3 +179,7 @@ No timing result from setup failure.
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 Two synthetic pause cycles per refusal kind. No measured S20 timings.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+Same-index reads reuse totals. Adjacent forward movement adds one interval after a continuity check. Backward seeks recompute. One prefix retained. No wall-clock claim.

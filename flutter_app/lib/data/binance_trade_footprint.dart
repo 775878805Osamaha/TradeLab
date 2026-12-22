@@ -197,6 +197,10 @@ final class BinanceTradeFootprint {
         : null;
   }
 
+  // One prefix per immutable projection. Always resolve the requested
+  // witness first. A backwards seek never reads a later prefix.
+  ({int index, FootprintCumulativeDelta value})? _prefix;
+
   /// Sum this and preceding contiguous witnessed intervals in this tape.
   /// An omitted time interval resets the run; do not imply a session total.
   /// No source following the exact selected right witness can contribute.
@@ -205,8 +209,13 @@ final class BinanceTradeFootprint {
     final resolved =
         tape.resolve(address, revealedSourceCount: revealedSourceCount);
     if (resolved == null) return null;
+    final cached = _prefix;
+    if (cached != null && cached.index == resolved.eventIndex) {
+      return cached.value;
+    }
     final last = resolved.display;
     var first = last;
+    var startOrdinal = last.firstTradeOrdinal;
     var count = 1;
     var resetAfterGap = false;
     var buy = last.buy, sell = last.sell;
@@ -217,21 +226,33 @@ final class BinanceTradeFootprint {
         resetAfterGap = true;
         break;
       }
+      if (cached != null && cached.index == i) {
+        final prefix = cached.value;
+        startOrdinal = prefix.firstTradeOrdinal;
+        buy += prefix.buy;
+        sell += prefix.sell;
+        count += prefix.intervals;
+        resetAfterGap = prefix.resetAfterGap;
+        break;
+      }
       first = previous;
+      startOrdinal = first.firstTradeOrdinal;
       buy += first.buy;
       sell += first.sell;
       count++;
     }
-    return (
+    final result = (
       resetAfterGap: resetAfterGap,
       intervals: count,
-      firstTradeOrdinal: first.firstTradeOrdinal,
+      firstTradeOrdinal: startOrdinal,
       lastTradeOrdinal: last.lastTradeOrdinal,
       boundaryWitnessOrdinal: last.boundaryWitnessOrdinal,
       buy: buy,
       sell: sell,
       delta: buy - sell,
     );
+    _prefix = (index: resolved.eventIndex, value: result);
+    return result;
   }
 
   /// Sum actual trade bands between two fully revealed interval addresses.

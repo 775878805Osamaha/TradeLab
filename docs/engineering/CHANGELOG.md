@@ -181,3 +181,7 @@ New outer member validation and inert tests. Fixed stale Android run status.
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 Persist manual retry state in DOM screen and add widget tests for each refusal kind.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+Add branch Footprint fixture workflow and direct failure type imports.

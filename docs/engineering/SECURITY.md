@@ -177,3 +177,7 @@ ART Tink round trip with shaded 4.33.6 passed. No Keystore result. Reject ambigu
 ## P06-29 preserve manual depth retry across foreground transitions · a070fbf5 baseline
 
 No real package. Inert rehearsal a070fbf5 passed. Keystore and signing still open.
+
+## P06-01 reuse witnessed Footprint prefixes and fix P06-29 test imports · d2b54000 baseline
+
+No key, dependency or deployment changes.
