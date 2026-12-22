@@ -1,0 +1,25 @@
+name: Phase 06 isolated depth lifecycle
+on:
+  push:
+    branches: [omx-engineering/p06-29-depth-close-dd5d9b0b]
+    paths:
+      - 'flutter_app/lib/engineering_preview/preview34_spot_depth.dart'
+      - 'flutter_app/test/preview34_spot_depth_test.dart'
+      - '.github/workflows/p06-depth-lifecycle.yml'
+permissions:
+  contents: read
+jobs:
+  depth:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p test_ep39_observe_binance.py -v
+      - run: bash flutter_app/tool/engineering_preview/ep39_sdk.sh
+      - working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter test --no-pub --reporter expanded test/preview34_spot_depth_test.dart

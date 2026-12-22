@@ -111,7 +111,7 @@ class Preview34SpotDepth extends StatefulWidget {
 }
 
 class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObserver {
-  late final book = ObservedSpotDepth(widget.symbol.code);
+  late ObservedSpotDepth book = ObservedSpotDepth(widget.symbol.code);
   final clock = Stopwatch()..start();
   Completer<void>? lease;
   PreviewTickerSocket? socket;
@@ -122,7 +122,7 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
   bool manualOnly = false;
   bool paused = false, failed = false, cumulative = false;
   DateTime? availableUtc;
-  bool get active => mounted && !paused && widget.current() && widget.symbol.code == book.symbol;
+  bool get active => mounted && !paused && widget.symbol.admittedPublicSpotFeed && widget.current() && widget.symbol.code == book.symbol;
   String t(String ar, String en) => previewLabel(context, ar, en);
 
   @override
@@ -132,6 +132,20 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
     final initial = WidgetsBinding.instance.lifecycleState;
     paused = initial != null && initial != AppLifecycleState.resumed;
     if (!paused) unawaited(connect());
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34SpotDepth oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changed = oldWidget.symbol.code != widget.symbol.code;
+    final admitted = widget.symbol.admittedPublicSpotFeed;
+    if (changed || oldWidget.symbol.admittedPublicSpotFeed != admitted) {
+      retire();
+      if (changed) book = ObservedSpotDepth(widget.symbol.code);
+      // A symbol change cannot clear a provider refusal or revive an old lease.
+      failed = manualOnly || !admitted;
+      if (admitted && active && !manualOnly) unawaited(connect());
+    }
   }
 
   void retire() {

@@ -33,6 +33,42 @@ String frame(Map data, {String symbol = 'btcusdt'}) =>
     jsonEncode({'stream': '$symbol@depth20', 'data': data});
 
 void main() {
+  testWidgets('symbol replacement revokes the pending book and clears the heatmap', (tester) async {
+    const eth = TradeSymbol('ETHUSDT', 'ETHUSDT', InstrumentKind.crypto,
+        TradeSource.binance, spotCatalogAdmitted: true);
+    final pending = Completer<PreviewTickerSocket>();
+    final stale = _Socket(), fresh = _Socket(), back = _Socket();
+    final queries = <String>[];
+    Widget screen(TradeSymbol symbol) => MaterialApp(home: Preview34SpotDepth(
+        symbol: symbol, current: () => true, open: (plan, lease) async {
+      queries.add(plan.destination.query);
+      if (queries.length == 1) return pending.future;
+      return queries.length == 2 ? fresh : back;
+    }));
+    await tester.pumpWidget(screen(btc));
+    await tester.pumpWidget(screen(eth));
+    pending.complete(stale);
+    await tester.pump();
+    expect(stale.stream.isClosed, isTrue);
+    expect(fresh.stream.hasListener, isTrue);
+    fresh.stream.add(frame(snapshots.last, symbol: 'ethusdt'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('#105799988801'), findsOneWidget);
+    await tester.pumpWidget(screen(btc));
+    expect(fresh.stream.isClosed, isTrue);
+    expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
+    await tester.pump();
+    back.stream.add(frame(snapshots.first));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('#105799984164'), findsOneWidget);
+    expect(queries, ['streams=btcusdt@depth20', 'streams=ethusdt@depth20', 'streams=btcusdt@depth20']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(back.stream.isClosed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   test('rolling heatmap retains 120 snapshots and respects the cursor', () {
     final book = ObservedSpotDepth('BTCUSDT');
     for (var i = 1; i <= 125; i++) {
