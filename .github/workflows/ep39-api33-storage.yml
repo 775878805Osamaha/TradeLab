@@ -1,6 +1,7 @@
 name: Isolated Android 13 application Keystore qualification
 on:
   push:
+    paths-ignore: ['tools/ep39_flutter_probe/**', '.github/workflows/ep39-api33-storage.yml']
     branches: [audit/ep39-api33-storage-4554752a]
 permissions:
   contents: read

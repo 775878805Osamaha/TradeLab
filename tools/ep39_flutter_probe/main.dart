@@ -38,6 +38,7 @@ class _Probe extends State<Probe> {
       } else {
         require(old != null && profile.dark && profile.language == 'en');
         require(phase == 'draft' || phase == 'committed');
+        require(await store.read(key:'synthetic-interruption') == null);
       }
       step = 'reopen';
       final raw = await store.read(key:key);
@@ -46,7 +47,7 @@ class _Probe extends State<Probe> {
       require(await store.read(key:key) == raw && (await preferences.load()).dark);
       if (phase == null) {
         step = 'interrupt';
-        await preferences.save(const Preview34Preferences());
+        await store.write(key:'synthetic-interruption',value:'x' * 1048576);
         throw StateError('test write unexpectedly returned');
       }
       if (phase == 'draft') await store.write(key:'phase',value:'committed');

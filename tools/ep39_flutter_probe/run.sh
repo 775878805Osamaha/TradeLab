@@ -26,7 +26,8 @@ cp -R "$src/lib/." lib/
 flutter pub get
 curl -fsS --retry 3 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
 python "$GITHUB_WORKSPACE/tools/ep39_storage_probe/ep39_guard.py" "$RUNNER_TEMP/plugin.tar.gz" "$root/guarded-storage"
-# Test-only pause, after encryption and staging but before calling commit.
+# Disposable emulator only. Trigger on a real modification of a partial XML
+# while Android still holds its backup. Never stage this hook in the product.
 python - <<'PY'
 from pathlib import Path
 p, = Path("guarded-storage/android/src/main/java").rglob("FlutterSecureStorage.java")
@@ -34,12 +35,25 @@ v = p.read_text()
 marker = "        persist(editor);"
 assert v.count(marker) == 3
 hook = '''
-        if (key.endsWith("tradelab-preview34-ui-preferences-v1") &&
-            value.contains("false") &&
+        if (key.endsWith("synthetic-interruption") &&
             "com.tradelab.storageprobe.flutter".equals(applicationContext.getPackageName())) {
-            android.util.Log.i("flutter","TLFlutter BEFORE_COMMIT");
-            android.os.SystemClock.sleep(60000);
-            throw new IllegalStateException("test supervisor failed to stop");
+            java.io.File dir = new java.io.File(applicationContext.getApplicationInfo().dataDir, "shared_prefs");
+            java.io.File active = new java.io.File(dir, "FlutterSecureStorage.xml");
+            java.io.File backup = new java.io.File(dir, "FlutterSecureStorage.xml.bak");
+            android.os.FileObserver observer = new android.os.FileObserver(dir, android.os.FileObserver.MODIFY) {
+                public void onEvent(int event, String path) {
+                    if (!active.getName().equals(path)) return;
+                    long count = active.length();
+                    if (backup.length() > 0 && count > 0 && count < 1048576) {
+                        android.util.Log.i("flutter","TLFlutter MID_WRITE bytes=" + count);
+                        android.os.Process.killProcess(android.os.Process.myPid());
+                    }
+                }
+            };
+            observer.startWatching();
+            persist(editor);
+            observer.stopWatching();
+            throw new IllegalStateException("missed partial write");
         }
 '''
 p.write_text(v.replace(marker, hook + marker, 1))
@@ -96,7 +110,7 @@ wait_phase() {
   adb -e logcat --pid="$pid" -d -s AndroidRuntime:E flutter:E | tail -24
   exit 1
 }
-for phase in BEFORE_COMMIT RECOVERED RESTARTED; do
+for phase in MID_WRITE RECOVERED RESTARTED; do
   adb -e shell am start -W -n "$app/.MainActivity"
   pid=$(adb -e shell pidof "$app" | tr -d '\r')
   [[ "$pid" =~ ^[0-9]+$ ]]
@@ -105,7 +119,17 @@ for phase in BEFORE_COMMIT RECOVERED RESTARTED; do
   sleep 2
   adb -e shell input tap 540 960
   wait_phase "$phase"
-  if [[ "$phase" != BEFORE_COMMIT ]]; then sleep 2; fi
+  if [[ "$phase" == MID_WRITE ]]; then
+    sleep 1
+    test -z "$(adb -e shell pidof "$app" || true)"
+    for suffix in .xml .xml.bak; do
+      bytes=$(adb -e shell run-as "$app" stat -c %s "shared_prefs/FlutterSecureStorage$suffix" | tr -d '\r')
+      echo "Interrupted $suffix $bytes"
+      [[ "$bytes" =~ ^[0-9]+$ && "$bytes" -gt 0 && "$bytes" -lt 1048576 ]]
+    done
+  else
+    sleep 2
+  fi
   adb -e shell am force-stop "$app"
   test -z "$(adb -e shell pidof "$app" || true)"
 done
