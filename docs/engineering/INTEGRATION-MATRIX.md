@@ -213,3 +213,7 @@ P06-08 same test now passes for symbol, interval, remount and Replay. P06-28 fix
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 DOM cancels a pending opener when chart authority expires and bounds a stalled opener to 12 seconds. Test late completion, replacement socket, pause and resume with old then new IDs. No live-feed or device claim. Storage fixture isolated. No runtime dependency change.
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+DOM waits when mounted inactive. New cursor, eviction, duplicate and foreground cases pending CI.

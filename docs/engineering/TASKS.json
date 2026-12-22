@@ -966,10 +966,20 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651",
       "docs/engineering/evidence/ep39-distribution-inputs.json",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890",
-      "docs/engineering/evidence/P06-27-ANDROID.md"
+      "docs/engineering/evidence/P06-27-ANDROID.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724227",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724274",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery."
+    "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
+    "checkpoint": {
+      "base": "dc7848cdcde04863bddd30935118f052f0a39b4f",
+      "summary": "No changes to production storage. Isolated 03a2b6fb sets platform-tools PATH in the validation step and checks device state.",
+      "next": "Inspect ART log, then spot-depth-contract. Keep Tink on hold and EP38 intact. No APK."
+    }
   },
   {
     "id": "P06-28",
@@ -1065,9 +1075,19 @@
       "docs/engineering/evidence/5a65984f-depth-ar.png",
       "docs/engineering/evidence/5a65984f-depth-en.png",
       "docs/engineering/evidence/c4e28fe3-public-depth.json",
-      "docs/engineering/evidence/P06-27-ANDROID.md"
+      "docs/engineering/evidence/P06-27-ANDROID.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724227",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724274",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
-    "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills."
+    "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
+    "checkpoint": {
+      "base": "dc7848cdcde04863bddd30935118f052f0a39b4f",
+      "summary": "DOM waits when mounted inactive. New cursor, eviction, duplicate and foreground cases pending CI.",
+      "next": "Inspect ART log, then spot-depth-contract. Keep Tink on hold and EP38 intact. No APK."
+    }
   }
 ]

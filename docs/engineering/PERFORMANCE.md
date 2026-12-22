@@ -163,3 +163,7 @@ No new device benchmark. JDK and Flutter CI durations are excluded from phone me
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 12 s is a defensive limit for a stalled opener, 250 ms is the chart validity check interval. Neither is a latency measurement. No new device measurements.
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+125 synthetic IDs for 120-frame eviction. No mobile performance claim.

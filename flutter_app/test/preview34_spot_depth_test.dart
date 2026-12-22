@@ -31,6 +31,41 @@ String frame(Map data, {String symbol = 'btcusdt'}) =>
     jsonEncode({'stream': '$symbol@depth20', 'data': data});
 
 void main() {
+  test('rolling heatmap retains 120 snapshots and respects the cursor', () {
+    final book = ObservedSpotDepth('BTCUSDT');
+    for (var i = 1; i <= 125; i++) {
+      final event = frame({...snapshots.first, 'lastUpdateId': i});
+      expect(book.accept(event, i), isTrue);
+      expect(book.accept(event, i), isFalse);
+    }
+    expect(book.through(5), isEmpty);
+    expect(book.through(6).single.sequence, 6);
+    expect(book.through(125).map((f) => f.sequence), List.generate(120, (i) => i + 6));
+    expect(book.through(4124), hasLength(120));
+    expect(book.through(4125), isEmpty);
+  });
+
+  testWidgets('mount while inactive waits for foreground before opening depth', (tester) async {
+    final sockets = <_Socket>[];
+    final binding = tester.binding;
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    try {
+      await tester.pumpWidget(MaterialApp(home: Preview34SpotDepth(
+        symbol: btc, current: () => true, open: (plan, _) async {
+          sockets.add(_Socket());
+          return sockets.last;
+        })));
+      await tester.pump(const Duration(seconds: 15));
+      expect(sockets, isEmpty);
+    } finally {
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    await tester.pump();
+    expect(sockets.single.stream.hasListener, isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(sockets.single.stream.isClosed, isTrue);
+  });
+
   test('two public snapshots, synthetic arrival clock, no inferred updates', () {
     final depth = ObservedSpotDepth('BTCUSDT');
     expect(depth.accept(frame(snapshots.first), 100), isTrue);

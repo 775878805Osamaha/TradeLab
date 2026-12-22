@@ -203,3 +203,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 [Android scope and run links](evidence/P06-27-ANDROID.md) · [OSV](evidence/ep39-android-osv.json) · [conditional credits](evidence/check_ep39_conditions.py)
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+[51009724227](https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724227) · [51009724274](https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724274) · [51009724302](https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302) · [51010319922](https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922) · [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869)

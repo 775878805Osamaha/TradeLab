@@ -162,3 +162,7 @@ NO-GO. Keep Tink 1.9.0 on distribution hold. Do not promote 1.24.0 or change use
 **Physical Samsung** · Verify Keystore, update over 582001 without clearing, SQLite v3 to v4, credentials, sessions and chart state, signed imports, native services and device metrics. See [plan](evidence/EP39-SAMSUNG.md).
 
 **Independent** · Live feed endurance, chart features, isolated AHV10 and broker activation remain separate.
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+NO-GO. Inert tests and source credits do not clear storage, linkage, recipient or reviewer.

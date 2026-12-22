@@ -77,3 +77,7 @@ Next P06-27 run Android-specific preservation checks, establish the release stor
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 Finish disposable Android storage qualification, guarded plugin integration and source review. Continue mobile depth recovery independently.
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+Confirm ART independently of provider availability. Check dedicated depth job.

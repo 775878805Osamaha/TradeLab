@@ -161,3 +161,7 @@ Generated Android profile and seven inert delivery rejection cases passed on Lin
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 NO-GO. Keep Tink 1.9.0 on distribution hold. Do not promote 1.24.0 or change user aliases. [OSV snapshot](evidence/ep39-android-osv.json) covers 125 distinct coordinates. Only reference rows 3.19.6 and 3.21.9 matched GHSA-735f-pc8j-v9w8. Shaded code needs separate analysis. [Android scope and run links](evidence/P06-27-ANDROID.md)
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+No changes to production storage. Isolated 03a2b6fb sets platform-tools PATH in the validation step and checks device state.

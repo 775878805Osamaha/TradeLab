@@ -165,3 +165,7 @@ Saved release evidence, scoped failures and retries. No activation, signing or d
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 Bound pending DOM connections and tighten receipt schema, source and recipient tests. Recheck conditional credits in inert CI. Separate Android fixture development from product code.
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+Added a dedicated Linux Flutter workflow and inactive mount guard.

@@ -104,3 +104,7 @@ HTTP 429 resolved on retry. No configured Android 13 ARM64 target was available.
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 NO-GO. Keep Tink 1.9.0 on distribution hold. Do not promote 1.24.0 or change user aliases. Android app-context execution needs separate permission. Protected recipient and reviewer checks remain.
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+DEX shell unverified until run 51041799869 inspected. No app-context or Samsung result.

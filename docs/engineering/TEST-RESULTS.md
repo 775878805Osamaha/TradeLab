@@ -464,3 +464,7 @@ d0037628 · eight successful workflow conclusions, 21 successful job conclusions
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions. [Android scope and run links](evidence/P06-27-ANDROID.md)
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+dc7848cd 05B/05C Flutter main selections 43 and 65 passed respectively with one skip each. Inert delivery 4 tests and 40 conditional credits. No spot depth selection. fd2c54ce compiled, JVM dispatch 30 pairs, then adb missing (127).

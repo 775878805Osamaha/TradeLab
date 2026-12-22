@@ -128,7 +128,9 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    unawaited(connect());
+    final initial = WidgetsBinding.instance.lifecycleState;
+    paused = initial != null && initial != AppLifecycleState.resumed;
+    if (!paused) unawaited(connect());
   }
 
   void retire() {

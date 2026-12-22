@@ -145,3 +145,7 @@ The scoped style regression now passes unchanged. Verification on the Gradle-res
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions.
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+Recovered three green workflows, detected missing depth coverage, isolated adb fix and added targeted gate.

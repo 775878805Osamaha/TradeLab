@@ -117,3 +117,7 @@ Record d0037628 as source-qualified only. Keep Tink 1.24.0 and the guarded plugi
 ## P06-27 / 26 / 29 · disposable Android storage and stale connection guard
 
 Require a new process before accepting fixture recovery. Keep original data, refuse key recreation, require independent manifest trust and reject extra delivery fields.
+
+## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
+
+Require explicit depth test selection on chart and feed changes.
