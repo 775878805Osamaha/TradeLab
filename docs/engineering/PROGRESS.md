@@ -289,3 +289,7 @@ Intent and timeline independently retry failed reads. Compare stored bytes befor
 ## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
 
 Validate existing and proposed bookmarks, keep corrupt records unchanged, and serialize completion against current requests. Include the intent screen suite explicitly in recovery CI.
+
+## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
+
+Product 7719c5e5. [22 consumer rows](evidence/P06-27-CONSUMERS.md) distinguish store reopen, simulated errors and missing Android interruptions. [Source inputs](evidence/EP39-DISTRIBUTION.md) updated.

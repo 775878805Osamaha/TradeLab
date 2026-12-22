@@ -221,3 +221,7 @@ Check targeted UI, report and host outcomes. Track all 22 consumers separately.
 ## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
 
 Inspect history, intent UI and distribution job logs.
+
+## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
+
+Check expanded attribution and product regressions. Prioritize missing Flutter caller trials.

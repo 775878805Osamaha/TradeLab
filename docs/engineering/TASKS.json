@@ -1133,15 +1133,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416646",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416552",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "0dfcbbf29104267c90116a767a19da41494632a8",
-      "summary": "Check full ARM64 payload and CPython notices. Require unchanged binary records except three pinned replacements. Keep Tink 1.9.0 outside product for legacy compatibility tests.",
-      "tests": "abb300a1 all three workflows passed. 0dfcbbf2 passed 28 recovery, display and Quant cases and four study cases. New ARM64 static audit pending.",
-      "next": "Check profile, native audit, attribution and caller recovery."
+      "base": "7719c5e56e2969dfd3055b03117f59d575855e62",
+      "summary": "Product 7719c5e5. [22 consumer rows](evidence/P06-27-CONSUMERS.md) distinguish store reopen, simulated errors and missing Android interruptions. [Source inputs](evidence/EP39-DISTRIBUTION.md) updated.",
+      "tests": "35 recovery cases plus 4 study tests passed. Guarded profile 8fdfbe83 verified 48 binary inputs. ARM64 native job passed. Full attribution pending.",
+      "next": "Check expanded attribution and product regressions. Prioritize missing Flutter caller trials."
     }
   },
   {

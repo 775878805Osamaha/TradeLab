@@ -61,3 +61,11 @@ The new delivery gate retains the distinction between neutral test inputs and th
 - Notices SHA256 75d650b99542b71b78624301e1bf233186f377d5c3e98e2037d2227426d7dbb4
 
 Projected inventory only. Verify the guarded plugin source, resolved graph, embedded linkage, complete native notices and sign-off before promotion. Inspect packaged assets and installed readability after separate approval.
+
+## Product source selection · c3c0dc5d and 8fdfbe83
+
+The product source verifier now requires the [active Maven SBOM](ep39-product-maven.cdx.json), [Gradle lock](../../../flutter_app/tool/engineering_preview/ep39/gradle.lockfile), byte-matched regenerated plugin and [notice bundle](candidate-1.24/THIRD-PARTY-NOTICES.zip). The older top-level notice archive remains a historical generator input. The signed-package checker requires the same new notice hash. Historical experiment labels do not authorize delivery.
+
+[51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) reproduced online/offline graph bac56345ed48f8106db04568f0a87b6305390b4875c4a8432b062deeca336c23, 52 Maven modules, six plugin projects, 48 artifact hashes. Tink 1.24.0, Gson 2.13.2, Error Prone annotations 2.41.0. Embedded Protobuf 4.33.6 is identified in the earlier shaded review. App Links and non-exported services verified at source only. No APK.
+
+[51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) arm64-native job 157646954618 passed 20 tests plus native Replay and Research comparisons against pinned inputs including CPython license, research SQLite extension and JNI. Public observation skipped. No new physical-device evidence. Verify modified plugin attribution, nested library conditions, final review and private recipient before authorization.

@@ -354,3 +354,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
 
 [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) · [51057726247](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247) · [51057726223](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726223) · [51057726328](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328) · [51057726207](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207) 8fdfbe83 locked online/offline profile passed 52 Maven coordinates, six projects and 48 hashes. Source ARM64 592001, both private service declarations and accounts App Link passed. 0dfcbbf2 all 4 workflows passed.
+
+## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
+
+[51058593737](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) · [51058070034](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034) 35 recovery cases plus 4 study tests passed. Guarded profile 8fdfbe83 verified 48 binary inputs. ARM64 native job passed. Full attribution pending.

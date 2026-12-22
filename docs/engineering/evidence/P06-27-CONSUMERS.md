@@ -1,30 +1,34 @@
-# P06-27 · Android storage callers
+# P06-27 · Storage consumer coverage at 7719c5e5
 
-Source inventory from the candidate profile audit, updated through 305cf1f8. Paths relative to flutter_app/lib. The table is a review queue. A source guard alone does not qualify a caller on Android.
+The 22 original consumer files are not 22 independent stores. A file can use several keys. Shared queue data/secure_record_queue.dart holds no durable keys. The queue serializes cooperating UI callers in one isolate only.
 
-| Consumer | Evidence or next exercise |
-| --- | --- |
-| `pine_runtime/pine_drawing_shelf.dart` | Inspect drawing shelf restore before replace |
-| `pine_runtime/pine_drawing_rail_favorites.dart` | Exercise favorites reorder on failed restore |
-| `pine_runtime/pine_viewport_bookmark.dart` | Exercise unavailable bookmark and later restore |
-| `screens/chart_screen.dart` | Review alert and settings writes separately |
-| `data/market_controller.dart` | Synthetic callback and cold return suite passed. Other controller storage outside scope |
-| `data/watchlist_controller.dart` | Blocked reads and retries tested |
-| `engineering_preview/preview34_quant_forward_screen.dart` | Failed read disables save until retry, tested |
-| `engineering_preview/preview34_chart_style_memory.dart` | Read prior style before update, verify malformed data |
-| `engineering_preview/preview34_indicator_studies.dart` | Read failure flag present, test remount |
-| `engineering_preview/preview34_study_frame.dart` | [305cf1f8](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984) four Flutter cases passed including invalid height and future preset preservation |
-| `engineering_preview/preview34_indicator_library.dart` | Persistence gate present, inject restore failure |
-| `engineering_preview/preview34_timeframe_favorites.dart` | Check delayed timeframe favorites |
-| `engineering_preview/preview34_quant_risk_screen.dart` | Failed read disables save until retry, tested |
-| `engineering_preview/preview_ctrader_pending_return.dart` | Separate pending namespace, confirm exact correlation on device |
-| `engineering_preview/preview34_quant_intent_screen.dart` | Review intent restoration before saving |
-| `engineering_preview/preview34_quant_scout_screen.dart` | Check unavailable state with retry |
-| `engineering_preview/preview34_chart_research.dart` | Verify notes failure suppresses persistence |
-| `engineering_preview/preview34_quant_report_store.dart` | Test unavailable archive recovery |
-| `engineering_preview/preview34_quant_native_report_store.dart` | Review native report save and reopen |
-| `engineering_preview/preview34_preferences.dart` | Default theme and language on decode failure, prevent subsequent overwrite |
-| `engineering_preview/preview34_public_history.dart` | Review conditional bookmark removal after interrupted history request |
-| `engineering_preview/preview34_chart_interval_memory.dart` | Read before write, test invalid interval |
+T = exercised by a targeted host or Flutter test. S = simulated failed commit, not Android process death. R = reopen in memory with a fresh store or widget. A dash denotes missing or unconfirmed coverage. No row is device qualified. Columns follow the requested acceptance scenarios.
 
-[Flutter recovery suite](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051) · [Synthetic callback suite](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743) · [Isolated Keystore scope](P06-27-ANDROID.md)
+| Path under flutter_app/lib | I/O | Reopen | Read error | Invalid | Kill | Race | Preserve | Recover | Scope and remaining work |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `pine_runtime/pine_drawing_shelf.dart` | - | - | - | - | - | - | - | - | Check prior geometry and revealed anchors again after confirmation. Exercise races in chart UI. |
+| `pine_runtime/pine_drawing_rail_favorites.dart` | T | - | - | T | - | - | T | T | Drawing rail rejects malformed existing preferences. Test reorder under platform failure. |
+| `pine_runtime/pine_viewport_bookmark.dart` | T | - | - | T | - | T | T | T | Scoped viewport blocks mutation of damaged bytes, orders saves. |
+| `screens/chart_screen.dart` | - | - | - | - | - | - | - | - | Split panel settings, alert book, layouts, replay checkpoints and drawing slots into separate scenarios. |
+| `data/market_controller.dart` | - | - | T | - | - | - | T | - | Callback guard only. Cold return, duplicates and cleanup errors in synthetic suite. |
+| `data/watchlist_controller.dart` | - | - | T | T | - | T | T | T | Watchlist restore, malformed and racing snapshots, retry. |
+| `engineering_preview/preview34_quant_forward_screen.dart` | - | - | T | - | - | - | T | T | Forward receipt unavailable while read fails, retry. Exercise external updates. |
+| `engineering_preview/preview34_chart_style_memory.dart` | T | - | - | T | - | - | T | T | Style restore and stale ownership. |
+| `engineering_preview/preview34_indicator_studies.dart` | - | - | - | - | - | - | - | - | Per-study style retry path needs injected failure and remount. |
+| `engineering_preview/preview34_study_frame.dart` | T | R | - | T | - | - | T | T | Study offsets per market and unsupported presets. Replay excluded. |
+| `engineering_preview/preview34_indicator_library.dart` | - | - | - | - | - | - | - | - | Favorites persistence gate. Test failure during opening and late changes. |
+| `engineering_preview/preview34_timeframe_favorites.dart` | - | - | - | - | - | - | - | - | Provider-scoped timeframe choices. Test stale catalog and write ordering. |
+| `engineering_preview/preview34_quant_risk_screen.dart` | - | - | T | - | - | - | T | T | Risk receipt blocked after failed read and explicit retry. |
+| `engineering_preview/preview_ctrader_pending_return.dart` | - | - | - | - | - | - | - | - | Dedicated preview pending return. Do not infer coverage from MarketController. |
+| `engineering_preview/preview34_quant_intent_screen.dart` | T | R | - | T | - | - | T | T | Intent corruption blocks only that slot, retry and agent timeline remount. |
+| `engineering_preview/preview34_quant_scout_screen.dart` | - | - | - | - | - | - | - | - | Scout checks prior witness. Exercise concurrent saves. |
+| `engineering_preview/preview34_chart_research.dart` | - | - | - | - | - | - | - | - | Non-Replay assistant notes now validate snapshot. Test remount and concurrent edits. |
+| `engineering_preview/preview34_quant_report_store.dart` | T | R | - | T | S | T | T | T | Two Quant screens, write error and reload, chronology. |
+| `engineering_preview/preview34_quant_native_report_store.dart` | - | - | - | - | - | - | - | - | Native receipt validation and bounded append. Inject conflicting reopen. |
+| `engineering_preview/preview34_preferences.dart` | T | R | T | T | S | T | T | T | Theme and locale checked before save. Simulated error before commit and delayed write. |
+| `engineering_preview/preview34_public_history.dart` | T | R | - | T | - | T | T | T | Public history rejects corrupt data, preserves newer hint across late completion. |
+| `engineering_preview/preview34_chart_interval_memory.dart` | T | - | - | T | - | T | T | T | Read-modify-write for two symbols and invalidated owner. |
+
+[35 host cases and four study cases](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737/job/157648738791) · [Callback and cold return](https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743) · [Isolated Android scope](P06-27-ANDROID.md)
+
+No row inherits Android interruption evidence from the separate Java probe. Full Flutter channel verification needs the separately requested synthetic package. Actual EP38 upgrade, real keys, installed links and device behavior belong to post-install acceptance. Strategy files, SQLite, Binder archives and model/provider configuration outside these secure record consumers require separate tests.

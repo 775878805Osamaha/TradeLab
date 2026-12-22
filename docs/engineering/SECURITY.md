@@ -305,3 +305,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

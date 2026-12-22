@@ -248,3 +248,7 @@ Flutter integration APK approval pending. No installed phone acceptance.
 ## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
 
 Full runtime Flutter channel and distribution review pending. No S20 or real EP38 precondition.
+
+## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
+
+Separate Flutter probe authorization pending. Confirm signing policy and recipient. Real S20 upgrade is post-install.

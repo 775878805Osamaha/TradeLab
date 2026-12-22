@@ -309,3 +309,7 @@ Protect intent and agent timeline independently across failed reads and stale sa
 ## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
 
 Preserve pending public history on malformed restore or stale completion
+
+## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
+
+Record per-consumer storage coverage and post-integration binary evidence

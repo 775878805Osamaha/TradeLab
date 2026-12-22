@@ -307,3 +307,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-20 · Preserve pending public history on malformed restore or stale completion · base b7b50344
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Record per-consumer storage coverage and post-integration binary evidence · base 7719c5e5
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
