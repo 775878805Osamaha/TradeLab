@@ -1,4 +1,10 @@
 # EP39 private distribution review
+ 
+## 2026-12-22 current decision · CLOSED for the private owner preview only
+
+[144 scoped decisions](product-592001/decisions.csv), [SBOM](product-592001/product.cdx.json), [source records](product-592001/README.md) and [credits](product-592001/THIRD-PARTY-NOTICES.zip) supersede provisional holds below for the specific binary set. 135 APPROVED, 4 RESTRICTED to this owner, 5 EXCLUDED lint tools, 0 BLOCKED. This is not permission for public distribution. The [inert rehearsal](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860) verified 159 files. Independent negative tests rejected altered Expat text, changed decision bytes and an extension hash substitution. Rebuild was byte-identical. Carry terms, notices, modification descriptions and original Python license forward. A change to packaging, source, distro scope or binary selection reopens affected entries.
+
+## Earlier evidence
 
 This record covers generated profile inputs only. No distribution permission or APK is asserted.
 

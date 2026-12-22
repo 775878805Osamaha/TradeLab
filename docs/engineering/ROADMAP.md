@@ -1,5 +1,10 @@
 # ROADMAP
 
+## 2026-12-22 · P06-27 · b80486f9 · current
+
+P06-27 · inspect run 51074632765 after protected review. Verify the [recipient challenge](evidence/EP39-RECIPIENT-CHECK.md) locally on the original receiver. If both pass, bind the signer evidence and recipient to the unchanged candidate, check the diff for drift, then issue a new decision. Separate build approval still required. Independent follow-up · P06-01 low-risk ordering under offline chart preference changes.
+
+
 ## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
 
 Verify the four new cases and profile for the same source, then finalize the evidence table. Protected approval and recipient verification remain outstanding.

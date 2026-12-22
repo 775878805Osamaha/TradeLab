@@ -1,5 +1,12 @@
 # TEST-RESULTS
 
+## 2026-12-22 · P06-27 · b80486f9 · current
+
+b80486f9cf147aefc411a05a4ff90e6ac213d627 passed its four push workflows. Storage groups 39 + 12 + 6 + 3 + 14 + 3 + 9 = 86 passes, including 17 newly added fault or concurrency scenarios across 379d9e86 and b80486f9. Phase 05B job 157708236345 counted 961 Pine cases with 4 skipped and 52 supplemental cases with 1 skipped. Its 14 Replay tests passed. Phase 05C shares cases, do not sum the totals. Prior VectorBT 896/896 remains bounded historical evidence. Native public observation was skipped.
+
+[51075924009](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009) · [51075923967](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967) · [51075924275](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275) · [51075924016](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016) · [51075557860](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860) · [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942) · [51074632765](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018)
+
+
 ## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
 
 656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML. [51075557860](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860) · [51075557838](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557838) · [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942) · [51074632765](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765)

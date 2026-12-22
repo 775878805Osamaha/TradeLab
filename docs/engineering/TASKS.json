@@ -36,7 +36,9 @@
       "d0037628685715868b016612355f6e1b2b4a2ac4",
       "3e3e5646fb5eb7842c022ba65e5106e04710f371",
       "9aa40634b17e40749c7c55a2caebd51f91425d46",
-      "1bcff47c64475af0718204cb8eab8241cf07a026"
+      "1bcff47c64475af0718204cb8eab8241cf07a026",
+      "379d9e863140fc97dfbdd217bef9261571906f00",
+      "b80486f9cf147aefc411a05a4ff90e6ac213d627"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
@@ -55,7 +57,8 @@
       "db553177 · four pending seek cases, bilingual scrub, partial drawing suppression and anchor restore passed",
       "Flutter study lifecycle and chart appearance fixtures, Android pending",
       "Chart to depth route, market eligibility and context retirement.",
-      "Guarded Replay and layout slots, scoped studies and drawing shelf changes tested."
+      "Guarded Replay and layout slots, scoped studies and drawing shelf changes tested.",
+      "Watchlist stale owners, interrupted writes and chart history retry passed."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -88,14 +91,22 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907844",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Check chart alerts, panels, restored parameters and durable remount.",
     "checkpoint": {
-      "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
-      "summary": "Guarded Replay and layout slots, scoped studies and drawing shelf changes tested.",
-      "tests": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490 https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "summary": "Watchlist stale owners, interrupted writes and chart history retry passed.",
+      "tests": "51075924009 · 86 passed",
       "next": "Check chart alerts, panels, restored parameters and durable remount."
     }
   },
@@ -490,7 +501,9 @@
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
       "d0037628685715868b016612355f6e1b2b4a2ac4",
       "bd66796acea5a62c94f03983ac8fcf49f22176c3",
-      "355b1badeccefe503fb34e114a2f63e12e7ab27c"
+      "355b1badeccefe503fb34e114a2f63e12e7ab27c",
+      "379d9e863140fc97dfbdd217bef9261571906f00",
+      "b80486f9cf147aefc411a05a4ff90e6ac213d627"
     ],
     "required": [
       "full configuration roundtrip",
@@ -499,7 +512,8 @@
     "executed": [
       "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
       "Arabic and English offline workflows reopened.",
-      "Scout stale slot blocked and signed native receipt migration and bilingual rendering exercised."
+      "Scout stale slot blocked and signed native receipt migration and bilingual rendering exercised.",
+      "Forward witness conflicts and pinned-report read recovery passed."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -507,14 +521,22 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018"
     ],
     "acceptance": "full configuration roundtrip",
     "remaining": "Complete configuration roundtrip and interrupted durable append.",
     "checkpoint": {
-      "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
-      "summary": "Scout stale slot blocked and signed native receipt migration and bilingual rendering exercised.",
-      "tests": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "summary": "Forward witness conflicts and pinned-report read recovery passed.",
+      "tests": "51075924009 · 86 passed",
       "next": "Complete configuration roundtrip and interrupted durable append."
     }
   },
@@ -654,26 +676,36 @@
     "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [],
-    "commits": [],
+    "commits": [
+      "379d9e863140fc97dfbdd217bef9261571906f00",
+      "b80486f9cf147aefc411a05a4ff90e6ac213d627"
+    ],
     "required": [
       "daily and kill switch lifecycle"
     ],
-    "executed": [],
+    "executed": [
+      "Risk receipt blocked on invalid stored data and stale ownership. Original veto remains."
+    ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018"
     ],
     "acceptance": "daily and kill switch lifecycle",
     "remaining": "daily and kill switch lifecycle",
     "checkpoint": {
-      "commit": "a1cdfe00",
-      "summary": "Risk and forward read failures prevent saving and allow retry.",
-      "next": "Exercise native channel denial and reopen.",
-      "runs": [
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
-      ]
+      "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "summary": "Risk receipt blocked on invalid stored data and stale ownership. Original veto remains.",
+      "tests": "51075924009 · 86 passed",
+      "next": "daily and kill switch lifecycle"
     }
   },
   {
@@ -1068,7 +1100,11 @@
       "85f89c8ff0a263ab62eff85eb84ae30cf4348682",
       "867c6876fbf48b7c8593a67c9f08ef4971230a89",
       "dec202fa5718e830f0dc56994003f5c305ae1889",
-      "355b1badeccefe503fb34e114a2f63e12e7ab27c"
+      "355b1badeccefe503fb34e114a2f63e12e7ab27c",
+      "379d9e863140fc97dfbdd217bef9261571906f00",
+      "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "c2431573aff7a3aa71b3cd1a7bb858719a149869",
+      "656f0d2814ceb85b79b3a44db6f7da0e507a0564"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -1107,7 +1143,8 @@
       "Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe.",
       "379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending.",
       "379d9e86 all five workflows passed, 82 recovery tests. Isolated 337439f5 PID 3211 died after writing 294556 bytes with 1021-byte backup present. 3852 and 4479 restored. Local product archive generated with 159 entries. New profile checks pending.",
-      "656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML."
+      "656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML.",
+      "Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1219,15 +1256,25 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020495",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557838"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557838",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Verify the four new cases and profile for the same source, then finalize the evidence table. Protected approval and recipient verification remain outstanding.",
+    "remaining": "P06-27 · inspect run 51074632765 after protected review. Verify the [recipient challenge](evidence/EP39-RECIPIENT-CHECK.md) locally on the original receiver. If both pass, bind the signer evidence and recipient to the unchanged candidate, check the diff for drift, then issue a new decision. Separate build approval still required. Independent follow-up · P06-01 low-risk ordering under offline chart preference changes.",
     "checkpoint": {
-      "base": "656f0d2814ceb85b79b3a44db6f7da0e507a0564",
-      "summary": "Watchlist rejects lossy decode and conflicting owner commits, blocks further saves after write failure and reuses the restore action. Pinned report retry test preserves prior bytes. Added guarded profile triggers for all four changed product paths.",
-      "tests": "656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML.",
-      "next": "Verify the four new cases and profile for the same source, then finalize the evidence table. Protected approval and recipient verification remain outstanding."
+      "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "summary": "Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries.",
+      "tests": "51075924009 · 86 passed",
+      "next": "P06-27 · inspect run 51074632765 after protected review. Verify the [recipient challenge](evidence/EP39-RECIPIENT-CHECK.md) locally on the original receiver. If both pass, bind the signer evidence and recipient to the unchanged candidate, check the diff for drift, then issue a new decision. Separate build approval still required. Independent follow-up · P06-01 low-risk ordering under offline chart preference changes.",
+      "gates": {
+        "storage": "CLOSED",
+        "licenses": "CLOSED",
+        "signing": "OWNER_ACTION_REQUIRED",
+        "source": "BLOCKED"
+      }
     }
   },
   {

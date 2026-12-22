@@ -1,5 +1,12 @@
 # EVIDENCE-INDEX
 
+## 2026-12-22 · P06-27 · b80486f9 · current
+
+[51075924009](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009) · [51075923967](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967) · [51075924275](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275) · [51075924016](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016) · [51075557860](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860) · [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942) · [51074632765](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018)
+
+[Source boundary](evidence/EP39-SOURCE-BOUNDARY.md) · [License register](evidence/product-592001/decisions.csv)
+
+
 ## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
 
 [51075557860](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860) · [51075557838](https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557838) · [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942) · [51074632765](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765) 656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML.

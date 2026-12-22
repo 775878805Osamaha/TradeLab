@@ -1,5 +1,10 @@
 # DECISIONS
 
+## 2026-12-22 · P06-27 · b80486f9 · current
+
+Close only critical prebuild storage and private license scopes. No package until protected comparison, recipient proof and owner authorization.
+
+
 ## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
 
 Storage BLOCKED · Licenses BLOCKED · Signing OWNER_ACTION_REQUIRED · Source BLOCKED

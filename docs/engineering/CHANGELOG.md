@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-22 · P06-27 · b80486f9 · current
+
+Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries.
+
+
 ## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
 
 Serialize watchlist ownership and close pinned-report read recovery

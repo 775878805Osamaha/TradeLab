@@ -1,5 +1,10 @@
 # SECURITY
 
+## 2026-12-22 · P06-27 · b80486f9 · current
+
+[Protected comparison](evidence/EP39-PRIVATE-GATE.md) waiting. [Actual emulator file interruption](evidence/P06-27-ANDROID.md) passed. No EP38 data or secrets exposed. No real signing or distribution.
+
+
 ## 2026-12-22 · P06-27 · Serialize watchlist ownership and close pinned-report read recovery · prior 656f0d28
 
 Synthetic evidence only. No EP39, production credentials, data migration or changes to signing permissions.
