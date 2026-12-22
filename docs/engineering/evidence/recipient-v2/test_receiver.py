@@ -67,6 +67,17 @@ class RoundTrip(unittest.TestCase):
             with self.assertRaises(ValueError):
                 issue.issue(cert,self.pin,self.out.parent/"unused")
 
+    def test_local_phone_round_trip_without_replacement(self):
+        from enroll_check import round_trip
+        key = self.a / "delivery-key.pem"
+        original = key.read_bytes()
+        self.assertEqual(round_trip(self.a, self.password), self.pin)
+        with self.assertRaises(subprocess.CalledProcessError):
+            round_trip(self.a, secrets.token_hex(24).encode())
+        self.assertEqual(round_trip(self.a, self.password), self.pin)
+        self.assertEqual(original, key.read_bytes())
+        self.assertEqual(len(list(self.a.iterdir())), 2)
+
     def test_no_overwrite(self):
         with self.assertRaises(FileExistsError):
             phone.enroll(self.a,self.password)
