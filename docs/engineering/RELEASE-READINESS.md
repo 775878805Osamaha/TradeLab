@@ -1,5 +1,26 @@
 # RELEASE-READINESS
 
+## 2026-12-22 · P06-27 · 355b1bad · current decision
+
+**NO-GO — SPECIFIC REMAINING BLOCKERS**
+
+| Gate | Evidence and remaining action | Owner |
+| --- | --- | --- |
+| Storage | [22 consumer files](evidence/P06-27-CONSUMERS.md) mapped. Missing fault, restart and concurrency evidence per row, particularly chart research, risk and forward. The stop before commit is not a stop during disk persistence. Fill gaps on synthetic inputs. | Engineering |
+| Distribution | [Product notices](evidence/product-592001/README.md) include engine, plugin, Tink, shaded Protobuf and HACL. [Native comparison](evidence/product-592001/native-comparison.json) matched 60/60 Research and 58/58 Replay hashes with shared inputs. Finish disposition for static and nested components in 42-component-review.csv and the CPython extension register. No specific infringement or failed hash observed. | Engineering review |
+| Signing and recipient | [Protected environment](evidence/EP39-PRIVATE-GATE.md) configured. Historical certificate and version 582001 matched the recorded pin. Protected current certificate comparison, actual review and authenticated recipient recovery remain unverified. Use the protected channel only. | Owner and authorized reviewer |
+| Source | Candidate 355b1badeccefe503fb34e114a2f63e12e7ab27c. Keep private activation disabled until the other holds close. Bind the single reviewed source, locked profile, native inputs and approval to the same release path. No qualified build SHA yet. | Engineering, then separate owner consent |
+
+Target com.tradelab.integratedpreview.ctrader, ARM64 code 592001. Check actual signed APK, merged payload and manifest after authorized build. Samsung Galaxy S20 SM-G981U Android 13 upgrade, EP38 data preservation and installed App Links are post-install checks. They do not block source review.
+
+Last product Dart and regression source bd66796acea5a62c94f03983ac8fcf49f22176c3 passed all five workflows. Release input revision dec202fa5718e830f0dc56994003f5c305ae1889 updates the product notice pin, bundle and SBOM. Its storage job failed after the tests because the capture check omitted native-. The follow-up 355b1badeccefe503fb34e114a2f63e12e7ab27c changes only the recovery workflow and documentation. Do not treat any documentation commit as a binary qualification.
+
+[dec202fa profile](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293/job/157678532562) matched eight guarded input pins and 48 resolved binaries online/offline, graph bac56345ed48f8106db04568f0a87b6305390b4875c4a8432b062deeca336c23. Gradle and Pub locks checked, com.tradelab.integratedpreview.ctrader with expected ARM64 592001, PreviewFullReplayService and PreviewQuantResearchService declarations, App Link and accounts scope. Signed false, device tested false. [Private rehearsal](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381) passed six coverage and seven delivery tests with 157 notice files.
+
+[355b1bad recovery](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258/job/157679877127) 69 passed (36 general, 12 studies, 6 favorites, 3 drawings, 3 Scout, 9 native reports), no skips in these groups. Both languages rendered, 14 distinct [PNG hashes](evidence/product-592001/quant-render-sha256.txt), positive dimensions checked. No claim of visual parity. The original path failure on dec202fa remains recorded. [bd66796a host](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777497/job/157676806281) Pine 957 passed and 4 skipped, supplemental 51 passed and 1 skipped, Replay 14 passed. Prior 896/896 VectorBT not rerun. Earlier native workflow public observation skipped. Isolated Flutter stop before commit passed. No handset or EP39 package.
+
+## Historical entries
+
 EP39 BLOCKED. Target com.tradelab.integratedpreview.ctrader Galaxy S20 Android 13 ARM64. Verify generated variant, installed versionCode and certificate, data-preserving update and device performance. No APK approval.
 
 Source checks: flutter_app/tool/engineering_preview/preview_ctrader_android.py sets the integrated .ctrader ID. The no-APK ABI artifact uses com.tradelab.engineeringpreview34 before transformation. build-engineering-preview-37.yml uses 0.57.0 and 570000 + run number plus 2000 ARM64 offset. Older build-tradelab-integrated-preview.yml targets a different package. Neither proves the installed EP38 version or certificate. Do not reuse old build triggers. Preserve existing signing, data and package.

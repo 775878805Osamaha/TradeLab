@@ -33,7 +33,10 @@
       "884ff8629240f5bc44c03a3981488b5e0443ca40",
       "b94a48ad007a965f9ff05b551e8d000d6c861374",
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
-      "d0037628685715868b016612355f6e1b2b4a2ac4"
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "3e3e5646fb5eb7842c022ba65e5106e04710f371",
+      "9aa40634b17e40749c7c55a2caebd51f91425d46",
+      "1bcff47c64475af0718204cb8eab8241cf07a026"
     ],
     "required": [
       "Replay fence and persisted multi-pane changes",
@@ -51,7 +54,8 @@
       "95a47248 · private fixture preflight and both isolated drag tests passed. Images reviewed and hashes matched.",
       "db553177 · four pending seek cases, bilingual scrub, partial drawing suppression and anchor restore passed",
       "Flutter study lifecycle and chart appearance fixtures, Android pending",
-      "Chart to depth route, market eligibility and context retirement."
+      "Chart to depth route, market eligibility and context retirement.",
+      "Guarded Replay and layout slots, scoped studies and drawing shelf changes tested."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -82,15 +86,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907844",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
-    "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
+    "remaining": "Check chart alerts, panels, restored parameters and durable remount.",
     "checkpoint": {
-      "base": "9aa40634b17e40749c7c55a2caebd51f91425d46",
-      "summary": "Queue shelf reads and reject restore if its bytes changed while the user confirmed. Keep existing chart anchors and isolate replay.",
-      "tests": "9aa40634 recovery ran 36 host, 12 study and 6 favorite tests successfully, including invalid and stale ink records. New drawing fault cases pending.",
-      "next": "Verify bilingual drawing journeys, emulator and guarded profile. Update individual matrix rows."
+      "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
+      "summary": "Guarded Replay and layout slots, scoped studies and drawing shelf changes tested.",
+      "tests": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490 https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "next": "Check chart alerts, panels, restored parameters and durable remount."
     }
   },
   {
@@ -482,7 +488,9 @@
     ],
     "commits": [
       "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
-      "d0037628685715868b016612355f6e1b2b4a2ac4"
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "bd66796acea5a62c94f03983ac8fcf49f22176c3",
+      "355b1badeccefe503fb34e114a2f63e12e7ab27c"
     ],
     "required": [
       "full configuration roundtrip",
@@ -490,24 +498,24 @@
     ],
     "executed": [
       "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
-      "Arabic and English offline workflows reopened."
+      "Arabic and English offline workflows reopened.",
+      "Scout stale slot blocked and signed native receipt migration and bilingual rendering exercised."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258"
     ],
     "acceptance": "full configuration roundtrip",
-    "remaining": "full configuration roundtrip",
+    "remaining": "Complete configuration roundtrip and interrupted durable append.",
     "checkpoint": {
-      "commit": "0dfcbbf2",
-      "summary": "Quant report saves recheck their snapshot and refuse stale removals.",
-      "next": "Native report interruption and retry.",
-      "runs": [
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247"
-      ]
+      "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
+      "summary": "Scout stale slot blocked and signed native receipt migration and bilingual rendering exercised.",
+      "tests": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "next": "Complete configuration roundtrip and interrupted durable append."
     }
   },
   {
@@ -858,29 +866,30 @@
       "Owner Preview setup"
     ],
     "files": [],
-    "commits": [],
+    "commits": [
+      "18d5ec0b27d740600055abac71e2ac0228784e36"
+    ],
     "required": [
       "protected preview and S20"
     ],
-    "executed": [],
+    "executed": [
+      "18 synthetic preview cold-return tests including read, write and ownership faults."
+    ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037405",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037453"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037453",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "protected preview and S20",
+    "remaining": "Protected preview and installed S20 link remain untested. No live account changes.",
     "checkpoint": {
-      "commit": "8b7cd820",
-      "summary": "19 synthetic callback and cold return tests passed. Read-only.",
-      "next": "Protected callback and S20 App Links still blocked.",
-      "runs": [
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037405",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037453"
-      ]
+      "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
+      "summary": "18 synthetic preview cold-return tests including read, write and ownership faults.",
+      "tests": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
+      "next": "Protected preview and installed S20 link remain untested. No live account changes."
     }
   },
   {
@@ -1054,7 +1063,12 @@
       "e469bf9e18bec40934efaf8b4a81644f4c9119c8",
       "6237ae4dd61806586197821915465f5cd76feb4f",
       "d6f094ba5c06bc2662a9714727eb356d27412a47",
-      "d0037628685715868b016612355f6e1b2b4a2ac4"
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "a0e8f2318c36da830f3aaf1e4a4d64ebf795a3a5",
+      "85f89c8ff0a263ab62eff85eb84ae30cf4348682",
+      "867c6876fbf48b7c8593a67c9f08ef4971230a89",
+      "dec202fa5718e830f0dc56994003f5c305ae1889",
+      "355b1badeccefe503fb34e114a2f63e12e7ab27c"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -1088,7 +1102,8 @@
       "The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data.",
       "Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery.",
       "The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution.",
-      "Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions."
+      "Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions.",
+      "Guarded checks, precommit emulator stop, 157 notices, SHA-256 comparison of 60 Research and 58 Replay inputs and inert transport."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1190,15 +1205,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285364",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
+    "remaining": "Finish documented row-level gaps, static and nested distribution conditions, protected signer, recipient and source activation.",
     "checkpoint": {
-      "base": "dec202fa5718e830f0dc56994003f5c305ae1889",
-      "summary": "Corrected the omitted native- prefix in the CI check. Added explicit stale and migration columns to all 22 rows and documented the isolated precommit stop.",
-      "tests": "dec202fa all nine native tests ran, but job 157678532343 failed in the subsequent path check. Rehearsal verified 157 notices, six coverage tests and seven transport tests.",
-      "next": "Verify all 14 output hashes and consolidate GO/NO-GO on the product SHA."
+      "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
+      "summary": "Guarded checks, precommit emulator stop, 157 notices, SHA-256 comparison of 60 Research and 58 Replay inputs and inert transport.",
+      "tests": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018 https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429 https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514 https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293 https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381 https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "next": "Finish documented row-level gaps, static and nested distribution conditions, protected signer, recipient and source activation."
     }
   },
   {

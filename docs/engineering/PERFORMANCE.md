@@ -367,3 +367,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## 2026-12-22 · P06-27 · 355b1bad · current decision
+
+[bd66796a Python job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777497/job/157676806281) · fixed synthetic Linux process IPC. 638 anchors, 4170 frames, 24 packs. Indexed p50 1.232 ms, p95 1.612 ms, p99 1.826 ms, maximum 2.305 ms. Cold 6000 seek 231.009 ms, worker peak 66220 KiB. Runner variability precludes a phone or speedup claim.

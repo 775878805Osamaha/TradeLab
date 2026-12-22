@@ -18,3 +18,9 @@ The 3.50.3 Linux SDK release index and Temurin 17.0.21.1+2 release provide the p
 - On the authorized private workstation, authenticate the manifest before decryption. Recheck identity and payload after recovery before offering the installable APK directly in a private channel. The encrypted container is never the user deliverable. Stop on any failure and retain the existing installation.
 
 [Post-build acceptance](EP39-SAMSUNG.md) is entirely pending.
+
+## 2026-12-22 · Protected state
+
+GitHub environment metadata for ctrader-signing showed one required reviewer, self-review prevention false, admin bypass disabled, custom branch integration/ai-quant-lab only. No permission changes. Reviewer configuration does not establish approval. The [historical EP38 job](https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235/job/156243171630) contains 582001 and the same certificate digest pinned by ep39_source.py. It cannot attest a current private key. No protected key or owner data accessed.
+
+[Private fixture](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381/job/157678532547) ran six coverage and seven delivery tests. Output rejects pre-existing locations, checks canonical bytes and an independent manifest digest, certificate date interval, hashes and recipient, then verifies recovered inert data. No production recipient or installable file. Obtain a protected signer comparison with EP38, review the exact source and confirm recipient and recovery on an authenticated private channel before authorizing a build. Keep signing, material verification and actual delivery disabled until separate approval. Never send credentials in chat.

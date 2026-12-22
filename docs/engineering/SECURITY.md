@@ -365,3 +365,9 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## 2026-12-22 · P06-27 · 355b1bad · current decision
+
+[Isolated Android](evidence/P06-27-ANDROID.md) covers precommit death for preferences with synthetic data, not all consumer paths. Tink 1.24.0 is selected in the guarded dependency graph. Its synthetic AEAD is distinct from the existing RSA-wrapped AES-CBC plugin format. No key rotation or storage conversion. [Private gate](evidence/EP39-PRIVATE-GATE.md) uses only inert data.
+
+[dec202fa profile](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293/job/157678532562) matched eight guarded input pins and 48 resolved binaries online/offline, graph bac56345ed48f8106db04568f0a87b6305390b4875c4a8432b062deeca336c23. Gradle and Pub locks checked, com.tradelab.integratedpreview.ctrader with expected ARM64 592001, PreviewFullReplayService and PreviewQuantResearchService declarations, App Link and accounts scope. Signed false, device tested false. [Private rehearsal](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381) passed six coverage and seven delivery tests with 157 notice files.

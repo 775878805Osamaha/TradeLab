@@ -422,3 +422,9 @@ A 157-member notice bundle now includes the missing MIT copyright and permission
 ## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
 
 Corrected the omitted native- prefix in the CI check. Added explicit stale and migration columns to all 22 rows and documented the isolated precommit stop.
+
+## 2026-12-22 · P06-27 · 355b1bad · current decision
+
+Chart templates, Replay slots and drawing confirmations reject stale copies. Study styles reject partial decode and recheck inherited values. Scout refreshes a validated witness before edits. Preview cold returns no longer launch on failed persistence. The Android default plugin checks commit results and blocks its uncertain process cache. See [matrix](evidence/P06-27-CONSUMERS.md).
+
+[dec202fa profile](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293/job/157678532562) matched eight guarded input pins and 48 resolved binaries online/offline, graph bac56345ed48f8106db04568f0a87b6305390b4875c4a8432b062deeca336c23. Gradle and Pub locks checked, com.tradelab.integratedpreview.ctrader with expected ARM64 592001, PreviewFullReplayService and PreviewQuantResearchService declarations, App Link and accounts scope. Signed false, device tested false. [Private rehearsal](https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381) passed six coverage and seven delivery tests with 157 notice files.

@@ -281,3 +281,7 @@ Verify the eight product pins, 157 archive entries and render results. Update fi
 ## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
 
 Verify all 14 output hashes and consolidate GO/NO-GO on the product SHA.
+
+## 2026-12-22 · P06-27 · 355b1bad · current decision
+
+P06-27 next · inject unreadable, delayed and conflicting updates for chart research notes, risk and forward receipts. Test failure during durable write separately from precommit stop. Continue P06-01 panel and alert ownership and P06-14 report recovery. Keep P06-25 live authentication gated.

@@ -321,3 +321,7 @@ Await guarded source and recovery CI. Other consumer scenarios, native attributi
 ## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
 
 Wait for corrected capture job and exact product graph. Signing and consumer holds retained.
+
+## 2026-12-22 · P06-27 · 355b1bad · current decision
+
+Preserve previous bytes on uncertain reads, reject stale confirmations and distinguish the precommit probe from a filesystem failure. Use the guarded product notice pin. Keep real delivery disabled.

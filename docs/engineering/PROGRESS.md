@@ -349,3 +349,9 @@ A 157-member notice bundle now includes the missing MIT copyright and permission
 ## P06-27 · Match native Quant capture paths and verify PNG headers, dimensions and hashes · base dec202fa
 
 Corrected the omitted native- prefix in the CI check. Added explicit stale and migration columns to all 22 rows and documented the isolated precommit stop.
+
+## 2026-12-22 · P06-27 · 355b1bad · current decision
+
+Last product Dart and regression source bd66796acea5a62c94f03983ac8fcf49f22176c3 passed all five workflows. Release input revision dec202fa5718e830f0dc56994003f5c305ae1889 updates the product notice pin, bundle and SBOM. Its storage job failed after the tests because the capture check omitted native-. The follow-up 355b1badeccefe503fb34e114a2f63e12e7ab27c changes only the recovery workflow and documentation. Do not treat any documentation commit as a binary qualification.
+
+Chart templates, Replay slots and drawing confirmations reject stale copies. Study styles reject partial decode and recheck inherited values. Scout refreshes a validated witness before edits. Preview cold returns no longer launch on failed persistence. The Android default plugin checks commit results and blocks its uncertain process cache. See [matrix](evidence/P06-27-CONSUMERS.md).

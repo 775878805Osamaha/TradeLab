@@ -1,5 +1,20 @@
 # BLOCKERS
 
+## 2026-12-22 · P06-27 · 355b1bad · current decision
+
+**NO-GO — SPECIFIC REMAINING BLOCKERS**
+
+| Gate | Evidence and remaining action | Owner |
+| --- | --- | --- |
+| Storage | [22 consumer files](evidence/P06-27-CONSUMERS.md) mapped. Missing fault, restart and concurrency evidence per row, particularly chart research, risk and forward. The stop before commit is not a stop during disk persistence. Fill gaps on synthetic inputs. | Engineering |
+| Distribution | [Product notices](evidence/product-592001/README.md) include engine, plugin, Tink, shaded Protobuf and HACL. [Native comparison](evidence/product-592001/native-comparison.json) matched 60/60 Research and 58/58 Replay hashes with shared inputs. Finish disposition for static and nested components in 42-component-review.csv and the CPython extension register. No specific infringement or failed hash observed. | Engineering review |
+| Signing and recipient | [Protected environment](evidence/EP39-PRIVATE-GATE.md) configured. Historical certificate and version 582001 matched the recorded pin. Protected current certificate comparison, actual review and authenticated recipient recovery remain unverified. Use the protected channel only. | Owner and authorized reviewer |
+| Source | Candidate 355b1badeccefe503fb34e114a2f63e12e7ab27c. Keep private activation disabled until the other holds close. Bind the single reviewed source, locked profile, native inputs and approval to the same release path. No qualified build SHA yet. | Engineering, then separate owner consent |
+
+Target com.tradelab.integratedpreview.ctrader, ARM64 code 592001. Check actual signed APK, merged payload and manifest after authorized build. Samsung Galaxy S20 SM-G981U Android 13 upgrade, EP38 data preservation and installed App Links are post-install checks. They do not block source review.
+
+## Historical entries
+
 AHV10 BLOCKED_SOURCE_MISSING. Required SHA-256 c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7. No substitute or holdout. Vercel tradelab-ctrader-preview-ro metadata returned zero Preview-target variables. Need isolated configuration, verified origin, owner registration and App Links before accounts-only consent. No secrets here.
 
 AHV10 study queue: validate the original bytes against quant_lab/ahv10_acceptance.py PIN before loading data. Stop on missing source or mismatch. Use only authorized BTCUSDT Spot 2025 development segments at 3 minutes UTC. Exclude protected intervals before reading. Check monotonic unique timestamps, gaps and warmup. Preserve original inputs and broker rules, record fee/slippage assumptions separately, compare orders and equity, then walk-forward and seeded trade resampling. No objective of forcing any historical return.
