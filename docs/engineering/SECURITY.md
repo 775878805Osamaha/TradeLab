@@ -193,3 +193,7 @@ Replay checks do not alter checkpoints, signer or storage.
 ## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
 
 Private rehearsal matched 119 baseline coordinates, 42 binary records, 40 conditional credits. No approval or issuance.
+
+## Phase 06 recovery · 2026-12-22 · through 2441ca3f
+
+Stored scan and notice cross-check passed. Keep distribution hold until guarded recovery and independent linkage review. No change to signing environment or aliases.

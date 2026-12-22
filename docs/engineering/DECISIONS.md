@@ -149,3 +149,7 @@ Fail rehearsal on evidence changes requiring human review. Never infer release c
 ## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
 
 Require a positive test count so a disabled transport cannot silently pass.
+
+## Phase 06 recovery · 2026-12-22 · through 2441ca3f
+
+Count only executed tests. Preserve separate Linux, ART, app-context and physical device verdicts.

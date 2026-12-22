@@ -496,3 +496,15 @@ a070fbf5 inert rehearsal 5 tests and 40 conditional credits passed. b0dc6bce 05B
 ## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
 
 ea3e9555 both Pine invocations collected the same 961 tests, 4 skipped each. 05B/C Flutter main subsets passed 43/65 with one skip each. Gateway 197 passed and 4 skipped per run. c68caf80 coverage 6 and delivery 5 passed.
+
+## Phase 06 recovery · 2026-12-22 · through 2441ca3f
+
+- P06-01 · 8aef2619 · [51042876413](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413) · Footprint 19 passed, external profile fixture skipped. 167 cursor selections compared with independent integer sums.
+- P06-12 · ea3e9555 · [51043188636](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636) · 20 Replay tests passed, including first eligible close and two invalid comparison targets.
+- P06-23 · 2441ca3f · [51043935428](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428) · Flutter to CPython 3.12.16 returned all seven inspection policies. One selected test executed. No inference.
+- P06-26 · c68caf80 · [51043586265](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265) · 5 inert tests passed. No APK, certificate, or real recipient attestation.
+- P06-27 · c68caf80 · [51043586265](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265) · 6 coverage tests passed. 119 coordinates and 42 binary records matched. Android 03a2b6fb ART passed. Keystore NOT RUN.
+- P06-29 · 8aef2619 · [51042876144](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144) · 13 DOM cases passed, including manual retry, inactive mount, 120-frame retention and ar/en reconnect.
+
+- Product ea3e9555 · [51043188349](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188349) and [51043188170](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188170) · six successful jobs plus Replay. Pine 957 passed and 4 skipped per run, count once. Both rendered Quant journeys passed in ar/en. Desktop provider test skipped in those general jobs and verified separately above.
+- Isolated 03a2b6fb · [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869) · shell provider absent. No app update performed.

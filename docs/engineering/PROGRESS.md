@@ -177,3 +177,7 @@ Joined baseline scan to register and 42 binary rows. Added six negative checks.
 ## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
 
 Confirmed desktop provider policy test skipped without transport arguments. Added an independent execution check.
+
+## Phase 06 recovery · 2026-12-22 · through 2441ca3f
+
+Recovered dc7848cd. Product ea3e9555, evidence check c68caf80, policy workflow 2441ca3f. Supersedes pending statuses for the runs listed in TEST-RESULTS.

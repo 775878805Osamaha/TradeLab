@@ -235,3 +235,14 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
 
 [51043188636](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636) · [51043188349](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188349) · [51043188170](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188170) · [51043586265](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265) · [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869)
+
+## Phase 06 recovery · 2026-12-22 · through 2441ca3f
+
+- P06-01 · 8aef2619 · [51042876413](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413) · Footprint 19 passed, external profile fixture skipped. 167 cursor selections compared with independent integer sums.
+- P06-12 · ea3e9555 · [51043188636](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636) · 20 Replay tests passed, including first eligible close and two invalid comparison targets.
+- P06-23 · 2441ca3f · [51043935428](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428) · Flutter to CPython 3.12.16 returned all seven inspection policies. One selected test executed. No inference.
+- P06-26 · c68caf80 · [51043586265](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265) · 5 inert tests passed. No APK, certificate, or real recipient attestation.
+- P06-27 · c68caf80 · [51043586265](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265) · 6 coverage tests passed. 119 coordinates and 42 binary records matched. Android 03a2b6fb ART passed. Keystore NOT RUN.
+- P06-29 · 8aef2619 · [51042876144](https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144) · 13 DOM cases passed, including manual retry, inactive mount, 120-frame retention and ar/en reconnect.
+
+Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188349) · [51043188170](https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188170) · Isolated ART [51041799869](https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869).

@@ -195,3 +195,7 @@ Replay correctness only, no physical measurements.
 ## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
 
 ea3e9555 hosted synthetic IPC 05B/05C: 4170 frames each, 638 anchors, p50 1.375/1.839 ms and p95 1.692/2.360 ms. No Samsung extrapolation.
+
+## Phase 06 recovery · 2026-12-22 · through 2441ca3f
+
+Host-only IPC results above use synthetic frames. No device latency, RAM or endurance measurement.

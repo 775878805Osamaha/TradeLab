@@ -197,3 +197,7 @@ Added coverage consistency check to inert workflow.
 ## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
 
 New targeted provider policy workflow.
+
+## Phase 06 recovery · 2026-12-22 · through 2441ca3f
+
+Reconciled targeted workflow logs and per-task checkpoints. No runtime changes in this checkpoint.

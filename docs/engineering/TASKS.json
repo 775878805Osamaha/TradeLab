@@ -65,14 +65,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
     "checkpoint": {
-      "base": "d2b54000c7bb7dc581cb0e479fac2cd9f41b9a29",
-      "summary": "Order Flow prefix reused only after witness validation on same projection. DOM manual retry test imports corrected.",
-      "next": "Check footprint-cursor and spot-depth-contract. Preserve EP38. No APK."
+      "commit": "8aef2619",
+      "summary": "Footprint 19 passed, external profile fixture skipped. 167 cursor selections compared with independent integer sums.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
+      "next": "Price source and parameter edits across restored layouts, process restart and device verification"
     }
   },
   {
@@ -357,14 +359,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636"
     ],
     "acceptance": "S20 recovery",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
     "checkpoint": {
-      "base": "8aef26199944b1668d7131fb15e5a91a8c5ea302",
-      "summary": "Deep Replay validates previous close against frame duration and optional earliest open. Pending test covering two refusals and earliest valid point.",
-      "next": "Inspect deep-replay-cursor and 05B/C. Retain storage hold and separate app consent."
+      "commit": "ea3e9555",
+      "summary": "20 Replay tests passed, including first eligible close and two invalid comparison targets.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636",
+      "next": "Price source and parameter edits across restored layouts, process restart and device verification"
     }
   },
   {
@@ -698,14 +702,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188349",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188170",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428"
     ],
     "acceptance": "timeouts and budgets",
     "remaining": "timeouts and budgets",
     "checkpoint": {
-      "base": "c68caf808f65d6c04a5e3bcb88981dcf76ebd7dd",
-      "summary": "Provider policy inspection only. Linux synthetic archive and local CPython. No external inference.",
-      "next": "Inspect provider-policy-bridge, then record precise results. No APK."
+      "commit": "2441ca3f",
+      "summary": "Flutter to CPython 3.12.16 returned all seven inspection policies. One selected test executed. No inference.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428",
+      "next": "Exercise worker and draft timeout recovery with synthetic responses."
     }
   },
   {
@@ -836,14 +842,16 @@
       "docs/engineering/evidence/5a65984f-inert.json",
       "docs/engineering/evidence/P06-27-ANDROID.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265"
     ],
     "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
     "remaining": "S20 certificate, version and data-preserving in-place upgrade remain unverified",
     "checkpoint": {
-      "base": "97db091e1f69882d4680f63983c787849818aead",
-      "summary": "Depth 11/11 including ar/en, expiry, Replay cancellation, pause and inactive mount. No live or phone claim.",
-      "next": "Review delivery workflow and product jobs on b0dc6bce. App-context probe requires separate consent. Do not build EP39."
+      "commit": "c68caf80",
+      "summary": "5 inert tests passed. No APK, certificate, or real recipient attestation.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+      "next": "S20 certificate, version and data-preserving in-place upgrade remain unverified"
     }
   },
   {
@@ -1011,14 +1019,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876041",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876088"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876088",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "ea3e9555759acc395c07541c8942adc20502ebc6",
-      "summary": "119 baseline Maven and Pub coordinates match December 22 stored OSV snapshot. 42 binary hashes and dispositions agree with register. Old JAR pin linked to explicit hold. Public API correspondence alone does not establish provenance. No new online scan.",
-      "next": "Verify inert rehearsal and 05B/C at ea3e9555. Preserve Tink hold. No APK."
+      "commit": "c68caf80",
+      "summary": "6 coverage tests passed. 119 coordinates and 42 binary records matched. Android 03a2b6fb ART passed. Keystore NOT RUN.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+      "next": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery."
     }
   },
   {
@@ -1126,14 +1136,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011159",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042010981",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
     "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
     "checkpoint": {
-      "base": "d2b54000c7bb7dc581cb0e479fac2cd9f41b9a29",
-      "summary": "Order Flow prefix reused only after witness validation on same projection. DOM manual retry test imports corrected.",
-      "next": "Check footprint-cursor and spot-depth-contract. Preserve EP38. No APK."
+      "commit": "8aef2619",
+      "summary": "13 DOM cases passed, including manual retry, inactive mount, 120-frame retention and ar/en reconnect.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
+      "next": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills."
     }
   }
 ]

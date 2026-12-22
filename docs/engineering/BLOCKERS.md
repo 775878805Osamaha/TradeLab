@@ -136,3 +136,7 @@ Keystore provider missing from shell. Storage selection, distribution closure an
 ## P06-23 exercise the provider policy test with a local research worker · c68caf80 baseline
 
 Android Binder, budgets and model timeout behavior not qualified.
+
+## Phase 06 recovery · 2026-12-22 · through 2441ca3f
+
+No Keystore app-context result or permission for the separate disposable fixture. No EP39 request. Public Profile oracle and Samsung device checks remain open.
