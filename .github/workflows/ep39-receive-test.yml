@@ -1,0 +1,20 @@
+name: EP39 offline receiver fixtures
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths: ['docs/engineering/evidence/private-592001/*.py','.github/workflows/ep39-receive-test.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check inert encrypted fixtures without credentials or APK
+        working-directory: docs/engineering/evidence/private-592001/
+        run: |
+          echo 'c65c4e471c22e6aa434c4513494ff06d8d40d7693a13a77d83a5bfb71a918564  receive39.py' | sha256sum -c -
+          python3 -B test_receive39.py -v
