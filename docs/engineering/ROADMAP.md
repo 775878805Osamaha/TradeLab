@@ -153,3 +153,7 @@ Verify corrected widget and real CPython archive journeys.
 ## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
 
 Inspect watchlist and risk recovery, then address cTrader pending state preservation.
+
+## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
+
+Check synthetic pending state failures and existing cold return tests.

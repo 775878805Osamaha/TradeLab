@@ -176,17 +176,24 @@ class MarketController extends ChangeNotifier {
     } finally {busy = false; notifyListeners();}
   }
 
+  bool _processingReturn = false;
+
   Future<void> completeOAuth(Uri uri) async {
     if (uri.scheme != 'tradelabflutter' || uri.host != 'oauth' ||
         uri.path != '/ctrader' || !uri.hasQuery) return;
+    if (_processingReturn) return;
     final startingScope = _ctraderScope;
     final ticket = uri.queryParameters['ticket'];
     if (ticket == null || ticket.isEmpty) return;
+    _processingReturn = true;
+    String? pendingRecord;
     busy = true;
     error = null;
     notifyListeners();
     try {
       final raw = await _storage.read(key: _pendingKey);
+      if (startingScope != _ctraderScope) return;
+      pendingRecord = raw;
       if (raw == null) throw const MarketDataException('انتهت محاولة التفويض. ابدأ تسجيل الدخول من جديد.');
       final pending = jsonDecode(raw) as Map<String, dynamic>;
       final age = DateTime.now().toUtc().millisecondsSinceEpoch - (pending['created'] as int);
@@ -210,7 +217,16 @@ class MarketController extends ChangeNotifier {
     } catch (e) {
       error = e is MarketDataException ? e.message : 'فشل تأكيد تسجيل الدخول. حاول مرة أخرى.';
     } finally {
-      await _storage.delete(key: _pendingKey);
+      // Never clean up a record that could not be read or belongs to a newer attempt.
+      try {
+        if (pendingRecord != null &&
+            await _storage.read(key: _pendingKey) == pendingRecord) {
+          await _storage.delete(key: _pendingKey);
+        }
+      } on Object {
+        error ??= 'تعذر إنهاء محاولة التفويض محليًا. تحقق من التخزين الآمن.';
+      }
+      _processingReturn = false;
       busy = false;
       notifyListeners();
     }

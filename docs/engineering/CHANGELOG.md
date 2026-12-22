@@ -241,3 +241,7 @@ Restore single agent screen declaration and repair digest predicate
 ## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
 
 Protect saved watchlists and risk reviews on storage faults
+
+## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
+
+Protect pending read-only authorization across storage faults

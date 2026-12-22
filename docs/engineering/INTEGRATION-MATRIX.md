@@ -294,3 +294,7 @@ Restored the original single screen body with the additional receipt checks.
 ## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
 
 a8218c3f used the same staged guard as 8d482c5e against an older synthetic encrypted preference. Three Android processes passed 36 fault/recovery pairs. New watchlist and risk UI prevent writes after failed reads.
+
+## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
+
+Guard callback re-entry. Do not remove an unreadable or superseded pending record. Restore busy flag after cleanup errors. No account or scope activation.

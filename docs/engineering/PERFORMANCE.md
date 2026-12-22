@@ -239,3 +239,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

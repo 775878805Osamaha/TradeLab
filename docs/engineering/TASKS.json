@@ -776,10 +776,17 @@
     ],
     "executed": [],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "protected preview and S20"
+    "remaining": "protected preview and S20",
+    "checkpoint": {
+      "base": "d57f91ab92dfe08edea087670bb40f3ea802891f",
+      "summary": "Guard callback re-entry. Do not remove an unreadable or superseded pending record. Restore busy flag after cleanup errors. No account or scope activation.",
+      "tests": "Pending targeted fault cases. 05B acda7da5 confirmed both Pine receipt rejection and synthetic agent archive reopen in ar/en.",
+      "next": "Check synthetic pending state failures and existing cold return tests."
+    }
   },
   {
     "id": "P06-AHV10",

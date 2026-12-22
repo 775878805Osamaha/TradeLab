@@ -237,3 +237,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
 
 The generated host uses a private staged plugin. No mutation of user stores or shared Pub cache. Exact same guard generator in emulator and candidate profile. Flutter channel boundary remains separate.
+
+## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
+
+No change to OAuth endpoints, scope, issuance or ticket handling. Fixtures contain only missing or expired records.

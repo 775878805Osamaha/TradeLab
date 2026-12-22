@@ -193,3 +193,7 @@ No acceptance until archive journey and new negative tests run.
 ## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
 
 Guarded profile is a candidate. No full signed app or device test. Verify remaining storage consumers and reviewer/recipient.
+
+## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
+
+P06-25 remains blocked on protected preview and physical S20. No credentials or real broker calls.
