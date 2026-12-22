@@ -77,6 +77,11 @@ async def observe(gate):
                             task.result()
                             raise ConnectionError()
                         events = [await asyncio.wait_for(queue.get(),4)]
+                        # The producer can terminate while the consumer waits,
+                        # even on the last batch of the observation window.
+                        if task.done():
+                            task.result()
+                            raise ConnectionError()
                         while not queue.empty():
                             events.append(queue.get_nowait())
                         row, stats = admit(gate,gen,events,now())

@@ -39,7 +39,7 @@ class Bootstrap(unittest.TestCase):
 
 
 class Transport(unittest.IsolatedAsyncioTestCase):
-    async def window(self, fail_close=False):
+    async def window(self, fail_close=False, end=None):
         import asyncio
         import sys
         from unittest.mock import patch, MagicMock
@@ -53,6 +53,10 @@ class Transport(unittest.IsolatedAsyncioTestCase):
                 await ready.wait()
                 ready.clear()
                 yield "{}"
+            if end == "eof":
+                return
+            if end == "invalid":
+                yield "{"
             await ready.wait()
             await asyncio.Event().wait()
 
@@ -77,7 +81,7 @@ class Transport(unittest.IsolatedAsyncioTestCase):
              patch.object(diagnostic, "snapshot", return_value=({},42)), \
              patch.object(diagnostic, "admit", side_effect=admit):
             report = await diagnostic.observe(gate)
-        self.assertEqual(len(report["frames"]), 10)
+        self.assertEqual(len(report["frames"]), 9 if end else 10)
         gate.disconnect.assert_called_once()
         return report
 
@@ -88,3 +92,13 @@ class Transport(unittest.IsolatedAsyncioTestCase):
 
     async def test_clean_close_retains_success(self):
         self.assertTrue((await self.window())["qualified"])
+
+    async def test_eof_alongside_last_message_discards_batch(self):
+        report = await self.window(end="eof")
+        self.assertFalse(report["qualified"])
+        self.assertEqual(report["reason"], "ConnectionError")
+
+    async def test_invalid_tail_revokes_last_batch(self):
+        report = await self.window(end="invalid")
+        self.assertFalse(report["qualified"])
+        self.assertEqual(report["reason"], "JSONDecodeError")
