@@ -69,6 +69,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('return from background on another market never republishes stale depth', (tester) async {
+    const eth = TradeSymbol('ETHUSDT', 'ETHUSDT', InstrumentKind.crypto,
+        TradeSource.binance, spotCatalogAdmitted: true);
+    final sockets = <_Socket>[];
+    Widget view(TradeSymbol symbol) => MaterialApp(home: Preview34SpotDepth(
+        symbol: symbol, current: () => true, open: (_, lease) async {
+          final socket = _Socket();
+          sockets.add(socket);
+          return socket;
+        }));
+    Future<void> send(Map data, String code) async {
+      sockets.last.stream.add(frame(data, symbol: code));
+      await tester.idle();
+      await tester.pump();
+    }
+    await tester.pumpWidget(view(btc));
+    await tester.pump();
+    await send(snapshots.first, 'btcusdt');
+    expect(find.byKey(const Key('spot-depth-ladder')), findsOneWidget);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    try {
+      await tester.pumpWidget(view(eth));
+      expect(sockets.single.stream.isClosed, isTrue);
+      expect(find.byKey(const Key('depth-received')), findsNothing);
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    await tester.pump();
+    expect(sockets, hasLength(2));
+    await send({...snapshots.first, 'lastUpdateId': 5}, 'ethusdt');
+    expect(find.text('#5'), findsOneWidget);
+    await tester.pumpWidget(view(btc));
+    await tester.pump();
+    expect(sockets, hasLength(3));
+    await send(snapshots.first, 'btcusdt');
+    expect(find.byKey(const Key('spot-depth-ladder')), findsNothing);
+    expect(find.byKey(const Key('depth-received')), findsNothing);
+    await send(snapshots.last, 'btcusdt');
+    expect(find.text('#105799988801'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(sockets.every((s) => s.stream.isClosed), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   test('rolling heatmap retains 120 snapshots and respects the cursor', () {
     final book = ObservedSpotDepth('BTCUSDT');
     for (var i = 1; i <= 125; i++) {

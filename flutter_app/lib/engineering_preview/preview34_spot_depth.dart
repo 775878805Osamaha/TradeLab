@@ -112,6 +112,8 @@ class Preview34SpotDepth extends StatefulWidget {
 
 class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObserver {
   late ObservedSpotDepth book = ObservedSpotDepth(widget.symbol.code);
+  // Retain sequence numbers only. Never carry quotes into another market.
+  final _recentIds = <String, int>{};
   final clock = Stopwatch()..start();
   Completer<void>? lease;
   PreviewTickerSocket? socket;
@@ -141,7 +143,14 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
     final admitted = widget.symbol.admittedPublicSpotFeed;
     if (changed || oldWidget.symbol.admittedPublicSpotFeed != admitted) {
       retire();
-      if (changed) book = ObservedSpotDepth(widget.symbol.code);
+      if (changed) {
+        if (book._high > 0) _recentIds[book.symbol] = book._high;
+        final next = widget.symbol.code;
+        book = ObservedSpotDepth(next).._high = _recentIds.remove(next) ?? 0;
+        if (_recentIds.length > Preview34TickerPlan.limit) {
+          _recentIds.remove(_recentIds.keys.first);
+        }
+      }
       // A symbol change cannot clear a provider refusal or revive an old lease.
       failed = manualOnly || !admitted;
       if (admitted && active && !manualOnly) unawaited(connect());
