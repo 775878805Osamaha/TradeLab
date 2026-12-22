@@ -77,17 +77,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612030",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
     "checkpoint": {
-      "commit": "b15edf79",
-      "summary": "Chart interval, viewport and style edits protected. Prior drawing shelf revalidated before replacement.",
-      "next": "Exercise multi-key layout and drawing UI interruption.",
-      "runs": [
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863"
-      ]
+      "base": "867c6876fbf48b7c8593a67c9f08ef4971230a89",
+      "summary": "Indicator pane queues reads with writes, validates the entire record and compares the observed style again before save. Retry after a fault reloads prior state. Replay remains presentation only.",
+      "tests": "Added six widget fault scenarios and included prior inheritance and remount cases. CI pending. 867c6876 inert delivery passed.",
+      "next": "Check study UI, graph and interrupted emulator jobs against exact source before classifying coverage."
     }
   },
   {

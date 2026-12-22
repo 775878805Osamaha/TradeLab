@@ -15,7 +15,84 @@ import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
+class _InkStorage implements FlutterSecureStorage {
+  String? raw = 'rsi=3';
+  bool offline = false;
+  bool interrupted = false;
+  int writes = 0;
+
+  Future<String?> _read() async {
+    if (offline) throw StateError('unavailable');
+    return raw;
+  }
+
+  Future<void> _save(String value) async {
+    if (interrupted) throw StateError('interrupted');
+    raw = value;
+    writes++;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation call) {
+    if (call.memberName == #read) return _read();
+    if (call.memberName == #write) return _save(call.namedArguments[#value] as String);
+    throw StateError('unexpected operation');
+  }
+}
+
 void main() {
+  for (final fault in ['offline', 'duplicate', 'unknown', 'invalid', 'race', 'interrupted']) {
+    testWidgets('study ink keeps prior bytes on $fault and permits recovery', (tester) async {
+      final storage = _InkStorage();
+      storage.offline = fault == 'offline';
+      storage.interrupted = fault == 'interrupted';
+      if (fault == 'duplicate') storage.raw = 'rsi=3,rsi=8';
+      if (fault == 'unknown') storage.raw = 'rsi=3,future=2';
+      if (fault == 'invalid') storage.raw = 'rsi=9';
+      final rsi = preview34Indicators.firstWhere((item) => item.id == 'rsi');
+      Widget pane() => MaterialApp(home: Scaffold(body: Preview34StudyPane(
+        storage: storage,
+        studies: [Preview34Study(rsi, [(bar: 0, values: <num?>[45])])],
+      )));
+      Future<void> tap(Finder target) async {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+      final edit = find.byKey(const ValueKey('study-style-rsi'));
+      await tester.pumpWidget(pane());
+      await tester.pumpAndSettle();
+      if (fault == 'race' || fault == 'interrupted') {
+        await tap(edit);
+        await tap(find.text('Violet'));
+        if (fault == 'race') storage.raw = 'rsi=4';
+        await tap(find.text('Save'));
+        expect(storage.raw, fault == 'race' ? 'rsi=4' : 'rsi=3');
+      } else {
+        final original = storage.raw;
+        storage.offline = false;
+        await tap(edit);
+        expect(find.text('Save'), findsNothing);
+        expect(storage.raw, original);
+        if (fault != 'offline') {
+          storage.raw = 'rsi=3';
+          await tap(edit);
+        }
+      }
+      expect(storage.writes, 0);
+      storage.interrupted = false;
+      await tap(edit);
+      await tap(find.text('Violet'));
+      await tap(find.text('Save'));
+      expect(storage.writes, 1);
+      expect(storage.raw, fault == 'race' ? 'rsi=7' : 'rsi=6');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(pane());
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.text('RSI 45.0000')).style?.color,
+          const Color(0xff9575ee));
+    });
+  }
+
   testWidgets('study layout keeps unknown presets until a readable retry',
       (tester) async {
     const key = 'preview34.study.preset.v1.ETHUSDT.5m';

@@ -261,3 +261,7 @@ Verify GitHub rehearsal, final profile and native evidence, then update release 
 ## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
 
 Check Flutter job 157670519480 and the guarded profile, then reconcile consumer evidence.
+
+## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
+
+Check study UI, graph and interrupted emulator jobs against exact source before classifying coverage.

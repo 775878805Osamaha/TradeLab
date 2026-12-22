@@ -346,3 +346,7 @@ NO-GO · One configured reviewer, self-review prevention off. No approval or pri
 ## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
 
 NO-GO · Pending Flutter precommit recovery and guarded product graph. Consumer matrix and protected delivery remain open.
+
+## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
+
+NO-GO · Study, guarded graph and emulator evidence pending. Other secure consumers and recipient proof remain open.

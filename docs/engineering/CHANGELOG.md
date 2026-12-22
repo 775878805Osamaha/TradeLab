@@ -349,3 +349,7 @@ Check recipient validity, private output isolation and independent manifest dige
 ## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
 
 Bind checked background commits, staged Android sources and distribution notices to the product SBOM
+
+## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
+
+Protect scoped indicator edits against partial decode and concurrent updates

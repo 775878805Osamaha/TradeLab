@@ -345,3 +345,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

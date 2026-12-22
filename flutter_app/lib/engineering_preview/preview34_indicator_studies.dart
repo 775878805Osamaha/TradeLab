@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../data/secure_record_queue.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_replay_playback.dart';
 import '../pine_runtime/pine_workspace.dart';
@@ -135,6 +136,7 @@ class Preview34StudyPane extends StatefulWidget {
     this.visibilityScope,
     this.styleScope,
     this.persistStyle = true,
+    this.storage = const FlutterSecureStorage(),
   });
 
   final List<Preview34Study> studies;
@@ -144,36 +146,29 @@ class Preview34StudyPane extends StatefulWidget {
   final int? visibilityScope;
   final ({String symbol, String interval})? styleScope;
   final bool persistStyle;
+  final FlutterSecureStorage storage;
 
   @override
   State<Preview34StudyPane> createState() => _Preview34StudyPaneState();
 }
 
 class _Preview34StudyPaneState extends State<Preview34StudyPane> {
-  static const _storage = FlutterSecureStorage();
   static const _legacy = 'preview34.study.ink.v1';
-  // Only keep active writes. A completed operation must not retain a stale
-  // scheduler or block another market when this pane is remounted.
-  static final _pending = <String, Future<void>>{};
-  static Future<String?> _read(String key) async {
-    final writing = _pending[key];
-    if (writing != null) await writing;
-    return _storage.read(key: key);
+  String? _observed;
+
+  // A scoped record inherits v1 only when v2 is absent. Lock in this
+  // direction only so a legacy edit cannot roll back an inherited style.
+  Future<T> _withSnapshot<T>(String key, FlutterSecureStorage storage,
+      Future<T> Function(String?) use) {
+    return SecureRecordQueue.run<T>(key, () async {
+      final scoped = await storage.read(key: key);
+      if (scoped != null || key == _legacy) return use(scoped);
+      return SecureRecordQueue.run<T>(_legacy, () async {
+        return use(await storage.read(key: _legacy));
+      });
+    });
   }
 
-  static Future<void> _write(String key, String value) async {
-    final prior = _pending[key];
-    final write = prior == null
-        ? _storage.write(key: key, value: value)
-        : prior.then((_) => _storage.write(key: key, value: value));
-    final tail = write.catchError((Object _) {});
-    _pending[key] = tail;
-    try {
-      await write;
-    } finally {
-      if (identical(_pending[key], tail)) _pending.remove(key);
-    }
-  }
   int _revision = 0;
   bool _readFailed = false;
   String get _key {
@@ -197,18 +192,25 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
     final revision = _revision;
     final key = _key;
     try {
-      var saved = await _read(key);
-      if (saved == null && key != _legacy) saved = await _read(_legacy);
-      if (!mounted || revision != _revision || saved == null) return;
-      final fields = saved.split(',');
-      setState(() {
-        for (final item in preview34Indicators.where((i)=>i.panelOnly)) {
-          for (final field in fields) {
-            if (!field.startsWith('${item.id}=')) continue;
-            final value = int.tryParse(field.split('=').last);
-            if (value != null && value >= 0 && value < 9) _styles[item.id]=value;
+      final saved = await _withSnapshot<String?>(
+          key, widget.storage, (raw) async => raw);
+      if (!mounted || revision != _revision) return;
+      final parsed = <String, int>{};
+      if (saved != null) {
+        for (final field in saved.split(',')) {
+          final pair = field.split('=');
+          if (pair.length != 2 || parsed.containsKey(pair.first) ||
+              !preview34Indicators.any((i) => i.panelOnly && i.id == pair.first) ||
+              !RegExp(r'^[0-8]$').hasMatch(pair.last)) {
+            throw const FormatException('Unsupported study style');
           }
+          parsed[pair.first] = int.parse(pair.last);
         }
+      }
+      setState(() {
+        _observed = saved;
+        _styles..clear()..addAll(parsed);
+        _readFailed = false;
       });
     } catch (_) {
       // Never overwrite an unreadable store with an incomplete draft.
@@ -265,10 +267,21 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
     final next = {..._styles,item.id:result};
     try {
       final value = next.entries.map((e) => '${e.key}=${e.value}').join(',');
-      await _write(key, value);
-      if (current()) setState(() => _styles[item.id] = result);
+      final storage = widget.storage;
+      final expected = _observed;
+      await _withSnapshot<void>(key, storage, (raw) async {
+        if (!current() || raw != expected) throw StateError('Style changed');
+        await storage.write(key: key, value: value);
+      });
+      if (current()) setState(() {
+        _observed = value;
+        _styles[item.id] = result;
+      });
     } catch (_) {
-      if (mounted && current()) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      if (!current()) return;
+      _readFailed = true;
+      _loaded = _restore();
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(content:Text(l('تعذر حفظ النمط','Could not save style'))));
     } finally {
       _saving=false;
@@ -281,7 +294,8 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
   void didUpdateWidget(covariant Preview34StudyPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     final changed = oldWidget.styleScope != widget.styleScope ||
-        oldWidget.persistStyle != widget.persistStyle;
+        oldWidget.persistStyle != widget.persistStyle ||
+        oldWidget.storage != widget.storage;
     if (changed) {
       _revision++;
       _styles.clear();

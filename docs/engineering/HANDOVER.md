@@ -8,7 +8,7 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 Prior product b15edf79. Flutter probe cc6aedda passed in three emulator processes. See evidence/P06-27-CONSUMERS.md and evidence/product-592001/README.md.
 
-[51064332105](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332105) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018) · [51064711301](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064711301) · [51064953514](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429)
+[51065612030](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612030) · [51065612119](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

@@ -329,3 +329,7 @@ Output exclusively to a fresh private directory, reject redirects, require a can
 ## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
 
 Guarded default plugin now checks commit acknowledgement and refuses uncertain cached state until restart. Preserve alias, cipher format and guarded read behavior. Profile checks eight fingerprints.
+
+## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
+
+Indicator pane queues reads with writes, validates the entire record and compares the observed style again before save. Retry after a fault reloads prior state. Replay remains presentation only.

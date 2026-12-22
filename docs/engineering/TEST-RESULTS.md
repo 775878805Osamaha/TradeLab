@@ -656,3 +656,7 @@ Seven local tests passed after correcting newline encoding. 18d5ec0b all three r
 ## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
 
 a0e8f231 all three workflows green, public observation job skipped. Delivery rehearsal 85f89c8f passed. ca42f218 Java emulator passed, Flutter result pending. [51064332105](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332105) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018) · [51064711301](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064711301) · [51064953514](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429)
+
+## P06-01 · Protect scoped indicator edits against partial decode and concurrent updates · base 867c6876
+
+Added six widget fault scenarios and included prior inheritance and remount cases. CI pending. 867c6876 inert delivery passed. [51065612030](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612030) · [51065612119](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429)
