@@ -1,0 +1,79 @@
+package com.it_nomads.fluttersecurestorage;
+
+import android.content.*;
+import java.lang.reflect.Proxy;
+import java.util.*;
+
+public final class AndroidCaller {
+  private final FlutterSecureStorage secureStorage;
+  private AndroidCaller(Context c) { secureStorage = new FlutterSecureStorage(c, new HashMap<>()); }
+  static void check(boolean ok) { if (!ok) throw new AssertionError("caller"); }
+  static class MethodCall {
+    final String method;
+    final Object arguments;
+    MethodCall(String op, String value) {
+      method = op;
+      Map<String,Object> args = new HashMap<>();
+      args.put("options",new HashMap<String,Object>());
+      args.put("key","session");
+      args.put("value",value);
+      arguments = args;
+    }
+  }
+  static class Result {
+    int calls;
+    String failure;
+    Object data;
+    void success(Object o) { calls++; data=o; }
+    void error(String code,String message,Object detail) { calls++; failure=code; }
+    void notImplemented() { throw new AssertionError(); }
+  }
+  Object call(String op, String value, boolean failed) {
+    Result result = new Result();
+    new MethodRunner(new MethodCall(op,value),result).run();
+    check(result.calls == 1 && Objects.equals(result.failure,failed ? "storage_unavailable" : null));
+    return result.data;
+  }
+  static final class Masked extends ContextWrapper {
+    String mode;
+    Masked(Context c) { super(c); }
+    public Context getApplicationContext() { return this; }
+    public SharedPreferences getSharedPreferences(String name,int flags) {
+      SharedPreferences actual = super.getSharedPreferences(name,flags);
+      if (mode == null || !name.equals("FlutterSecureKeyStorage")) return actual;
+      return (SharedPreferences)Proxy.newProxyInstance(AndroidCaller.class.getClassLoader(),
+          new Class<?>[]{SharedPreferences.class},(obj,m,args)->{
+            if (m.getName().equals("getString")) {
+              if (mode.equals("missing")) return null;
+              if (mode.equals("broken")) return "AA==";
+              throw new IllegalStateException("temporary");
+            }
+            return m.invoke(actual,args);
+          });
+    }
+  }
+  public static void verify(Context context, boolean fresh) {
+    Masked masked = new Masked(context);
+    AndroidCaller caller = new AndroidCaller(masked);
+    String expected = "synthetic-session";
+    SharedPreferences data=context.getSharedPreferences("FlutterSecureStorage",0);
+    SharedPreferences keys=context.getSharedPreferences("FlutterSecureKeyStorage",0);
+    if (fresh) {
+      check(data.getAll().isEmpty());
+      caller.call("write",expected,false);
+      check(data.edit().commit());
+    }
+    Map<String,?> saved = data.getAll(), wrapped = keys.getAll();
+    check(saved.size()==1 && !saved.containsValue(expected) && !wrapped.isEmpty());
+    for (String mode : new String[]{"missing","broken","temporary"}) {
+      for (String op : new String[]{"read","readAll","containsKey","write"}) {
+        masked.mode = mode;
+        caller.call(op,"unexpected",true);
+        check(saved.equals(data.getAll()) && wrapped.equals(keys.getAll()));
+        masked.mode = null;
+        check(expected.equals(caller.call("read",null,false)));
+      }
+    }
+    check(saved.equals(data.getAll()) && wrapped.equals(keys.getAll()));
+    android.util.Log.i("TLProbe","PASS 12 guarded Android caller fault/recovery pairs");
+  }

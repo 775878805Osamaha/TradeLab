@@ -4,6 +4,7 @@ import subprocess
 import sys
 from xml.etree import ElementTree
 from stage_fixture import stage
+from stage_caller import caller
 
 here = Path(__file__).resolve().parent
 
@@ -26,6 +27,7 @@ if __name__ == "__main__":
     check(ElementTree.parse(here/"AndroidManifest.xml").getroot())
     folder.mkdir()
     stage(archive, folder/"vendor")
+    caller(archive, folder/"vendor")
     files = [here/f for f in ("ProbeActivity.java","Probe.java","DefaultStore.java")]
     subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-proc:none","-cp",sdk,
                     "-d",folder,*files,*(folder/"vendor").glob("*.java")], check=True)

@@ -96,6 +96,7 @@ jobs:
               sleep 1
             done
             grep -F "PASS $phase pid=$pid " <<< "$log"
+            grep -F "PASS 12 guarded Android caller fault/recovery pairs" <<< "$log"
             adb -e shell am force-stop "$app"
             test -z "$(adb -e shell pidof "$app" || true)"
           done

@@ -17,6 +17,10 @@ public final class DefaultStore {
     ks.load(null);
     return MessageDigest.getInstance("SHA-256").digest(ks.getCertificate(ALIAS).getEncoded());
   }
+  public static StorageCipher reopen(Context context) throws Exception {
+    check(context.getPackageName().equals(ID));
+    return new StorageCipher18Implementation(context, new RSACipher18Implementation(context, false), false);
+  }
   public static synchronized void exercise(Context context, boolean fresh) throws Exception {
     check(context.getPackageName().equals(ID));
     SharedPreferences prefs = context.getSharedPreferences("FlutterSecureKeyStorage", Context.MODE_PRIVATE);
