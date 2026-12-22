@@ -237,3 +237,7 @@ a8218c3f isolated Android Keystore and 8d482c5e product graph passed. e332754b c
 ## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
 
 Verified 13 storage UI cases including forward retry. Kotlin 2.4.20 matched SHA-256 from both Maven Central and mirror.
+
+## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
+
+a8218c3f API 33 x86_64 Keystore passed in three processes. Candidate graph 8d482c5e and candidate notices 28e1c3bd remain staged. Watchlist, risk and forward retries passed.

@@ -253,3 +253,7 @@ Pin Kotlin stdlib 2.4.20 by hash for the isolated compilation classpath. Preserv
 ## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
+
+Temporary unavailability injected. Guarded candidate only. Active pins unchanged. No EP38 access. See evidence/P06-27-ANDROID.md.

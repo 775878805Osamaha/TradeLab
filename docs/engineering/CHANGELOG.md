@@ -257,3 +257,7 @@ Protect forward diagnostic recovery and enforce warning-free guarded plugin comp
 ## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
 
 Recover rate-limited Kotlin fetch with identical pinned Maven mirror
+
+## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
+
+Record Android probe and strict plugin compile outcomes

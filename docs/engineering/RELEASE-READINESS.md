@@ -254,3 +254,7 @@ NO-GO · Production migration, final notices, recipient verification and protect
 ## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
 
 NO-GO · Release disabled. No signer, review or recipient approval.
+
+## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
+
+NO-GO · Before build verify fresh initialization, Flutter channel and storage callers, license and linkage review, active lock and notice transition, signing controls, exact source and private recipient. After separate approval inspect signed artifact, then test in-place S20 update, SQLite, sessions and App Links.

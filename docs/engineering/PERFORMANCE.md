@@ -255,3 +255,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

@@ -169,3 +169,7 @@ Check both new workflows and review consumer recovery matrix.
 ## P06-27 · Recover rate-limited Kotlin fetch with identical pinned Maven mirror · base a1cdfe00
 
 Check strict compilation and delivery rehearsal on corrected fetch, retain Android and host evidence.
+
+## P06-27 · Record Android probe and strict plugin compile outcomes · base 8c5f800e
+
+Protect study chart preferences, test remaining callers. No ARM64 runtime or Samsung evidence.
