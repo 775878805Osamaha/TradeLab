@@ -1,5 +1,14 @@
 # DECISIONS
 
+## 2026-12-22 · P06-27 · Offline receiver tested, protected review pending
+
+Keep product b80486f9 and use the pinned Android NDK r27d archive.
+
+Set EP39_RECIPIENT_PEM to the proven public certificate only in ctrader-signing before GitHub review of [51161459818](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818). Check this run first. Do not repeat assembly. Require APK_SHA256, MANIFEST_SHA256 and CMS_SHA256 and retrieve ciphertext within one day. Samsung upgrade remains post-install.
+
+### Prior checkpoint
+
+
 ## 2026-12-22 · P06-27 · One approved request waiting for protected review
 
 Keep product b80486f9 and use the pinned Android NDK r27d archive.
