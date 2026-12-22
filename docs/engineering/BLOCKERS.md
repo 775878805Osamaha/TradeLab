@@ -184,3 +184,7 @@ Guarded profile is a candidate. No full signed app or device test. Verify remain
 ## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
 
 P06-25 remains blocked on protected preview and physical S20. No credentials or real broker calls.
+
+## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
+
+No authorization for EP39. Full app-channel behavior, remaining storage consumers and independent private handoff remain open.

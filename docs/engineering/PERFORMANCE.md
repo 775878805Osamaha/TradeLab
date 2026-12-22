@@ -243,3 +243,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

@@ -157,3 +157,7 @@ Inspect watchlist and risk recovery, then address cTrader pending state preserva
 ## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
 
 Check synthetic pending state failures and existing cold return tests.
+
+## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
+
+Inspect Java compilation and private gate. Review remaining mobile storage failure paths.

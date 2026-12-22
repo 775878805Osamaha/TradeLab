@@ -298,3 +298,7 @@ a8218c3f used the same staged guard as 8d482c5e against an older synthetic encry
 ## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
 
 Guard callback re-entry. Do not remove an unreadable or superseded pending record. Restore busy flag after cleanup errors. No account or scope activation.
+
+## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
+
+Android 13 Keystore a8218c3f passed. Candidate profile 8d482c5e resolved 48 files. Added undoubled Java compilation for all nine production plugin sources.

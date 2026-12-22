@@ -290,3 +290,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
 
 [51052496987](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987) Pending targeted fault cases. 05B acda7da5 confirmed both Pine receipt rejection and synthetic agent archive reopen in ar/en.
+
+## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
+
+[51052819567](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567) · [51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51051736173](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173) 51052819567 passed 12 watchlist and risk tests. Full plugin compilation awaiting inert CI.

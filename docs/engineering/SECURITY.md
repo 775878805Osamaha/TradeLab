@@ -241,3 +241,7 @@ The generated host uses a private staged plugin. No mutation of user stores or s
 ## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
 
 No change to OAuth endpoints, scope, issuance or ticket handling. Fixtures contain only missing or expired records.
+
+## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
+
+Compilation uses pinned plugin, Flutter embedding and AndroidX archives. No real credentials, signing, APK or changes to shared plugin installation.

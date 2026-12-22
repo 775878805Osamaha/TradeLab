@@ -245,3 +245,7 @@ Protect saved watchlists and risk reviews on storage faults
 ## P06-25 · Protect pending read-only authorization across storage faults · base d57f91ab
 
 Protect pending read-only authorization across storage faults
+
+## P06-27 · Compile all guarded Java plugin sources against the Flutter profile embedding · base 8b7cd820
+
+Compile all guarded Java plugin sources against the Flutter profile embedding
