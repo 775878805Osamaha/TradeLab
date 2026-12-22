@@ -1,4 +1,4 @@
-"""Resolution experiment only. Never change the EP39 product lock or sign a host."""
+"""Guarded product profile staging only. Never sign, assemble, or edit the shared plugin."""
 import json
 import os
 from pathlib import Path
@@ -19,6 +19,11 @@ def candidate(name):
 
 
 def stage(app):
+    guarded = app.parent.parent / "guarded-storage/android"
+    if not (guarded / "build.gradle").is_file() or guarded.resolve() != guarded:
+        raise ValueError("missing staged plugin")
+    with (app.parent / "settings.gradle.kts").open("a") as settings:
+        settings.write('\nproject(":flutter_secure_storage").projectDir = file("../guarded-storage/android")\n')
     source = LOCKS / "gradle.lockfile"
     check_lock(source)
     lines = source.read_text()
@@ -30,6 +35,7 @@ def stage(app):
         f.write(lines)
     with (app / "build.gradle.kts").open("a") as f:
         f.write('\ndependencies { constraints { add("implementation", "com.google.crypto.tink:tink-android:1.24.0") } }\n')
+        f.write('\ncheck(project(":flutter_secure_storage").projectDir.canonicalFile == rootProject.file("../guarded-storage/android").canonicalFile)\n')
         for name in ("profile.gradle.kts", "binaries.gradle.kts"):
             f.write((LOCKS / name).read_text() + "\n")
 

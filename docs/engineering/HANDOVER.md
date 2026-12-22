@@ -2,11 +2,11 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · 3af6ff5c · Android 13 x86_64 real Keystore in com.tradelab.storageprobe.ep39 passed. PIDs 2377, 2887 and 3251. No ARM64/Samsung claim. 12 Android fault/recovery pairs per process, 36 total. Wrapped preference missing, malformed or temporarily inaccessible on read, readAll, containsKey and write. Data and wrapped-key maps unchanged, original session readable after each failure. Real default RSA and CBC cipher, adapted MethodRunner, synthetic MethodCall/Result and preference fault injection. No Flutter channel or production installation. Candidate notice check and source package com.tradelab.integratedpreview.ctrader, 582001 → 592001 and certificate pin passed. Next · Verify default path plugin integration without packaging TradeLab. Retain separate build approval.
+**P06-27** · Product host candidate substitutes the guarded plugin in its disposable Gradle project and pins Tink 1.24.0 without altering Pub cache, installed apps or signing. Guard generation on pinned plugin archive passed locally. Android a8218c3f and graph pending. Next · Check 51051623117 and guarded profile resolution. Separate EP39 approval still required.
 
 **P06-23** · 052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux. 05B/05C main subsets 46 and 68 passed respectively, one skip each. Dedicated worker workflow passed. Android 3af6ff5c run 51050640452 pending. Next · Review revision conflicts and reject older draft receipts. Keep execution budget zero.
 
-[51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452) · [51051148724](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051148724)
+[51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

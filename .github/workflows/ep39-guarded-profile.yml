@@ -1,0 +1,68 @@
+name: Guarded storage product profile (no APK)
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - '.github/workflows/ep39-guarded-profile.yml'
+      - 'flutter_app/tool/engineering_preview/ep39_guard.py'
+      - 'flutter_app/tool/engineering_preview/ep39_candidate.py'
+      - 'flutter_app/tool/engineering_preview/ep39/gradle.lockfile'
+permissions:
+  contents: read
+jobs:
+  profile-graph:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify pinned JDK and Flutter archives before use
+        run: bash flutter_app/tool/engineering_preview/ep39_sdk.sh
+      - name: Review checkout storage options and direct Android access
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ep39-inventory"
+          python3 flutter_app/tool/engineering_preview/ep39_profile.py stage < flutter_app/pubspec.yaml > "$RUNNER_TEMP/ep39-inventory/pubspec.yaml"
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+          for root in ['flutter_app/lib','flutter_app/android/app/src/main']:
+              files = [p for p in Path(root).rglob('*') if p.suffix in ('.dart','.java','.kt')]
+              print(root, len(files), 'files')
+              for p in files:
+                  data = p.read_text()
+                  if re.search(r'AndroidOptions|encryptedSharedPreferences|resetOnError|com.google.crypto.tink|com.google.protobuf|EncryptedSharedPreferences',data):
+                      print('Review override',p)
+                  if 'FlutterSecureStorage' in data:
+                      print('Storage consumer',p)
+          PYTHON
+      - name: Resolve isolated Tink alternative without building or modifying the reviewed profile
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          stage="$RUNNER_TEMP/ep39-candidate"
+          out="$RUNNER_TEMP/candidate-report"
+          mkdir "$stage" "$out"
+          flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
+          python -m ep39_tools "$stage/android"
+          cp "$RUNNER_TEMP/ep39-inventory/pubspec.yaml" "$PYTHONPATH/ep39/pubspec.lock" "$stage/"
+          cd "$stage"
+          flutter pub get --enforce-lockfile
+          cmp pubspec.lock "$PYTHONPATH/ep39/pubspec.lock"
+          python -c 'import prepare, pathlib; prepare.host(pathlib.Path.cwd(), full_replay=True, research=True)'
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
+          python -m ep39_guard "$RUNNER_TEMP/plugin.tar.gz" "$stage/guarded-storage"
+          cd android
+          chmod +x gradlew
+          python -m ep39_candidate stage
+          for mode in online offline; do
+            options=()
+            if [[ "$mode" == offline ]]; then options+=(--offline); fi
+            ./gradlew "${options[@]}" --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph :app:ep39ExternalFiles
+            python -m ep39_candidate verify > "$out/$mode.json"
+          done
+          cmp "$out/online.json" "$out/offline.json"
+          cp app/ep39-resolved.txt app/gradle.lockfile "$out/"
+          python -c 'import json,sys; data=json.load(open(sys.argv[1])); print("Guarded graph", data["files"], data["graph_sha256"])' "$out/online.json"
+          test -z "$(find "$stage" -name '*.apk' -print -quit)"

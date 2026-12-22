@@ -223,3 +223,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

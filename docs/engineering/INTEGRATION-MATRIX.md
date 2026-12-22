@@ -278,3 +278,7 @@ Android Keystore b02a5c0b passed three distinct processes on API 33 x86_64. Expa
 ## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
 
 3af6ff5c · Android 13 x86_64 real Keystore in com.tradelab.storageprobe.ep39 passed. PIDs 2377, 2887 and 3251. No ARM64/Samsung claim.
+
+## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
+
+Product host candidate substitutes the guarded plugin in its disposable Gradle project and pins Tink 1.24.0 without altering Pub cache, installed apps or signing.

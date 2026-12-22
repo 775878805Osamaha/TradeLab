@@ -222,3 +222,7 @@ NO-GO · Hold release until guarded integration, distribution and private handof
 ## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
 
 NO-GO · Guard must be staged against the exact plugin. Release activation and in-place upgrade remain unverified.
+
+## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
+
+NO-GO · No release switch. Require Android legacy session preservation, exact product graph and review of all application-side exception handlers.

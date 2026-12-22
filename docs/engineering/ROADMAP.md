@@ -137,3 +137,7 @@ Review Android caller 51050640452 and inert source check on this batch.
 ## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
 
 Verify default path plugin integration without packaging TradeLab. Retain separate build approval.
+
+## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
+
+Check 51051623117 and guarded profile resolution. Separate EP39 approval still required.

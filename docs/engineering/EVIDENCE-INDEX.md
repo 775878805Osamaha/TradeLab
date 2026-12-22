@@ -270,3 +270,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
 
 [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452) · [51051148724](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051148724) 12 Android fault/recovery pairs per process, 36 total. Wrapped preference missing, malformed or temporarily inaccessible on read, readAll, containsKey and write. Data and wrapped-key maps unchanged, original session readable after each failure. Real default RSA and CBC cipher, adapted MethodRunner, synthetic MethodCall/Result and preference fault injection. No Flutter channel or production installation. Candidate notice check and source package com.tradelab.integratedpreview.ctrader, 582001 → 592001 and certificate pin passed.
+
+## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
+
+[51051623117](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452) Guard generation on pinned plugin archive passed locally. Android a8218c3f and graph pending.

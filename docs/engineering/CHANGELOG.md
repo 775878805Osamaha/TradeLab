@@ -225,3 +225,7 @@ Add isolated candidate SBOM and notice verification plus source identity gate
 ## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
 
 Record Android dispatcher recovery and candidate identity evidence
+
+## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
+
+Stage guarded Android plugin in the generated TradeLab candidate profile

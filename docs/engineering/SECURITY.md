@@ -221,3 +221,7 @@ Verified 52 candidate Maven entries and 3 changed modules. Added independent pac
 ## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
 
 Real isolated Keystore and synthetic faults passed. Inert private path 6 evidence tests and 5 handoff tests passed. Reviewer and recipient confirmation remain open.
+
+## P06-27 · Stage guarded Android plugin in the generated TradeLab candidate profile · base 90319dfe
+
+Plugin rejects unsupported migration modes, missing paired key material and failed unwrap. No automatic retry/reset, no exception trace returned. Original alias, namespace and default algorithms retained.
