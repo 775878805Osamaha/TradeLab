@@ -1,5 +1,9 @@
 # SECURITY
 
+## P06-29 · Isolated transport diagnostic · 711c2930
+
+Synthetic WebSocket only. Read-only scope unchanged.
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Password uses a local pipe. Use isolated Python and a clean environment offline. [15/15 Linux synthetic tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51145656191/job/157952558862) at dc968257547e6b7a037d734aef813f3e4a4cb41a. Socket control killed by SIGSYS. PTY enrollment, incorrect passphrase rejection and recovery preserved both files. No Samsung evidence.

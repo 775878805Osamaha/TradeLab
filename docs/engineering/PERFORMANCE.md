@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## P06-29 · Isolated transport diagnostic · 711c2930
+
+No performance claims from mocked time.
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 The Linux socket restriction test provides no latency or Android performance measurement.

@@ -1,5 +1,9 @@
 # ROADMAP
 
+## P06-29 · Isolated transport diagnostic · 711c2930
+
+Review transport exit before integration.
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Compare the public certificate fingerprint on the phone before issuing a fresh private inert challenge. Verify the one-time proof and recipient binding. No APK approval.

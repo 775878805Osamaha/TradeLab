@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## P06-29 · Isolated transport diagnostic · 711c2930
+
+Diagnostic only. Mobile reconnect unverified.
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Termux enrollment → local OpenSSL → inert round trip verified only on Linux. Private handoff still pending.

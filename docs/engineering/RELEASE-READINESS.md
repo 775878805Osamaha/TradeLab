@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## P06-29 · Isolated transport diagnostic · 711c2930
+
+Outside EP39 candidate. P06-27 NO-GO unchanged.
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 NO-GO. Storage CLOSED · Private licenses CLOSED · Delivery OWNER_ACTION_REQUIRED · Source BLOCKED. Compare the public certificate fingerprint on the phone before issuing a fresh private inert challenge. Verify the one-time proof and recipient binding. No APK approval.

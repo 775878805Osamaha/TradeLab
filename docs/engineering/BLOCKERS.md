@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## P06-29 · Isolated transport diagnostic · 711c2930
+
+No live feed evidence. Private recipient proof pending.
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Delivery OWNER_ACTION_REQUIRED. Compare the public certificate fingerprint on the phone before issuing a fresh private inert challenge. Verify the one-time proof and recipient binding. No APK approval. Final source BLOCKED.

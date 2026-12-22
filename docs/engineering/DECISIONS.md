@@ -1,5 +1,9 @@
 # DECISIONS
 
+## P06-29 · Isolated transport diagnostic · 711c2930
+
+Any transport exception invalidates qualification.
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Separate the reviewed download from offline entry. Trust the local runtime only on an uncompromised device.

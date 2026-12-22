@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## P06-29 · Isolated transport diagnostic · 711c2930
+
+Added clean and failed close tests.
+
 ## P06-27 · [Offline recipient review](evidence/recipient-v2/OFFLINE.md) · dc968257
 
 Added Linux kernel socket restriction and terminal tests. Both phone scripts unchanged from dd5d9b0b.
