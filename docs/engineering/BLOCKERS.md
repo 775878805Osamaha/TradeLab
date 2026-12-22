@@ -256,3 +256,7 @@ Separate Flutter probe authorization pending. Confirm signing policy and recipie
 ## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
 
 Flutter engine notices, modified plugin and native obligations, remaining callers and private controls open.
+
+## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
+
+Device-specific behavior remains post-install. No EP39 authorization.

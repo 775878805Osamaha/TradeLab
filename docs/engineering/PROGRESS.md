@@ -297,3 +297,7 @@ Product 7719c5e5. [22 consumer rows](evidence/P06-27-CONSUMERS.md) distinguish s
 ## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
 
 7719c5e5 all 3 runs passed. b7b50344 all 5 runs passed. [317 product inputs and 119 license records](evidence/product-592001/README.md). Flutter test only approved separately. cc6aedda pending.
+
+## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
+
+Keep normal chart interval selection available after favorite read failure. Validate supported values and recheck ownership before writes. Preserve unknown indicator IDs instead of filtering them into a replacement record.

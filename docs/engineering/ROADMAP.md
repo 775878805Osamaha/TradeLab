@@ -229,3 +229,7 @@ Check expanded attribution and product regressions. Prioritize missing Flutter c
 ## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
 
 Verify Flutter probe and check source parity.
+
+## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
+
+Inspect favorites tests and Flutter probe, preserve exact source evidence.

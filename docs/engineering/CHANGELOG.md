@@ -317,3 +317,7 @@ Record per-consumer storage coverage and post-integration binary evidence
 ## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
 
 Archive verified post-integration SBOM, attribution and regression receipts
+
+## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
+
+Protect chart interval and indicator favorites from stale editors

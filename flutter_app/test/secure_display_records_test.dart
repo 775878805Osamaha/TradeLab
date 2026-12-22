@@ -1,3 +1,5 @@
+import 'package:tradelab_flutter/data/tradelab_data.dart' show TradeSource;
+import 'package:tradelab_flutter/engineering_preview/preview34_timeframe_favorites.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_public_history.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_interval_memory.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_style_memory.dart';
@@ -77,6 +79,28 @@ void main() {
     expect(await store.read(), second);
   });
 
+  test('timeframe edits reject stale snapshots without crossing providers', () async {
+    const store = Preview34FrameFavoriteStore();
+    const spot = TradeSource.binance;
+    const allowed = ['1m','5m'];
+    final first = Preview34FrameFavorites.encode(['1m'], allowed);
+    final next = Preview34FrameFavorites.encode(['5m'], allowed);
+    FlutterSecureStorage.setMockInitialValues({});
+    Future<void> save(String? prior, String raw, bool owns) =>
+        Preview34FrameFavorites.saveIfCurrent(store, spot, prior, raw, allowed, () => owns);
+    final a = save(null, first, true);
+    final b = expectLater(save(null, next, true), throwsStateError);
+    await Future.wait([a,b]);
+    expect(await store.read(spot), first);
+    expect(await store.read(TradeSource.ctrader), isNull);
+    await save(first, next, false);
+    expect(await store.read(spot), first);
+    await save(first, next, true);
+    expect(await const Preview34FrameFavoriteStore().read(spot), next);
+    FlutterSecureStorage.setMockInitialValues({Preview34FrameFavoriteStore.key(spot):'{'});
+    await expectLater(save('{', first, true), throwsFormatException);
+    expect(await store.read(spot), '{');
+  });
   const dark = Preview34Preferences(dark: true, language: 'en');
   const light = Preview34Preferences();
   for (final mode in ['locked', 'interrupted', 'malformed', 'newer']) {

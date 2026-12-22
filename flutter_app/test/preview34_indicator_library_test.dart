@@ -397,6 +397,22 @@ void main() {
     expect(workspace.scripts.first.inputs, {'Length': 8});
   });
 
+  for (final invalid in ['["rsi",123]', '["rsi","future"]', '["ema","ema"]']) {
+    testWidgets('favorite edits preserve unsupported list $invalid', (tester) async {
+      final storage = SlowFavoritesStorage();
+      storage.initial.complete(invalid);
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: SingleChildScrollView(child: Preview34IndicatorLibrary(
+          workspace: PineWorkspaceSnapshot([]), storage: storage,
+        )),
+      )));
+      await tester.pumpAndSettle();
+      tester.widget<PreviewAction>(keyed('preview34-favorite-ema')).onPressed!();
+      await tester.pump();
+      expect(storage.writes, isEmpty);
+    });
+  }
+
   testWidgets(
     'favorite taps cannot overwrite storage before its initial read',
     (tester) async {

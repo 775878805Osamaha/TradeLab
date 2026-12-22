@@ -313,3 +313,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

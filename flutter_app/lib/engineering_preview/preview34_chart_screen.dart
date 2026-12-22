@@ -1830,10 +1830,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   Future<void> _chooseTimeframe(
       TradeSymbol symbol, Map<String, int> intervals,
       Preview34FrameFavoriteStore store, bool Function() current) async {
+    String? original;
+    var readable = false;
     Future<List<String>> readFavorites() async {
       try {
         final raw = await store.read(symbol.source).timeout(const Duration(milliseconds: 600));
-        return Preview34FrameFavorites.decode(raw, intervals.keys);
+        final decoded = Preview34FrameFavorites.decode(raw, intervals.keys);
+        original = raw;
+        readable = true;
+        return decoded;
       } on Object {
         // A local settings error cannot disable the normal frame picker.
         return const [];
@@ -1880,8 +1885,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 ),
               PreviewRow(
                 key: const Key('preview34-manage-frame-favorites'),
-                title: previewLabel(panel, 'تعديل الأطر المفضلة', 'Edit favorite intervals'),
-                onTap: saved.connectionState == ConnectionState.done
+                title: saved.connectionState == ConnectionState.done && !readable
+                    ? previewLabel(panel, 'تعذّرت قراءة المفضلة. أعد فتح القائمة.', 'Favorites unavailable. Reopen to retry.')
+                    : previewLabel(panel, 'تعديل الأطر المفضلة', 'Edit favorite intervals'),
+                onTap: saved.connectionState == ConnectionState.done && readable
                     ? () => Navigator.pop(panel, manage) : null,
               ),
               for (final (title, suffix) in groups)
@@ -1922,7 +1929,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       if (changed == null || !current()) return;
       try {
         final raw = Preview34FrameFavorites.encode(changed, intervals.keys);
-        await store.write(symbol.source, raw);
+        if (!readable) return;
+        await Preview34FrameFavorites.saveIfCurrent(
+            store, symbol.source, original, raw, intervals.keys, current);
       } on Object {
         if (current()) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(

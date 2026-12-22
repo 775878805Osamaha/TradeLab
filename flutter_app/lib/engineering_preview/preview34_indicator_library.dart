@@ -1,3 +1,4 @@
+import '../data/secure_record_queue.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -500,7 +501,7 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
   Set<String> _favorites = {};
   bool _favoritesReady = false;
   bool _canPersistFavorites = false;
-  Future<void> _writes = Future.value();
+  String? _observed;
 
   @override
   void initState() {
@@ -520,7 +521,10 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
         final saved = jsonDecode(stored);
         if (saved is List) {
           final ids = preview34Indicators.map((item) => item.id).toSet();
-          _favorites = saved.whereType<String>().where(ids.contains).toSet();
+          if (saved.any((v) => v is! String || !ids.contains(v)) ||
+              saved.toSet().length != saved.length) return;
+          _observed = stored;
+          _favorites = saved.cast<String>().toSet();
           _canPersistFavorites = true;
         }
       }
@@ -538,16 +542,14 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
     });
     if (!_canPersistFavorites) return;
     final value = jsonEncode(_favorites.toList()..sort());
-    _writes = _writes.then((_) async {
-      try {
-        await widget.storage.write(
-          key: Preview34IndicatorLibrary.favoritesKey,
-          value: value,
-        );
-      } on Object {
-        // A setting write cannot alter indicator execution or the workspace.
-      }
-    });
+    final before = _observed;
+    _observed = value;
+    final storage = widget.storage;
+    unawaited(SecureRecordQueue.replace(storage,
+        Preview34IndicatorLibrary.favoritesKey, before, value,
+        () => _canPersistFavorites).catchError((Object _) {
+      _canPersistFavorites = false;
+    }));
   }
 
   bool _opening = false;

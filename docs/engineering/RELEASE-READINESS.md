@@ -314,3 +314,7 @@ NO-GO · Separate Flutter probe authorization pending. Confirm signing policy an
 ## P06-27 · Archive verified post-integration SBOM, attribution and regression receipts · base a2184651
 
 NO-GO · Flutter engine notices, modified plugin and native obligations, remaining callers and private controls open.
+
+## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
+
+NO-GO · Device-specific behavior remains post-install. No EP39 authorization.

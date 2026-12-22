@@ -1,3 +1,4 @@
+import '../data/secure_record_queue.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,19 @@ import 'preview34_ui.dart';
 /// Chart presentation settings only; not a market, account, or Replay record.
 abstract final class Preview34FrameFavorites {
   static const limit = 6;
+
+  static Future<void> saveIfCurrent(Preview34FrameFavoriteStore store,
+      TradeSource source, String? original, String next,
+      Iterable<String> supported, bool Function() current) =>
+      SecureRecordQueue.run(Preview34FrameFavoriteStore.key(source), () async {
+        decode(original, supported);
+        decode(next, supported);
+        if (!current()) return;
+        final latest = await store.read(source).timeout(const Duration(milliseconds: 600));
+        if (!current()) return;
+        if (latest != original) throw StateError('Favorites changed');
+        if (latest != next) await store.write(source, next);
+      });
 
   static List<String> decode(String? raw, Iterable<String> supported) {
     if (raw == null) return const [];

@@ -265,10 +265,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696"
     ],
     "acceptance": "all sources and persistence",
-    "remaining": "Phone interaction and pane persistence after process death"
+    "remaining": "Phone interaction and pane persistence after process death",
+    "checkpoint": {
+      "base": "b8e22d5b6410baefb9b8bbd881c3ee7973c0f64e",
+      "summary": "Keep normal chart interval selection available after favorite read failure. Validate supported values and recheck ownership before writes. Preserve unknown indicator IDs instead of filtering them into a replacement record.",
+      "tests": "Added stale provider, unsupported IDs and duplicate preference tests. 7719c5e5 validated 35+4. Synthetic Flutter probe is separate.",
+      "next": "Inspect favorites tests and Flutter probe, preserve exact source evidence."
+    }
   },
   {
     "id": "P06-09",
