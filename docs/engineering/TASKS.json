@@ -1104,7 +1104,8 @@
       "The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution.",
       "Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions.",
       "Guarded checks, precommit emulator stop, 157 notices, SHA-256 comparison of 60 Research and 58 Replay inputs and inert transport.",
-      "Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe."
+      "Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe.",
+      "379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1208,15 +1209,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020306"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Verify new widget cases and Android recovery. Resolve static and nested attribution by component and update the four gates.",
+    "remaining": "Approve only the certificate comparison in Actions. Confirm the inert digest on the original recipient and finish the Android partial-file and component checks.",
     "checkpoint": {
-      "base": "88e6c663a0ac8e1e7c5a3f575599c85db2f23825",
-      "summary": "Refuse import over malformed receipts. Queue restores behind pending writes, fence old widget replies and let the user reload saved history after conflict. Added 13 fault cases. Isolated Android experiment 337439f5 observes actual XML modifications and checks for backup and partial file.",
-      "tests": "Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe.",
-      "next": "Verify new widget cases and Android recovery. Resolve static and nested attribution by component and update the four gates."
+      "base": "379d9e863140fc97dfbdd217bef9261571906f00",
+      "summary": "Owner approved a certificate-only comparison and revalidation of the previous recipient. Environment metadata shows one reviewer and integration branch only. No checkout, no signing and no upload. [Recipient test](evidence/EP39-RECIPIENT-CHECK.md).",
+      "tests": "379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending.",
+      "next": "Approve only the certificate comparison in Actions. Confirm the inert digest on the original recipient and finish the Android partial-file and component checks."
     }
   },
   {

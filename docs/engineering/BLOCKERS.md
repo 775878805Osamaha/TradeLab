@@ -1,5 +1,10 @@
 # BLOCKERS
 
+## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
+
+Storage BLOCKED · Licenses BLOCKED · Signing OWNER_ACTION_REQUIRED · Source BLOCKED
+
+
 ## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
 
 Storage BLOCKED · Licenses BLOCKED · Signing OWNER_ACTION_REQUIRED · Source BLOCKED

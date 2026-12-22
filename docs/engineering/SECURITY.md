@@ -1,5 +1,10 @@
 # SECURITY
 
+## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
+
+Synthetic evidence only. No EP39, production credentials, data migration or changes to signing permissions.
+
+
 ## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
 
 Synthetic evidence only. No EP39, production credentials, data migration or changes to signing permissions.

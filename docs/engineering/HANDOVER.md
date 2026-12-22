@@ -2,18 +2,18 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-## P06-27 · Protect risk, forward and chart history from stale or unreadable records
+## P06-27 · Gate a one-time protected public certificate comparison without a build
 
-Refuse import over malformed receipts. Queue restores behind pending writes, fence old widget replies and let the user reload saved history after conflict. Added 13 fault cases. Isolated Android experiment 337439f5 observes actual XML modifications and checks for backup and partial file.
+Owner approved a certificate-only comparison and revalidation of the previous recipient. Environment metadata shows one reviewer and integration branch only. No checkout, no signing and no upload. [Recipient test](evidence/EP39-RECIPIENT-CHECK.md).
 
-Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe.
+379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending.
 
-[51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942)
+[51074020306](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020306) · [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942)
 
 Storage BLOCKED · Licenses BLOCKED · Signing OWNER_ACTION_REQUIRED · Source BLOCKED
 
-Next · Verify new widget cases and Android recovery. Resolve static and nested attribution by component and update the four gates.
+Next · Approve only the certificate comparison in Actions. Confirm the inert digest on the original recipient and finish the Android partial-file and component checks.
 
-Previous checkpoint 88e6c663a0ac8e1e7c5a3f575599c85db2f23825. See [matrix](evidence/P06-27-CONSUMERS.md), [gate](RELEASE-READINESS.md), [tests](TEST-RESULTS.md) and [tasks](TASKS.json). The commit containing this entry is the documentation checkpoint.
+Previous checkpoint 379d9e863140fc97dfbdd217bef9261571906f00. See [matrix](evidence/P06-27-CONSUMERS.md), [gate](RELEASE-READINESS.md), [tests](TEST-RESULTS.md) and [tasks](TASKS.json). The commit containing this entry is the documentation checkpoint.
 
 Preserve EP38. Separate approval required for EP39. Synthetic probes only. No main, force push, key replacement, deletion, live trading, wallet signing, paid inference, holdout, Railway, public release, production changes or Dot. cTrader accounts only. AHV10 BLOCKED_SOURCE_MISSING.

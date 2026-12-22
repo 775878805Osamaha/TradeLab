@@ -1,5 +1,10 @@
 # PROGRESS
 
+## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
+
+Owner approved a certificate-only comparison and revalidation of the previous recipient. Environment metadata shows one reviewer and integration branch only. No checkout, no signing and no upload. [Recipient test](evidence/EP39-RECIPIENT-CHECK.md).
+
+
 ## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
 
 Refuse import over malformed receipts. Queue restores behind pending writes, fence old widget replies and let the user reload saved history after conflict. Added 13 fault cases. Isolated Android experiment 337439f5 observes actual XML modifications and checks for backup and partial file.

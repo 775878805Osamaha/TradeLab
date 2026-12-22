@@ -1,5 +1,10 @@
 # ROADMAP
 
+## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
+
+Approve only the certificate comparison in Actions. Confirm the inert digest on the original recipient and finish the Android partial-file and component checks.
+
+
 ## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
 
 Verify new widget cases and Android recovery. Resolve static and nested attribution by component and update the four gates.

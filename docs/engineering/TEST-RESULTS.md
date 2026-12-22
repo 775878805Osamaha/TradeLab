@@ -1,5 +1,10 @@
 # TEST-RESULTS
 
+## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
+
+379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending. [51074020306](https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020306) · [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942)
+
+
 ## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
 
 Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe. [51073640942](https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942)

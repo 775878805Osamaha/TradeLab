@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 2026-12-22 · P06-27 · Gate a one-time protected public certificate comparison without a build · prior 379d9e86
+
+Gate a one-time protected public certificate comparison without a build
+
+
 ## 2026-12-22 · P06-27 · Protect risk, forward and chart history from stale or unreadable records · prior 88e6c663
 
 Protect risk, forward and chart history from stale or unreadable records
