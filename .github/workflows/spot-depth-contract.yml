@@ -26,5 +26,5 @@ jobs:
           flutter-version: '3.50.4'
           channel: stable
           cache: true
-      - run: flutter pub get --enforce-lockfile
+      - run: flutter pub get
       - run: flutter test --no-pub --reporter expanded test/preview34_spot_depth_test.dart

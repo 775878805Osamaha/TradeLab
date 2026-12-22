@@ -121,3 +121,7 @@ Require a new process before accepting fixture recovery. Keep original data, ref
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 Require explicit depth test selection on chart and feed changes.
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+Follow existing 05B/C flutter pub get for Linux fixture tests.

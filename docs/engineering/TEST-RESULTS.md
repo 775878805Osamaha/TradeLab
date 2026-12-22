@@ -468,3 +468,7 @@ Local Java compilation and manifest check only for the separate application. Thr
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 dc7848cd 05B/05C Flutter main selections 43 and 65 passed respectively with one skip each. Inert delivery 4 tests and 40 conditional credits. No spot depth selection. fd2c54ce compiled, JVM dispatch 30 pairs, then adb missing (127).
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+51042011244 exit 1 during pub get. Zero depth tests executed.

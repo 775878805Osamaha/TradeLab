@@ -108,3 +108,7 @@ NO-GO. Keep Tink 1.9.0 on distribution hold. Do not promote 1.24.0 or change use
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 DEX shell unverified until run 51041799869 inspected. No app-context or Samsung result.
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+Missing workspace lock blocked first targeted run. Generated profile locks unchanged.

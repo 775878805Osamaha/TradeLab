@@ -217,3 +217,7 @@ DOM cancels a pending opener when chart authority expires and bounds a stalled o
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 DOM waits when mounted inactive. New cursor, eviction, duplicate and foreground cases pending CI.
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+Spot depth widget checks awaiting corrected dependency setup.

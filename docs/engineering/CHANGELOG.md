@@ -169,3 +169,7 @@ Bound pending DOM connections and tighten receipt schema, source and recipient t
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 Added a dedicated Linux Flutter workflow and inactive mount guard.
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+Corrected spot-depth-contract dependency setup.

@@ -166,3 +166,7 @@ NO-GO. Keep Tink 1.9.0 on distribution hold. Do not promote 1.24.0 or change use
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 NO-GO. Inert tests and source credits do not clear storage, linkage, recipient or reviewer.
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+No change to storage or signing gate.

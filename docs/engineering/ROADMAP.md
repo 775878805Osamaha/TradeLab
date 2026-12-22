@@ -81,3 +81,7 @@ Finish disposable Android storage qualification, guarded plugin integration and 
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 Confirm ART independently of provider availability. Check dedicated depth job.
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+Inspect depth execution after dependency setup.

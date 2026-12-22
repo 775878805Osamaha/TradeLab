@@ -167,3 +167,7 @@ No new device benchmark. JDK and Flutter CI durations are excluded from phone me
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 125 synthetic IDs for 120-frame eviction. No mobile performance claim.
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+No timing result from setup failure.

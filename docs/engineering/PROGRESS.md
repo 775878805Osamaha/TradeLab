@@ -149,3 +149,7 @@ Local Java compilation and manifest check only for the separate application. Thr
 ## P06-29 gate depth lifecycle and P06-27 recover Android probe · dc7848cd baseline
 
 Recovered three green workflows, detected missing depth coverage, isolated adb fix and added targeted gate.
+
+## P06-29 use Flutter workspace dependency resolution for depth tests · b0dc6bce baseline
+
+Separated Flutter workspace tests from generated profile verification.

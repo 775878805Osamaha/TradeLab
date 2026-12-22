@@ -1080,14 +1080,15 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724274",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011244"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
     "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
     "checkpoint": {
-      "base": "dc7848cdcde04863bddd30935118f052f0a39b4f",
-      "summary": "DOM waits when mounted inactive. New cursor, eviction, duplicate and foreground cases pending CI.",
-      "next": "Inspect ART log, then spot-depth-contract. Keep Tink on hold and EP38 intact. No APK."
+      "base": "b0dc6bce04e49b927e72b938f0621206ae95c7ac",
+      "summary": "Spot depth widget checks awaiting corrected dependency setup.",
+      "next": "Review dedicated depth results and isolated Android run 51041799869. No APK."
     }
   }
 ]
