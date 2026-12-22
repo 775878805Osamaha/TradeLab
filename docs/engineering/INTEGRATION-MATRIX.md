@@ -197,3 +197,7 @@ DOM · a dedicated silence deadline closes the stream without waiting for the ne
 ## 7ada313d · source verification
 
 Six Linux Flutter depth checks passed. No mobile network, lifecycle endurance or Samsung acceptance inferred.
+
+## P06-27 · storage isolation and chart evidence
+
+Public spot study ink uses symbol and interval with legacy fallback. Replay edits stay local. The assistant lease includes the current Pine panel values. Footprint fixed-range profile shows actual buy minus sell quantity.

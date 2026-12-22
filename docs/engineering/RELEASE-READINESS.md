@@ -134,3 +134,7 @@ PRE-BUILD BLOCKED · eight attribution holds, final packaging and recipient conf
 ## 7ada313d · source verification
 
 **PRE-BUILD BLOCKERS** · HOLD unchanged. Successful generated source, inert delivery and isolated graph checks do not clear the four distribution holds, native linkage, toolchain and private recovery requirements. **POST-BUILD ACCEPTANCE** · 0/15 executed. **FEATURE COMPLETION** · ongoing independently.
+
+## P06-27 · storage isolation and chart evidence
+
+PRE-BUILD HOLD · shaded runtime, four distribution holds, linkage, toolchain and protected handoff remain unresolved. POST-BUILD · all Samsung checks pending. FEATURE COMPLETION · chart, agent and order flow enhancements are independent.

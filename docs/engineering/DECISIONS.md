@@ -101,3 +101,7 @@ Keep Kotlin-derived UnsignedLongs attribution separate from Guava dependency sel
 ## 7ada313d · source verification
 
 Accept 7ada313d as a source checkpoint only. Keep the private build inactive.
+
+## P06-27 · storage isolation and chart evidence
+
+Do not override external protobuf alone or alter storage to bypass the alert. Preserve production dependency and signing settings while distribution remains on hold.

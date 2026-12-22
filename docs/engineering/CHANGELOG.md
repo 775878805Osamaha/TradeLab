@@ -149,3 +149,7 @@ Added the Kotlin source attribution map, JVM dependency texts, generated asset p
 ## 7ada313d · source verification
 
 Archived 7ada313d verification and inert receipt with explicit retry and skipped-step accounting.
+
+## P06-27 · storage isolation and chart evidence
+
+Added isolated JVM storage checks, shaded inventory, scope-specific chart styling, Pine evidence invalidation and fixed-range volume delta.

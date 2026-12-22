@@ -158,6 +158,7 @@ void main() {
     await tap('footprint-profile-open');
     expect(find.byKey(const Key('footprint-profile-title')), findsOneWidget);
     expect(find.text('Buy 6 · Sell 8'), findsOneWidget);
+    expect(find.text('Range volume delta  -2'), findsOneWidget);
     expect(find.textContaining('· POC'), findsOneWidget);
     final output = Platform.environment['TRADELAB_PROFILE_EVIDENCE'];
     if (output != null) {

@@ -147,3 +147,7 @@ Binance public partial depth 20+20 observations on c4e28fe3. Hyperliquid two obs
 ## 7ada313d · source verification
 
 CI completion records source validation only. No new phone timing or memory result.
+
+## P06-27 · storage isolation and chart evidence
+
+Bounded 100-candle evidence now includes the last eligible indicator row only. No new Samsung latency or memory measurement.

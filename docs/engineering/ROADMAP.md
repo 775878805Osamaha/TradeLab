@@ -61,3 +61,7 @@ P06-27 next qualify storage migration independently of dependency resolution. P0
 ## 7ada313d · source verification
 
 Continue P06-27 from shaded provenance and storage migration. P06-29 needs mobile transport acceptance.
+
+## P06-27 · storage isolation and chart evidence
+
+P06-27 inspect generated storage selectors and Android compatibility. P06-08 and P06-13 verify study remount and delayed agent handling.

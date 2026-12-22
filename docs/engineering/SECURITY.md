@@ -145,3 +145,7 @@ The notice candidate SHA256 is 6fcc79a09b8d40eb0ef5de6f4a959f8c1d2775b41d32bb089
 ## 7ada313d · source verification
 
 Pinned asset passed inventory reconciliation and the disposable Android host stage. No APK inspected. No signing permission or key change.
+
+## P06-27 · storage isolation and chart evidence
+
+[Shaded review](evidence/P06-27-STORAGE.md) · 360/360 normalized surfaces match 3.21.9 inside 1.9.0 and 539/539 match 4.33.6 inside 1.24.0. Treat baseline as affected pending provenance. Two OSV reference hits among 125 lookups. No direct external parser route established. No keys or user data touched.

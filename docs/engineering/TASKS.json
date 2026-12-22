@@ -218,7 +218,8 @@
       "Bilingual reset fits after label change",
       "Bilingual removal, re-addition and scope switch in existing study pane",
       "Persist preset by symbol and interval, awaiting CI.",
-      "Preset persistence and hidden EMA configuration tested."
+      "Preset persistence and hidden EMA configuration tested.",
+      "Added scoped ink and legacy fallback."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -385,7 +386,8 @@
       "Invalidate timed-out research, pending CI.",
       "Timeout and retry with retained report.",
       "Same-close revision and gap tests passed.",
-      "Same-close correction invalidates stale assistant evidence in the tested window."
+      "Same-close correction invalidates stale assistant evidence in the tested window.",
+      "Retire pending analysis on a change to current Pine values."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -846,7 +848,10 @@
       "flutter_app/tool/engineering_preview/ep39/binaries.gradle.kts",
       "flutter_app/tool/engineering_preview/ep39_binaries.py",
       "flutter_app/tool/engineering_preview/ep39_candidate.py",
-      "docs/engineering/evidence/check_ep39_notices.py"
+      "docs/engineering/evidence/check_ep39_notices.py",
+      "flutter_app/tool/engineering_preview/Ep39Storage.java",
+      "flutter_app/tool/engineering_preview/ep39_shading.py",
+      "flutter_app/tool/engineering_preview/ep39_storage_refs.py"
     ],
     "commits": [
       "67cc92769abdd711afb64817e10ffc28ef9768c1",
@@ -868,7 +873,8 @@
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
       "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
       "c4e28fe33c79e29acbab4fc4ce826a6d419afde6",
-      "7ada313d01da8c349fa94911566163d56c831308"
+      "7ada313d01da8c349fa94911566163d56c831308",
+      "e469bf9e18bec40934efaf8b4a81644f4c9119c8"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -898,7 +904,8 @@
       "Attribution reproduced, mixed licenses flagged.",
       "Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing.",
       "Verified Kotlin 2.4.20 JVM and shared source origins and four third-party license texts. Verified two internal coroutine 1.8.1 version markers and upstream attribution. Lifecycle-common-java8 2.7.0 source and binary both contain only a version manifest. No blanket distribution authorization.",
-      "Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile."
+      "Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile.",
+      "The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data."
     ],
     "evidence": [
       "SECURITY.md",
@@ -926,10 +933,16 @@
       "docs/engineering/evidence/c4e28fe3-isolated-gradle.lockfile",
       "docs/engineering/evidence/c4e28fe3-isolated-ep39-resolved.txt",
       "docs/engineering/evidence/ep39-42.csv",
-      "docs/engineering/evidence/THIRD-PARTY-NOTICES.zip"
+      "docs/engineering/evidence/THIRD-PARTY-NOTICES.zip",
+      "docs/engineering/evidence/P06-27-STORAGE.md",
+      "docs/engineering/evidence/ep39-isolated.cdx.json",
+      "docs/engineering/evidence/ep39-p06-27-osv.json",
+      "docs/engineering/evidence/ep39-isolated-terms.json",
+      "docs/engineering/evidence/ep39-shading.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Resolve four explicit notice holds and retain linkage controls. Verify isolated storage migration and actual selected toolchain before promotion. Bind protected private recovery and obtain separate approval."
+    "remaining": "Obtain exact nested provenance or qualify a replacement. Validate Android storage paths, final attribution, native linkage and private delivery. No promotion from JVM checks alone."
   },
   {
     "id": "P06-28",
@@ -953,7 +966,8 @@
     ],
     "executed": [
       "Hidden, retired and right-boundary guard tests",
-      "Arabic dark and English light synthetic Flutter journeys at 390×840, equal timestamps, bidirectional side filters, prior interval selection"
+      "Arabic dark and English light synthetic Flutter journeys at 390×840, equal timestamps, bidirectional side filters, prior interval selection",
+      "Display witnessed fixed-range net volume."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",

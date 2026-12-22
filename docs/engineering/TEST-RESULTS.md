@@ -428,3 +428,7 @@ Final product 7ada313d · eight workflows and 21 job conclusions successful. 13 
 - [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536326) success
 - [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536454) success
 - [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/50872536311) success
+
+## P06-27 · storage isolation and chart evidence
+
+[Isolated CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651) passed at e469bf9e. Old-to-new and reverse, reopened candidate, six negative checks and isolated graph passed. Integration results pending.

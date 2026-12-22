@@ -88,3 +88,7 @@ Supersedes eight earlier notice holds. Four remain explicit for the reviewed pro
 ## 7ada313d · source verification
 
 Maven Central HTTP 429 recovered on the same source. No mirror, weaker lock or dependency substitution used. Distribution holds remain open.
+
+## P06-27 · storage isolation and chart evidence
+
+Exact embedded release and Android migration unverified. Retain the four explicit distribution holds and private delivery prerequisites.

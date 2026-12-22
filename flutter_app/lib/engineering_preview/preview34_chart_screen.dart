@@ -3589,6 +3589,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         key: const Key('preview34-study-pane'),
         studies: studies,
         visibilityScope: studyVisibilityScope,
+        styleScope: _mayUseSavedStyle ? (symbol: _symbol.code, interval: _interval) : null,
+        persistStyle: _mayUseSavedStyle,
       ),
       replay: _replay != null,
       preset: _studyHeight,

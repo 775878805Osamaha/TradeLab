@@ -133,6 +133,8 @@ class Preview34StudyPane extends StatefulWidget {
     super.key,
     required this.studies,
     this.visibilityScope,
+    this.styleScope,
+    this.persistStyle = true,
   });
 
   final List<Preview34Study> studies;
@@ -140,6 +142,8 @@ class Preview34StudyPane extends StatefulWidget {
   /// Null outside the admitted chart view. This lease is for presentation
   /// only, never the stored Pine workspace, execution, or historical data.
   final int? visibilityScope;
+  final ({String symbol, String interval})? styleScope;
+  final bool persistStyle;
 
   @override
   State<Preview34StudyPane> createState() => _Preview34StudyPaneState();
@@ -147,7 +151,15 @@ class Preview34StudyPane extends StatefulWidget {
 
 class _Preview34StudyPaneState extends State<Preview34StudyPane> {
   static const _storage = FlutterSecureStorage();
-  static const _key = 'preview34.study.ink.v1';
+  static const _legacy = 'preview34.study.ink.v1';
+  static Future<void> _pending = Future<void>.value();
+  int _revision = 0;
+  bool _readFailed = false;
+  String get _key {
+    final scope = widget.styleScope;
+    return scope == null ? _legacy
+        : 'preview34.study.ink.v2.${scope.symbol}.${scope.interval}';
+  }
   static const _widths = [1.25, 2.0, 3.0];
   final _styles = <String,int>{};
   bool _saving = false;
@@ -159,11 +171,16 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
     _loaded = _restore();
   }
 
-  late final Future<void> _loaded;
+  late Future<void> _loaded;
   Future<void> _restore() async {
+    final revision = _revision;
+    final key = _key;
     try {
-      final saved = await _storage.read(key:_key);
-      if (!mounted || saved == null || _saving || _styles.isNotEmpty) return;
+      await _pending;
+      if (!mounted || revision != _revision) return;
+      var saved = await _storage.read(key: key);
+      if (saved == null && key != _legacy) saved = await _storage.read(key: _legacy);
+      if (!mounted || revision != _revision || saved == null) return;
       final fields = saved.split(',');
       setState(() {
         for (final item in preview34Indicators.where((i)=>i.panelOnly)) {
@@ -175,15 +192,25 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
         }
       });
     } catch (_) {
-      // Chart data is independent of local preferences.
+      // Never overwrite an unreadable store with an incomplete draft.
+      if (mounted && revision == _revision) _readFailed = true;
     }
   }
 
   Future<void> _edit(Preview34Indicator item) async {
+    final revision = _revision;
+    bool current() => mounted && revision == _revision &&
+        widget.studies.any((study) => study.item.id == item.id);
     await _loaded;
-    if (!mounted) return;
-    if (_saving) return;
+    if (!mounted || !current() || _saving) return;
     String l(String ar, String en) => previewLabel(context,ar,en);
+    if (_readFailed && widget.persistStyle) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(l('تعذر استعادة النمط','Could not restore style'))));
+      _readFailed = false;
+      _loaded = _restore();
+      return;
+    }
     var draft = _styles[item.id] ?? 0;
     final result = await showModalBottomSheet<int>(
       context:context,
@@ -209,14 +236,22 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
         )),
       )),
     );
-    if (!mounted || result == null || _saving) return;
+    if (!current() || result == null || _saving) return;
+    if (!widget.persistStyle) {
+      setState(() => _styles[item.id] = result);
+      return;
+    }
+    final key = _key;
     _saving = true;
     final next = {..._styles,item.id:result};
     try {
-      await _storage.write(key:_key,value:next.entries.map((e)=>'${e.key}=${e.value}').join(','));
-      if (mounted) setState(()=>_styles[item.id]=result);
+      final value = next.entries.map((e) => '${e.key}=${e.value}').join(',');
+      final write = _pending.then((_) => _storage.write(key: key, value: value));
+      _pending = write.catchError((Object _) {});
+      await write;
+      if (current()) setState(() => _styles[item.id] = result);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      if (mounted && current()) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(content:Text(l('تعذر حفظ النمط','Could not save style'))));
     } finally {
       _saving=false;
@@ -228,7 +263,15 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
   @override
   void didUpdateWidget(covariant Preview34StudyPane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.visibilityScope != widget.visibilityScope) {
+    final changed = oldWidget.styleScope != widget.styleScope ||
+        oldWidget.persistStyle != widget.persistStyle;
+    if (changed) {
+      _revision++;
+      _styles.clear();
+      _readFailed = false;
+      _loaded = _restore();
+    }
+    if (changed || oldWidget.visibilityScope != widget.visibilityScope) {
       _hidden.clear();
       _selected = null;
       return;

@@ -58,6 +58,43 @@ void main() {
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip,'3.0 px')).selected,isTrue);
   });
 
+  testWidgets('scoped study ink inherits v1 without changing another frame or Replay', (tester) async {
+    const legacy = 'preview34.study.ink.v1';
+    FlutterSecureStorage.setMockInitialValues({legacy: 'rsi=3'});
+    final rsi = preview34Indicators.firstWhere((item) => item.id == 'rsi');
+    Future<void> show(String symbol, String interval, {bool replay = false}) async {
+      await tester.pumpWidget(MaterialApp(home: Scaffold(body: Preview34StudyPane(
+        styleScope: replay ? null : (symbol: symbol, interval: interval),
+        persistStyle: !replay,
+        studies: [Preview34Study(rsi, [(bar: 0, values: <num?>[45])])],
+      ))));
+      await tester.pumpAndSettle();
+    }
+    Future<void> violet() async {
+      await tester.tap(find.byKey(const ValueKey('study-style-rsi')));
+      await tester.pumpAndSettle();
+      for (final text in ['Violet', 'Save']) {
+        await tester.tap(find.text(text));
+        await tester.pumpAndSettle();
+      }
+    }
+    Color? ink() => tester.widget<Text>(find.text('RSI 45.0000')).style?.color;
+    await show('BTCUSDT', '5m');
+    final previous = ink();
+    await violet();
+    expect(ink(), const Color(0xff9575ee));
+    await show('ETHUSDT', '5m');
+    expect(ink(), previous);
+    await show('BTCUSDT', '1m');
+    expect(ink(), previous);
+    await show('BTCUSDT', '5m', replay: true);
+    await violet();
+    expect(await const FlutterSecureStorage().read(key: legacy), 'rsi=3');
+    await tester.pumpWidget(const SizedBox());
+    await show('BTCUSDT', '5m');
+    expect(ink(), const Color(0xff9575ee));
+  });
+
   testWidgets('indicator legend identifies each confirmed plot independently', (
     tester,
   ) async {

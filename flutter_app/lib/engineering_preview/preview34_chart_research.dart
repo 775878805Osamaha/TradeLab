@@ -35,7 +35,7 @@ class ChartResearch extends StatelessWidget {
     // A rewind must never reuse the previous cursor's State, even on one route.
     return _ResearchSession(this, key: ValueKey((
       symbol, interval, step, source, replay,
-      bars.firstOrNull?.openUtcMs, bars.length, _EvidenceWindow(bars),
+      bars.firstOrNull?.openUtcMs, bars.length, _EvidenceWindow(bars, studies),
     )));
   }
 }
@@ -43,10 +43,15 @@ class ChartResearch extends StatelessWidget {
 // Freeze the values used by all selectable windows, including corrections
 // at an unchanged timestamp. A later update cannot revive an earlier read.
 class _EvidenceWindow {
-  _EvidenceWindow(List<PineChartCandle> bars)
+  _EvidenceWindow(List<PineChartCandle> bars, List<Preview34Study> studies)
       : rows = [for (final b in bars.skip(math.max(0, bars.length - 100)))
           (b.openUtcMs, b.closeUtcMs, b.confirmed, b.candle.open, b.candle.high,
-            b.candle.low, b.candle.close, b.candle.sourceVolume)];
+            b.candle.low, b.candle.close, b.candle.sourceVolume),
+          for (final study in studies)
+            if (study.rows.isNotEmpty && study.rows.last.bar == bars.length - 1)
+              for (final entry in study.rows.last.values.asMap().entries)
+                (study.item.id, study.currentOnly, entry.key, entry.value),
+        ];
   final List<Record> rows;
   @override
   bool operator ==(Object other) => other is _EvidenceWindow && listEquals(rows, other.rows);

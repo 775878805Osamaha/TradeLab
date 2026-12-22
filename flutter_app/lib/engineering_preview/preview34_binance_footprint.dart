@@ -252,6 +252,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
       builder: (context) {
         final palette = PreviewPalette.of(context);
         String l(String ar, String en) => previewLabel(context, ar, en);
+        final net = profile.buy - profile.sell;
         final maximum =
             profile.pointOfControl.buy + profile.pointOfControl.sell;
         double width(BigInt units) =>
@@ -289,6 +290,12 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                       l('شراء ${quantity(profile.buy)} · بيع ${quantity(profile.sell)}',
                           'Buy ${quantity(profile.buy)} · Sell ${quantity(profile.sell)}'),
                       key: const Key('footprint-profile-totals')),
+                  Text(
+                    l('صافي حجم النطاق  \u2066${quantity(net)}\u2069',
+                        'Range volume delta  ${quantity(net)}'),
+                    key: const Key('footprint-profile-delta'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   Text(
                     '${l('نقطة التحكم', 'POC')}: ${snapshot.formatPrice(profile.pointOfControl.priceFloor)}'
                     ' · ${quantity(maximum)}',

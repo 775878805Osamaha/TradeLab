@@ -1,3 +1,5 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_library.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
@@ -147,6 +149,34 @@ void main() {
     for (final tool in ['agents','runs','portfolio']) {
       expect(keyed('research-$tool'), findsNothing);
     }
+  });
+
+  testWidgets('corrected Pine evidence retires the agent even when candles are unchanged', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final delayed = Completer<Widget?>();
+    late bool Function() lease;
+    final bundle = _Reports();
+    final values = <num?>[35];
+    final rsi = preview34Indicators.firstWhere((item) => item.id == 'rsi');
+    Widget host() => MaterialApp(home: DefaultAssetBundle(bundle: bundle,
+      child: ChartResearch(symbol: 'BINANCE:BTCUSDT', interval: '1m',
+        step: 60000, replay: false, source: 'Fixture',
+        studies: [Preview34Study(rsi, [(bar: 2, values: values)])],
+        bars: [for (var i = 0; i < 3; i++)
+          PineChartCandle(TradeCandle(1, 3, 1, 2, sourceVolume: 1), i*60000, (i+1)*60000)],
+        readAgents: (current) { lease = current; return delayed.future; })));
+    await tester.pumpWidget(host());
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('research-agents'));
+    await tester.pump();
+    expect(lease(), isTrue);
+    values[0] = 42;
+    await tester.pumpWidget(host());
+    await tester.pumpAndSettle();
+    expect(lease(), isFalse);
+    delayed.complete(const Text('obsolete study'));
+    await tester.pumpAndSettle();
+    expect(find.text('obsolete study'), findsNothing);
   });
 
   testWidgets('agent timeout retires late reader while retry can reopen a report', (tester) async {

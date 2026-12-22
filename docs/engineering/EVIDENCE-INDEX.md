@@ -187,3 +187,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## 7ada313d · source verification
 
 [Private rehearsal receipt](evidence/7ada313d-inert.json) · fixture only, archive SHA256 b9a0e39121abf161b383a6627102f7c696c23c40c604f6d60511d8440c5ef238. [CI outcomes](TEST-RESULTS.md) include the failed attempt and recovery.
+
+## P06-27 · storage isolation and chart evidence
+
+[Storage and provenance](evidence/P06-27-STORAGE.md) · [isolated SBOM](evidence/ep39-isolated.cdx.json) · [terms](evidence/ep39-isolated-terms.json) · [OSV](evidence/ep39-p06-27-osv.json).

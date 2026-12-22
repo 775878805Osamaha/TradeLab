@@ -129,3 +129,7 @@ Verified Kotlin 2.4.20 JVM and shared source origins and four third-party licens
 ## 7ada313d · source verification
 
 Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile.
+
+## P06-27 · storage isolation and chart evidence
+
+The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data.
