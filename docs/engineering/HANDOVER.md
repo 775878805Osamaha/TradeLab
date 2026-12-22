@@ -1,5 +1,11 @@
 # HANDOVER
 
+## P06-29 · Resume sequence protection · aa2ccfdd
+
+[CI 51162724640](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162724640/job/158011928081) at aa2ccfdde97b9d97673da4ace7e60726f5337450 passed 15/15 Flutter depth cases and 4/4 transport cases. After suspension BTC → ETH → BTC accepts a lower independent ETH sequence and rejects a duplicate BTC snapshot. Only high-water IDs for at most 20 inactive markets are retained, no previous quotes. No live feed or phone performance claim. Keep this branch separate from EP39. Continue venue reconnect and manual refusal checks. Refer to integration/ai-quant-lab for release decisions.
+
+### Earlier branch notes
+
 ## P06-29 · Symbol lifecycle · c4e93dca
 
 [CI 51162144931](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162144931/job/158009957583) at c4e93dcad1e13e7b03e29dd027904aacaf491dcf passed 14/14 Flutter depth tests and 4/4 Python transport tests. BTC → ETH → BTC revokes a pending socket and clears the previous DOM and heatmap. Synthetic widget and transport evidence only. Keep isolated from EP39. Check mobile resume with a revoked market and preserved manual refusal. Live venue qualification remains open. Release state belongs to integration/ai-quant-lab, request 51161459818.

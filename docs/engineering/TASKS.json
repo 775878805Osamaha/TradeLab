@@ -1394,12 +1394,12 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
-    "remaining": "Keep isolated from EP39. Check mobile resume with a revoked market and preserved manual refusal. Live venue qualification remains open.",
+    "remaining": "Keep this branch separate from EP39. Continue venue reconnect and manual refusal checks. Refer to integration/ai-quant-lab for release decisions.",
     "checkpoint": {
-      "commit": "c4e93dcad1e13e7b03e29dd027904aacaf491dcf",
-      "summary": "[CI 51162144931](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162144931/job/158009957583) at c4e93dcad1e13e7b03e29dd027904aacaf491dcf passed 14/14 Flutter depth tests and 4/4 Python transport tests. BTC → ETH → BTC revokes a pending socket and clears the previous DOM and heatmap. Synthetic widget and transport evidence only.",
-      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51162144931",
-      "next": "Keep isolated from EP39. Check mobile resume with a revoked market and preserved manual refusal. Live venue qualification remains open.",
+      "commit": "aa2ccfdde97b9d97673da4ace7e60726f5337450",
+      "summary": "[CI 51162724640](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162724640/job/158011928081) at aa2ccfdde97b9d97673da4ace7e60726f5337450 passed 15/15 Flutter depth cases and 4/4 transport cases. After suspension BTC → ETH → BTC accepts a lower independent ETH sequence and rejects a duplicate BTC snapshot. Only high-water IDs for at most 20 inactive markets are retained, no previous quotes. No live feed or phone performance claim.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51162724640",
+      "next": "Keep this branch separate from EP39. Continue venue reconnect and manual refusal checks. Refer to integration/ai-quant-lab for release decisions.",
       "transport": {
         "summary": "Isolated diagnostics commit 711c29301ff5b5660f1544c663bfa6d88ce77bae. Reproduced stale qualification after WebSocket exit raised ConnectionError. Revoke qualification on exception. Local synthetic unittest 4/4 including clean close. No push CI observed, no live feed or phone coverage. EP39 unchanged and NO-GO.",
         "next": "Review isolated diagnostics before integration. Sustained Hyperliquid and mobile reconnect remain open."

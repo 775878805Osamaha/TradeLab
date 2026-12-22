@@ -1,5 +1,11 @@
 # PERFORMANCE
 
+## P06-29 · Resume sequence protection · aa2ccfdd
+
+The recent ID cache is bounded to 20 inactive markets. No stored depth snapshots or new app permissions. Keep this branch separate from EP39. Continue venue reconnect and manual refusal checks. Refer to integration/ai-quant-lab for release decisions.
+
+### Earlier branch notes
+
 ## P06-29 · Symbol lifecycle · c4e93dca
 
 Isolated depth changes only. No live connections or release input changes. See TEST-RESULTS.md. Keep isolated from EP39. Check mobile resume with a revoked market and preserved manual refusal. Live venue qualification remains open. Release state belongs to integration/ai-quant-lab, request 51161459818.
