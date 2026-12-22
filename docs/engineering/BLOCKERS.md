@@ -1,5 +1,11 @@
 # BLOCKERS
 
+## P06-29 · Symbol lifecycle · c4e93dca
+
+Isolated depth changes only. No live connections or release input changes. See TEST-RESULTS.md. Keep isolated from EP39. Check mobile resume with a revoked market and preserved manual refusal. Live venue qualification remains open. Release state belongs to integration/ai-quant-lab, request 51161459818.
+
+### Earlier branch notes
+
 ## P06-29 · Isolated transport diagnostic · 711c2930
 
 No live feed evidence. Private recipient proof pending.

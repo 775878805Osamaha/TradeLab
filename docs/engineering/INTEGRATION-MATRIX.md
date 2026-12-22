@@ -1,5 +1,11 @@
 # INTEGRATION-MATRIX
 
+## P06-29 · Symbol lifecycle · c4e93dca
+
+[CI 51162144931](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162144931/job/158009957583) at c4e93dcad1e13e7b03e29dd027904aacaf491dcf passed 14/14 Flutter depth tests and 4/4 Python transport tests. BTC → ETH → BTC revokes a pending socket and clears the previous DOM and heatmap. Synthetic widget and transport evidence only. Keep isolated from EP39. Check mobile resume with a revoked market and preserved manual refusal. Live venue qualification remains open. Release state belongs to integration/ai-quant-lab, request 51161459818.
+
+### Earlier branch notes
+
 ## P06-29 · Isolated transport diagnostic · 711c2930
 
 Diagnostic only. Mobile reconnect unverified.

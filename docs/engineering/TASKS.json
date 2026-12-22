@@ -1394,12 +1394,12 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
-    "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
+    "remaining": "Keep isolated from EP39. Check mobile resume with a revoked market and preserved manual refusal. Live venue qualification remains open.",
     "checkpoint": {
-      "commit": "8aef2619",
-      "summary": "13 DOM cases passed, including manual retry, inactive mount, 120-frame retention and ar/en reconnect.",
-      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
-      "next": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
+      "commit": "c4e93dcad1e13e7b03e29dd027904aacaf491dcf",
+      "summary": "[CI 51162144931](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162144931/job/158009957583) at c4e93dcad1e13e7b03e29dd027904aacaf491dcf passed 14/14 Flutter depth tests and 4/4 Python transport tests. BTC → ETH → BTC revokes a pending socket and clears the previous DOM and heatmap. Synthetic widget and transport evidence only.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51162144931",
+      "next": "Keep isolated from EP39. Check mobile resume with a revoked market and preserved manual refusal. Live venue qualification remains open.",
       "transport": {
         "summary": "Isolated diagnostics commit 711c29301ff5b5660f1544c663bfa6d88ce77bae. Reproduced stale qualification after WebSocket exit raised ConnectionError. Revoke qualification on exception. Local synthetic unittest 4/4 including clean close. No push CI observed, no live feed or phone coverage. EP39 unchanged and NO-GO.",
         "next": "Review isolated diagnostics before integration. Sustained Hyperliquid and mobile reconnect remain open."
