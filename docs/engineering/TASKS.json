@@ -1108,7 +1108,8 @@
       "656f0d2814ceb85b79b3a44db6f7da0e507a0564",
       "9c2fc6f0e984decc3f6312cb04cbce9710642a32",
       "48a18d3d929cc3411e2c1cda746219656c86eccc",
-      "1a1f529e2ccffb3d539fccc98963327e97f43b96"
+      "1a1f529e2ccffb3d539fccc98963327e97f43b96",
+      "cc3817d7eb244d876167feba631c1543c4de512a"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -1154,7 +1155,8 @@
       "[13/13 Linux synthetic cases](https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723) at d6aa4eb2602a66d70372ed87d16f40f01c4c5a36. Both pinned raw scripts matched SHA-256. New local file round trip rejected wrong password and preserved encrypted key bytes. No Samsung execution attested.",
       "[18/18 synthetic Linux transport checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) at 9c2fc6f0e984decc3f6312cb04cbce9710642a32, also 18/18 locally. Owner-confirmed public PEM hash and independent 48-byte challenge proof matched. Challenge consumed once.",
       "Owner authorized one EP39 ARM64 592001 over 582001. Product b80486f9cf147aefc411a05a4ff90e6ac213d627, tree 3e7b343b72d603da29f6a750fb78aed0d5aedba6. [First no-APK check](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160486361) stopped at native drift with runner NDK. [Pinned r27d check](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched all 34 inputs, 8 libraries, 961 runtime entries, 135 project hashes and 52 extensions. Runtime 090f656a5ff0bb5374b901d0bce2e1443dea00aed28b51965f1921c9900abf8a. Branch run 51161338845 failed before any steps, zero artifacts. Request 1a1f529e2ccffb3d539fccc98963327e97f43b96 waiting on protected review. No APK assembled, signed, inspected or delivered.",
-      "Authorization for one EP39 remains recorded. [Receiver tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161864116/job/158008974562) at a2b83282132ba5255735da3ed8f331e77081a699: 6/6 local and 6/6 Linux CI. Synthetic CMS only. Verified manifest and recipient binding, wrong password, changed bytes, extra members and no overwrite. No device or APK result. [Native inputs](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched 34 source pins, 8 ARM64 libraries, 961 entries, 135 project hashes and 52 extensions with pinned NDK. Request 1a1f529e2ccffb3d539fccc98963327e97f43b96 still waiting for protected review."
+      "Authorization for one EP39 remains recorded. [Receiver tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161864116/job/158008974562) at a2b83282132ba5255735da3ed8f331e77081a699: 6/6 local and 6/6 Linux CI. Synthetic CMS only. Verified manifest and recipient binding, wrong password, changed bytes, extra members and no overwrite. No device or APK result. [Native inputs](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched 34 source pins, 8 ARM64 libraries, 961 entries, 135 project hashes and 52 extensions with pinned NDK. Request 1a1f529e2ccffb3d539fccc98963327e97f43b96 still waiting for protected review.",
+      "Owner reported provisioning the recipient. The [original protected job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818/job/158007542285) received an empty PEM field. Its assembly, signing and upload steps were skipped, zero artifacts. No evidence of a mismatched certificate. Revised request cc3817d7eb244d876167feba631c1543c4de512a checks the pinned certificate plus source commitment and only the presence of the existing signer before continuing. Local checks passed 5/5 including CRLF, missing, altered and absent signer, with no PEM printed. No change to environment permissions. [Native reproduction](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched 34 inputs, 8 ARM64 libraries and 961 runtime entries. [CI 51162724640](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162724640/job/158011928081) at aa2ccfdde97b9d97673da4ace7e60726f5337450 passed 15/15 Flutter depth cases and 4/4 transport cases. After suspension BTC → ETH → BTC accepts a lower independent ETH sequence and rejects a duplicate BTC snapshot. Only high-water IDs for at most 20 inactive markets are retained, no previous quotes. No live feed or phone performance claim. Isolated branch only."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1280,16 +1282,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51160486361",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51161338845",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51163521552"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Set EP39_RECIPIENT_PEM to the proven public certificate only in ctrader-signing before GitHub review of [51161459818](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818). Check this run first. Do not repeat assembly. Require APK_SHA256, MANIFEST_SHA256 and CMS_SHA256 and retrieve ciphertext within one day. Samsung upgrade remains post-install.",
+    "remaining": "Use only [51163521552](https://github.com/775878805Osamaha/TradeLab/actions/runs/51163521552). Confirm exact EP39_RECIPIENT_PEM under the existing ctrader-signing environment. Await the required GitHub reviewer. Never rerun assembly. After approval check RECIPIENT_PIN_AND_SOURCE_MATCH, package 592001, EP38 signer, APK and manifest SHA-256 and encrypted artifact. No signed APK or device upgrade yet.",
     "checkpoint": {
       "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
       "transport": "9c2fc6f0e984decc3f6312cb04cbce9710642a32",
-      "summary": "Authorization for one EP39 remains recorded. [Receiver tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161864116/job/158008974562) at a2b83282132ba5255735da3ed8f331e77081a699: 6/6 local and 6/6 Linux CI. Synthetic CMS only. Verified manifest and recipient binding, wrong password, changed bytes, extra members and no overwrite. No device or APK result. [Native inputs](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched 34 source pins, 8 ARM64 libraries, 961 entries, 135 project hashes and 52 extensions with pinned NDK. Request 1a1f529e2ccffb3d539fccc98963327e97f43b96 still waiting for protected review.",
+      "summary": "Owner reported provisioning the recipient. The [original protected job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818/job/158007542285) received an empty PEM field. Its assembly, signing and upload steps were skipped, zero artifacts. No evidence of a mismatched certificate. Revised request cc3817d7eb244d876167feba631c1543c4de512a checks the pinned certificate plus source commitment and only the presence of the existing signer before continuing. Local checks passed 5/5 including CRLF, missing, altered and absent signer, with no PEM printed. No change to environment permissions. [Native reproduction](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched 34 inputs, 8 ARM64 libraries and 961 runtime entries. [CI 51162724640](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162724640/job/158011928081) at aa2ccfdde97b9d97673da4ace7e60726f5337450 passed 15/15 Flutter depth cases and 4/4 transport cases. After suspension BTC → ETH → BTC accepts a lower independent ETH sequence and rejects a duplicate BTC snapshot. Only high-water IDs for at most 20 inactive markets are retained, no previous quotes. No live feed or phone performance claim. Isolated branch only.",
       "tests": "[18/18 synthetic Linux transport checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) at 9c2fc6f0e984decc3f6312cb04cbce9710642a32, also 18/18 locally. Owner-confirmed public PEM hash and independent 48-byte challenge proof matched. Challenge consumed once.",
-      "next": "Set EP39_RECIPIENT_PEM to the proven public certificate only in ctrader-signing before GitHub review of [51161459818](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818). Check this run first. Do not repeat assembly. Require APK_SHA256, MANIFEST_SHA256 and CMS_SHA256 and retrieve ciphertext within one day. Samsung upgrade remains post-install.",
+      "next": "Use only [51163521552](https://github.com/775878805Osamaha/TradeLab/actions/runs/51163521552). Confirm exact EP39_RECIPIENT_PEM under the existing ctrader-signing environment. Await the required GitHub reviewer. Never rerun assembly. After approval check RECIPIENT_PIN_AND_SOURCE_MATCH, package 592001, EP38 signer, APK and manifest SHA-256 and encrypted artifact. No signed APK or device upgrade yet.",
       "gates": {
         "storage": "CLOSED",
         "licenses": "CLOSED",
@@ -1298,10 +1301,13 @@
       },
       "build_authorized": true,
       "limit": 1,
-      "request": "1a1f529e2ccffb3d539fccc98963327e97f43b96",
-      "run": 51161459818,
+      "request": "cc3817d7eb244d876167feba631c1543c4de512a",
+      "run": 51163521552,
       "assembly_started": false,
-      "receiver": "a2b83282132ba5255735da3ed8f331e77081a699"
+      "receiver": "a2b83282132ba5255735da3ed8f331e77081a699",
+      "recipient_gate": "PENDING_REVIEW",
+      "previous_request": 51161459818,
+      "provisioning": "OWNER_REPORTED"
     }
   },
   {

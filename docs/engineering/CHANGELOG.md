@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## 2026-12-22 · P06-27 · Empty recipient blocked the first job before assembly, corrected review pending
+
+Release engineering only. No main merge or product substitution.
+
+Use only [51163521552](https://github.com/775878805Osamaha/TradeLab/actions/runs/51163521552). Confirm exact EP39_RECIPIENT_PEM under the existing ctrader-signing environment. Await the required GitHub reviewer. Never rerun assembly. After approval check RECIPIENT_PIN_AND_SOURCE_MATCH, package 592001, EP38 signer, APK and manifest SHA-256 and encrypted artifact. No signed APK or device upgrade yet.
+
+### Prior checkpoint
+
+
 ## 2026-12-22 · P06-27 · Offline receiver tested, protected review pending
 
 Release engineering only. No main merge or product substitution.
