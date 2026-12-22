@@ -3,6 +3,10 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
+      - 'flutter_app/lib/engineering_preview/preview34_chart_style_memory.dart'
+      - 'flutter_app/lib/engineering_preview/preview34_chart_interval_memory.dart'
+      - 'flutter_app/lib/engineering_preview/preview34_quant_report_store.dart'
+      - 'flutter_app/test/preview34_quant_report_store_test.dart'
       - 'flutter_app/lib/data/secure_record_queue.dart'
       - 'flutter_app/lib/pine_runtime/pine_viewport_gesture_pane.dart'
       - 'flutter_app/lib/engineering_preview/preview34_preferences.dart'
@@ -36,5 +40,5 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter test --no-pub --reporter expanded test/watchlist_controller_test.dart test/preview34_storage_recovery_test.dart test/secure_display_records_test.dart test/preview34_preferences_test.dart
+      - run: flutter test --no-pub --reporter expanded test/watchlist_controller_test.dart test/preview34_storage_recovery_test.dart test/secure_display_records_test.dart test/preview34_preferences_test.dart test/preview34_quant_report_store_test.dart
       - run: timeout 150 flutter test --no-pub --reporter expanded test/preview34_indicator_studies_test.dart --name 'study layout|preset writes|study height restores|drag adjusts'

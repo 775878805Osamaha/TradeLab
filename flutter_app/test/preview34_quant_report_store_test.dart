@@ -169,6 +169,23 @@ void main() {
     reader.dispose();
   });
 
+  test('concurrent report screens cannot overwrite a newer snapshot', () async {
+    PreviewQuantReportStore open() => PreviewQuantReportStore(
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_pin));
+    final left = open(), right = open();
+    await Future.wait([left.load(), right.load()]);
+    expect(await Future.wait([left.pin(_window(0)), right.pin(_window(1))]),
+        [PreviewQuantReportResult.saved, PreviewQuantReportResult.unavailable]);
+    await right.load();
+    expect(right.reports.single.window.id, _window(0).id);
+    expect(await right.pin(_window(1)), PreviewQuantReportResult.saved);
+    expect(await left.remove(_window(0).id), PreviewQuantReportResult.unavailable);
+    await left.load();
+    expect(left.reports.map((e) => e.window.id), [_window(1).id, _window(0).id]);
+    left.dispose();
+    right.dispose();
+  });
+
   test('delayed read/write never publishes prematurely or races later events',
       () async {
     final storage = _BlockingStorage();
@@ -189,6 +206,8 @@ void main() {
 
     storage.writeGate = Completer<void>();
     final remove = store.remove(_window(0).id);
+    await Future<void>.delayed(Duration.zero);
+    expect(storage.candidate, isNot(storage.committed));
     storage.writeGate.completeError(StateError('Unable to confirm write'));
     expect(await remove, PreviewQuantReportResult.unavailable);
     expect(store.state, PreviewQuantReportState.unavailable);

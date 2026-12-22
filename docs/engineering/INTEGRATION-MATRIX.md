@@ -346,3 +346,7 @@ Serialize display and viewport saves, validate prior records, and recheck shelf 
 ## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
 
 c3c0dc5d product lock, guarded source, binary verifier, notice pin. 51057124935 inert checks passed.
+
+## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
+
+Reject stale cross-screen pins and removals until reload. Keep unreadable intervals intact, serialize style and interval I/O without retaining completed futures.

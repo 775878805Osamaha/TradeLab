@@ -291,3 +291,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

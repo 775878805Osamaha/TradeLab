@@ -1,3 +1,7 @@
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_interval_memory.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_style_memory.dart';
+import 'package:tradelab_flutter/chart/chart_series_renderer.dart';
+import 'package:tradelab_flutter/chart/chart_type_sheet.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -31,6 +35,29 @@ class _Disk implements FlutterSecureStorage {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('chart interval and style preserve unreadable and stale records', () async {
+    const intervals = Preview34ChartIntervalStore();
+    const styles = Preview34ChartStyleStore();
+    const style = (kind: ChartKind.line, input: ChartPriceInput.close, baselinePercent: 50);
+    const key = 'tradelab-preview-chart-spot-intervals-v1';
+    const other = 'tradelab-preview-chart-spot-appearance-v1';
+    FlutterSecureStorage.setMockInitialValues({key:'{', other:'{'});
+    await expectLater(intervals.remember('BTCUSDT','5m',()=>true), throwsFormatException);
+    await expectLater(styles.save('BTCUSDT','5m',style,()=>true), throwsFormatException);
+    expect(await intervals.read(), '{');
+    expect(await const FlutterSecureStorage().read(key: other), '{');
+    FlutterSecureStorage.setMockInitialValues({});
+    await Future.wait([
+      intervals.remember('BTCUSDT','5m',()=>true),
+      intervals.remember('ETHUSDT','1m',()=>true),
+      intervals.remember('BTCUSDT','1m',()=>false),
+    ]);
+    expect(Preview34ChartIntervalMemory.decode(await intervals.read()),
+        {'BTCUSDT':'5m', 'ETHUSDT':'1m'});
+    expect(await styles.save('BTCUSDT','5m',style,()=>false), isFalse);
+    expect(await styles.save('BTCUSDT','5m',style,()=>true), isTrue);
+    expect(await const Preview34ChartStyleStore().read('BTCUSDT','5m'), style);
+  });
   const dark = Preview34Preferences(dark: true, language: 'en');
   const light = Preview34Preferences();
   for (final mode in ['locked', 'interrupted', 'malformed', 'newer']) {

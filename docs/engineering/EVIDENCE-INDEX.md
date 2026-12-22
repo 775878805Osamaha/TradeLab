@@ -338,3 +338,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
 
 [51057124897](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897) · [51057124935](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935) 51057124897 blocked by Maven Central HTTP 429 resolving Kotlin plugin BOM before product resolution. No graph pass claimed.
+
+## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
+
+[51057416479](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479) · [51057523811](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811) abb300a1 passed 22 display and recovery tests plus four study cases. Added overlapping report screens and stale chart owner tests.

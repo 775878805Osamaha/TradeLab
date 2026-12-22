@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../data/secure_record_queue.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -110,12 +111,12 @@ class Preview34ChartStyleStore {
   const Preview34ChartStyleStore();
   static const _storage = FlutterSecureStorage();
   static const _key = 'tradelab-preview-chart-spot-appearance-v1';
-  static Future<void> _tail = Future<void>.value();
+
 
   Future<Preview34SavedStyle?> read(String symbol, String interval) async {
-    await _tail;
     final key = Preview34ChartStyles.scope(symbol, interval);
-    return Preview34ChartStyles.decode(await _storage.read(key: _key))[key];
+    return SecureRecordQueue.run(_key, () async =>
+        Preview34ChartStyles.decode(await _storage.read(key: _key))[key]);
   }
 
   Future<bool> save(String symbol, String interval, Preview34SavedStyle style,
@@ -130,8 +131,6 @@ class Preview34ChartStyleStore {
       return true;
     }
 
-    final next = _tail.then((_) => write());
-    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    return next;
+    return SecureRecordQueue.run(_key, write);
   }
 }

@@ -293,3 +293,7 @@ Protect appearance, chart viewport and drawing edits during recovery
 ## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
 
 Retry only rate-limited online Gradle checks with bounded parallelism
+
+## P06-14 · Protect Quant report snapshots and chart interval and style memory · base 8fdfbe83
+
+Protect Quant report snapshots and chart interval and style memory

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../data/secure_record_queue.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -94,6 +95,7 @@ class PreviewQuantReportStore extends ChangeNotifier {
       _state == PreviewQuantReportState.ready ? _reports : const [];
   var _state = PreviewQuantReportState.unread;
   PreviewQuantReportState get state => _state;
+  String? _snapshot;
   bool _writing = false;
   bool get writing => _writing;
   bool _disposed = false;
@@ -171,9 +173,12 @@ class PreviewQuantReportStore extends ChangeNotifier {
     _state = PreviewQuantReportState.loading;
     notifyListeners();
     try {
-      final reports = _decode(await _storage.read(key: storageKey),
+      final snapshot = await SecureRecordQueue.run(storageKey,
+          () => _storage.read(key: storageKey));
+      final reports = _decode(snapshot,
           _clock().millisecondsSinceEpoch);
       if (_disposed) return;
+      _snapshot = snapshot;
       _reports = reports;
       _state = PreviewQuantReportState.ready;
     } on Object {
@@ -221,7 +226,14 @@ class PreviewQuantReportStore extends ChangeNotifier {
     try {
       final text = _encode(next);
       if (text.length > _maxPayloadChars) return false;
-      await _storage.write(key: storageKey, value: text);
+      await SecureRecordQueue.run(storageKey, () async {
+        final current = await _storage.read(key: storageKey);
+        if (_disposed || current != _snapshot) {
+          throw StateError('Reload changed reports before saving');
+        }
+        await _storage.write(key: storageKey, value: text);
+        _snapshot = text;
+      });
       if (_disposed) return false;
       _reports = List.unmodifiable(next);
       return true;

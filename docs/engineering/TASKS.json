@@ -473,10 +473,18 @@
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811"
     ],
     "acceptance": "full configuration roundtrip",
-    "remaining": "full configuration roundtrip"
+    "remaining": "full configuration roundtrip",
+    "checkpoint": {
+      "base": "8fdfbe8399aa8b653361ccdd395e53a36b6454a1",
+      "summary": "Reject stale cross-screen pins and removals until reload. Keep unreadable intervals intact, serialize style and interval I/O without retaining completed futures.",
+      "tests": "abb300a1 passed 22 display and recovery tests plus four study cases. Added overlapping report screens and stale chart owner tests.",
+      "next": "Inspect host graph and report tests, continue caller coverage."
+    }
   },
   {
     "id": "P06-15",

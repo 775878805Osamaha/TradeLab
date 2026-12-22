@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../data/secure_record_queue.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -44,12 +45,9 @@ class Preview34ChartIntervalStore {
   const Preview34ChartIntervalStore();
   static const _storage = FlutterSecureStorage();
   static const _key = 'tradelab-preview-chart-spot-intervals-v1';
-  static Future<void> _tail = Future<void>.value();
 
-  Future<String?> read() async {
-    await _tail;
-    return _storage.read(key: _key);
-  }
+
+  Future<String?> read() => SecureRecordQueue.run(_key, () => _storage.read(key: _key));
 
   /// Serializes read/modify/write across independently mounted chart screens.
   Future<void> remember(String symbol, String interval, bool Function() owns) {
@@ -57,18 +55,9 @@ class Preview34ChartIntervalStore {
       if (!owns()) return;
       String? raw = await _storage.read(key: _key);
       if (!owns()) return;
-      String updated;
-      try {
-        updated = Preview34ChartIntervalMemory.updated(raw, symbol, interval);
-      } on FormatException {
-        // An explicitly chosen confirmed interval may replace a corrupt
-        // settings record; a mere read never overwrites it.
-        updated = Preview34ChartIntervalMemory.updated(null, symbol, interval);
-      }
+      final updated = Preview34ChartIntervalMemory.updated(raw, symbol, interval);
       if (updated != raw && owns()) await _storage.write(key: _key, value: updated);
     }
-    final next = _tail.then((_) => write());
-    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    return next;
+    return SecureRecordQueue.run(_key, write);
   }
 }
