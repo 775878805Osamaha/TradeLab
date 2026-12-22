@@ -1,11 +1,11 @@
-name: EP39 Android 13 storage probe (DEX only)
+name: Isolated Android 13 application Keystore qualification
 on:
   push:
     branches: [audit/ep39-api33-storage-4554752a]
 permissions:
   contents: read
 jobs:
-  art:
+  keystore:
     runs-on: ubuntu-24.04
     timeout-minutes: 23
     steps:
@@ -22,6 +22,31 @@ jobs:
           curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/fixture.tar.gz"
           python3 tools/ep39_storage_probe/check_source.py "$RUNNER_TEMP/fixture.tar.gz" "$ANDROID_HOME/platforms/android-35/android.jar" "$RUNNER_TEMP/compile"
           python3 tools/ep39_storage_probe/check_caller.py "$RUNNER_TEMP/fixture.tar.gz" "$RUNNER_TEMP/dispatch"
+      - name: Assemble only the disposable probe with ephemeral signing
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="$JAVA_HOME_17_X64/bin:$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          lib="$ANDROID_HOME/platforms/android-35/android.jar"
+          manifest="$PWD/tools/ep39_storage_probe/AndroidManifest.xml"
+          cd "$RUNNER_TEMP"
+          mkdir fixture assets
+          cp dex/old.dex dex/next.dex assets/
+          cp compile/vendor/LICENSE.txt assets/
+          mapfile -t sources < <(find compile -name '*.class')
+          d8 --lib "$lib" --min-api 33 --output fixture "${sources[@]}"
+          aapt2 link -I "$lib" --manifest "$manifest" -A assets -o fixture/base.zip
+          cd fixture
+          zip -q base.zip classes.dex
+          zipalign -f 4 base.zip aligned.zip
+          export PROBE_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -alias temporary -keyalg RSA -keysize 3072 -dname CN=Disposable -validity 1 -keystore test.p12 -storepass:env PROBE_PASS
+          apksigner sign --ks test.p12 --ks-pass env:PROBE_PASS --out probe.apk aligned.zip
+          unset PROBE_PASS
+          apksigner verify probe.apk
+          aapt dump badging probe.apk > fixture.txt
+          grep -F "package: name='com.tradelab.storageprobe.ep39' versionCode='1'" fixture.txt
+          if grep -q '^uses-permission' fixture.txt; then exit 1; fi
       - name: Start fresh disposable Android 13 x86_64 emulator
         run: |
           set -euo pipefail
@@ -49,23 +74,29 @@ jobs:
           kill -0 "$pid" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
           timeout -k 10 360 bash -c 'until [[ "$(timeout 8 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
           adb -e shell getprop ro.build.fingerprint
-      - name: Validate ART and report Keystore independently
+      - name: Exercise real application UID across three processes
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb -e get-state | grep -Fx device
-          cd "$RUNNER_TEMP/dex"
-          base=/data/local/tmp/ep39-probe
-          adb -e shell "mkdir $base && mkdir $base/data"
-          adb -e push host/classes.dex old.dex next.dex "$base/"
-          adb -e shell "chmod 400 $base/*.dex"
-          for phase in seed interrupt recover; do
-            adb -e shell "CLASSPATH=$base/classes.dex app_process / com.tradelab.storageprobe.ep39.Probe $phase" | tee "$phase.log"
-            grep -q 'PASS ART API33' "$phase.log"
-            if grep -q 'NOT RUN AndroidKeyStore' "$phase.log"; then
-              echo '::warning::Keystore unavailable in ART shell. No Keystore result.'
-              break
-            fi
-            grep -q "PASS AndroidKeyStore $phase" "$phase.log"
+          app=com.tradelab.storageprobe.ep39
+          test "$(adb -e shell getprop ro.build.version.sdk | tr -d '\r')" = 33
+          adb -e shell getprop ro.product.cpu.abi
+          if adb -e shell pm list packages | grep -F 'com.tradelab.'; then exit 1; fi
+          adb -e install "$RUNNER_TEMP/fixture/probe.apk"
+          declare -A pids
+          for phase in STAGED RECOVERED RESTARTED; do
+            adb -e shell am start -W -n "$app/.ProbeActivity"
+            pid=$(adb -e shell pidof "$app" | tr -d '\r')
+            [[ "$pid" =~ ^[0-9]+$ && -z "${pids[$pid]:-}" ]]
+            pids[$pid]=1
+            for i in {1..50}; do
+              log=$(adb -e logcat --pid="$pid" -d -s TLProbe:I)
+              if grep -q 'FAIL' <<< "$log"; then echo "$log"; exit 1; fi
+              if grep -Fq "PASS $phase pid=$pid " <<< "$log"; then break; fi
+              sleep 1
+            done
+            grep -F "PASS $phase pid=$pid " <<< "$log"
+            adb -e shell am force-stop "$app"
+            test -z "$(adb -e shell pidof "$app" || true)"
           done
-          test -z "$(find . -name '*.apk' -print -quit)"
+          echo 'PASS application Keystore across three distinct processes. Synthetic data only.'

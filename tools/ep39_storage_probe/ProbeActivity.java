@@ -42,6 +42,7 @@ public final class ProbeActivity extends Activity {
     pane.addView(begin);
     scroll.addView(pane);
     setContentView(scroll);
+    execute();
   }
 
   private byte[] load(String name) throws IOException {
@@ -65,7 +66,7 @@ public final class ProbeActivity extends Activity {
     new Thread(() -> {
       String result;
       try {
-        Probe.check(Build.VERSION.SDK_INT == 33 && "arm64-v8a".equals(Build.SUPPORTED_ABIS[0]));
+        Probe.check(Build.VERSION.SDK_INT == 33 && ("arm64-v8a".equals(Build.SUPPORTED_ABIS[0]) || "x86_64".equals(Build.SUPPORTED_ABIS[0])));
         File dir = new File(getNoBackupFilesDir(),"keysets");
         boolean fresh = dir.mkdir();
         Probe.check(dir.isDirectory());
@@ -76,13 +77,26 @@ public final class ProbeActivity extends Activity {
           p.seed();
         }
         DefaultStore.exercise(getApplicationContext(),fresh);
+        boolean pending = new File(dir, "pending.bin").exists();
+        boolean committed = new File(dir, "verified.bin").exists();
+        Probe.check(fresh ? !pending && !committed : pending != committed);
         p.reopen(fresh);
+        String phase = fresh ? "STAGED" : pending ? "RECOVERED" : "RESTARTED";
+        android.util.Log.i("TLProbe", "PASS " + phase + " pid=" + android.os.Process.myPid()
+            + " abi=" + Build.SUPPORTED_ABIS[0] + " AndroidKeyStore AES RSA Tink AAD tamper unwrap");
+        if (fresh) {
+          // Keep the migration worker suspended before commit until the host force-stops it.
+          new java.util.concurrent.CountDownLatch(1).await();
+        }
         result = fresh
             ? t("تم تجهيز البيانات التجريبية. أوقف تطبيق الاختبار إجباريًا ثم افتحه وأعد تشغيل الفحص لاختبار الاستعادة.",
                 "Fixture ready. Force-stop this test app, reopen it and run again to check recovery.")
             : t("تمت قراءة البيانات الأصلية والتحقق من المفاتيح والتشفير. لا يثبت هذا ترقية EP38.",
                 "Fixture read, key continuity and encryption checks passed. EP38 upgrade remains untested.");
       } catch (Throwable error) {
+        android.util.Log.e("TLProbe", "FAIL " + error.getClass().getName());
+        for (StackTraceElement e : error.getStackTrace())
+          if (e.getClassName().startsWith("com.")) android.util.Log.e("TLProbe", e.toString());
         result = t("توقف الفحص. لا تمسح البيانات ولا تستبدل المفاتيح. ",
                    "Stopped. Preserve storage and keys. ")+error.getClass().getSimpleName();
       } finally { busy.set(false); }

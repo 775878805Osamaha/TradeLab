@@ -143,6 +143,8 @@ public final class Probe {
     String alias = new String(Files.readAllBytes(marker), StandardCharsets.UTF_8);
     check(alias.matches("TradeLab\\.StorageProbe\\.EP39\\.[0-9a-f-]{36}"));
     byte[] original = Files.readAllBytes(state);
+    Set<String> before = new TreeSet<>(Collections.list(store().aliases()));
+    check(before.contains(alias));
     reject(() -> existing(PREFIX+UUID.randomUUID()));
     SecretKey key = existing(alias);
     reject(() -> open(key, original, new byte[0]));
@@ -151,6 +153,10 @@ public final class Probe {
     reject(() -> open(key, bad, AAD));
     check(Arrays.equals(original, Files.readAllBytes(state)));
     byte[] clear = open(existing(alias), original, AAD);
+    Path pin = root.toPath().resolve("original.sha256");
+    byte[] digest = MessageDigest.getInstance("SHA-256").digest(original);
+    if (interrupt) Files.write(pin, digest, StandardOpenOption.CREATE_NEW, StandardOpenOption.SYNC);
+    check(MessageDigest.isEqual(digest, Files.readAllBytes(pin)));
     Path draft = root.toPath().resolve("pending.bin");
     Path committed = root.toPath().resolve("verified.bin");
     if (!Files.exists(committed)) {
@@ -158,7 +164,11 @@ public final class Probe {
         byte[] candidate = seal(key, migrate(clear, next));
         Files.write(draft, candidate, StandardOpenOption.CREATE_NEW, StandardOpenOption.SYNC);
       }
-      if (interrupt) return;
+      if (interrupt) {
+        check(before.equals(new TreeSet<>(Collections.list(store().aliases()))));
+        check(Arrays.equals(original, Files.readAllBytes(state)));
+        return;
+      }
       byte[] recovered = open(existing(alias), Files.readAllBytes(draft), AAD);
       check(recovered.length > 32 && MessageDigest.isEqual(
           Arrays.copyOf(clear,32), Arrays.copyOf(recovered,32)));
@@ -170,6 +180,8 @@ public final class Probe {
     check(!Files.exists(draft));
     migrate(open(existing(alias), Files.readAllBytes(committed), AAD), next);
     migrate(open(existing(alias), Files.readAllBytes(state), AAD), old);
+    check(before.equals(new TreeSet<>(Collections.list(store().aliases()))));
+    check(Arrays.equals(original, Files.readAllBytes(state)));
   }
 
   // Only the ephemeral emulator job invokes this entry. No access to app directories.
