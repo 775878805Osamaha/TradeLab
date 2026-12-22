@@ -1399,6 +1399,18 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        ListenableBuilder(
+          listenable: widget.watch,
+          builder: (context, _) => widget.watch.restoreBlocked
+              ? TextButton.icon(
+                  key: const Key('watchlist-restore-retry'),
+                  icon: const Icon(Icons.refresh),
+                  onPressed: widget.watch.restoring ? null : widget.watch.load,
+                  label: Text(l('التغييرات مؤقتة · استعد القائمة المحفوظة',
+                      'Changes are temporary · Restore saved list')),
+                )
+              : const SizedBox.shrink(),
+        ),
         if (!tightHeight)
           PreviewChromeBar(
             key: const ValueKey('preview34-watchlist-header'),

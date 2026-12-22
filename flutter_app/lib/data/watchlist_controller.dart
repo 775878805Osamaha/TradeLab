@@ -141,13 +141,30 @@ class WatchlistController extends ChangeNotifier {
   bool isFavorite(String code) => _activeFavorites.contains(code);
   Future<void> get pendingWrites => _writes;
 
+  bool _restoreBlocked = false, _restoring = false;
+  bool get restoreBlocked => _restoreBlocked;
+  bool get restoring => _restoring;
+
   Future<void> load() async {
+    if (_disposed || _restoring) return;
+    _restoring = true;
     final revision = _revision;
     try {
       final raw = await _storage.read(key: _preferenceKey);
-      if (_disposed || revision != _revision || raw == null) return;
+      if (_disposed) return;
+      if (revision != _revision) {
+        _restoreBlocked = true;
+        return;
+      }
+      if (raw == null) {
+        _restoreBlocked = false;
+        return;
+      }
       final decoded = jsonDecode(raw);
-      if (decoded is! Map || decoded['version'] != 1) return;
+      if (decoded is! Map || decoded['version'] != 1 || decoded['favorites'] is! List) {
+        _restoreBlocked = true;
+        return;
+      }
       final names = decoded['favorites'];
       if (names is List) {
         _favorites
@@ -171,9 +188,13 @@ class WatchlistController extends ChangeNotifier {
         (s) => s.name == savedSort,
         orElse: () => WatchlistSort.sourceOrder,
       );
-      notifyListeners();
+      _restoreBlocked = false;
+      _revision++;
     } catch (_) {
-      // Default preferences remain usable without device storage.
+      _restoreBlocked = true;
+    } finally {
+      _restoring = false;
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -451,6 +472,11 @@ class WatchlistController extends ChangeNotifier {
 
   void _changed() {
     _revision++;
+    if (_restoreBlocked || _restoring) {
+      _restoreBlocked = true;
+      notifyListeners();
+      return;
+    }
     final snapshot = jsonEncode({
       'version': 1,
       'favorites': _favorites.toList(),

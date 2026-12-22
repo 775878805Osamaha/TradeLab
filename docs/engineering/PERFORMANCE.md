@@ -235,3 +235,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

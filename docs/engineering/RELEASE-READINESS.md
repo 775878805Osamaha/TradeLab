@@ -234,3 +234,7 @@ NO-GO · Agent and risk review remain research-only. No model execution or permi
 ## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
 
 NO-GO · No acceptance until archive journey and new negative tests run.
+
+## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
+
+NO-GO · Guarded profile is a candidate. No full signed app or device test. Verify remaining storage consumers and reviewer/recipient.

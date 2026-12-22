@@ -237,3 +237,7 @@ Bind saved agent reviews to their Pine experiment, source and dataset
 ## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
 
 Restore single agent screen declaration and repair digest predicate
+
+## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
+
+Protect saved watchlists and risk reviews on storage faults

@@ -149,3 +149,7 @@ Check the live Flutter to local CPython tests for archive, review and reopen.
 ## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
 
 Verify corrected widget and real CPython archive journeys.
+
+## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
+
+Inspect watchlist and risk recovery, then address cTrader pending state preservation.

@@ -1,0 +1,30 @@
+name: Storage recovery UI (no APK)
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - '.github/workflows/ep39-storage-ui.yml'
+      - 'flutter_app/test/preview34_storage_recovery_test.dart'
+      - 'flutter_app/test/watchlist_controller_test.dart'
+      - 'flutter_app/lib/data/watchlist_controller.dart'
+      - 'flutter_app/lib/engineering_preview/preview34_quant_risk_screen.dart'
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --no-pub --reporter expanded test/watchlist_controller_test.dart test/preview34_storage_recovery_test.dart

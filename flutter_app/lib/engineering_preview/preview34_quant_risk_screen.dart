@@ -31,7 +31,7 @@ class _QuantRiskState extends State<QuantRiskScreen> {
   final input = TextEditingController();
   QuantRiskReceipt? receipt;
   bool busy = true;
-  bool unavailable = false;
+  bool unavailable = false, readFailed = false;
   bool error = false;
   bool diagnosticsOpen = false;
 
@@ -43,23 +43,31 @@ class _QuantRiskState extends State<QuantRiskScreen> {
 
   Future<void> load() async {
     QuantRiskReceipt? loaded;
-    bool hidden = false;
+    bool hidden = false, failed = false;
+    if (!busy) setState(() => busy = true);
     try {
       final wire = await widget.storage.read(key: QuantRiskScreen.storageKey);
-      if (wire != null) loaded = QuantRiskReceipt.parse(wire, widget.backtest);
+      if (wire != null) {
+        try {
+          loaded = QuantRiskReceipt.parse(wire, widget.backtest);
+        } on FormatException {
+          hidden = true;
+        }
+      }
     } on Object {
-      hidden = true;
+      failed = true;
     }
     if (!mounted) return;
     setState(() {
       receipt = loaded;
       unavailable = hidden;
+      readFailed = failed;
       busy = false;
     });
   }
 
   Future<void> save() async {
-    if (busy) return;
+    if (busy || readFailed) return;
     FocusScope.of(context).unfocus();
     setState(() {
       busy = true;
@@ -103,6 +111,13 @@ class _QuantRiskState extends State<QuantRiskScreen> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Text(l('بحث فقط؛ لا اعتماد ولا إذن تداول. البصمة لا تثبت هوية المصدر.',
             'Research only; no approval or trading permission. A checksum does not authenticate the source.')),
+        if (readFailed)
+          TextButton.icon(
+              key: const Key('quant-risk-retry-read'),
+              onPressed: busy ? null : load,
+              icon: const Icon(Icons.refresh),
+              label: Text(l('تعذّرت قراءة المراجعة المحفوظة. أعد المحاولة.',
+                  'Could not read the saved review. Retry.'))),
         if (unavailable)
           Text(l('لا يمكن عرض الإيصال المخزّن لهذا الاختبار.',
               'The saved receipt cannot be shown for this backtest.')),
@@ -112,7 +127,7 @@ class _QuantRiskState extends State<QuantRiskScreen> {
             child: Text(
                 l('جارٍ قراءة مراجعة المخاطر…', 'Reading local risk review…')),
           ),
-        if (!busy && !unavailable && current == null)
+        if (!busy && !readFailed && !unavailable && current == null)
           Text(l('لا توجد مراجعة محفوظة لهذا الاختبار.',
               'No saved risk review for this backtest.')),
         if (current != null) ...[
@@ -182,7 +197,7 @@ class _QuantRiskState extends State<QuantRiskScreen> {
             ),
           OutlinedButton(
               key: const Key('quant-risk-save'),
-              onPressed: busy ? null : save,
+              onPressed: busy || readFailed ? null : save,
               child: Text(l('تحقق من التطابق واحفظ', 'Check match and save'))),
           if (current != null &&
               current.closedTrades != null &&

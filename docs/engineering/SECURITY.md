@@ -233,3 +233,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
+
+The generated host uses a private staged plugin. No mutation of user stores or shared Pub cache. Exact same guard generator in emulator and candidate profile. Flutter channel boundary remains separate.

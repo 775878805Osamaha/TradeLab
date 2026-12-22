@@ -290,3 +290,7 @@ Agent review requires matching intent on reopen and matching Pine receipt pins f
 ## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
 
 Restored the original single screen body with the additional receipt checks.
+
+## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
+
+a8218c3f used the same staged guard as 8d482c5e against an older synthetic encrypted preference. Three Android processes passed 36 fault/recovery pairs. New watchlist and risk UI prevent writes after failed reads.

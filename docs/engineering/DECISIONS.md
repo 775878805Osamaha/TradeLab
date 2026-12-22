@@ -189,3 +189,7 @@ Keep rejected scripts distinguishable from successful backtests. Never combine r
 ## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
 
 No acceptance until archive journey and new negative tests run.
+
+## P06-27 · Protect saved watchlists and risk reviews on storage faults · base acda7da5
+
+Guarded profile is a candidate. No full signed app or device test. Verify remaining storage consumers and reviewer/recipient.
