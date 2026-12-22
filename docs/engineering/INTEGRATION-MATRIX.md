@@ -330,3 +330,7 @@ Retain only pending writes. Clear completed futures by identity so the next rest
 ## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
 
 cc1f681f API 33 x86_64 passed, including new synthetic store, legacy store and interruption in three processes. [Android detail](evidence/P06-27-ANDROID.md) · [Caller inventory](evidence/P06-27-CONSUMERS.md).
+
+## 2026-12-22 · 305cf1f8 regression checkpoint
+
+P06-02 watchlist, P06-18 risk and forward, P06-01 study layouts now guard failed or invalid restores in the tested paths. P06-15 bilingual agent receipt and reopening journeys passed. P06-23 expiry and delayed responses passed. P06-25 synthetic callback tests passed 19/19, live path remains blocked.

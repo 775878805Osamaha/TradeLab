@@ -216,3 +216,7 @@ Device and platform channel remain open.
 ## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
 
 Guarded 1.24.0 profile staged only. Platform channel, remaining caller qualification, distribution review, active promotion and signing controls remain.
+
+## 2026-12-22 · 305cf1f8 regression checkpoint
+
+EP39 NO-GO. Candidate 1.24.0 with embedded Protobuf 4.33.6 remains staged. Resolve channel and caller coverage, native linkage and distribution notices, active locks and SBOM, exact source review, protected signing and authenticated recipient before requesting build approval.

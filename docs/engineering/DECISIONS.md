@@ -229,3 +229,7 @@ Device and platform channel remain open.
 ## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
 
 Guarded 1.24.0 profile staged only. Platform channel, remaining caller qualification, distribution review, active promotion and signing controls remain.
+
+## 2026-12-22 · 305cf1f8 regression checkpoint
+
+Accept corrected product runs by SHA. Separate staged dependencies, test-only identities and approved delivery.

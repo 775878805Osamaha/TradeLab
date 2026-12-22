@@ -277,3 +277,7 @@ Release completed chart storage futures across remounts
 ## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
 
 Capture first-use results and chart recovery checks
+
+## 2026-12-22 · 305cf1f8 regression checkpoint
+
+305cf1f8 · 05B, 05C and storage UI passed, seven jobs. UI checks include 13 recovery and four study cases. Two older 6136b641 runs (51054280538 and 51054280627) were still in progress at review, excluded from acceptance.

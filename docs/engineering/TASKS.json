@@ -71,15 +71,22 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826908",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
     "checkpoint": {
-      "base": "669418b68051a6254a8db699e4c1f4f4c7af93a9",
-      "summary": "Retain only pending writes. Clear completed futures by identity so the next restore does not depend on an earlier widget test clock.",
-      "tests": "05B passed. 51054280538 still on the study step. Added a bounded focused rerun.",
-      "next": "Inspect rerun logs including all four study gestures and preset tests."
+      "commit": "305cf1f8",
+      "summary": "13 recovery and 4 study cases passed. Invalid heights and unsupported presets survive editing. Completed writes released.",
+      "next": "Theme and drawing restore after failed or delayed reads, device testing.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826908",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482"
+      ]
     }
   },
   {
@@ -95,10 +102,21 @@
     ],
     "executed": [],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
     ],
     "acceptance": "stale quotes and restoration",
-    "remaining": "stale quotes and restoration"
+    "remaining": "stale quotes and restoration",
+    "checkpoint": {
+      "commit": "d57f91ab",
+      "summary": "Watchlist blocks persistence on failed, malformed or racing restore until retry.",
+      "next": "Verify recovery across Android process death.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
+      ]
+    }
   },
   {
     "id": "P06-03",
@@ -499,15 +517,22 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052125975",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052126067"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052126067",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496944",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496920"
     ],
     "acceptance": "seven and ten agent evidence freshness",
     "remaining": "seven and ten agent evidence freshness",
     "checkpoint": {
-      "base": "b40fa6b05728827ca6b06dc117b96f793990c2fa",
-      "summary": "Restored the original single screen body with the additional receipt checks.",
-      "tests": "b40fa6b0 generated a duplicate screen at the regex end anchor. Flutter compile failed. Correction pending.",
-      "next": "Verify corrected widget and real CPython archive journeys."
+      "commit": "acda7da5",
+      "summary": "Pine receipt mismatch and authority drift rejected. English and Arabic CPython journey passed.",
+      "next": "Check real Android Binder and process lifecycle.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496944",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496920"
+      ]
     }
   },
   {
@@ -594,10 +619,21 @@
     ],
     "executed": [],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
     ],
     "acceptance": "daily and kill switch lifecycle",
-    "remaining": "daily and kill switch lifecycle"
+    "remaining": "daily and kill switch lifecycle",
+    "checkpoint": {
+      "commit": "a1cdfe00",
+      "summary": "Risk and forward read failures prevent saving and allow retry.",
+      "next": "Exercise native channel denial and reopen.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
+      ]
+    }
   },
   {
     "id": "P06-19",
@@ -782,15 +818,22 @@
     "executed": [],
     "evidence": [
       "INTEGRATION-MATRIX.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037405",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037453"
     ],
     "acceptance": "protected preview and S20",
     "remaining": "protected preview and S20",
     "checkpoint": {
-      "base": "d57f91ab92dfe08edea087670bb40f3ea802891f",
-      "summary": "Guard callback re-entry. Do not remove an unreadable or superseded pending record. Restore busy flag after cleanup errors. No account or scope activation.",
-      "tests": "Pending targeted fault cases. 05B acda7da5 confirmed both Pine receipt rejection and synthetic agent archive reopen in ar/en.",
-      "next": "Check synthetic pending state failures and existing cold return tests."
+      "commit": "8b7cd820",
+      "summary": "19 synthetic callback and cold return tests passed. Read-only.",
+      "next": "Protected callback and S20 App Links still blocked.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037405",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037453"
+      ]
     }
   },
   {
@@ -1071,10 +1114,15 @@
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "305cf1f8d008f12c33ce559ec6bbe22605d2b357",
-      "summary": "cc1f681f API 33 x86_64 passed, including new synthetic store, legacy store and interruption in three processes. [Android detail](evidence/P06-27-ANDROID.md) · [Caller inventory](evidence/P06-27-CONSUMERS.md).",
-      "tests": "305cf1f8 passed 13 recovery and 4 study tests. Supersedes stalled study run 51054280538. DOM 13 passed and Footprint 19 passed with one external profile skip, verified from existing logs.",
-      "next": "Verify 05B/05C on 305cf1f8 and review theme and drawing recovery."
+      "commit": "cc1f681f",
+      "summary": "Isolated API 33 x86_64 Keystore passed first use and old data. Staged profile 8d482c5e, strict compile 8c5f800e. No active promotion.",
+      "next": "Test full Flutter channel and unresolved callers. Review distribution and signing before any promotion.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051148724"
+      ]
     }
   },
   {

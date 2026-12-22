@@ -273,3 +273,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## 2026-12-22 · 305cf1f8 regression checkpoint
+
+Isolated cc1f681f · Android 13 x86_64 app Keystore passed in three processes. Fresh context and legacy CBC store are separate from the Tink migration fixture. Simulated temporary access failure. No ARM64 runtime or physical S20 claim. [Scope](evidence/P06-27-ANDROID.md).

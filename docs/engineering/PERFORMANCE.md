@@ -275,3 +275,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## 2026-12-22 · 305cf1f8 regression checkpoint
+
+05C 157635868479 · synthetic Linux IPC, 4,170 requests. p50 1.391 ms, p95 1.715 ms, p99 1.902 ms, max 7.749 ms. Cold 6,000 unindexed 190.315 ms. Worker peak RSS 65,956 KiB. No device inference.

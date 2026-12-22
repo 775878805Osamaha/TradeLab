@@ -189,3 +189,7 @@ Inspect rerun logs including all four study gestures and preset tests.
 ## P06-27 · Capture first-use results and chart recovery checks · base 305cf1f8
 
 Verify 05B/05C on 305cf1f8 and review theme and drawing recovery.
+
+## 2026-12-22 · 305cf1f8 regression checkpoint
+
+P06-27 and P06-01 · protect theme and drawing preferences against failed or delayed restore. Test actual Flutter channel with synthetic inputs. Follow [caller queue](evidence/P06-27-CONSUMERS.md).
