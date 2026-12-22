@@ -134,3 +134,7 @@ PRE-BUILD BLOCKED · eight attribution holds, final packaging and recipient conf
 ## 7ada313d · source verification
 
 **PRE-BUILD BLOCKERS** · HOLD unchanged. Successful generated source, inert delivery and isolated graph checks do not clear the four distribution holds, native linkage, toolchain and private recovery requirements. **POST-BUILD ACCEPTANCE** · 0/15 executed. **FEATURE COMPLETION** · ongoing independently.
+
+## Isolated storage fixture · 2026-12-22
+
+Only the experiment based on d51a9765 is present here. [e469bf9e](https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651) passed. Local synthetic control observed a second write on failure. Guarded temporary source issued no replacement write and reopened the original value. Candidate reports 4.33.6. Android compatibility and distribution remain on hold.

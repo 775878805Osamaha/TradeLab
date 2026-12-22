@@ -187,3 +187,7 @@ Run 50866795641 profile artifact 17466079719 SHA256 d80039bde4cb27725792cb6b7881
 ## 7ada313d · source verification
 
 [Private rehearsal receipt](evidence/7ada313d-inert.json) · fixture only, archive SHA256 b9a0e39121abf161b383a6627102f7c696c23c40c604f6d60511d8440c5ef238. [CI outcomes](TEST-RESULTS.md) include the failed attempt and recovery.
+
+## Isolated storage fixture · 2026-12-22
+
+Only the experiment based on d51a9765 is present here. [e469bf9e](https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651) passed. Local synthetic control observed a second write on failure. Guarded temporary source issued no replacement write and reopened the original value. Candidate reports 4.33.6. Android compatibility and distribution remain on hold.

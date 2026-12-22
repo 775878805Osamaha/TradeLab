@@ -868,7 +868,8 @@
       "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
       "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
       "c4e28fe33c79e29acbab4fc4ce826a6d419afde6",
-      "7ada313d01da8c349fa94911566163d56c831308"
+      "7ada313d01da8c349fa94911566163d56c831308",
+      "e469bf9e18bec40934efaf8b4a81644f4c9119c8"
     ],
     "required": [
       "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
@@ -898,7 +899,8 @@
       "Attribution reproduced, mixed licenses flagged.",
       "Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing.",
       "Verified Kotlin 2.4.20 JVM and shared source origins and four third-party license texts. Verified two internal coroutine 1.8.1 version markers and upstream attribution. Lifecycle-common-java8 2.7.0 source and binary both contain only a version manifest. No blanket distribution authorization.",
-      "Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile."
+      "Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile.",
+      "Isolated JVM interop passed, unwrap fixture pending CI. No promotion."
     ],
     "evidence": [
       "SECURITY.md",

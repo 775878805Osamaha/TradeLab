@@ -33,6 +33,8 @@ jobs:
           mkdir classes
           javac -proc:none -cp old.jar -d classes "$tools/Ep39Storage.java"
           java -cp classes Ep39Storage old.jar next.jar
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o plugin.tar.gz
+          python3 "$tools/ep39_unwrap_fixture.py" plugin.tar.gz
       - name: Review checkout storage options and direct Android access
         run: |
           set -euo pipefail

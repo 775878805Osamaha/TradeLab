@@ -145,3 +145,7 @@ The notice candidate SHA256 is 6fcc79a09b8d40eb0ef5de6f4a959f8c1d2775b41d32bb089
 ## 7ada313d · source verification
 
 Pinned asset passed inventory reconciliation and the disposable Android host stage. No APK inspected. No signing permission or key change.
+
+## Isolated storage fixture · 2026-12-22
+
+Only the experiment based on d51a9765 is present here. [e469bf9e](https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651) passed. Local synthetic control observed a second write on failure. Guarded temporary source issued no replacement write and reopened the original value. Candidate reports 4.33.6. Android compatibility and distribution remain on hold.

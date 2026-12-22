@@ -61,3 +61,7 @@ P06-27 next qualify storage migration independently of dependency resolution. P0
 ## 7ada313d · source verification
 
 Continue P06-27 from shaded provenance and storage migration. P06-29 needs mobile transport acceptance.
+
+## Isolated storage fixture · 2026-12-22
+
+Only the experiment based on d51a9765 is present here. [e469bf9e](https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651) passed. Local synthetic control observed a second write on failure. Guarded temporary source issued no replacement write and reopened the original value. Candidate reports 4.33.6. Android compatibility and distribution remain on hold.

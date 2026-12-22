@@ -88,3 +88,7 @@ Supersedes eight earlier notice holds. Four remain explicit for the reviewed pro
 ## 7ada313d · source verification
 
 Maven Central HTTP 429 recovered on the same source. No mirror, weaker lock or dependency substitution used. Distribution holds remain open.
+
+## Isolated storage fixture · 2026-12-22
+
+Only the experiment based on d51a9765 is present here. [e469bf9e](https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651) passed. Local synthetic control observed a second write on failure. Guarded temporary source issued no replacement write and reopened the original value. Candidate reports 4.33.6. Android compatibility and distribution remain on hold.
