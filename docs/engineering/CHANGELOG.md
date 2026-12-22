@@ -233,3 +233,7 @@ Stage guarded Android plugin in the generated TradeLab candidate profile
 ## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
 
 Bind saved agent reviews to their Pine experiment, source and dataset
+
+## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
+
+Restore single agent screen declaration and repair digest predicate

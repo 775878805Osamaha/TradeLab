@@ -231,3 +231,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

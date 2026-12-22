@@ -229,3 +229,7 @@ Plugin rejects unsupported migration modes, missing paired key material and fail
 ## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

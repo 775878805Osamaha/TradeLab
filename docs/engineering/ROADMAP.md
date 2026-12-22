@@ -145,3 +145,7 @@ Check 51051623117 and guarded profile resolution. Separate EP39 approval still r
 ## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
 
 Check the live Flutter to local CPython tests for archive, review and reopen.
+
+## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
+
+Verify corrected widget and real CPython archive journeys.

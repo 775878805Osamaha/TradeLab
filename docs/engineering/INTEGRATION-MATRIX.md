@@ -286,3 +286,7 @@ Product host candidate substitutes the guarded plugin in its disposable Gradle p
 ## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
 
 Agent review requires matching intent on reopen and matching Pine receipt pins for completed sessions. Only complete verified results expose Pine metrics.
+
+## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
+
+Restored the original single screen body with the additional receipt checks.

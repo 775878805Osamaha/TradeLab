@@ -6,9 +6,9 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-23** · 052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux. 05B/05C main subsets 46 and 68 passed respectively, one skip each. Dedicated worker workflow passed. Android 3af6ff5c run 51050640452 pending. Next · Review revision conflicts and reject older draft receipts. Keep execution budget zero.
 
-**P06-15** · Agent review requires matching intent on reopen and matching Pine receipt pins for completed sessions. Only complete verified results expose Pine metrics. Added rejection and compile-refusal cases. Real synthetic archive journey pending CI. Next · Check the live Flutter to local CPython tests for archive, review and reopen.
+**P06-15** · Restored the original single screen body with the additional receipt checks. b40fa6b0 generated a duplicate screen at the regex end anchor. Flutter compile failed. Correction pending. Next · Verify corrected widget and real CPython archive journeys.
 
-[51050053041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041) · [51050052853](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853)
+[51052125975](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052125975) · [51052126067](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052126067)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

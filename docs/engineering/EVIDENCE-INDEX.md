@@ -278,3 +278,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
 
 [51050053041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041) · [51050052853](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853) Added rejection and compile-refusal cases. Real synthetic archive journey pending CI.
+
+## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
+
+[51052125975](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052125975) · [51052126067](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052126067) b40fa6b0 generated a duplicate screen at the regex end anchor. Flutter compile failed. Correction pending.

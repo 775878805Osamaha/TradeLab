@@ -492,15 +492,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052125975",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052126067"
     ],
     "acceptance": "seven and ten agent evidence freshness",
     "remaining": "seven and ten agent evidence freshness",
     "checkpoint": {
-      "base": "8d482c5e8cf00d7da784116402d3fbe6bc2c33f2",
-      "summary": "Agent review requires matching intent on reopen and matching Pine receipt pins for completed sessions. Only complete verified results expose Pine metrics.",
-      "tests": "Added rejection and compile-refusal cases. Real synthetic archive journey pending CI.",
-      "next": "Check the live Flutter to local CPython tests for archive, review and reopen."
+      "base": "b40fa6b05728827ca6b06dc117b96f793990c2fa",
+      "summary": "Restored the original single screen body with the additional receipt checks.",
+      "tests": "b40fa6b0 generated a duplicate screen at the regex end anchor. Flutter compile failed. Correction pending.",
+      "next": "Verify corrected widget and real CPython archive journeys."
     }
   },
   {

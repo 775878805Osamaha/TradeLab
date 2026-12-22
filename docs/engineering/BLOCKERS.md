@@ -172,3 +172,7 @@ No release switch. Require Android legacy session preservation, exact product gr
 ## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
 
 Agent and risk review remain research-only. No model execution or permission change.
+
+## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
+
+No acceptance until archive journey and new negative tests run.

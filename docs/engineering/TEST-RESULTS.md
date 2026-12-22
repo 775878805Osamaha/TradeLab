@@ -540,3 +540,7 @@ Guard generation on pinned plugin archive passed locally. Android a8218c3f and g
 ## P06-15 · Bind saved agent reviews to their Pine experiment, source and dataset · base 8d482c5e
 
 Added rejection and compile-refusal cases. Real synthetic archive journey pending CI. [51050053041](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041) · [51050052853](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853)
+
+## P06-15 · Restore single agent screen declaration and repair digest predicate · base b40fa6b0
+
+b40fa6b0 generated a duplicate screen at the regex end anchor. Flutter compile failed. Correction pending. [51052125975](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052125975) · [51052126067](https://github.com/775878805Osamaha/TradeLab/actions/runs/51052126067)
