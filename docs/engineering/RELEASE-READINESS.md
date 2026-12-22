@@ -318,3 +318,7 @@ NO-GO · Flutter engine notices, modified plugin and native obligations, remaini
 ## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
 
 NO-GO · Device-specific behavior remains post-install. No EP39 authorization.
+
+## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
+
+NO-GO · Isolated Flutter probe cc6aedda in progress. No product Android artifact.

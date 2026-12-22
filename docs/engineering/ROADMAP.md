@@ -233,3 +233,7 @@ Verify Flutter probe and check source parity.
 ## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
 
 Inspect favorites tests and Flutter probe, preserve exact source evidence.
+
+## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
+
+Read isolated probe outcome and resolve any failures before considering authorization.

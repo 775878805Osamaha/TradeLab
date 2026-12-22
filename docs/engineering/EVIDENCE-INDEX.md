@@ -366,3 +366,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
 
 [51058593737](https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737) · [51059478696](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696) Added stale provider, unsupported IDs and duplicate preference tests. 7719c5e5 validated 35+4. Synthetic Flutter probe is separate.
+
+## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
+
+[51060158863](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863) · [51060158925](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158925) · [51060158814](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158814) · [51060158825](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158825) · [51060158813](https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158813) · [51059478696](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696) 36 display, Quant and recovery cases, 4 study, 6 indicator favorites, 13 depth. Research and paper 2+9 Flutter, 15 mathematics and 19 conditional-risk tests. Pine 957 passed, 4 skipped. Companion suite 55 passed, one skipped. Replay suite 14 passed.

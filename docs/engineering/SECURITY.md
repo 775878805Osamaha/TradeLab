@@ -317,3 +317,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

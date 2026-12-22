@@ -374,3 +374,7 @@ Product 7719c5e5. [22 consumer rows](evidence/P06-27-CONSUMERS.md) distinguish s
 ## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
 
 Keep normal chart interval selection available after favorite read failure. Validate supported values and recheck ownership before writes. Preserve unknown indicator IDs instead of filtering them into a replacement record.
+
+## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
+
+Product b15edf79 passed all five push runs. [Caller coverage](evidence/P06-27-CONSUMERS.md) updated. Keep untested cells open.

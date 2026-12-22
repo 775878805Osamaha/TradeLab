@@ -321,3 +321,7 @@ Archive verified post-integration SBOM, attribution and regression receipts
 ## P06-08 · Protect chart interval and indicator favorites from stale editors · base b8e22d5b
 
 Protect chart interval and indicator favorites from stale editors
+
+## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
+
+Record b15edf79 chart and research regression outcomes
