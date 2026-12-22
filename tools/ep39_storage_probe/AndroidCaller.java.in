@@ -59,6 +59,44 @@ public final class AndroidCaller {
           });
     }
   }
+  // An independent synthetic alias and preference files under the same probe UID.
+  public static void newInstall(Context base, boolean fresh) throws Exception {
+    check(base.getPackageName().equals("com.tradelab.storageprobe.ep39"));
+    Context isolated = new ContextWrapper(base) {
+      public Context getApplicationContext() { return this; }
+      public String getPackageName() { return super.getPackageName()+".fresh"; }
+      public SharedPreferences getSharedPreferences(String name,int flags) {
+        return super.getSharedPreferences("fresh-"+name,flags);
+      }
+      public java.io.File getNoBackupFilesDir() {
+        return getDir("freshMarker",0);
+      }
+    };
+    java.security.KeyStore ks = java.security.KeyStore.getInstance("AndroidKeyStore");
+    ks.load(null);
+    String alias = isolated.getPackageName()+".FlutterSecureStoragePluginKey";
+    SharedPreferences keys=isolated.getSharedPreferences("FlutterSecureKeyStorage",0);
+    SharedPreferences data=isolated.getSharedPreferences("FlutterSecureStorage",0);
+    java.io.File marker = new java.io.File(isolated.getNoBackupFilesDir(),"tradelab-storage-initialized");
+    String value = "synthetic-first-write";
+    if (fresh) {
+      check(!ks.containsAlias(alias) && !marker.exists() && keys.getAll().isEmpty() && data.getAll().isEmpty());
+      AndroidCaller first = new AndroidCaller(isolated);
+      check(first.call("read",null,false)==null);
+      first.call("write",value,false);
+      check(data.edit().commit());
+    }
+    check(marker.isFile() && ks.containsAlias(alias) && !keys.getAll().isEmpty());
+    check(!data.getAll().containsValue(value));
+    java.nio.file.Path pin = new java.io.File(isolated.getNoBackupFilesDir(),"identity").toPath();
+    byte[] certificate = ks.getCertificate(alias).getEncoded();
+    if (fresh) java.nio.file.Files.write(pin, certificate, java.nio.file.StandardOpenOption.CREATE_NEW);
+    check(Arrays.equals(certificate,java.nio.file.Files.readAllBytes(pin)));
+    Map<String,?> before = keys.getAll();
+    check(value.equals(new AndroidCaller(isolated).call("read",null,false)));
+    check(before.equals(keys.getAll()));
+    android.util.Log.i("TLProbe","PASS guarded first-use fixture and reopen");
+  }
   public static void verify(Context context, boolean fresh) throws Exception {
     Masked masked = new Masked(context);
     AndroidCaller caller = new AndroidCaller(masked);

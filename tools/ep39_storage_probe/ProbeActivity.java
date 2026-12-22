@@ -78,6 +78,7 @@ public final class ProbeActivity extends Activity {
         }
         DefaultStore.exercise(getApplicationContext(),fresh);
         lab.guarded.AndroidCaller.verify(getApplicationContext(),fresh);
+        lab.guarded.AndroidCaller.newInstall(getApplicationContext(),fresh);
         boolean pending = new File(dir, "pending.bin").exists();
         boolean committed = new File(dir, "verified.bin").exists();
         Probe.check(fresh ? !pending && !committed : pending != committed);
