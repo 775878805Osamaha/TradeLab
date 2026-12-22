@@ -528,3 +528,7 @@ New Flutter cases for stale selection, late policy failure and late older draft 
 ## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
 
 9 Maven inputs digest matched. Local candidate verification passed. Active pins unchanged. [51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107) · [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452)
+
+## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
+
+12 Android fault/recovery pairs per process, 36 total. Wrapped preference missing, malformed or temporarily inaccessible on read, readAll, containsKey and write. Data and wrapped-key maps unchanged, original session readable after each failure. Real default RSA and CBC cipher, adapted MethodRunner, synthetic MethodCall/Result and preference fault injection. No Flutter channel or production installation. Candidate notice check and source package com.tradelab.integratedpreview.ctrader, 582001 → 592001 and certificate pin passed. [51050640452](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452) · [51051148724](https://github.com/775878805Osamaha/TradeLab/actions/runs/51051148724)

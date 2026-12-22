@@ -221,3 +221,7 @@ Verify catalog and policy recovery and launch Android caller qualification
 ## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
 
 Add isolated candidate SBOM and notice verification plus source identity gate
+
+## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
+
+Record Android dispatcher recovery and candidate identity evidence

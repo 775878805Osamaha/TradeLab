@@ -217,3 +217,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
 
 Verified 52 candidate Maven entries and 3 changed modules. Added independent package, ARM64 code and public certificate pin checks. No signing or packaging.
+
+## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
+
+Real isolated Keystore and synthetic faults passed. Inert private path 6 evidence tests and 5 handoff tests passed. Reviewer and recipient confirmation remain open.

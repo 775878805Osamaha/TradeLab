@@ -133,3 +133,7 @@ Review revision conflicts and reject older draft receipts. Keep execution budget
 ## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
 
 Review Android caller 51050640452 and inert source check on this batch.
+
+## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
+
+Verify default path plugin integration without packaging TradeLab. Retain separate build approval.

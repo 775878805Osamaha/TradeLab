@@ -160,3 +160,7 @@ No Android provider, inference, device or release claim.
 ## P06-27 · Add isolated candidate SBOM and notice verification plus source identity gate · base 6f779476
 
 Hold release until guarded integration, distribution and private handoff acceptance.
+
+## P06-27 · Record Android dispatcher recovery and candidate identity evidence · base 28e1c3bd
+
+Guard must be staged against the exact plugin. Release activation and in-place upgrade remain unverified.

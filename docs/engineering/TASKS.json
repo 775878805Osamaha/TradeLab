@@ -1027,15 +1027,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876088",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051148724"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "6f779476fd402b6313adba8fdaa62448c6f08dc2",
-      "summary": "Android Keystore b02a5c0b passed three distinct processes on API 33 x86_64. Expanded 3af6ff5c caller test pending. Candidate documents under evidence/candidate-1.24 only.",
-      "tests": "9 Maven inputs digest matched. Local candidate verification passed. Active pins unchanged.",
-      "next": "Review Android caller 51050640452 and inert source check on this batch."
+      "base": "28e1c3bd136290f36767a3a9aaafeba6c13ea8c4",
+      "summary": "3af6ff5c · Android 13 x86_64 real Keystore in com.tradelab.storageprobe.ep39 passed. PIDs 2377, 2887 and 3251. No ARM64/Samsung claim.",
+      "tests": "12 Android fault/recovery pairs per process, 36 total. Wrapped preference missing, malformed or temporarily inaccessible on read, readAll, containsKey and write. Data and wrapped-key maps unchanged, original session readable after each failure. Real default RSA and CBC cipher, adapted MethodRunner, synthetic MethodCall/Result and preference fault injection. No Flutter channel or production installation. Candidate notice check and source package com.tradelab.integratedpreview.ctrader, 582001 → 592001 and certificate pin passed.",
+      "next": "Verify default path plugin integration without packaging TradeLab. Retain separate build approval."
     }
   },
   {

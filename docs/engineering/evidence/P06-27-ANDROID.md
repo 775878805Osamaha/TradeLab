@@ -28,3 +28,11 @@ b02a5c0b · Android 13 API 33 x86_64 application UID passed. Ephemeral independe
 [Run 51049751107](https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107/job/157618569161) STAGED 3132, RECOVERED 3338, RESTARTED 3488. AES-GCM AndroidKeyStore wrapped the synthetic Tink fixture, RSA guarded default cipher recovered after injected unwrap failure. Rejected wrong AAD, tamper and missing alias. Original digest and decryption verified after forced stop between synced staging and commit. JVM 30 dispatch pairs separate.
 
 The previous NOT RUN applies only to app_process. The old and candidate libraries used separate in-memory loaders in one test application. This does not prove Android package replacement or the Flutter plugin dispatch path. No fixture artifact upload.
+
+## Android caller · 3af6ff5c
+
+3af6ff5c · Android 13 x86_64 real Keystore in com.tradelab.storageprobe.ep39 passed. PIDs 2377, 2887 and 3251. No ARM64/Samsung claim.
+
+12 Android fault/recovery pairs per process, 36 total. Wrapped preference missing, malformed or temporarily inaccessible on read, readAll, containsKey and write. Data and wrapped-key maps unchanged, original session readable after each failure. Real default RSA and CBC cipher, adapted MethodRunner, synthetic MethodCall/Result and preference fault injection. No Flutter channel or production installation. Candidate notice check and source package com.tradelab.integratedpreview.ctrader, 582001 → 592001 and certificate pin passed.
+
+[Job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452/job/157621586310). The temporary failure is injected. No real device key invalidation or deletion. The probe exercises the default store separately from the Tink fixture. It does not test AndroidX encrypted preferences migration.
