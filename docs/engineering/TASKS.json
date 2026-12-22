@@ -1162,7 +1162,8 @@
       "[Owner job 158007542285](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818/job/158007542285) exited 1 in recipient preflight at 20:33:19 UTC. The workflow received an empty PEM input. No logged evidence identifies why the secret was unavailable. Checkout, signing, assembly and upload were skipped. Zero artifacts, zero builds. Reproduced the exit with the exact old step. Matched the revised first step at cc3817d7eb244d876167feba631c1543c4de512a against GitHub. Five local cases passed (correct, CRLF, absent, altered, unavailable signer flag). [Isolated job 158018388858](https://github.com/775878805Osamaha/TradeLab/actions/runs/51164584714/job/158018388858) at a64f00d61d34b2c8b54b726d9507ac0409d678c9 passed 3/3 gate regressions and 6/6 inert receiver checks. This does not attest the environment value. Product b80486f9cf147aefc411a05a4ff90e6ac213d627 and signing permissions unchanged.",
       "51163521552 stopped on empty recipient input before checkout, build or signing. Zero artifacts. Owner reports both inputs in ctrader-signing. Rebound the previous-head guard to bb895155 without changing the qualified product b80486f9 or signing permissions. Local gate tests 3/3. Job 158101575594 waiting for reviewer. Environment pin and APK unverified. Isolated depth work 088039dc is outside EP39.",
       "Job 158101575594 passed both recipient checks, immutable source b80486f9, native pins, SDK, storage and guarded host checks. Assembly step entered. Treat authorization as reserved. No delivered APK or signing attestation claimed at this checkpoint. Independent depth fix f894e6ab remains isolated.",
-      "51188614118 job 158101575594 completed a single assembly. EP38 signer, package/592001 identity, zipalign, notices and both Binder declarations passed before ep39_delivery.py:94 rejected the extra ARM64 libdartjni.so (448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b). All eight MATCH records agree with APK ELF hashes. No completed runtime attestation, final APK hash, encryption or artifact. Upload skipped. Source b80486f9 unchanged."
+      "51188614118 job 158101575594 completed a single assembly. EP38 signer, package/592001 identity, zipalign, notices and both Binder declarations passed before ep39_delivery.py:94 rejected the extra ARM64 libdartjni.so (448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b). All eight MATCH records agree with APK ELF hashes. No completed runtime attestation, final APK hash, encryption or artifact. Upload skipped. Source b80486f9 unchanged.",
+      "Run 51188614118 signed one APK. EP38 signer, package 592001 and Binder declarations passed. Handoff rejected libdartjni.so before sealing, zero artifacts. [Native-only proof](https://github.com/775878805Osamaha/TradeLab/actions/runs/51201471789) independently reproduced identical ARM64 bytes from locked jni 1.3.0. Verifier delta 337b7ae397672c16b02de455ccc67f2cec20dad5 in docs/engineering/evidence/ep39-jni-51188614118. Original rejection reproduced. Patched hash inventory replay 5/5 local. No second APK."
     ],
     "evidence": [
       "SECURITY.md",
@@ -1295,13 +1296,13 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51188614118/job/158101575594"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
-    "remaining": "Track native-only proof 51201471789. Test a narrow verifier change. New owner authorization required before any additional APK. Do not rerun 51188614118.",
+    "remaining": "Wait for explicit authorization for one replacement assembly. Bind the tested verifier delta to an isolated copy in the sealing step, confirm imported module hash and retain all checks. Product b80486f9 unchanged. Verify complete signed runtime and encrypted artifact before delivery.",
     "checkpoint": {
       "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
       "transport": "9c2fc6f0e984decc3f6312cb04cbce9710642a32",
-      "summary": "51188614118 job 158101575594 completed a single assembly. EP38 signer, package/592001 identity, zipalign, notices and both Binder declarations passed before ep39_delivery.py:94 rejected the extra ARM64 libdartjni.so (448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b). All eight MATCH records agree with APK ELF hashes. No completed runtime attestation, final APK hash, encryption or artifact. Upload skipped. Source b80486f9 unchanged.",
+      "summary": "Run 51188614118 signed one APK. EP38 signer, package 592001 and Binder declarations passed. Handoff rejected libdartjni.so before sealing, zero artifacts. [Native-only proof](https://github.com/775878805Osamaha/TradeLab/actions/runs/51201471789) independently reproduced identical ARM64 bytes from locked jni 1.3.0. Verifier delta 337b7ae397672c16b02de455ccc67f2cec20dad5 in docs/engineering/evidence/ep39-jni-51188614118. Original rejection reproduced. Patched hash inventory replay 5/5 local. No second APK.",
       "tests": "[18/18 synthetic Linux transport checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) at 9c2fc6f0e984decc3f6312cb04cbce9710642a32, also 18/18 locally. Owner-confirmed public PEM hash and independent 48-byte challenge proof matched. Challenge consumed once.",
-      "next": "Track native-only proof 51201471789. Test a narrow verifier change. New owner authorization required before any additional APK. Do not rerun 51188614118.",
+      "next": "Wait for explicit authorization for one replacement assembly. Bind the tested verifier delta to an isolated copy in the sealing step, confirm imported module hash and retain all checks. Product b80486f9 unchanged. Verify complete signed runtime and encrypted artifact before delivery.",
       "gates": {
         "storage": "CLOSED",
         "licenses": "CLOSED",
@@ -1323,7 +1324,10 @@
       "assembly_step": "SUCCESS",
       "consumed": 1,
       "artifacts": 0,
-      "proof_run": 51201471789
+      "proof_run": 51201471789,
+      "verifier_delta": "337b7ae397672c16b02de455ccc67f2cec20dad5",
+      "proof": "MATCH",
+      "replacement": "OWNER_ACTION_REQUIRED"
     }
   },
   {

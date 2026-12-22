@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-23 · P06-27 · JNI provenance confirmed, replacement assembly requires owner approval
+
+Run 51188614118 signed one APK. EP38 signer, package 592001 and Binder declarations passed. Handoff rejected libdartjni.so before sealing, zero artifacts. [Native-only proof](https://github.com/775878805Osamaha/TradeLab/actions/runs/51201471789) independently reproduced identical ARM64 bytes from locked jni 1.3.0. Verifier delta 337b7ae397672c16b02de455ccc67f2cec20dad5 in docs/engineering/evidence/ep39-jni-51188614118. Original rejection reproduced. Patched hash inventory replay 5/5 local. No second APK.
+
+[Evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/51188614118/job/158101575594)
+
+Wait for explicit authorization for one replacement assembly. Bind the tested verifier delta to an isolated copy in the sealing step, confirm imported module hash and retain all checks. Product b80486f9 unchanged. Verify complete signed runtime and encrypted artifact before delivery.
+
+### Historical checkpoints
+
+
 ## 2026-12-23 · P06-27 · One assembly consumed, handoff blocked on JNI inventory
 
 51188614118 job 158101575594 completed a single assembly. EP38 signer, package/592001 identity, zipalign, notices and both Binder declarations passed before ep39_delivery.py:94 rejected the extra ARM64 libdartjni.so (448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b). All eight MATCH records agree with APK ELF hashes. No completed runtime attestation, final APK hash, encryption or artifact. Upload skipped. Source b80486f9 unchanged.
