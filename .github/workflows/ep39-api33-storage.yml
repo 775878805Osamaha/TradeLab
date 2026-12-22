@@ -1,0 +1,55 @@
+name: EP39 Android 13 storage probe (DEX only)
+on:
+  push:
+    branches: [audit/ep39-api33-storage-4554752a]
+permissions:
+  contents: read
+jobs:
+  art:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Compile test bytecode only
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          bash tools/ep39_storage_probe/compile.sh "$RUNNER_TEMP/dex"
+      - name: Start fresh disposable Android 13 x86_64 emulator
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          if ! test -w /dev/kvm; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-33;google_apis;x86_64'
+          sdkmanager "$image" 'emulator' > "$RUNNER_TEMP/sdk-manager.log"
+          emulator -version | head -n 3
+          printf 'no\n' | avdmanager create avd -n ep39probe -k "$image"
+          adb start-server
+          nohup emulator -avd ep39probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 2 > "$RUNNER_TEMP/emulator.log" 2>&1 </dev/null &
+          timeout 360 bash -c 'until [[ "$(adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done' || { tail -30 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb -e shell getprop ro.build.fingerprint
+      - name: Validate ART and report Keystore independently
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/dex"
+          base=/data/local/tmp/ep39-probe
+          adb -e shell "mkdir $base && mkdir $base/data"
+          adb -e push host/classes.dex old.dex next.dex "$base/"
+          adb -e shell "chmod 400 $base/*.dex"
+          for phase in seed interrupt recover; do
+            adb -e shell "CLASSPATH=$base/classes.dex app_process / com.tradelab.storageprobe.ep39.Probe $phase" | tee "$phase.log"
+            grep -q 'PASS ART API33' "$phase.log"
+            if grep -q 'NOT RUN AndroidKeyStore' "$phase.log"; then
+              echo '::warning::Keystore unavailable in ART shell. No Keystore result.'
+              break
+            fi
+            grep -q "PASS AndroidKeyStore $phase" "$phase.log"
+          done
+          test -z "$(find . -name '*.apk' -print -quit)"
