@@ -341,3 +341,7 @@ Queue shelf reads and reject restore if its bytes changed while the user confirm
 ## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
 
 Market Scout uses the shared queue and a validated exact-byte witness. Reload on demand and invalidate an old experiment on widget changes. Updated six consumer rows.
+
+## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
+
+A 157-member notice bundle now includes the missing MIT copyright and permission header from CPython hash sources. Updated source pin, product SBOM, attribution register and generated archive.

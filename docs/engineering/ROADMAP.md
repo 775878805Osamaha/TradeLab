@@ -273,3 +273,7 @@ Verify bilingual drawing journeys, emulator and guarded profile. Update individu
 ## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
 
 Verify synthetic Scout/worker cases and final guarded graph, then reconcile release evidence.
+
+## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
+
+Verify the eight product pins, 157 archive entries and render results. Update final gate without packaging.

@@ -1184,15 +1184,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066359408",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907960"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907960",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777256",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777365",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "1bcff47c64475af0718204cb8eab8241cf07a026",
-      "summary": "Market Scout uses the shared queue and a validated exact-byte witness. Reload on demand and invalidate an old experiment on widget changes. Updated six consumer rows.",
-      "tests": "1bcff47c passed 36+12+6+3 UI cases. ca42f218 isolated Flutter debug package on Android 13 x86_64 reached BEFORE_COMMIT 2951, RECOVERED 3564 and RESTARTED 3967. No physical phone test. New Scout suite pending.",
-      "next": "Verify synthetic Scout/worker cases and final guarded graph, then reconcile release evidence."
+      "base": "bd66796acea5a62c94f03983ac8fcf49f22176c3",
+      "summary": "A 157-member notice bundle now includes the missing MIT copyright and permission header from CPython hash sources. Updated source pin, product SBOM, attribution register and generated archive.",
+      "tests": "bd66796a recovery passed 36+12+6+3+3+7 cases. Two rendering cases skipped and excluded. Enabling their actual font and render inputs and requiring 14 nonempty captures.",
+      "next": "Verify the eight product pins, 157 archive entries and render results. Update final gate without packaging."
     }
   },
   {

@@ -313,3 +313,7 @@ Do not infer process protection from UI fixtures. Platform coverage, attribution
 ## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
 
 Outstanding consumer coverage and attribution reconciliation. Real recipient and signing evidence pending.
+
+## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
+
+Await guarded source and recovery CI. Other consumer scenarios, native attribution scope and private recipient remain open.

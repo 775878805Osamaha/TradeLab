@@ -64,4 +64,17 @@ jobs:
           test -s "$QUANT_FIXTURES/scout.json"
           flutter test --no-pub --reporter expanded test/preview34_quant_visual_evidence_test.dart --name 'Scout imports'
           python ../scripts/export_quant_native_archive_fixture.py "$RUNNER_TEMP/quant-native-signed-wire.json"
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-roboto fonts-noto-core
+          export QUANT_EN_FONT="$(fc-match -f '%{file}' 'Roboto:style=Regular')"
+          export QUANT_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          test -s "$QUANT_EN_FONT"
+          test -s "$QUANT_AR_FONT"
+          export QUANT_NATIVE_RENDER="$RUNNER_TEMP/quant-native-render"
+          mkdir "$QUANT_NATIVE_RENDER"
           flutter test --no-pub --reporter expanded --dart-define=TRADELAB_NATIVE_QUANT_FIXTURE="$RUNNER_TEMP/quant-native-signed-wire.json" test/preview34_quant_native_report_store_test.dart
+          for lang in ar en; do
+            for view in desk run reopen drawdown unsaved-capacity history reload-retained; do
+              test -s "$QUANT_NATIVE_RENDER/$view-$lang.png"
+            done
+          done

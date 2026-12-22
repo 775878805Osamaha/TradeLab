@@ -359,3 +359,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
 
 9aa40634 host only · 638 anchors, 4170 frames, indexed IPC p50 1.668 ms p95 2.155 ms p99 2.494 ms peak worker 66164 KiB.
+
+## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

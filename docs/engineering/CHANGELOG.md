@@ -361,3 +361,7 @@ Recheck drawing shelf snapshots after confirmation and test remount recovery
 ## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
 
 Fence stale Market Scout receipts, expose reload and exercise signed native reports
+
+## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
+
+Include the missing CPython HACL attribution and require both signed Quant render journeys

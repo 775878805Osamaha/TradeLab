@@ -357,3 +357,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

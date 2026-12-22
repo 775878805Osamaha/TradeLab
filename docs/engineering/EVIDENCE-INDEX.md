@@ -406,3 +406,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Fence stale Market Scout receipts, expose reload and exercise signed native reports · base 1bcff47c
 
 [51066359408](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066359408) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429) · [51064953514](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514) · [51065612119](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119) · [51065907960](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907960) 1bcff47c passed 36+12+6+3 UI cases. ca42f218 isolated Flutter debug package on Android 13 x86_64 reached BEFORE_COMMIT 2951, RECOVERED 3564 and RESTARTED 3967. No physical phone test. New Scout suite pending.
+
+## P06-27 · Include the missing CPython HACL attribution and require both signed Quant render journeys · base bd66796a
+
+[51066777256](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777256) · [51066777365](https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777365) · [51065907988](https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988) bd66796a recovery passed 36+12+6+3+3+7 cases. Two rendering cases skipped and excluded. Enabling their actual font and render inputs and requiring 14 nonempty captures.
