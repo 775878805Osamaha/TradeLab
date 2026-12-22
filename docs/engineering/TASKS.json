@@ -1107,15 +1107,17 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "ab058fa7b46144529aea0dcd7b3a1c35efab3257",
-      "summary": "Product input lock and Maven SBOM now select Tink 1.24.0. Host requires the guarded source tree and verified binary inputs. Receipt verifier and assets bind the same reviewed notice digest. Default RSA/CBC format preserved.",
-      "tests": "Await product host, graph and inert rehearsal. Isolated cc1f681f evidence unchanged.",
-      "next": "Inspect product graph and host CI. Protect display and drawing preferences."
+      "base": "abb300a1acbeef534c6eb65e137cd2a4786ceb5d",
+      "summary": "c3c0dc5d product lock, guarded source, binary verifier, notice pin. 51057124935 inert checks passed.",
+      "tests": "51057124897 blocked by Maven Central HTTP 429 resolving Kotlin plugin BOM before product resolution. No graph pass claimed.",
+      "next": "Verify guarded profile graph, source template, and UI recovery results."
     }
   },
   {

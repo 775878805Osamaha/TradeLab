@@ -285,3 +285,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

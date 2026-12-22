@@ -2,7 +2,7 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · Product input lock and Maven SBOM now select Tink 1.24.0. Host requires the guarded source tree and verified binary inputs. Receipt verifier and assets bind the same reviewed notice digest. Default RSA/CBC format preserved. Await product host, graph and inert rehearsal. Isolated cc1f681f evidence unchanged. Next · Inspect product graph and host CI. Protect display and drawing preferences.
+**P06-27** · c3c0dc5d product lock, guarded source, binary verifier, notice pin. 51057124935 inert checks passed. 51057124897 blocked by Maven Central HTTP 429 resolving Kotlin plugin BOM before product resolution. No graph pass claimed. Next · Verify guarded profile graph, source template, and UI recovery results.
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
@@ -12,7 +12,7 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-01** · Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates. Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed. Next · Review 05B/05C and storage UI. Extend per-record coverage.
 
-[51057124935](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935) · [51057124897](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897)
+[51057124897](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897) · [51057124935](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

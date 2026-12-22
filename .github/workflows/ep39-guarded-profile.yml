@@ -62,7 +62,14 @@ jobs:
           for mode in online offline; do
             options=()
             if [[ "$mode" == offline ]]; then options+=(--offline); fi
-            ./gradlew "${options[@]}" --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph :app:ep39ExternalFiles
+            for attempt in 1 2 3; do
+              if ./gradlew "${options[@]}" --no-daemon --max-workers=2 --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph :app:ep39ExternalFiles 2>&1 | tee "$out/gradle-$mode.log"; then
+                break
+              fi
+              [[ "$mode" == online && "$attempt" -lt 3 ]] || exit 1
+              grep -q 'status code 429' "$out/gradle-$mode.log" || exit 1
+              sleep $((attempt * 35))
+            done
             cp app/ep39-resolved.txt "$out/$mode.txt"
             python -m ep39_candidate verify > "$out/$mode.json"
           done

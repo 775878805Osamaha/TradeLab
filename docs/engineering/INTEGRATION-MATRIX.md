@@ -342,3 +342,7 @@ Product input lock and Maven SBOM now select Tink 1.24.0. Host requires the guar
 ## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
 
 Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates.
+
+## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
+
+c3c0dc5d product lock, guarded source, binary verifier, notice pin. 51057124935 inert checks passed.

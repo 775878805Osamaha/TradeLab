@@ -228,3 +228,7 @@ Flutter channel and caller review, source validation, distribution and signing s
 ## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
 
 No real process interruption claim for Flutter units. Product host verification pending.
+
+## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
+
+Full channel, caller matrix, license review and private controls pending.

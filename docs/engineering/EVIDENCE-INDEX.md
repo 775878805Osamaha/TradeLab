@@ -334,3 +334,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
 
 [51057124935](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935) · [51057124897](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897) Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed.
+
+## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
+
+[51057124897](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897) · [51057124935](https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935) 51057124897 blocked by Maven Central HTTP 429 resolving Kotlin plugin BOM before product resolution. No graph pass claimed.

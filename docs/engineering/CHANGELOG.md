@@ -289,3 +289,7 @@ Bind EP39 source, dependency lock and private verifier to guarded storage
 ## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
 
 Protect appearance, chart viewport and drawing edits during recovery
+
+## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
+
+Retry only rate-limited online Gradle checks with bounded parallelism

@@ -287,3 +287,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

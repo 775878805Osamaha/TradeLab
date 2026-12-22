@@ -201,3 +201,7 @@ Inspect product graph and host CI. Protect display and drawing preferences.
 ## P06-01 · Protect appearance, chart viewport and drawing edits during recovery · base c3c0dc5d
 
 Review 05B/05C and storage UI. Extend per-record coverage.
+
+## P06-27 · Retry only rate-limited online Gradle checks with bounded parallelism · base abb300a1
+
+Verify guarded profile graph, source template, and UI recovery results.
