@@ -265,3 +265,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-01 · Release completed chart storage futures across remounts · base 669418b6
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

@@ -266,3 +266,7 @@ NO-GO · ARM64 and installed-device paths open.
 ## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
 
 NO-GO · Candidate only. Flutter channel, remaining callers, native and license review, promotion, signing and private delivery still open.
+
+## P06-01 · Release completed chart storage futures across remounts · base 669418b6
+
+NO-GO · Device and platform channel remain open.

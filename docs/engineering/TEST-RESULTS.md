@@ -576,3 +576,7 @@ Added unknown preset recovery and invalid height drag checks. Await push CI. [51
 ## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
 
 Await 51054492211 and chart 6136b641. Strict compile 8c5f800e passed. [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51054280538](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538) · [51054280557](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557) · [51054280627](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627)
+
+## P06-01 · Release completed chart storage futures across remounts · base 669418b6
+
+05B passed. 51054280538 still on the study step. Added a bounded focused rerun. [51054280538](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538) · [51054280557](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557) · [51054280627](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627) · [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211)

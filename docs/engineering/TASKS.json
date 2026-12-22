@@ -67,15 +67,19 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
     "checkpoint": {
-      "base": "e651eadc96b58be3999f6f6b0b61a7c4de743495",
-      "summary": "Study drag stays in memory until valid restore or confirmed absence. Serialized preset writes recheck existing enum values.",
-      "tests": "Added unknown preset recovery and invalid height drag checks. Await push CI.",
-      "next": "Check Flutter layout, replay isolation and recovery journeys."
+      "base": "669418b68051a6254a8db699e4c1f4f4c7af93a9",
+      "summary": "Retain only pending writes. Clear completed futures by identity so the next restore does not depend on an earlier widget test clock.",
+      "tests": "05B passed. 51054280538 still on the study step. Added a bounded focused rerun.",
+      "next": "Inspect rerun logs including all four study gestures and preset tests."
     }
   },
   {

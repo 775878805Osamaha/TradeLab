@@ -322,3 +322,7 @@ Study drag stays in memory until valid restore or confirmed absence. Serialized 
 ## P06-27 · Index storage consumers and isolate first-use tests · base 6136b641
 
 See [22 storage consumers](evidence/P06-27-CONSUMERS.md). Legacy Keystore a8218c3f passed. cc1f681f adds separate first use, synthetic namespace and RSA identity check.
+
+## P06-01 · Release completed chart storage futures across remounts · base 669418b6
+
+Retain only pending writes. Clear completed futures by identity so the next restore does not depend on an earlier widget test clock.

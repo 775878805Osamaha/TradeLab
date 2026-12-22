@@ -42,7 +42,7 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
   bool _dragging = false;
   static const _storage = FlutterSecureStorage();
   // Drain completed gestures in order, including across a fast remount.
-  static Future<void> _writes = Future<void>.value();
+  static Future<void>? _writes;
 
   String? _keyFor(Preview34StudyFrame frame) {
     final scope = frame.layoutScope;
@@ -62,7 +62,8 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
     final revision = ++_revision;
     if (key == null) return;
     try {
-      await _writes;
+      final pending = _writes;
+      if (pending != null) await pending;
       if (!mounted || revision != _revision) return;
       final raw = await _storage.read(key: key);
       if (!mounted || revision != _revision) return;
@@ -85,13 +86,19 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
     final key = _keyFor(widget);
     final height = _preferredHeight;
     if (!_canPersist || key == null || height == null) return;
-    _writes = _writes.then((_) async {
+    final previous = _writes;
+    late final Future<void> current;
+    current = Future<void>.microtask(() async {
+      if (previous != null) await previous;
       try {
         await _storage.write(key: key, value: height.toString());
       } on Object {
         // Keep this resize in memory if secure storage is unavailable.
+      } finally {
+        if (identical(_writes, current)) _writes = null;
       }
     });
+    _writes = current;
   }
 
   @override
@@ -238,14 +245,15 @@ class _Preview34StudyFrameState extends State<Preview34StudyFrame> {
 /// Chart data and Replay never wait for an optional layout read.
 abstract final class Preview34StudyPresets {
   static const _storage = FlutterSecureStorage();
-  static Future<void> _tail = Future<void>.value();
+  static Future<void>? _tail;
 
   static String _key(String symbol, String interval) =>
       'preview34.study.preset.v1.$symbol.$interval';
 
   static Future<Preview34StudyHeight?> read(String symbol, String interval) async {
     try {
-      await _tail;
+      final pending = _tail;
+      if (pending != null) await pending;
       final value = await _storage.read(key: _key(symbol, interval));
       return Preview34StudyHeight.values.where((p) => p.name == value).firstOrNull;
     } on Object {
@@ -254,7 +262,10 @@ abstract final class Preview34StudyPresets {
   }
 
   static Future<void> save(String symbol, String interval, Preview34StudyHeight height) {
-    _tail = _tail.then((_) async {
+    final previous = _tail;
+    late final Future<void> current;
+    current = Future<void>.microtask(() async {
+      if (previous != null) await previous;
       try {
         final key = _key(symbol, interval);
         // Recheck on the serialized write path. A future enum value, or an
@@ -267,8 +278,11 @@ abstract final class Preview34StudyPresets {
         await _storage.write(key: key, value: height.name);
       } on Object {
         // A failed preference write must not fail a Pine edit.
+      } finally {
+        if (identical(_tail, current)) _tail = null;
       }
     });
-    return _tail;
+    _tail = current;
+    return current;
   }
 }

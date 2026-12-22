@@ -10,9 +10,9 @@ Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
 **P06-25** · 8b7cd820 · synthetic callback and cold return 19/19 passed. No live callback, deployment or credentials. Protected preview and S20 remain blocked.
 
-**P06-01** · Study drag stays in memory until valid restore or confirmed absence. Serialized preset writes recheck existing enum values. Added unknown preset recovery and invalid height drag checks. Await push CI. Next · Check Flutter layout, replay isolation and recovery journeys.
+**P06-01** · Retain only pending writes. Clear completed futures by identity so the next restore does not depend on an earlier widget test clock. 05B passed. 51054280538 still on the study step. Added a bounded focused rerun. Next · Inspect rerun logs including all four study gestures and preset tests.
 
-[51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211) · [51054280538](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538) · [51054280557](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557) · [51054280627](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627)
+[51054280538](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538) · [51054280557](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557) · [51054280627](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627) · [51054492211](https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 
