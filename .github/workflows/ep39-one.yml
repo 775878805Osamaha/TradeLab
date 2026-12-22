@@ -68,22 +68,35 @@ jobs:
           echo "a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f  $key" | sha256sum -c -
           install -m 600 "$key" "$RUNNER_TEMP/tl_history_owner_spki.der"
           echo "SOURCE_OK $(git rev-parse HEAD) tree=$(git rev-parse HEAD^{tree})"
-      - name: Reproduce and compare native inputs without assembling an app
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Obtain the exact official Android NDK and CPython
+        run: |
+          set -euo pipefail
+          gate="$RUNNER_TEMP/tl-quant-native"
+          mkdir -m 700 "$gate"
+          cd "$gate"
+          curl --proto '=https' -fsSL --retry 2 --max-time 240 \
+            https://dl.google.com/android/repository/android-ndk-r27d-linux.zip -o ndk.zip
+          echo '601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9  ndk.zip' | sha256sum -c
+          unzip -q ndk.zip 'android-ndk-r27d/source.properties' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/bin/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/lib/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/*'
+          rm ndk.zip
+          curl --proto '=https' -fsSL --retry 2 --max-time 120 \
+            https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz \
+            -o cpython.tar.gz
+          echo '7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  cpython.tar.gz' | sha256sum -c
+          tar -xzf cpython.tar.gz
+      - name: Match private delivery native pins before assembly
         run: |
           set -euo pipefail
           export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
-          sdk="$ANDROID_HOME"
-          if [[ ! -d "$sdk/ndk/27.3.13750724" ]]; then
-            "$sdk/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.3.13750724'
-          fi
-          mkdir "$RUNNER_TEMP/tl34-python"
-          curl --proto '=https' -fsSL --retry 2 --max-time 180 \
-            https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz \
-            -o "$RUNNER_TEMP/tl34-python.tar.gz"
-          echo "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  $RUNNER_TEMP/tl34-python.tar.gz" | sha256sum -c
-          tar xzf "$RUNNER_TEMP/tl34-python.tar.gz" -C "$RUNNER_TEMP/tl34-python"
-          bash flutter_app/tool/engineering_preview/compile_native.sh "$sdk/ndk/27.3.13750724" \
-            "$RUNNER_TEMP/tl34-python/prefix" "$RUNNER_TEMP/tl34-native" --full-replay
+          gate="$RUNNER_TEMP/tl-quant-native"
+          bash flutter_app/tool/engineering_preview/compile_native.sh "$gate/android-ndk-r27d" "$gate/prefix" "$gate/native" --full-replay
           python3 - <<'PY'
           from pathlib import Path
           import os, prepare, ep39_delivery as sender
@@ -92,16 +105,19 @@ jobs:
           assets = app/"src/main/assets"
           assets.mkdir(parents=True)
           (assets/"tl_history_owner_spki.der").write_bytes((t/"tl_history_owner_spki.der").read_bytes())
-          prepare.binary(t/"tl34-python/prefix", t/"tl34-native", app, Path.cwd(), full_replay=True, research=True)
+          prepare.binary(t/"tl-quant-native/prefix", t/"tl-quant-native/native", app, Path.cwd(), full_replay=True, research=True)
           ref = sender.owner_contract()
+          failed = []
           for name, pin in ref["arm64_library_sha256"].items():
-              sender.require(sender.sha((app/"src/main/jniLibs/arm64-v8a"/name).read_bytes()) == pin)
-              print("MATCH", name)
+              actual = sender.sha((app/"src/main/jniLibs/arm64-v8a"/name).read_bytes())
+              print("MATCH" if actual==pin else "DRIFT", name,actual)
+              if actual!=pin: failed.append(name)
           data = (assets/"tl_runtime.zip").read_bytes()
           print("Runtime SHA-256",sender.sha(data))
           info = sender.inventory(sender.BytesIO(data))
           for k in ("project_hashes","extension_sha256","python_license_sha256"):
               sender.require(info[k] == ref[k])
+          sender.require(not failed)
           sender.require(sender.sha(data) == ref["runtime_sha256"])
           print("NATIVE_OK", len(info["project_hashes"]), len(info["extension_sha256"]))
           PY
