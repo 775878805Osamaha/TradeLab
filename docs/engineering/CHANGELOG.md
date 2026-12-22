@@ -325,3 +325,7 @@ Protect chart interval and indicator favorites from stale editors
 ## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
 
 Record b15edf79 chart and research regression outcomes
+
+## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
+
+cc6aedda · synthetic com.tradelab.storageprobe.flutter code 1. Android 13 API 33 x86_64, ephemeral debug certificate, no INTERNET permission. UI taps reached STAGED 2397, RECOVERED 3582, RESTARTED 4106 across force-stops. Product appearance service, queue and plugin guard matched b15edf79 byte-for-byte.

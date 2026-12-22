@@ -76,15 +76,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826908",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Price source and parameter edits across restored layouts, process restart and device verification",
     "checkpoint": {
-      "base": "c3c0dc5d2916c044d4c7847579483fbeb865051a",
-      "summary": "Serialize display and viewport saves, validate prior records, and recheck shelf contents and revealed anchors after confirmation. Guard drawing rail updates.",
-      "tests": "Added simulated interrupted write, delayed commit, unreadable and unsupported records, recovery and ordered changes. Pending CI. c3c0dc5d inert checks passed.",
-      "next": "Review 05B/05C and storage UI. Extend per-record coverage."
+      "commit": "b15edf79",
+      "summary": "Chart interval, viewport and style edits protected. Prior drawing shelf revalidated before replacement.",
+      "next": "Exercise multi-key layout and drawing UI interruption.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863"
+      ]
     }
   },
   {
@@ -277,10 +280,12 @@
     "acceptance": "all sources and persistence",
     "remaining": "Phone interaction and pane persistence after process death",
     "checkpoint": {
-      "base": "b15edf799c0e30c96481aa7b8f6f3df5451a72ef",
-      "summary": "Product b15edf79 passed all five push runs. [Caller coverage](evidence/P06-27-CONSUMERS.md) updated. Keep untested cells open.",
-      "tests": "36 display, Quant and recovery cases, 4 study, 6 indicator favorites, 13 depth. Research and paper 2+9 Flutter, 15 mathematics and 19 conditional-risk tests. Pine 957 passed, 4 skipped. Companion suite 55 passed, one skipped. Replay suite 14 passed.",
-      "next": "Read isolated probe outcome and resolve any failures before considering authorization."
+      "commit": "b15edf79",
+      "summary": "Favorite indicator and interval validation, 6 favorites cases passed.",
+      "next": "Verify recovery after process interruption.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863"
+      ]
     }
   },
   {
@@ -488,15 +493,18 @@
       "INTEGRATION-MATRIX.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247"
     ],
     "acceptance": "full configuration roundtrip",
     "remaining": "full configuration roundtrip",
     "checkpoint": {
-      "base": "8fdfbe8399aa8b653361ccdd395e53a36b6454a1",
-      "summary": "Reject stale cross-screen pins and removals until reload. Keep unreadable intervals intact, serialize style and interval I/O without retaining completed futures.",
-      "tests": "abb300a1 passed 22 display and recovery tests plus four study cases. Added overlapping report screens and stale chart owner tests.",
-      "next": "Inspect host graph and report tests, continue caller coverage."
+      "commit": "0dfcbbf2",
+      "summary": "Quant report saves recheck their snapshot and refuse stale removals.",
+      "next": "Native report interruption and retry.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247"
+      ]
     }
   },
   {
@@ -543,15 +551,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737"
     ],
     "acceptance": "seven and ten agent evidence freshness",
     "remaining": "seven and ten agent evidence freshness",
     "checkpoint": {
-      "base": "a651c9ed9b16cbc6e015361b07a16246f1f48513",
-      "summary": "Intent and timeline independently retry failed reads. Compare stored bytes before changing intent, timeline, risk, forward and non-Replay assistant history.",
-      "tests": "a651c9ed arm64-native passed 20 tests and both static payload comparisons with CPython license. Public observation skipped. 0dfcbbf2 UI passed 28 + 4, journeys and 05B passed.",
-      "next": "Check targeted UI, report and host outcomes. Track all 22 consumers separately."
+      "commit": "b7b50344",
+      "summary": "Intent and timeline have independent retry and stale save protection.",
+      "next": "Exercise fresh process and expired owner.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737"
+      ]
     }
   },
   {
@@ -690,15 +701,18 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726223",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737"
     ],
     "acceptance": "resume interrupted import",
     "remaining": "resume interrupted import",
     "checkpoint": {
-      "base": "b7b50344a4f16d874fb3d010a4671882c6ba8e65",
-      "summary": "Validate existing and proposed bookmarks, keep corrupt records unchanged, and serialize completion against current requests. Include the intent screen suite explicitly in recovery CI.",
-      "tests": "8fdfbe83 locked online/offline profile passed 52 Maven coordinates, six projects and 48 hashes. Source ARM64 592001, both private service declarations and accounts App Link passed. 0dfcbbf2 all 4 workflows passed.",
-      "next": "Inspect history, intent UI and distribution job logs."
+      "commit": "7719c5e5",
+      "summary": "Pending history retains unreadable bookmarks and ignores stale completion.",
+      "next": "Test actual interruption during bookmark commit.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737"
+      ]
     }
   },
   {
@@ -1156,10 +1170,14 @@
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "a21846511c73663b8d2a6d39b7d808de05439655",
-      "summary": "7719c5e5 all 3 runs passed. b7b50344 all 5 runs passed. [317 product inputs and 119 license records](evidence/product-592001/README.md). Flutter test only approved separately. cc6aedda pending.",
-      "tests": "a651c9ed product profile passed, observation skipped. All 13 ZIP digests matched. 119 OSV lookups returned no IDs. JVM shaded protobuf 4.33.6 passed. Pine 957 passed, 4 skipped. Companion suite 55 passed, one skipped.",
-      "next": "Verify Flutter probe and check source parity."
+      "commit": "b15edf79",
+      "summary": "c3c0dc5d + 8fdfbe83 · guarded Tink 1.24.0, shaded Protobuf 4.33.6. a651c9ed · post-integration graph, 48 binary pins, native receipts and bidirectional compatibility verified. Public observation skipped. [SBOM and attribution](evidence/product-592001/README.md). com.tradelab.integratedpreview.ctrader 582001 → 592001 is a source contract only. cc6aedda · synthetic com.tradelab.storageprobe.flutter code 1. Android 13 API 33 x86_64, ephemeral debug certificate, no INTERNET permission. UI taps reached STAGED 2397, RECOVERED 3582, RESTARTED 4106 across force-stops. Product appearance service, queue and plugin guard matched b15edf79 byte-for-byte.",
+      "next": "P06-27 · inject delayed and failed reads, interrupted writes and simultaneous saves in the remaining [consumer matrix](evidence/P06-27-CONSUMERS.md), starting with chart_screen.dart multi-key layouts, Replay checkpoints, native reports and the independent pending return. Keep the cTrader callback read-only.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811"
+      ]
     }
   },
   {

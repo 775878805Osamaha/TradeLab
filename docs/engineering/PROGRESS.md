@@ -305,3 +305,7 @@ Keep normal chart interval selection available after favorite read failure. Vali
 ## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
 
 Product b15edf79 passed all five push runs. [Caller coverage](evidence/P06-27-CONSUMERS.md) updated. Keep untested cells open.
+
+## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
+
+Product b15edf79 · 5 successful push workflows. Recovery 36, studies 4, favorites 6, DOM 13. Pine 957 passed / 4 skipped. Companion 55 passed / 1 skipped. Replay 14 passed. The historical VectorBT comparison was not rerun.

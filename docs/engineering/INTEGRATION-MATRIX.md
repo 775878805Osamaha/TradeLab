@@ -378,3 +378,7 @@ Keep normal chart interval selection available after favorite read failure. Vali
 ## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
 
 Product b15edf79 passed all five push runs. [Caller coverage](evidence/P06-27-CONSUMERS.md) updated. Keep untested cells open.
+
+## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
+
+The actual Flutter secure storage plugin uses its default RSA-wrapped AES-CBC preference format. A separate test channel uses Tink 1.24.0 AEAD with an AndroidKeyStore-wrapped keyset. The plugin stores that sealed fixture. Wrong AAD and changed ciphertext refused, original reopened. No replacement of the product storage format. No per-record crash claim from a stop after completed writes.

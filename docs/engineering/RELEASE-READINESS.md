@@ -322,3 +322,7 @@ NO-GO · Device-specific behavior remains post-install. No EP39 authorization.
 ## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
 
 NO-GO · Isolated Flutter probe cc6aedda in progress. No product Android artifact.
+
+## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
+
+Pre-build NO-GO. Remaining caller protection evidence, engine notices (ARM64 sources URL 404), modified plugin attribution and native distribution conditions, effective protected reviewer policy, recipient and recovery confirmation, exact reviewed revision and separate build approval. Post-build only · verify actual signature, merged manifest, packaged notices and payload. Post-install only · Samsung SM-G981U Android 13 ARM64 update over EP38, SQLite preservation, keys, sessions, App Links and performance.

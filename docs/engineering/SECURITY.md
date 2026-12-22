@@ -321,3 +321,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
+
+c3c0dc5d + 8fdfbe83 · guarded Tink 1.24.0, shaded Protobuf 4.33.6. a651c9ed · post-integration graph, 48 binary pins, native receipts and bidirectional compatibility verified. Public observation skipped. [SBOM and attribution](evidence/product-592001/README.md). com.tradelab.integratedpreview.ctrader 582001 → 592001 is a source contract only. The actual Flutter secure storage plugin uses its default RSA-wrapped AES-CBC preference format. A separate test channel uses Tink 1.24.0 AEAD with an AndroidKeyStore-wrapped keyset. The plugin stores that sealed fixture. Wrong AAD and changed ciphertext refused, original reopened. No replacement of the product storage format. No per-record crash claim from a stop after completed writes.

@@ -323,3 +323,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-08 · Record b15edf79 chart and research regression outcomes · base b15edf79
 
 b15edf79 · Linux synthetic host job 157654091823. 638 authenticated anchors, 4,170 synthetic frames, 24 packs. Indexed p50 1.359 ms, p95 1.669 ms, p99 1.710 ms, max 2.037 ms. Cold unindexed 189.899 ms. Peak worker RSS 65,916 KiB. No phone comparison.
+
+## 2026-12-22 · Flutter channel cc6aedda and product b15edf79
+
+b15edf79 · Linux synthetic host job 157654091823. 638 authenticated anchors, 4,170 synthetic frames, 24 packs. Indexed p50 1.359 ms, p95 1.669 ms, p99 1.710 ms, max 2.037 ms. Cold unindexed 189.899 ms. Peak worker RSS 65,916 KiB. No phone comparison.

@@ -48,3 +48,11 @@ Disposable com.tradelab.storageprobe.ep39 code 1, temporary certificate, synthet
 Android 13 x86_64. STAGED pid 2956, RECOVERED 3320, RESTARTED 3486. Each phase requires AndroidCaller.newInstall to return before emitting PASS. The workflow prints the phase and 12 fault pairs per process. The first-use assertions are part of the phase, not a separate log counter.
 
 A ContextWrapper scopes the fresh alias, preference filenames and marker directory within the disposable UID. It starts empty, reads null, writes a synthetic session, then reopens it using another caller. The marker, RSA certificate and successful read are checked across processes, wrapped-key map compared across caller reopen. The old-store exercise remains separate. This does not simulate a complete installed Flutter app upgrade or prove hardware-backed behavior on Samsung.
+
+## Flutter channel · [cc6aedda test log](https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696/job/157651745680)
+
+cc6aedda · synthetic com.tradelab.storageprobe.flutter code 1. Android 13 API 33 x86_64, ephemeral debug certificate, no INTERNET permission. UI taps reached STAGED 2397, RECOVERED 3582, RESTARTED 4106 across force-stops. Product appearance service, queue and plugin guard matched b15edf79 byte-for-byte.
+
+The actual Flutter secure storage plugin uses its default RSA-wrapped AES-CBC preference format. A separate test channel uses Tink 1.24.0 AEAD with an AndroidKeyStore-wrapped keyset. The plugin stores that sealed fixture. Wrong AAD and changed ciphertext refused, original reopened. No replacement of the product storage format. No per-record crash claim from a stop after completed writes.
+
+The probe invoked the real Flutter plugin through generated registration and a rendered button. It saved English and dark mode, reopened them and verified the RSA certificate fingerprint and sealed keyset. The additional synthetic channel checks authenticated encryption separately. This is neither a Samsung measurement nor a complete EP38 update or kill during the plugin write. The sibling workflow also ran the Java fixture automatically and is not counted as additional test coverage. No Android artifact was uploaded.
