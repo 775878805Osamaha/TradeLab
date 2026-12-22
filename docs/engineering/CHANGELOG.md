@@ -345,3 +345,7 @@ Bind product notices and inspect staged ARM64 dependencies for both runtimes
 ## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
 
 Check recipient validity, private output isolation and independent manifest digests
+
+## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
+
+Bind checked background commits, staged Android sources and distribution notices to the product SBOM

@@ -2752,7 +2752,35 @@
         },
         {
           "name": "tradelab:guard-sha256",
-          "value": "75d78dc7b2fc1c503b0bceb0f7c3e299c9216bd5437cf89cc41521cc8bb54ace"
+          "value": "af5dae63febd8041af8d77a6d42c3b3d728161a34ed5a2d382217a285ee5bd19"
+        },
+        {
+          "name": "tradelab:product-notices-sha256",
+          "value": "756a8b72584c4f58bf89cb9f17aa70ed2d5998da0aef87081dcbe6a358b65be0"
+        },
+        {
+          "name": "tradelab:staged:LICENSE",
+          "value": "55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa"
+        },
+        {
+          "name": "tradelab:staged:android/build.gradle",
+          "value": "02f777171fbff6c8350e8e6073be7108ac6aa8f1b9f6ede1e0f930f693fe9d5f"
+        },
+        {
+          "name": "tradelab:staged:android/src/main/java/com/it_nomads/fluttersecurestorage/FlutterSecureStorage.java",
+          "value": "e4544f7d1a0469af933e17d2a0a2f6d359e2cdee73f970eec67ec66f0b98fac0"
+        },
+        {
+          "name": "tradelab:staged:android/src/main/java/com/it_nomads/fluttersecurestorage/FlutterSecureStoragePlugin.java",
+          "value": "5d277ced34cb3036eb409f7e3c4872d886ebdbc3fbb36b684da520b16d12d33a"
+        },
+        {
+          "name": "tradelab:staged:android/src/main/java/com/it_nomads/fluttersecurestorage/ciphers/RSACipher18Implementation.java",
+          "value": "01ce35a9b11b34ee82e6f8d7782756012ef790e447fa207b2f3a7fd44b995451"
+        },
+        {
+          "name": "tradelab:staged:android/src/main/java/com/it_nomads/fluttersecurestorage/ciphers/StorageCipher18Implementation.java",
+          "value": "be1bf5a9dfdbc3f40bff302bdf42a5db860ccd736ae74fc32af6c3e410315f00"
         }
       ],
       "purl": "pkg:pub/flutter_secure_storage@9.2.4",

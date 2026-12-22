@@ -398,3 +398,7 @@ Engine origin reconciled with pinned Maven binaries including 454 classes and tw
 ## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
 
 Output exclusively to a fresh private directory, reject redirects, require a canonical receipt and independently authenticated digest, and check the pinned public recipient certificate validity interval. No production key used.
+
+## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
+
+Guarded default plugin now checks commit acknowledgement and refuses uncertain cached state until restart. Preserve alias, cipher format and guarded read behavior. Profile checks eight fingerprints.

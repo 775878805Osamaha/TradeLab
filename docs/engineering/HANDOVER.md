@@ -2,13 +2,13 @@
 
 Phase 06 · integration/ai-quant-lab · 2026-12-22 · EP39 NO-GO
 
-**P06-27** · Output exclusively to a fresh private directory, reject redirects, require a canonical receipt and independently authenticated digest, and check the pinned public recipient certificate validity interval. No production key used. Seven local tests passed after correcting newline encoding. 18d5ec0b all three runs passed. a0e8f231 inert test passed. Native job 157668416580 found 58 Replay and 60 Research ELF records without unresolved dependencies. Next · Verify GitHub rehearsal, final profile and native evidence, then update release assessment.
+**P06-27** · Guarded default plugin now checks commit acknowledgement and refuses uncertain cached state until restart. Preserve alias, cipher format and guarded read behavior. Profile checks eight fingerprints. a0e8f231 all three workflows green, public observation job skipped. Delivery rehearsal 85f89c8f passed. ca42f218 Java emulator passed, Flutter result pending. Next · Check Flutter job 157670519480 and the guarded profile, then reconcile consumer evidence.
 
 **P06-23** · 052703f1 · expiry and two delayed-reply cases passed. 4 workflows, 10 jobs passed. Next check revision conflict behavior and Android Binder.
 
 Prior product b15edf79. Flutter probe cc6aedda passed in three emulator processes. See evidence/P06-27-CONSUMERS.md and evidence/product-592001/README.md.
 
-[51063865537](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865537) · [51063865456](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865456) · [51063865490](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018) · [51064332045](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332045)
+[51064332105](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332105) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018) · [51064711301](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064711301) · [51064953514](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429)
 
 [Results](TEST-RESULTS.md) · [Tasks](TASKS.json) · [Release](RELEASE-READINESS.md) · [Storage](evidence/P06-27-ANDROID.md)
 

@@ -1174,15 +1174,19 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865537",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865456",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332045"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332045",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332105",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064711301",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429"
     ],
     "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
     "remaining": "One explicit Maven hold (Tink). Require guarded storage checks on Android before selection, verify linkage, actual notice visibility and protected delivery.",
     "checkpoint": {
-      "base": "a0e8f2318c36da830f3aaf1e4a4d64ebf795a3a5",
-      "summary": "Output exclusively to a fresh private directory, reject redirects, require a canonical receipt and independently authenticated digest, and check the pinned public recipient certificate validity interval. No production key used.",
-      "tests": "Seven local tests passed after correcting newline encoding. 18d5ec0b all three runs passed. a0e8f231 inert test passed. Native job 157668416580 found 58 Replay and 60 Research ELF records without unresolved dependencies.",
-      "next": "Verify GitHub rehearsal, final profile and native evidence, then update release assessment."
+      "base": "85f89c8ff0a263ab62eff85eb84ae30cf4348682",
+      "summary": "Guarded default plugin now checks commit acknowledgement and refuses uncertain cached state until restart. Preserve alias, cipher format and guarded read behavior. Profile checks eight fingerprints.",
+      "tests": "a0e8f231 all three workflows green, public observation job skipped. Delivery rehearsal 85f89c8f passed. ca42f218 Java emulator passed, Flutter result pending.",
+      "next": "Check Flutter job 157670519480 and the guarded profile, then reconcile consumer evidence."
     }
   },
   {

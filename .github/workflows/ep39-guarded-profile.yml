@@ -5,6 +5,8 @@ on:
     paths:
       - 'flutter_app/tool/engineering_preview/ep39_source.py'
       - 'flutter_app/tool/engineering_preview/ep39_lock.py'
+      - 'docs/engineering/evidence/product-592001/product.cdx.json'
+      - 'docs/engineering/evidence/product-592001/THIRD-PARTY-NOTICES.zip'
       - 'docs/engineering/evidence/ep39-product-maven.cdx.json'
       - '.github/workflows/ep39-guarded-profile.yml'
       - 'flutter_app/tool/engineering_preview/ep39_guard.py'
@@ -56,6 +58,22 @@ jobs:
           python -c 'import prepare, pathlib, ep39_source; prepare.FULL_REPLAY_LABEL=ep39_source.LABEL; prepare.host(pathlib.Path.cwd(), full_replay=True, research=True)'
           curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
           python -m ep39_guard "$RUNNER_TEMP/plugin.tar.gz" "$stage/guarded-storage"
+          python - <<'PY'
+          import hashlib, json, os, pathlib
+          root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+          evidence = root / "docs/engineering/evidence/product-592001/"
+          components = json.loads((evidence / "product.cdx.json").read_text())["components"]
+          plugin, = [c for c in components if c["bom-ref"] == "Pub/flutter_secure_storage"]
+          pins = {p["name"]: p["value"] for p in plugin["properties"]}
+          paths = {"guard-sha256": root / "flutter_app/tool/engineering_preview/ep39_guard.py",
+                   "product-notices-sha256": evidence / "THIRD-PARTY-NOTICES.zip"}
+          for line in ["LICENSE","android/build.gradle","android/src/main/java/com/it_nomads/fluttersecurestorage/FlutterSecureStorage.java","android/src/main/java/com/it_nomads/fluttersecurestorage/FlutterSecureStoragePlugin.java","android/src/main/java/com/it_nomads/fluttersecurestorage/ciphers/RSACipher18Implementation.java","android/src/main/java/com/it_nomads/fluttersecurestorage/ciphers/StorageCipher18Implementation.java"]:
+              paths["staged:" + line] = pathlib.Path("guarded-storage") / line
+          for key, path in paths.items():
+              if hashlib.sha256(path.read_bytes()).hexdigest() != pins["tradelab:" + key]:
+                  raise SystemExit("Product input mismatch " + key)
+          print("Verified guarded SBOM hashes", len(paths))
+          PY
           cd android
           chmod +x gradlew
           python -m ep39_candidate stage

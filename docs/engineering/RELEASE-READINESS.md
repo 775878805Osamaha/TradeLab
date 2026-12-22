@@ -342,3 +342,7 @@ NO-GO · Do not distribute unresolved native inputs. Effective protected reviewe
 ## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
 
 NO-GO · One configured reviewer, self-review prevention off. No approval or private recipient recovery inferred from that setting.
+
+## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
+
+NO-GO · Pending Flutter precommit recovery and guarded product graph. Consumer matrix and protected delivery remain open.

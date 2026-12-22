@@ -343,3 +343,7 @@ No physical Samsung measurements. Host and emulator timings excluded from device
 ## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
 
 No physical Samsung measurements. Host and emulator timings excluded from device acceptance.
+
+## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
+
+No physical Samsung measurements. Host and emulator timings excluded from device acceptance.

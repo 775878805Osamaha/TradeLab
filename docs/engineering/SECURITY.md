@@ -341,3 +341,7 @@ EP38 unchanged. No EP39 build, production signing, paid inference or trading.
 ## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
 
 EP38 unchanged. No EP39 build, production signing, paid inference or trading.
+
+## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
+
+EP38 unchanged. No EP39 build, production signing, paid inference or trading.

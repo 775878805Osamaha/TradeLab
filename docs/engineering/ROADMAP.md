@@ -257,3 +257,7 @@ Inspect DT_NEEDED graph. Qualify private path handling on inert files.
 ## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
 
 Verify GitHub rehearsal, final profile and native evidence, then update release assessment.
+
+## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
+
+Check Flutter job 157670519480 and the guarded profile, then reconcile consumer evidence.

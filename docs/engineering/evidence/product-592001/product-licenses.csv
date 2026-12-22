@@ -42,8 +42,8 @@ Maven,com.google.code.gson:gson,2.13.2,Apache-2.0,POM declaration only
 Maven,com.google.crypto.tink:tink-android,1.24.0,"Apache License, Version 2.0",POM declaration only
 Maven,com.google.errorprone:error_prone_annotations,2.41.0,Apache 2.0,POM declaration only
 Maven,com.google.guava:listenablefuture,1.0,No direct POM declaration,Parent POM
-Maven,io.flutter:arm64_v8a_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,No direct POM declaration,Review Flutter notices
-Maven,io.flutter:flutter_embedding_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,No direct POM declaration,Review Flutter notices
+Maven,io.flutter:arm64_v8a_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,No direct POM declaration,Pinned engine distribution matched and bundled
+Maven,io.flutter:flutter_embedding_profile,1.0.0-95122026668d749d712dbdb069255e7385e5029f,No direct POM declaration,Pinned engine distribution matched and bundled
 Maven,org.jetbrains.kotlin:kotlin-stdlib,2.4.20,Apache-2.0,POM declaration only
 Maven,org.jetbrains.kotlinx:kotlinx-coroutines-android,1.8.1,"The Apache Software License, Version 2.0",POM declaration only
 Maven,org.jetbrains.kotlinx:kotlinx-coroutines-bom,1.8.1,"The Apache Software License, Version 2.0",POM declaration only
@@ -64,7 +64,7 @@ Pub,code_assets,2.2.0,21ae23b0b9ff67a2dc75ab085d1e8db8ac548c5faf370af17f28dd2ef3
 Pub,collection,1.19.1,ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73,Hosted package notice hash
 Pub,crypto,3.0.8,ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888,Hosted package notice hash
 Pub,ffi,2.2.0,0371d1da6a57fb791db29d29b95333429205f51f3cb2eb3a0c12d91838a38744,Hosted package notice hash
-Pub,flutter_secure_storage,9.2.4,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa,Modified Android sources
+Pub,flutter_secure_storage,9.2.4,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa,BSD-3-Clause upstream plus TradeLab guarded edits and staged SHA-256 in product SBOM
 Pub,flutter_secure_storage_linux,1.2.3,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa,Hosted package notice hash
 Pub,flutter_secure_storage_macos,3.1.3,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa,Hosted package notice hash
 Pub,flutter_secure_storage_platform_interface,1.1.2,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa,Hosted package notice hash

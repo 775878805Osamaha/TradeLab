@@ -390,3 +390,7 @@ Product regressions [51043188349](https://github.com/775878805Osamaha/TradeLab/a
 ## P06-27 · Check recipient validity, private output isolation and independent manifest digests · base a0e8f231
 
 [51063865537](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865537) · [51063865456](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865456) · [51063865490](https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018) · [51064332045](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332045) Seven local tests passed after correcting newline encoding. 18d5ec0b all three runs passed. a0e8f231 inert test passed. Native job 157668416580 found 58 Replay and 60 Research ELF records without unresolved dependencies.
+
+## P06-27 · Bind checked background commits, staged Android sources and distribution notices to the product SBOM · base 85f89c8f
+
+[51064332105](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332105) · [51064332018](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018) · [51064711301](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064711301) · [51064953514](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514) · [51064953429](https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429) a0e8f231 all three workflows green, public observation job skipped. Delivery rehearsal 85f89c8f passed. ca42f218 Java emulator passed, Flutter result pending.
