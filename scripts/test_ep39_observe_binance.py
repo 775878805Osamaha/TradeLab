@@ -39,7 +39,7 @@ class Bootstrap(unittest.TestCase):
 
 
 class Transport(unittest.IsolatedAsyncioTestCase):
-    async def window(self, fail_close=False, end=None):
+    async def window(self, fail_close=False, end=None, finish=16200, final_seq=10):
         import asyncio
         import sys
         from unittest.mock import patch, MagicMock
@@ -64,7 +64,8 @@ class Transport(unittest.IsolatedAsyncioTestCase):
 
         def admit(*args):
             ready.set()
-            return {"complete": True, "available": 1800 * next(rows)}, {}
+            i = next(rows)
+            return {"complete": True, "available": 1800 * i, "sequence": i+1}, {}
 
         client = MagicMock()
         stream = client.connect.return_value
@@ -73,17 +74,27 @@ class Transport(unittest.IsolatedAsyncioTestCase):
             stream.__aexit__.side_effect = ConnectionError()
         gate = MagicMock()
         gate.begin.return_value = gate.generation = 1
+        gate.quote.return_value = None if final_seq is None else MagicMock(sequence=final_seq)
         clock = MagicMock()
         clock.monotonic.side_effect = [0, *range(0, 22, 2)]
         with patch.dict(sys.modules, {"websockets.asyncio.client": client}), \
              patch.object(diagnostic, "time", clock), \
-             patch.object(diagnostic, "now", return_value=42), \
+             patch.object(diagnostic, "now", return_value=finish), \
              patch.object(diagnostic, "snapshot", return_value=({},42)), \
              patch.object(diagnostic, "admit", side_effect=admit):
             report = await diagnostic.observe(gate)
         self.assertEqual(len(report["frames"]), 9 if end else 10)
         gate.disconnect.assert_called_once()
         return report
+
+    async def test_stale_tail_and_clock_reversal(self):
+        for finish in (16199, 20200):
+            self.assertFalse((await self.window(finish=finish))["qualified"])
+        self.assertTrue((await self.window(finish=20199))["qualified"])
+
+    async def test_expired_or_unsampled_quote(self):
+        for seq in (None, 11):
+            self.assertFalse((await self.window(final_seq=seq))["qualified"])
 
     async def test_close_error_revokes_success(self):
         report = await self.window(fail_close=True)

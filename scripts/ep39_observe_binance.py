@@ -103,7 +103,13 @@ async def observe(gate):
                         if gen != gate.generation:
                             report["reason"] = gate.reason
                             return report
-                    report["qualified"] = (len(rows)>=10 and rows[-1]["available"]-rows[0]["available"]>=15000
+                    # Duplicate traffic must not keep an old final sample qualified.
+                    checked = now()
+                    latest = gate.quote(now_ms=checked)
+                    report["checked"] = checked
+                    report["qualified"] = (len(rows)>=10
+                        and latest is not None and latest.sequence == rows[-1]["sequence"]
+                        and 0 <= checked - rows[-1]["available"] < 4000 and rows[-1]["available"]-rows[0]["available"]>=15000
                         and all(r["complete"] for r in rows)
                         and all(0<=b["available"]-a["available"]<4000 for a,b in zip(rows,rows[1:])))
                     report["reason"] = "complete" if report["qualified"] else "insufficient"
