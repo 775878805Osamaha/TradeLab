@@ -904,7 +904,8 @@
       "a8e3a3fed55ba9534e420cb7c7a6fd86d9cd0897",
       "701df6a2240af747938f55e7003c11609b8a69bd",
       "6fb45ebe1c6e53ca6406964bae795439d3dc086b",
-      "c98cc1145d05e8260d6353e89b29f51d23fe4416"
+      "c98cc1145d05e8260d6353e89b29f51d23fe4416",
+      "33251e51cb2c4a9f18a473df03bce37695a28956"
     ],
     "required": [
       "protected preview and S20"
@@ -912,7 +913,8 @@
     "executed": [
       "18 synthetic preview cold-return tests including read, write and ownership faults.",
       "EP39 b80486f9 self-service GET /auth/ctrader/preview34/owner-connect/readiness returned 404 at production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM. Public probe 51395262951 verified legacy disabled, assetlinks package and EP38 signer OK. Existing production lacks the owner routes, activation pins and four dedicated key names. Protected preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn returned 503 disabled, API alias 404. Initial SSO check 51395690052 rejected 302. Exact Vercel SSO return URL verified, 5/5 tests in 51395815772. No account or hosted session verified.",
-      "Production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM unchanged. Probe 51395262951 owner-connect/readiness 404, legacy disabled, public assetlinks match. Protected HTTP preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn is deliberately closed (503), not promotable. First Redis run 51396177008 passed all four isolated Redis fixtures but missed public XAUUSD test input. Fixed sparse checkout c98cc114. CI 51396476202 passed 5/5 routing and 206/206 gateway with Redis 7.0.15 and zero skips. Synthetic scope only. No real provider, hosted session or phone authorization. Independent depth 7cebc7a6 passed 11 local tests."
+      "Production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM unchanged. Probe 51395262951 owner-connect/readiness 404, legacy disabled, public assetlinks match. Protected HTTP preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn is deliberately closed (503), not promotable. First Redis run 51396177008 passed all four isolated Redis fixtures but missed public XAUUSD test input. Fixed sparse checkout c98cc114. CI 51396476202 passed 5/5 routing and 206/206 gateway with Redis 7.0.15 and zero skips. Synthetic scope only. No real provider, hosted session or phone authorization. Independent depth 7cebc7a6 passed 11 local tests.",
+      "Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -923,19 +925,22 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51395262951",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51395815772",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51396476202"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51396476202",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51398464792"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Confirm owner enrollment status. Require verified DEMO binding and browser admission, separate server keys and callback configuration, staged quote upgrade and hosted session checks before production approval. No OAuth without separate approval. EP39 retains pending return, not proven persistent active lease. No balance in inspected owner contract.",
+    "remaining": "Obtain owner consent for protected first enrollment only. Bind operator, installation and approved view-only DEMO account independently before the private registrar can issue options. Verify no prior record; never overwrite. Production change and OAuth need distinct approvals.",
     "checkpoint": {
       "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
-      "summary": "Production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM unchanged. Probe 51395262951 owner-connect/readiness 404, legacy disabled, public assetlinks match. Protected HTTP preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn is deliberately closed (503), not promotable. First Redis run 51396177008 passed all four isolated Redis fixtures but missed public XAUUSD test input. Fixed sparse checkout c98cc114. CI 51396476202 passed 5/5 routing and 206/206 gateway with Redis 7.0.15 and zero skips. Synthetic scope only. No real provider, hosted session or phone authorization. Independent depth 7cebc7a6 passed 11 local tests.",
+      "summary": "Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.",
       "tests": "5 + 206, skipped 0; local Redis on CI only",
-      "next": "Confirm owner enrollment status. Require verified DEMO binding and browser admission, separate server keys and callback configuration, staged quote upgrade and hosted session checks before production approval. No OAuth without separate approval. EP39 retains pending return, not proven persistent active lease. No balance in inspected owner contract.",
+      "next": "Obtain owner consent for protected first enrollment only. Bind operator, installation and approved view-only DEMO account independently before the private registrar can issue options. Verify no prior record; never overwrite. Production change and OAuth need distinct approvals.",
       "run": 51396476202,
       "commit": "c98cc1145d05e8260d6353e89b29f51d23fe4416",
       "production_changed": false,
-      "connection": "BLOCKED_PRE_OAUTH"
+      "connection": "BLOCKED_PRE_OAUTH",
+      "passkey": "NOT_REGISTERED_OWNER_REPORT",
+      "browser_run": 51398464792
     }
   },
   {
