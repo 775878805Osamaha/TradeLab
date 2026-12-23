@@ -36,8 +36,16 @@ jobs:
               if r.code==302 and loc.scheme=='https' and loc.netloc=='vercel.com' and loc.path=='/sso-api' and parse.parse_qs(loc.query).get('url')==[url]:
                   raise SystemExit(0)
           raise SystemExit('Unverified preview protection')
-      - name: Inventory offline Redis fixture switches and operator modules
+      - name: Isolated loopback Redis admission, revocation, refresh and gateway tests
         working-directory: vercel-gateway
         run: |
-          git grep -nE 'process.env.[A-Z_]*(REDIS|LOOPBACK)|skip:.*[rR]edis' -- '*.test.mjs' || true
-          git ls-files 'scripts/*owner*' 'preview-ctrader-host/vercel/*' | head -70
+          set -euo pipefail
+          if ! command -v redis-server >/dev/null || ! command -v redis-cli >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y redis-server redis-tools
+          fi
+          redis-server --version
+          export TRADELAB_REDIS_FIXTURE_BINARY="$(command -v redis-server)"
+          node --test --test-reporter=tap | tee "$RUNNER_TEMP/ep39.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/ep39.tap"
+          grep -qx '# fail 0' "$RUNNER_TEMP/ep39.tap"
