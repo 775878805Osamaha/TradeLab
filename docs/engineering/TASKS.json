@@ -899,13 +899,18 @@
     ],
     "files": [],
     "commits": [
-      "18d5ec0b27d740600055abac71e2ac0228784e36"
+      "18d5ec0b27d740600055abac71e2ac0228784e36",
+      "d8e85201dbb14bc0b6f1db25bee93b63d71d2ce7",
+      "a8e3a3fed55ba9534e420cb7c7a6fd86d9cd0897",
+      "701df6a2240af747938f55e7003c11609b8a69bd",
+      "6fb45ebe1c6e53ca6406964bae795439d3dc086b"
     ],
     "required": [
       "protected preview and S20"
     ],
     "executed": [
-      "18 synthetic preview cold-return tests including read, write and ownership faults."
+      "18 synthetic preview cold-return tests including read, write and ownership faults.",
+      "EP39 b80486f9 self-service GET /auth/ctrader/preview34/owner-connect/readiness returned 404 at production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM. Public probe 51395262951 verified legacy disabled, assetlinks package and EP38 signer OK. Existing production lacks the owner routes, activation pins and four dedicated key names. Protected preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn returned 503 disabled, API alias 404. Initial SSO check 51395690052 rejected 302. Exact Vercel SSO return URL verified, 5/5 tests in 51395815772. No account or hosted session verified."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -913,15 +918,21 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037405",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037453",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51395262951",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51395815772"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Protected preview and installed S20 link remain untested. No live account changes.",
+    "remaining": "Do not promote the closed preview. Require operator enrollment, independent browser admission, production config and separate owner approvals before activation and reauthorization. Check Samsung return and real DEMO data separately. Balance and session restoration require client review.",
     "checkpoint": {
       "base": "355b1badeccefe503fb34e114a2f63e12e7ab27c",
-      "summary": "18 synthetic preview cold-return tests including read, write and ownership faults.",
+      "summary": "EP39 b80486f9 self-service GET /auth/ctrader/preview34/owner-connect/readiness returned 404 at production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM. Public probe 51395262951 verified legacy disabled, assetlinks package and EP38 signer OK. Existing production lacks the owner routes, activation pins and four dedicated key names. Protected preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn returned 503 disabled, API alias 404. Initial SSO check 51395690052 rejected 302. Exact Vercel SSO return URL verified, 5/5 tests in 51395815772. No account or hosted session verified.",
       "tests": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
-      "next": "Protected preview and installed S20 link remain untested. No live account changes."
+      "next": "Do not promote the closed preview. Require operator enrollment, independent browser admission, production config and separate owner approvals before activation and reauthorization. Check Samsung return and real DEMO data separately. Balance and session restoration require client review.",
+      "run": 51395815772,
+      "commit": "701df6a2240af747938f55e7003c11609b8a69bd",
+      "production_changed": false,
+      "connection": "BLOCKED_PRE_OAUTH"
     }
   },
   {
