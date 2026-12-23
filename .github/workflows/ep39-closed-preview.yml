@@ -1,0 +1,25 @@
+name: EP39 protected routing tests
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths: ['vercel-gateway/ep39-preview/**', '.github/workflows/ep39-closed-preview.yml']
+permissions:
+  contents: read
+jobs:
+  routes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: vercel-gateway
+      - working-directory: vercel-gateway
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test ep39-preview/route.test.mjs
+      - name: Verify unauthenticated preview is protected
+        run: |
+          status=$(curl --silent --show-error --output /dev/null --max-time 15 --write-out '%{http_code}' https://tradelab-ctrader-preview-awfpwp8f9-775878805osamaha.vercel.app/auth/ctrader/preview34/owner-connect/readiness)
+          echo "PROTECTION_STATUS $status"
+          case "$status" in 401|403) ;; *) exit 1;; esac

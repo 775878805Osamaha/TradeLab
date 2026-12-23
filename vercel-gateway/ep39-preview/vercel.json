@@ -1,0 +1,69 @@
+{
+  "framework": null,
+  "rewrites": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/tradelab-preview34/ctrader-return",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/auth/ctrader/preview34/readiness",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/auth/ctrader/preview34/owner-connect",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/auth/ctrader/preview34/owner-connect/readiness",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/auth/ctrader/preview34/owner-connect/options",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/auth/ctrader/preview34/owner-connect/verify",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/auth/ctrader/preview34/callback",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/auth/ctrader/preview34/data-start",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/auth/ctrader/preview34/data-redeem",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/v1/owner-read/ticket",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/v1/owner-read/session",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/v1/owner-read/session/revoke",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/v1/owner-read/symbols",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/v1/owner-read/snapshot",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/v1/owner-read/history",
+      "destination": "/api/index"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gateway} from './api/index.mjs';
+import {deploymentPaths,ownerConnectPaths} from '../preview-ctrader-host/vercel/owner-entry.mjs';
+import {createOwnerConnectTransport} from '../preview-ctrader-host/read-data/owner-connect-transport.mjs';
+const config=JSON.parse(readFileSync(new URL('./vercel.json',import.meta.url)));
+const host='tradelab-ctrader-preview-ro.vercel.app';
+const ready='/auth/ctrader/preview34/owner-connect/readiness';
+const preview=gateway({env:{VERCEL_ENV:'preview',VERCEL_URL:'preview.invalid'}});
+function hit(fn,url,headers={host:'preview.invalid'},method='GET'){
+  let status,body;
+  fn({url,headers,method},{writeHead(s,h){status=s;assert.equal(h['Cache-Control'],'no-store')},end(b){body=JSON.parse(b)}});
+  return {status,body};
+}
+test('every owner HTTP route exactly once, no wildcard or order path',()=>{
+  assert.deepEqual(config.rewrites.map(x=>x.source).sort(),[...deploymentPaths,...ownerConnectPaths].sort());
+  assert.ok(config.rewrites.every(x=>x.destination==='/api/index'));
+});
+test('protected preview never qualifies Android',()=>{
+  const r=hit(preview,ready);
+  assert.equal(r.status,503);
+  assert.equal(r.body.enabled,false);
+  assert.equal(r.body.demoOnly,true);
+  assert.equal(r.body.scope,'accounts');
+});
+test('reject alias, query injection, authorization, foreign host and wrong method',()=>{
+  for(const path of ['/api/index',ready+'?enabled=true','/v1/orders',ready+'#x'])
+    assert.equal(hit(preview,path).status,404);
+  assert.equal(hit(preview,ready,{host}).status,404);
+  assert.equal(hit(preview,ready,{host:'preview.invalid',authorization:'fixture'}).status,404);
+  assert.equal(hit(preview,ready,undefined,'POST').status,404);
+});
+test('production flag alone cannot activate owner access',()=>{
+  const fn=gateway({env:{VERCEL_ENV:'production',PREVIEW_CTRADER_OWNER_DATA_ENABLED:'true'}});
+  assert.equal(hit(fn,ready,{host}).status,503);
+});
+test('real transport requires both independent qualification and enrollment; no OAuth',async()=>{
+  for(const qualified of [false,true])for(const enrolled of [false,true]){
+    const forbidden=()=>assert.fail('unexpected broker action');
+    const fn=createOwnerConnectTransport({clientId:'46509_fixture',flow:{issueFromPasskey:forbidden},
+      proof:{ownerAvailable:()=>enrolled,discardUnpublishedChallenge:forbidden,begin:forbidden,finish:forbidden},
+      isQualified:()=>qualified,authorizeBrowser:forbidden});
+    const r=await fn(new Request('https://'+host+ready));
+    if(!qualified||!enrolled){assert.notEqual(r.status,200);continue}
+    assert.deepEqual(await r.json(),{enabled:true,protocol:'tradelab.ctrader.owner-connect.v1',
+      scope:'accounts',ownerVerification:'passkey_uv_required',demoOnly:true});
+  }
+});
