@@ -72,6 +72,23 @@ class Receipt(unittest.TestCase):
             r.recover(self.cms,self.cert,self.key,self.cms,self.pw,len(self.data),self.sha)
         self.assertEqual(r.digest(self.cms),old)
 
+    def test_publish_without_link(self):
+        archive = self.folder/"synthetic"
+        target = self.folder/"saved"
+        with zipfile.ZipFile(archive,"x") as z:
+            for name in ("AndroidManifest.xml","classes.dex","assets/tl_runtime.zip",
+                         "assets/THIRD-PARTY-NOTICES.zip","lib/arm64-v8a/libtradelab_pine.so",
+                         "lib/arm64-v8a/libpython3.14.so","lib/arm64-v8a/libsqlite3_python.so",
+                         "lib/arm64-v8a/libtl_full_replay_jni.so"):
+                z.writestr(name, b"fixture")
+        with patch.object(r.os,"link",create=True) as link:
+            r.publish(archive,target)
+            link.assert_not_called()
+        self.assertEqual(r.digest(target),r.digest(archive))
+        with self.assertRaises(FileExistsError):
+            r.publish(archive,target)
+        self.assertEqual(r.digest(target),r.digest(archive))
+
     def test_extra_members(self):
         archive=self.folder/"extra"
         with zipfile.ZipFile(archive,"x") as z:

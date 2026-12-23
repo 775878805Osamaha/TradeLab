@@ -70,7 +70,12 @@ def publish(verified, target):
                "lib/arm64-v8a/libpython3.14.so","lib/arm64-v8a/libsqlite3_python.so",
                "lib/arm64-v8a/libtl_full_replay_jni.so"} <= set(names))
         check(apk.testzip() is None)
-    os.link(verified, target)
+    # Android Python may omit os.link. Create exclusively in private HOME.
+    with verified.open("rb") as source, target.open("xb") as out:
+        shutil.copyfileobj(source, out, 256 * 1024)
+        out.flush()
+        os.fsync(out.fileno())
+    check(target.stat().st_size == verified.stat().st_size and digest(target) == digest(verified))
 
 
 def main():
@@ -95,6 +100,7 @@ def main():
         recover(cipher, cert, key, plain, getpass.getpass("Delivery passphrase: ").encode(),
                 int(size), expected)
         publish(plain, target)
+        check(digest(target) == expected)
     print("VERIFIED APK SHA-256", expected)
 
 
