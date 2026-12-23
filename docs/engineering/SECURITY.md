@@ -1,5 +1,14 @@
 # SECURITY
 
+## 2026-12-23 · P06-25 · Gateway suite passed with Redis, live account still blocked
+
+Production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM unchanged. Probe 51395262951 owner-connect/readiness 404, legacy disabled, public assetlinks match. Protected HTTP preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn is deliberately closed (503), not promotable. First Redis run 51396177008 passed all four isolated Redis fixtures but missed public XAUUSD test input. Fixed sparse checkout c98cc114. CI 51396476202 passed 5/5 routing and 206/206 gateway with Redis 7.0.15 and zero skips. Synthetic scope only. No real provider, hosted session or phone authorization. Independent depth 7cebc7a6 passed 11 local tests.
+
+Confirm owner enrollment status. Require verified DEMO binding and browser admission, separate server keys and callback configuration, staged quote upgrade and hosted session checks before production approval. No OAuth without separate approval. EP39 retains pending return, not proven persistent active lease. No balance in inspected owner contract.
+
+### Prior checkpoint
+
+
 ## 2026-12-23 · P06-25 · EP39 blocked before OAuth, closed preview routed
 
 EP39 b80486f9 self-service GET /auth/ctrader/preview34/owner-connect/readiness returned 404 at production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM. Public probe 51395262951 verified legacy disabled, assetlinks package and EP38 signer OK. Existing production lacks the owner routes, activation pins and four dedicated key names. Protected preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn returned 503 disabled, API alias 404. Initial SSO check 51395690052 rejected 302. Exact Vercel SSO return URL verified, 5/5 tests in 51395815772. No account or hosted session verified.
