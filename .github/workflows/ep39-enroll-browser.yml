@@ -1,0 +1,23 @@
+name: Offline EP39 passkey browser tests
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths: ['vercel-gateway/scripts/private-registration/**','.github/workflows/ep39-enroll-browser.yml']
+permissions:
+  contents: read
+jobs:
+  virtual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: vercel-gateway/scripts/private-registration/
+      - working-directory: vercel-gateway/scripts/private-registration/
+        run: |
+          python -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright==1.56.0
+          python -m playwright install chromium --only-shell
+          python test_browser.py
