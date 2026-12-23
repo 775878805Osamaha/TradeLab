@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   owner:
-    if: github.repository == '775878805Osamaha/TradeLab' && github.event.before == 'bb89515582b3ae2edce745270d45bb2f9ab49710' && github.run_attempt == 1 && github.event.forced == false
+    if: github.repository == '775878805Osamaha/TradeLab' && github.event.before == '5dd686e68c480601b8f035b9b545fe6587b988fb' && github.run_attempt == 1 && github.event.forced == false
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     environment: ctrader-signing
@@ -159,6 +159,14 @@ jobs:
           sparse-checkout: |
             /docs/engineering/evidence/recipient-v2/bound_transport.py
             /docs/engineering/evidence/recipient-v2/phone_receiver.py
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 337b7ae397672c16b02de455ccc67f2cec20dad5
+          path: verifier-delta
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/engineering/evidence/ep39-jni-51188614118/verifier.patch
       - name: Verify handoff adapter and recipient outside product inputs
         run: |
           set -euo pipefail
@@ -167,7 +175,36 @@ jobs:
           echo "952d6d155ded3437c338dd5c492d063ae2021cfce113b03ac93b46e282876459  $route/phone_receiver.py" | sha256sum -c -
           export PYTHONPATH="$route:$PWD/flutter_app/tool/engineering_preview"
           python -B -c 'from bound_transport import recipient, Path; import sys; recipient(Path(sys.argv[1]),sys.argv[2])' "$RUNNER_TEMP/recipient.pem" "$(git rev-parse HEAD)"
-          echo "ROUTE=$route" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD^{tree})" = 3e7b343b72d603da29f6a750fb78aed0d5aedba6
+          delta="$PWD/verifier-delta/docs/engineering/evidence/ep39-jni-51188614118"
+          export PYTHONPATH="$PWD/flutter_app/tool/engineering_preview"
+          umask 077
+          v="$RUNNER_TEMP/verified-route"
+          mkdir "$v"
+          cp "$route/phone_receiver.py" "$v/"
+          echo "828a7bad10235d8cde2c156f49c1d802f70e7abb4aeec52442e862d872b0b034  $PYTHONPATH/ep39_delivery.py" | sha256sum -c -
+          cp "$PYTHONPATH/ep39_delivery.py" "$v/"
+          echo "b3016401c3327e7bcbcb874c1950bda04c44a09a39b0e162dad298a0ba9f4ce0  $delta/verifier.patch" | sha256sum -c -
+          patch --batch --fuzz=0 -d "$v" -p1 < "$delta/verifier.patch"
+          sed 's/828a7bad10235d8cde2c156f49c1d802f70e7abb4aeec52442e862d872b0b034/37ccb69a84cb91b23ffc1b88e213051e08dd5b087f826814f3ca2ffb57c66922/' "$route/bound_transport.py" > "$v/bound_transport.py"
+          echo "37ccb69a84cb91b23ffc1b88e213051e08dd5b087f826814f3ca2ffb57c66922  $v/ep39_delivery.py" | sha256sum -c -
+          echo "daee8d33ca624d4bcccbd42462e0a2b4ef5971d05e0695652a7cf4d218edf634  $v/bound_transport.py" | sha256sum -c -
+          export PYTHONPATH="$v:$PYTHONPATH"
+          python -B - "$RUNNER_TEMP/recipient.pem" <<'CHECK'
+          import bound_transport as r, sys, secrets, tempfile
+          from pathlib import Path
+          cert=Path(sys.argv[1])
+          r.recipient(cert,r.SOURCE)
+          s=r.sender
+          assert s.smoke(r.SOURCE)["round_trip"]
+          with tempfile.TemporaryDirectory() as tmp:
+              out=Path(tmp)
+              digest=r.handoff(cert,r.SOURCE,out,sample=r.phone.PREFIX+secrets.token_bytes(32))
+              m=s.read_manifest((out/"manifest.json").read_bytes(),digest)
+              s.require(s.sha((out/(m["name"]+".cms")).read_bytes())==m["encrypted_sha256"])
+          print("JNI_VERIFIER_AND_INERT_TRANSPORT_OK")
+          CHECK
+          echo "ROUTE=$v" >> "$GITHUB_ENV"
       - name: Verify pinned JDK and Flutter archives before use
         run: bash flutter_app/tool/engineering_preview/ep39_sdk.sh
       - name: Review checkout storage options and direct Android access
@@ -363,6 +400,9 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          echo "37ccb69a84cb91b23ffc1b88e213051e08dd5b087f826814f3ca2ffb57c66922  $ROUTE/ep39_delivery.py" | sha256sum -c -
+          echo "daee8d33ca624d4bcccbd42462e0a2b4ef5971d05e0695652a7cf4d218edf634  $ROUTE/bound_transport.py" | sha256sum -c -
+          echo "952d6d155ded3437c338dd5c492d063ae2021cfce113b03ac93b46e282876459  $ROUTE/phone_receiver.py" | sha256sum -c -
           export PYTHONPATH="$ROUTE:$PWD/flutter_app/tool/engineering_preview"
           test "$(git rev-parse HEAD)" = b80486f9cf147aefc411a05a4ff90e6ac213d627
           git diff --exit-code HEAD
@@ -373,6 +413,7 @@ jobs:
           from pathlib import Path
           import bound_transport as route
           import ep39_delivery as s
+          s.require(route.sender is s and Path(s.__file__).resolve()==Path(os.environ["ROUTE"])/"ep39_delivery.py")
           t=Path(os.environ["RUNNER_TEMP"])
           sdk=Path(os.environ["TL_EP39_VERIFIER_SDK"])/"build-tools/35.0.0"
           apk=t/"private-out"/s.APK
