@@ -1,0 +1,63 @@
+// Test process only. All state lives in a disposable local Redis socket.
+// No listener, broker, deploy configuration or owner-supplied identifiers.
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {randomBytes} from 'node:crypto';
+import {createInterface} from 'node:readline';
+import assert from 'node:assert/strict';
+import {createPrivatePasskeyCustody} from '../owner-passkey-custody.mjs';
+import {createPrivatePasskeyRegistrar} from '../owner-passkey-enroll.mjs';
+import {createPrivatePasskeyEnrollmentStore} from '../owner-passkey-enroll-store.mjs';
+import {createRedisOwnerPasskeyStore} from '../../preview-ctrader-host/read-data/owner-passkey-redis.mjs';
+import {createOwnerPasskeyProof,ownerPasskeyOrigin} from '../../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
+
+const [cli,port]=process.argv.slice(2);
+const command=async args=>{
+  const {stdout}=await promisify(execFile)(cli,['-h','127.0.0.1','-p',port,'--json',...args.map(String)],
+    {timeout:2000,env:{REDISCLI_AUTH:process.env.REDISCLI_AUTH}});
+  return JSON.parse(stdout);
+};
+const nonce=()=>randomBytes(32).toString('base64url');
+const op={}, pins={origin:ownerPasskeyOrigin,owner:'offline',account:42,
+  demo:true,permission:'SCOPE_VIEW',release:'a'.repeat(40),installation:nonce()};
+const custody=createPrivatePasskeyCustody({pins,command,
+  authorizeCustodian:async candidate=>candidate===op,verifyRelease:async config=>config.release===pins.release});
+const registrar=createPrivatePasskeyRegistrar({
+  store:createPrivatePasskeyEnrollmentStore({...pins,command}),
+  authorizeOperator:candidate=>custody.registrationAuthority(candidate)});
+const request=expectedRevision=>({expectedRevision,operationId:nonce()});
+assert.ok(await custody.arm(op,request(0)));
+assert.equal(await registrar.begin({}),null);
+const store=createRedisOwnerPasskeyStore({...pins,origin:'https://fixture.upstash.io',
+  token:'synthetic-redis-test-token',
+  fetcher:async(_,{body})=>Response.json({result:await command(JSON.parse(body))})});
+const runtime=createOwnerPasskeyProof({store});
+const challenge=nonce();
+let verification;
+for await(const line of createInterface({input:process.stdin})){
+  const {step,body}=JSON.parse(line);
+  let result;
+  if(step==='begin')result=await registrar.begin(op);
+  else if(step==='register')result=await registrar.register(op,body);
+  else if(step==='prove'){
+    result=await registrar.prove(op,body);
+    assert.equal(result,true);
+    assert.notEqual(await registrar.prove(op,body),true);
+    assert.equal(await registrar.begin(op),null);
+  }else if(step==='options'){
+    verification=await runtime.begin(challenge);
+    result=verification.options;
+  }else if(step==='verify'){
+    const verified=await runtime.finish(verification.browser,body);
+    assert.equal(verified?.appChallenge,challenge);
+    assert.equal(verified?.account,pins.account);
+    assert.equal(await runtime.finish(verification.browser,body),null);
+    assert.equal(await custody.retire({},request(1)),null);
+    assert.equal((await custody.retire(op,request(1))).phase,'retired');
+    assert.equal(await custody.arm(op,request(2)),null);
+    assert.equal(await runtime.consumeProof(verified),null);
+    assert.equal(await runtime.begin(nonce()),null);
+    result=true;
+  }else throw Error('unexpected fixture step');
+  console.log(JSON.stringify(result));
+}
