@@ -1,5 +1,16 @@
 # TEST-RESULTS
 
+## 2026-12-23 · P06-27 · One replacement authorized and queued for protected review
+
+d3e03e1ff3475d214be567562ffce1a6eab234d6 pins product b80486f9, tree 3e7b343b72d603da29f6a750fb78aed0d5aedba6. Patch 337b7ae3 applied to an isolated verifier, sender and adapter digests checked. Local inventory 5/5, request gate 3/3, receiver 6/6. Inert CMS roundtrip and 12 negatives passed. Reference recipient accepted. Prior assembly 51188614118 consumed. Replacement 51364920687 waiting for protected reviewer at checkpoint.
+
+[Evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/51364920687/job/158694523140)
+
+Monitor only 51364920687. Require live gate, signed contents, CMS and manifest verification. No additional assembly authorized.
+
+### Historical checkpoints
+
+
 ## 2026-12-23 · P06-27 · JNI provenance confirmed, replacement assembly requires owner approval
 
 Run 51188614118 signed one APK. EP38 signer, package 592001 and Binder declarations passed. Handoff rejected libdartjni.so before sealing, zero artifacts. [Native-only proof](https://github.com/775878805Osamaha/TradeLab/actions/runs/51201471789) independently reproduced identical ARM64 bytes from locked jni 1.3.0. Verifier delta 337b7ae397672c16b02de455ccc67f2cec20dad5 in docs/engineering/evidence/ep39-jni-51188614118. Original rejection reproduced. Patched hash inventory replay 5/5 local. No second APK.
