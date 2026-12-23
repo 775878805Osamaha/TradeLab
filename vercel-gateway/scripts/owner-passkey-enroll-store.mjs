@@ -18,7 +18,7 @@ const commit=[
   '   or type(v.pins)~="table" or v.pins.owner~=ARGV[5] or v.pins.account~=tonumber(ARGV[6])',
   '   or v.pins.release~=ARGV[7] or v.pins.installation~=ARGV[8]',
   '   or v.pins.permission~="SCOPE_VIEW" or v.pins.demo~=true then return 0 end;',
-  'if redis.call("SET",KEYS[2],ARGV[2],"NX") then return 1 end;return 0',
+  'if redis.call("SET",KEYS[2],ARGV[2],"NX") then redis.call("DEL",KEYS[1]);return 1 end;return 0',
 ].join(' ');
 
 export function createPrivatePasskeyEnrollmentStore({installation,command}={}){

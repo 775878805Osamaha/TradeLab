@@ -217,9 +217,11 @@ class SpotDepthGate:
                 and max(now-self._received, now-self._event) <= self.max_age_ms)
 
     def release_bootstrap(self, generation, *, now_ms):
-        if generation != self.generation or not self.candidate_is_fresh(now_ms=now_ms):
+        if (generation != self.generation or not self._publication_blocked
+                or not self.candidate_is_fresh(now_ms=now_ms)
+                or now_ms < max(self._snapshot_time, self._event)):
             return False
-        self._release_time = max(self._release_time, now_ms)
+        self._release_time = now_ms
         self._publication_blocked = False
         return True
 

@@ -104,9 +104,10 @@ export function createPrivatePasskeyCustody({pins,command,authorizeCustodian,ver
       const {row}=await read(signal);
       if(row?.phase!=='armed')return null;
       const expected=authority(row.epoch);
-      const current=await command(['GET',authorityKey],signal);
+      // Check both keys in a single snapshot, including pre-upgrade enrollments.
+      const [current,enrolled]=await command(['MGET',authorityKey,key],signal);
       signal?.throwIfAborted();
-      return JSON.stringify(expected)===current?expected:null;
+      return enrolled===null&&JSON.stringify(expected)===current?expected:null;
     },
   });
 }

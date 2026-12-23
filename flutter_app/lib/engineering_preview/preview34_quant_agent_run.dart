@@ -189,7 +189,7 @@ class _AgentRunState extends State<Preview34QuantAgentRun>
       if (ctx == null ||
           !preview34AgentReceiptMatches(ctx, _map(job['pine_report']), _sourceHash) ||
           journey?['state'] != 'complete' || session?['state'] != 'complete' ||
-          ctx?['scope'] != 'local_binance_spot_development_only' ||
+          ctx['scope'] != 'local_binance_spot_development_only' ||
           observed == null || !observed.isUtc || observed.isAfter(widget.window.end) ||
           !observed.isAfter(widget.window.start) ||
           opinions is! List || opinions.length != _roles.length) {

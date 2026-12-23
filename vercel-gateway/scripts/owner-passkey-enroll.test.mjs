@@ -184,7 +184,7 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
     const enrolled=await runtime.readOwner();
     assert.equal(enrolled.owner,pins.owner);
     assert.deepEqual(Buffer.from(enrolled.credential.publicKey),cose);
-    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([authority,base+':enrollment',base+':custody']));
+    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([base+':enrollment',base+':custody']));
     // Continue the same privately enrolled credential into the runtime. No
     // manually seeded credential, synthetic account discovery, or hosted calls.
     const proof=createOwnerPasskeyProof({store:runtime});
@@ -273,12 +273,18 @@ test('private custody pins origin/operator, bounds initial enrollment, and retir
 
   const other=fixturePins(),c2=configure(other),k2=keys(other),r2=request(0);
   await c2.arm(op,r2);
+  const old=await c2.registrationAuthority(op);
   const f2=registrarFor(other,c2),p2=await pending({f:f2,op});
   assert.equal(await proof(f2,p2),true);
   const runtime=runtimeFor(other),previous=await runtime.readOwner();
   assert.equal(previous.credential.counter,3);
   assert.equal(await c2.arm(op,request(1)),null);
-  const old=await c2.registrationAuthority(op);
+  assert.equal(await command(['GET',k2.auth]),null);
+  assert.equal(await f2.begin(op),null);
+  // Older deployments retained the authority until expiry.
+  await command(['SET',k2.auth,JSON.stringify(old),'PX',120000]);
+  assert.equal(await f2.begin(op),null);
+  assert.equal(await c2.retire({},request(1)),null);
   assert.equal((await c2.retire(op,request(1))).phase,'retired');
   assert.equal(await runtime.readOwner(),null);
   assert.equal(await runtime.commitVerified({epoch:previous.epoch,revision:previous.revision,

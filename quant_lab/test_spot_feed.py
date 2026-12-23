@@ -80,6 +80,20 @@ class MarketDepthTests(unittest.TestCase):
             self.assertEqual(quote.sequence, 22)
             self.assertEqual(quote, gate.depth(now_ms=visible)["quote"])
 
+    def test_private_release_is_causal_and_single_use(self):
+        for snapshot, event in [(10020, 10001), (10000, 10020)]:
+            with self.subTest(snapshot=snapshot, event=event):
+                self.gate = SpotDepthGate("BTCUSDT")
+                self.gen = self.gate.begin(hold_publication=True)
+                self.assertTrue(self.snap(t=snapshot))
+                self.assertEqual(self.put(self.event(E=event)), "applied")
+                self.assertFalse(self.gate.release_bootstrap(self.gen, now_ms=10019))
+                self.assertIsNone(self.gate.quote(now_ms=10020))
+                self.assertTrue(self.gate.release_bootstrap(self.gen, now_ms=10020))
+                self.assertFalse(self.gate.release_bootstrap(self.gen, now_ms=10050))
+                self.assertTrue(self.gate.sample_liquidity(now_ms=10021))
+                self.assertEqual(len(self.gate.liquidity_history(through_ms=10021)), 1)
+
     def test_samples_are_bounded(self):
         self.assertTrue(self.snap())
         for seq in range(21,151):
