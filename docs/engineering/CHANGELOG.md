@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## 2026-12-23 · P06-29 · Detect depth reader exit while queue is idle
+
+cefb948250f5ee9aab7acd42fe8a7022cf5493fa races reader termination against queue receipt. Reader error or EOF wins over queued data. Timeout and cancellation release the pending consumer. Local Python synthetic suite with warnings as errors passed 8/8. No venue, phone or CI claim. Outside EP39.
+
+[Evidence](https://github.com/775878805Osamaha/TradeLab/commit/cefb948250f5ee9aab7acd42fe8a7022cf5493fa)
+
+Review sustained venue reconnect separately. Protected EP39 replacement 51364920687 tracked on integration/ai-quant-lab.
+
+### Historical checkpoints
+
+
 ## 2026-12-23 · P06-29 · Reject depth batches after reader termination
 
 f894e6ab reproduced two false qualifications on the final queued message (EOF and malformed JSON). Recheck reader completion after queue wait. Local synthetic tests 6/6 after fix, previously 2 failed. Both scripts and spot_feed.py matched GitHub bytes. No push CI run observed for this scripts-only commit. No live venue or phone claim. EP39 source unchanged.
