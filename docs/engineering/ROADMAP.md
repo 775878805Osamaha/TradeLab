@@ -1,5 +1,13 @@
 # ROADMAP
 
+## 2026-12-23 · P06-27 · EP39 installed
+
+Owner confirmed EP39 installation on Galaxy S20 after Termux verified the decrypted APK digest from run 51364920687 and the Download copy passed SHA-256. Receiver f16f0d54. Installation is owner-reported. No new assembly.
+
+Check first launch and EP38 preferences, drawings and saved sessions before edits. Verify Replay and Research separately. No uninstall, data reset or new build.
+
+### Prior checkpoint
+
 ## 2026-12-23 · P06-27 · Termux file publication
 
 Owner Termux trace reached publish line 73 after decrypt, APK digest and ZIP checks, then AttributeError on os.link. Updated offline receive39.py only (SHA256 cfc2f95152aa87084a5a79652b354db329ae8b55030d2f7597cb2b2bab39fa78) to exclusive private copy, fsync and digest recheck. Local synthetic receiver tests 7/7. Same sealed artifact 17677979610. No build.
