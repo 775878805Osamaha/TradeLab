@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-23 · P06-25 · Existing authorization review
+
+Multiple entries alone prove neither duplicate creation cause nor token validity. Require separate approval even if a lease is missing.
+
 ## 2026-12-23 · P06-23 · Superseding archive correction
 
 7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes.

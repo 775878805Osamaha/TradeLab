@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-23 · P06-25 · Existing authorization review
+
+Require a trusted installation and DEMO binding, an existing opaque lease reference and its matching private vault in the authenticated operator environment. Check prior session without rotation before considering separate OAuth approval. Keep registration closed until independent admission and recovery gates pass.
+
 ## 2026-12-23 · P06-23 · Superseding archive correction
 
 7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes. Qualify the opt-in host path under end-to-end deadlines. Any mobile source change requires separate requalification.

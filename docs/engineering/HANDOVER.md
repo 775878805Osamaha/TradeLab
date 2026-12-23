@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-23 · P06-25 · Existing authorization review
+
+Owner confirms multiple prior DEMO VIEW authorizations. Cause unknown. No private account details recorded. Live access and refresh validity unknown. Do not issue or revoke OAuth. Require a trusted installation and DEMO binding, an existing opaque lease reference and its matching private vault in the authenticated operator environment. Check prior session without rotation before considering separate OAuth approval. Keep registration closed until independent admission and recovery gates pass.
+
 ## 2026-12-23 · P06-23 · Superseding archive correction
 
 7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes. First priority P06-25. Await the owner check of existing DEMO VIEW authorization. Verify phone and account independently before any registration-only release. See evidence/EP39-ENROLLMENT-ONLY.md. No OAuth or APK. Confirm latest PR checks.

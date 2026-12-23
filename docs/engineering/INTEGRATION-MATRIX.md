@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-23 · P06-25 · Existing authorization review
+
+Public Asset Links 200 and matching package. S20 domain verification unknown. Provider scope checked through existing DEMO attestation port in fixtures only.
+
 ## 2026-12-23 · P06-23 · Superseding archive correction
 
 7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes.

@@ -111,7 +111,26 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
     }
     failure('retry_session_read');
   }
-  return {admit,use,active,revoke};
+  // Private operator only. Never refresh, return credentials or issue OAuth.
+  async function inspectExisting(id,accountId,signal){
+    if(!idOk(id)||!rawAccount(accountId))return 'unknown';
+    try{
+      signal?.throwIfAborted();
+      const blob=await store.read(id,signal);
+      signal?.throwIfAborted();
+      if(blob===null)return 'missing';
+      const row=open(id,blob);
+      if(row.kind!=='ready'||row.accountId!==accountId||
+         !Number.isSafeInteger(row.ends)||row.ends<=now())return 'unknown';
+      if(!Number.isSafeInteger(row.until)||!token(row.access)||!token(row.refresh))return 'unknown';
+      if(row.until<=now())return 'expired_refresh_unverified';
+      await verify(row,accountId);
+      if(await store.read(id,signal)!==blob||row.ends<=now()||row.until<=now())return 'unknown';
+      signal?.throwIfAborted();
+      return 'access_attested_refresh_unverified';
+    }catch{return 'unknown';}
+  }
+  return {admit,use,active,revoke,inspectExisting};
 }
 
 const casLua="local v=redis.call('GET',KEYS[1]); if ARGV[1]=='absent' then if v then return 0 end elseif v~=ARGV[2] then return 0 end; redis.call('SET',KEYS[1],ARGV[3],'PX',ARGV[4]); return 1";

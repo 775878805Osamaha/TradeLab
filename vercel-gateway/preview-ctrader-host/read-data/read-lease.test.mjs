@@ -138,3 +138,34 @@ test('broker reader rejects off-slot fixed candles before inferring a verified p
  assert.equal(verified.candles[0].timestamp,timestamp);
  assert.equal(verified.status,'range_lower_edge_reached');
 });
+
+test('private reuse inspection never rotates or exports an existing grant',async()=>{
+ const f=harness(),{sessionId:id}=await f.admit(),blob=f.db.get(id);
+ assert.equal(await f.vault.inspectExisting(id,'8'),'unknown');
+ assert.equal(await f.vault.inspectExisting(id,'7'),'access_attested_refresh_unverified');
+ f.advance(120001);
+ assert.equal(await f.vault.inspectExisting(id,'7'),'expired_refresh_unverified');
+ assert.equal(f.readCalls(),0);
+ assert.equal(f.db.get(id),blob);
+});
+test('inspection discards a stale result on concurrent retirement',async()=>{
+ const f=harness(),{sessionId:id}=await f.admit();
+ const inspector=createReadLeaseVault({...f.opts,attest:async access=>{
+   await f.vault.revoke(id);return f.opts.attest(access);
+ }});
+ assert.equal(await inspector.inspectExisting(id,'7'),'unknown');
+});
+test('new authorization requires separate atomic approval even after proof',async()=>{
+ const {guardNewAuthorization}=await import('../vercel/owner-self-service-candidate.mjs');
+ let count=0,available=true;
+ const flow={issueFromPasskey:async()=>++count};
+ for(const value of ['unknown','pending','missing','expired_refresh_unverified',true,null]){
+   assert.equal(await guardNewAuthorization(flow,'fixture',async()=>value).issueFromPasskey({}),null);
+ }
+ const guarded=guardNewAuthorization(flow,'fixture',async()=>{
+   if(!available)return null;
+   available=false;return 'approved_new_once';
+ });
+ await Promise.all([guarded.issueFromPasskey({}),guarded.issueFromPasskey({})]);
+ assert.equal(count,1);
+});

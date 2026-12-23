@@ -929,7 +929,8 @@
       "EP39 b80486f9 self-service GET /auth/ctrader/preview34/owner-connect/readiness returned 404 at production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM. Public probe 51395262951 verified legacy disabled, assetlinks package and EP38 signer OK. Existing production lacks the owner routes, activation pins and four dedicated key names. Protected preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn returned 503 disabled, API alias 404. Initial SSO check 51395690052 rejected 302. Exact Vercel SSO return URL verified, 5/5 tests in 51395815772. No account or hosted session verified.",
       "Production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM unchanged. Probe 51395262951 owner-connect/readiness 404, legacy disabled, public assetlinks match. Protected HTTP preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn is deliberately closed (503), not promotable. First Redis run 51396177008 passed all four isolated Redis fixtures but missed public XAUUSD test input. Fixed sparse checkout c98cc114. CI 51396476202 passed 5/5 routing and 206/206 gateway with Redis 7.0.15 and zero skips. Synthetic scope only. No real provider, hosted session or phone authorization. Independent depth 7cebc7a6 passed 11 local tests.",
       "Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.",
-      "EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement."
+      "EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement.",
+      "Added private lease inspection and guarded passkey-to-OAuth redirect in the unmounted candidate."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -945,12 +946,12 @@
       "docs/engineering/evidence/EP39-ENROLLMENT-ONLY.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Verify a current trusted operator session, independent EP39 installation proof and previous DEMO VIEW binding. Connect the private admission source, test recovery on a replacement installation, packaging and rollback. Keep registration closed until all gates pass. OAuth and connection require separate approval.",
+    "remaining": "Require a trusted installation and DEMO binding, an existing opaque lease reference and its matching private vault in the authenticated operator environment. Check prior session without rotation before considering separate OAuth approval. Keep registration closed until independent admission and recovery gates pass.",
     "checkpoint": {
-      "base": "36f9197d313e4d5abdec6f1caa1256a6836489df",
-      "summary": "EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement.",
-      "tests": "Linux Redis 7.0.15 gateway 206/206, Android contract 6/6 on host, browser fixtures 5/5 and one offline Chromium 143 round trip with synthetic admission. Depth 56/56 including Cryptofeed 2.4.1. Agent, risk, portfolio, analytics and Pine Replay subset 64/64 after installing optional dependencies in a disposable environment and verifying the public January 2025 BTCUSDT 1h archive. No protected holdout used.",
-      "next": "Verify a current trusted operator session, independent EP39 installation proof and previous DEMO VIEW binding. Connect the private admission source, test recovery on a replacement installation, packaging and rollback. Keep registration closed until all gates pass. OAuth and connection require separate approval.",
+      "base": "53239a82e807b249537a30036f7de93c3426ecb8",
+      "summary": "Owner confirms multiple prior DEMO VIEW authorizations. Cause unknown. No private account details recorded. Live access and refresh validity unknown. Do not issue or revoke OAuth.",
+      "tests": "Linux Node with isolated Redis 7.0.15 passed 209/209 with zero skips. Includes expired access without rotation, concurrent retirement and synthetic single-use admission. No live token test.",
+      "next": "Require a trusted installation and DEMO binding, an existing opaque lease reference and its matching private vault in the authenticated operator environment. Check prior session without rotation before considering separate OAuth approval. Keep registration closed until independent admission and recovery gates pass.",
       "run": 51407525742,
       "commit": "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "production_changed": false,
@@ -958,7 +959,7 @@
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
       "browser_run": 51398464792,
       "registration_approval": "CONDITIONAL_ONLY",
-      "owner_action": "Owner checking previous DEMO VIEW authorization. This alone cannot establish admission."
+      "owner_action": "Prior DEMO VIEW grant confirmed by owner. No new authorization."
     }
   },
   {

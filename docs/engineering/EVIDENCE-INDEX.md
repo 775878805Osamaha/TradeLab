@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-23 · P06-25 · Existing authorization review
+
+Base 53239a82 passed all five workflows including 51412346415 and 51412346562. See read-lease.test.mjs for inspection and redirect guard tests.
+
 ## 2026-12-23 · P06-23 · Superseding archive correction
 
 7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes. 7a6ef3db Python 51410152208 passed, native 51410152505 failed runtime_sha256. Recheck native on this revision.
