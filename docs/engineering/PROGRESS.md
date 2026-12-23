@@ -1,5 +1,11 @@
 # PROGRESS
 
+## 2026-12-23 · P06-25 · Registration admission checkpoint
+
+EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement. Agent, risk, Replay and portfolio checks remain scoped to Linux. No production credential or APK changes.
+
+[Evidence, release gates and rollback](evidence/EP39-ENROLLMENT-ONLY.md)
+
 ## 2026-12-23 · P06-25 · Private first enrollment
 
 Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.

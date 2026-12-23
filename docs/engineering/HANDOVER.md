@@ -1,5 +1,15 @@
 # HANDOVER
 
+## 2026-12-23 · P06-25 · Registration admission checkpoint
+
+EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement.
+
+Verify a current trusted operator session, independent EP39 installation proof and previous DEMO VIEW binding. Connect the private admission source, test recovery on a replacement installation, packaging and rollback. Keep registration closed until all gates pass. OAuth and connection require separate approval.
+
+Linux Redis 7.0.15 gateway 206/206, Android contract 6/6 on host, browser fixtures 5/5 and one offline Chromium 143 round trip with synthetic admission. Depth 56/56 including Cryptofeed 2.4.1. Agent, risk, portfolio, analytics and Pine Replay subset 64/64 after installing optional dependencies in a disposable environment and verifying the public January 2025 BTCUSDT 1h archive. No protected holdout used. Review latest PR #761 checks before proceeding. AHV10 M3 BLOCKED_SOURCE_MISSING. No APK, main merge, real trading or holdout.
+
+[Evidence, release gates and rollback](evidence/EP39-ENROLLMENT-ONLY.md)
+
 ## 2026-12-23 · P06-25 · Private first enrollment
 
 Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.

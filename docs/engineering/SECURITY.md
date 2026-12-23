@@ -1,5 +1,11 @@
 # SECURITY
 
+## 2026-12-23 · P06-25 · Registration admission checkpoint
+
+Redis NX installation and authority deletion now share one script. Existing enrollment denies new options even with a leftover authority. The private adapter requires exact origin, same-origin POST, pinned owner, session, installation, release, epoch, DEMO VIEW and fresh admission. Virtual retirement denied unused proof and same-installation rearm. Actual replacement-device recovery and hosted admission remain open.
+
+[Evidence, release gates and rollback](evidence/EP39-ENROLLMENT-ONLY.md)
+
 ## 2026-12-23 · P06-25 · Private first enrollment
 
 Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.

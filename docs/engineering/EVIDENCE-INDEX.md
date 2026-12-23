@@ -1,5 +1,11 @@
 # EVIDENCE-INDEX
 
+## 2026-12-23 · P06-25 · Registration admission checkpoint
+
+51364920687 build and 51398464792 simulated browser logs verified. 36f9197d checks 51406886867, 51406886934 and 51406887077 passed. 51406886995 and 51406887015 cancelled on supersession. 076faf4e gateway 51407525742, native 51407525500 and chart 51407525545 passed. Remaining checks tracked on PR #761.
+
+[Evidence, release gates and rollback](evidence/EP39-ENROLLMENT-ONLY.md)
+
 ## 2026-12-23 · P06-25 · Private first enrollment
 
 Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.

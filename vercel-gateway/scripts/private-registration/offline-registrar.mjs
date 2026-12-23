@@ -1,5 +1,6 @@
 // Test process only. All state lives in a disposable local Redis socket.
 // No listener, broker, deploy configuration or owner-supplied identifiers.
+import {protectedRegistration} from './protected-registration.mjs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {randomBytes} from 'node:crypto';
@@ -28,6 +29,28 @@ const registrar=createPrivatePasskeyRegistrar({
 const request=expectedRevision=>({expectedRevision,operationId:nonce()});
 assert.ok(await custody.arm(op,request(0)));
 assert.equal(await registrar.begin({}),null);
+const authority=await custody.registrationAuthority(op);
+const sessionId=nonce();
+const session={sessionId,...authority,operator:op,expires:Date.now()+120000,
+  ownerVerified:true,installationVerified:true,demoVerified:true};
+const handler=protectedRegistration({authority,sessionId,custody,
+  store:createPrivatePasskeyEnrollmentStore({...pins,command}),authenticate:async()=>({...session})});
+function send(step,body={},extra={}){
+  return handler(new Request(ownerPasskeyOrigin+'/auth/ctrader/preview34/private-registration/'+step,
+    {method:'POST',headers:{origin:ownerPasskeyOrigin,'sec-fetch-site':'same-origin',
+      'content-type':'application/json',...extra},body:JSON.stringify(body)}));
+}
+for(const [key,value] of Object.entries({ownerVerified:false,installationVerified:false,
+  demoVerified:false,sessionId:nonce(),account:43,installation:nonce(),authorizationEpoch:nonce(),operator:{},
+  permission:'SCOPE_TRADE',expires:Date.now()-1})){
+  const saved=session[key];
+  session[key]=value;
+  assert.equal((await send('begin')).status,403);
+  session[key]=saved;
+}
+for(const response of [await send('begin',{account:42}),await send('begin?ignored'),
+  await send('begin',{},{origin:'https://wrong.invalid'}),await send('begin',{}, {'sec-fetch-site':'cross-site'}),
+  await send('begin',{field:'x'.repeat(17000)})])assert.equal(response.status,403);
 const store=createRedisOwnerPasskeyStore({...pins,origin:'https://fixture.upstash.io',
   token:'synthetic-redis-test-token',
   fetcher:async(_,{body})=>Response.json({result:await command(JSON.parse(body))})});
@@ -37,10 +60,13 @@ let verification;
 for await(const line of createInterface({input:process.stdin})){
   const {step,body}=JSON.parse(line);
   let result;
-  if(step==='begin')result=await registrar.begin(op);
-  else if(step==='register')result=await registrar.register(op,body);
-  else if(step==='prove'){
-    result=await registrar.prove(op,body);
+  if(['begin','register','prove'].includes(step)){
+    const response=await send(step,body??{});
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    result=await response.json();
+  }
+  if(step==='prove'){
     assert.equal(result,true);
     assert.notEqual(await registrar.prove(op,body),true);
     assert.equal(await registrar.begin(op),null);
@@ -58,6 +84,6 @@ for await(const line of createInterface({input:process.stdin})){
     assert.equal(await runtime.consumeProof(verified),null);
     assert.equal(await runtime.begin(nonce()),null);
     result=true;
-  }else throw Error('unexpected fixture step');
+  }else if(!['begin','register'].includes(step))throw Error('unexpected fixture step');
   console.log(JSON.stringify(result));
 }

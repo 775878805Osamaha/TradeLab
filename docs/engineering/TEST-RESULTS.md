@@ -1,5 +1,11 @@
 # TEST-RESULTS
 
+## 2026-12-23 · P06-25 · Registration admission checkpoint
+
+Linux Redis 7.0.15 gateway 206/206, Android contract 6/6 on host, browser fixtures 5/5 and one offline Chromium 143 round trip with synthetic admission. Depth 56/56 including Cryptofeed 2.4.1. Agent, risk, portfolio, analytics and Pine Replay subset 64/64 after installing optional dependencies in a disposable environment and verifying the public January 2025 BTCUSDT 1h archive. No protected holdout used. New adverse cases cover owner, installation, DEMO, account, session, epoch, operator, expiry, scope, extra input, query, origin, cross-site and size. No phone or hosted broker tests.
+
+[Evidence, release gates and rollback](evidence/EP39-ENROLLMENT-ONLY.md)
+
 ## 2026-12-23 · P06-25 · Private first enrollment
 
 Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.

@@ -1,5 +1,11 @@
 # RELEASE-READINESS
 
+## 2026-12-23 · P06-25 · Registration admission checkpoint
+
+BLOCKED_PRE_OAUTH. Conditional registration approval only. Production unchanged. Do not promote the deliberately closed Preview. No proof of persistent active session, balance UI or real quotes on EP39.
+
+[Evidence, release gates and rollback](evidence/EP39-ENROLLMENT-ONLY.md)
+
 ## 2026-12-23 · P06-25 · Private first enrollment
 
 Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.

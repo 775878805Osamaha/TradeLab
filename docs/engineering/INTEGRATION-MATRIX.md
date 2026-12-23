@@ -1,5 +1,11 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-23 · P06-25 · Registration admission checkpoint
+
+P06-25 browser → private Fetch adapter → registrar → Redis → runtime passed offline with synthetic operator and account. No hosted admission. P06-29 release requires both event and snapshot visibility and cannot move twice. P06-15 analyzer correction only.
+
+[Evidence, release gates and rollback](evidence/EP39-ENROLLMENT-ONLY.md)
+
 ## 2026-12-23 · P06-25 · Private first enrollment
 
 Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.
