@@ -1352,7 +1352,8 @@
       "088039dc2dfff5f29760e1e71598d366d842903f",
       "f894e6ab4ceb8a489f1e6b92a38f6c2262ea76c2",
       "cefb948250f5ee9aab7acd42fe8a7022cf5493fa",
-      "09e87ae180b700cea76cd7e4f5c42a0f4318e761"
+      "09e87ae180b700cea76cd7e4f5c42a0f4318e761",
+      "7cebc7a68cc13e513c71219b2cf265881ce44ed9"
     ],
     "required": [
       "Verified stream reconnect, real archive replay and both UI locales"
@@ -1374,7 +1375,8 @@
       "088039dc passed 18 Flutter and 4 Python cases in job 158102963277. Index each side per visible column, retain 24 samples and skip missing prices. Added a large BigInt price, side change, clipped peak and input mutation test. Removed per-cell Builder and linear scans. No device timing claim. Outside EP39.",
       "f894e6ab reproduced two false qualifications on the final queued message (EOF and malformed JSON). Recheck reader completion after queue wait. Local synthetic tests 6/6 after fix, previously 2 failed. Both scripts and spot_feed.py matched GitHub bytes. No push CI run observed for this scripts-only commit. No live venue or phone claim. EP39 source unchanged.",
       "cefb948250f5ee9aab7acd42fe8a7022cf5493fa races reader termination against queue receipt. Reader error or EOF wins over queued data. Timeout and cancellation release the pending consumer. Local Python synthetic suite with warnings as errors passed 8/8. No venue, phone or CI claim. Outside EP39.",
-      "09e87ae1 checks final quote sequence and elapsed time since the last published frame before qualifying a window. Reproduced two failures before change. Synthetic Python tests 10/10 with warnings treated as errors. Covered clock rollback, 3999/4000 ms boundary, expired quote and unsampled update. No live or Android performance claim. Outside EP39."
+      "09e87ae1 checks final quote sequence and elapsed time since the last published frame before qualifying a window. Reproduced two failures before change. Synthetic Python tests 10/10 with warnings treated as errors. Covered clock rollback, 3999/4000 ms boundary, expired quote and unsampled update. No live or Android performance claim. Outside EP39.",
+      "7cebc7a6 reports elapsed observation gap across two qualified windows. Overlap, empty samples or a nonadvancing sequence cannot qualify the reconnect. Local synthetic Python tests 11/11. No live claim. Isolated from EP39 cTrader."
     ],
     "evidence": [
       "evidence/spot-depth-and-stdlib.txt",
@@ -1406,12 +1408,12 @@
       "https://github.com/775878805Osamaha/TradeLab/commit/09e87ae180b700cea76cd7e4f5c42a0f4318e761"
     ],
     "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
-    "remaining": "Verify sustained public feed reconnect separately. EP39 protected run 51364920687 remains on integration/ai-quant-lab.",
+    "remaining": "Test sustained venue reconnect independently. P06-25 remains on integration/ai-quant-lab.",
     "checkpoint": {
-      "commit": "09e87ae180b700cea76cd7e4f5c42a0f4318e761",
-      "summary": "09e87ae1 checks final quote sequence and elapsed time since the last published frame before qualifying a window. Reproduced two failures before change. Synthetic Python tests 10/10 with warnings treated as errors. Covered clock rollback, 3999/4000 ms boundary, expired quote and unsampled update. No live or Android performance claim. Outside EP39.",
+      "commit": "7cebc7a68cc13e513c71219b2cf265881ce44ed9",
+      "summary": "7cebc7a6 reports elapsed observation gap across two qualified windows. Overlap, empty samples or a nonadvancing sequence cannot qualify the reconnect. Local synthetic Python tests 11/11. No live claim. Isolated from EP39 cTrader.",
       "run": null,
-      "next": "Verify sustained public feed reconnect separately. EP39 protected run 51364920687 remains on integration/ai-quant-lab.",
+      "next": "Test sustained venue reconnect independently. P06-25 remains on integration/ai-quant-lab.",
       "transport": {
         "summary": "Isolated diagnostics commit 711c29301ff5b5660f1544c663bfa6d88ce77bae. Reproduced stale qualification after WebSocket exit raised ConnectionError. Revoke qualification on exception. Local synthetic unittest 4/4 including clean close. No push CI observed, no live feed or phone coverage. EP39 unchanged and NO-GO.",
         "next": "Review isolated diagnostics before integration. Sustained Hyperliquid and mobile reconnect remain open."
