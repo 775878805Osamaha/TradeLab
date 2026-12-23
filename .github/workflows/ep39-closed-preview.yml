@@ -13,7 +13,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          sparse-checkout: vercel-gateway
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /vercel-gateway/
+            /flutter_app/test/fixtures/xauusd_fxcm_tradingview_3m_reference.json
       - working-directory: vercel-gateway
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
