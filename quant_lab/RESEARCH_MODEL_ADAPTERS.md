@@ -74,3 +74,13 @@ must not be shown as verified. The local Ollama index check remains a separate,
 bounded IPv4 loopback request; a listed model is not evidence of inference.
 Model options, credentials, metered budgets and authorizing network inference
 inside the Android app are not enabled by this inspection path.
+
+### Concurrent host workers
+
+In a Python host with quant_lab on the import path, pass
+`research_host_budget.WorkerBudget(path, budget_id, capacity)` to
+`research_model_router.route_hypothesis` as its budget. It uses the same
+SQLite ledger as PersistentTokenBudget. Its connections wait up to one second
+for a busy writer, including during initialization and reads. Do not treat
+that as an end-to-end timeout. An unresolved debit denies the provider call.
+The existing CLI and frozen EP39 payload keep their previous 50 ms setting.

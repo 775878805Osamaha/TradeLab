@@ -824,7 +824,8 @@
     "dependencies": [],
     "files": [
       "flutter_app/lib/engineering_preview/preview34_quant_model_providers.dart",
-      "flutter_app/test/preview34_quant_model_providers_test.dart"
+      "flutter_app/test/preview34_quant_model_providers_test.dart",
+      "quant_lab/research_host_budget.py"
     ],
     "commits": [
       "2c2596f8b72fb63b83ee7313f522627eee34beb6"
@@ -835,7 +836,8 @@
     ],
     "executed": [
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
-      "Model budget reservations tolerate brief SQLite writer contention. One conditional debit, no retry after an uncertain commit. Persistent locks deny provider calls. Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference."
+      "Model budget reservations tolerate brief SQLite writer contention. One conditional debit, no retry after an uncertain commit. Persistent locks deny provider calls. Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference.",
+      "7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes. Linux adapters and router 12/12, host contention 40 repetitions plus five eight-process trials. Original concurrency assertion retained."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -850,10 +852,11 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052891",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51408652077/job/158846692277"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51408652077/job/158846692277",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51410152505/job/158851909324"
     ],
     "acceptance": "timeouts and budgets",
-    "remaining": "End-to-end deadline evidence. Confirm full CI after the reservation fix.",
+    "remaining": "Host opt-in only. Check native gate after restoring original adapter. Preserve 50 ms CLI/mobile behavior until separately qualified.",
     "checkpoint": {
       "base": "0710c8f9d4938221a2a9be016352d1a96077bf4b",
       "summary": "052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux.",

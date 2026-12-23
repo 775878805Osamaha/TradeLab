@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-23 · P06-23 · Superseding archive correction
+
+7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes. Linux adapters and router 12/12, host contention 40 repetitions plus five eight-process trials. Original concurrency assertion retained.
+
 ## 2026-12-23 · P06-23 · Concurrent budget reservations
 
 Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference.

@@ -224,9 +224,9 @@ class PersistentTokenBudget(TokenBudget):
                 raise ValueError("budget capacity is immutable")
 
     @contextmanager
-    def _connect(self, *, timeout=0.05):
+    def _connect(self):
         # Close each native SQLite handle even when a transaction raises.
-        conn = sqlite3.connect(self._path, timeout=timeout)
+        conn = sqlite3.connect(self._path, timeout=0.05)
         try:
             with conn:
                 yield conn
@@ -244,9 +244,7 @@ class PersistentTokenBudget(TokenBudget):
         if type(tokens) is not int or not 1 <= tokens <= 100_000:
             raise ValueError("invalid durable token reservation")
         try:
-            # Allow a competing durable writer to finish. SQLite waits on
-            # locks within this statement. Never replay an uncertain commit.
-            with self._connect(timeout=1.0) as conn:
+            with self._connect() as conn:
                 updated = conn.execute(
                     "UPDATE research_model_budgets SET remaining = remaining - ? "
                     "WHERE id = ? AND remaining >= ?", (tokens, self._budget_id, tokens))

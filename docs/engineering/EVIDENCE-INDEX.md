@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-23 · P06-23 · Superseding archive correction
+
+7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes. 7a6ef3db Python 51410152208 passed, native 51410152505 failed runtime_sha256. Recheck native on this revision.
+
 ## 2026-12-23 · P06-23 · Concurrent budget reservations
 
 d3fd3ff6 gateway 51408651883, Android native 51408651752 and chart 51408651977 passed. Python 51408652077 failed in job 158846692277. Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference.

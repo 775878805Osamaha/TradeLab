@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-23 · P06-23 · Superseding archive correction
+
+7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes. First priority P06-25. Await the owner check of existing DEMO VIEW authorization. Verify phone and account independently before any registration-only release. See evidence/EP39-ENROLLMENT-ONLY.md. No OAuth or APK. Confirm latest PR checks.
+
 ## 2026-12-23 · P06-23 · Concurrent budget reservations
 
 P06-25 remains first. Owner is checking the existing authorization on the phone. No new OAuth. See registration checkpoint below. Review CI on this revision, then qualify the private identity and replacement-device path. Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference.

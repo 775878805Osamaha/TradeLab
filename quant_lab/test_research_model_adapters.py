@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import research_model_adapters as adapters
+from research_host_budget import WorkerBudget
 from research_model_router import ResearchRequest, TokenBudget, route_hypothesis
 
 
@@ -127,7 +128,7 @@ class AdaptersTest(unittest.TestCase):
     def test_durable_budget_brief_contention_then_permanent_lock(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "budget.sqlite"
-            budget = adapters.PersistentTokenBudget(path, "contention", 300)
+            budget = WorkerBudget(path, "contention", 300)
             with closing(sqlite3.connect(path)) as blocker, ThreadPoolExecutor(1) as pool:
                 blocker.execute("BEGIN IMMEDIATE")
                 started = threading.Event()
@@ -155,17 +156,23 @@ class AdaptersTest(unittest.TestCase):
             self.assertEqual(adapters.PersistentTokenBudget(path, "contention", 300).remaining, 290)
 
     def test_durable_budget_atomic_no_reset_and_usable_with_router(self):
+        self.check_budget(adapters.PersistentTokenBudget)
+
+    def test_host_budget_atomic_no_reset_and_usable_with_router(self):
+        self.check_budget(WorkerBudget)
+
+    def check_budget(self, budget_type):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "budget.sqlite"
-            adapters.PersistentTokenBudget(path, "day-one", 100)
-            instances = [adapters.PersistentTokenBudget(path, "day-one", 100) for _ in range(5)]
+            budget_type(path, "day-one", 100)
+            instances = [budget_type(path, "day-one", 100) for _ in range(5)]
             with ThreadPoolExecutor(max_workers=5) as executor:
                 debits = list(executor.map(lambda n: instances[n % 5].reserve(10), range(20)))
             self.assertEqual(sum(debits), 10)
-            reopened = adapters.PersistentTokenBudget(path, "day-one", 100)
+            reopened = budget_type(path, "day-one", 100)
             self.assertEqual(reopened.remaining, 0)
             with self.assertRaisesRegex(ValueError, "immutable"):
-                adapters.PersistentTokenBudget(path, "day-one", 101)
+                budget_type(path, "day-one", 101)
             with patch.object(adapters, "_send") as send:
                 result = route_hypothesis(_REQUEST, (provider("ollama", env={}),), reopened,
                                           timeout_seconds=2)
