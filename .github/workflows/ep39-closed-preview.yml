@@ -19,7 +19,20 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node --test ep39-preview/route.test.mjs
       - name: Verify unauthenticated preview is protected
+        shell: python
         run: |
-          status=$(curl --silent --show-error --output /dev/null --max-time 15 --write-out '%{http_code}' https://tradelab-ctrader-preview-awfpwp8f9-775878805osamaha.vercel.app/auth/ctrader/preview34/owner-connect/readiness)
-          echo "PROTECTION_STATUS $status"
-          case "$status" in 401|403) ;; *) exit 1;; esac
+          from urllib import request, parse, error
+          class NoRedirect(request.HTTPRedirectHandler):
+              def redirect_request(self,*args):
+                  return None
+          url='https://tradelab-ctrader-preview-awfpwp8f9-775878805osamaha.vercel.app/auth/ctrader/preview34/owner-connect/readiness'
+          try:
+              request.build_opener(NoRedirect).open(url,timeout=15)
+          except error.HTTPError as r:
+              loc=parse.urlsplit(r.headers.get('location',''))
+              print('PROTECTION_STATUS',r.code,'VERCEL_SSO',loc.hostname=='vercel.com' and loc.path=='/sso-api')
+              if r.code in (401,403):
+                  raise SystemExit(0)
+              if r.code==302 and loc.scheme=='https' and loc.netloc=='vercel.com' and loc.path=='/sso-api' and parse.parse_qs(loc.query).get('url')==[url]:
+                  raise SystemExit(0)
+          raise SystemExit('Unverified preview protection')
