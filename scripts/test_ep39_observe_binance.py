@@ -150,3 +150,15 @@ class IdleReader(unittest.IsolatedAsyncioTestCase):
         finally:
             reader.cancel()
             await asyncio.gather(reader, return_exceptions=True)
+
+
+class Reconnect(unittest.TestCase):
+    def test_reconnect_diagnostics(self):
+        from ep39_observe_binance import reconnect_summary
+        a = dict(qualified=True, checked=110, end=120, frames=[dict(sequence=10, available=100)])
+        b = dict(qualified=True, start=120, frames=[dict(sequence=11, available=150)])
+        self.assertEqual(reconnect_summary(a,b)["observation_gap_ms"], 50)
+        self.assertEqual(reconnect_summary(a,dict(b,start=119))["reason"],"clock_discontinuity")
+        self.assertFalse(reconnect_summary(a,dict(b,frames=[]))["qualified"])
+        b["frames"][0]["sequence"] = 10
+        self.assertEqual(reconnect_summary(a,b)["reason"],"sequence_not_advanced")

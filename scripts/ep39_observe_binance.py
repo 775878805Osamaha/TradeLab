@@ -125,12 +125,24 @@ async def observe(gate):
     return report
 
 
+def reconnect_summary(first, second):
+    """A new sequence must not conceal overlapping capture clocks."""
+    if not all(r["qualified"] and r["frames"] for r in (first, second)):
+        return dict(qualified=False, reason="incomplete_window")
+    a, b = first["frames"][-1], second["frames"][0]
+    if not a["available"] <= first["checked"] <= first["end"] <= second["start"] <= b["available"]:
+        return dict(qualified=False, reason="clock_discontinuity")
+    if b["sequence"] <= a["sequence"]:
+        return dict(qualified=False, reason="sequence_not_advanced")
+    return dict(qualified=True, reason="fresh_reconnect",
+                observation_gap_ms=b["available"] - a["available"])
+
+
 async def main():
     gate = SpotDepthGate("BTCUSDT")
     reports=[await observe(gate),await observe(gate)]
     print(json.dumps(dict(source="binance_spot_diff_depth", windows=reports,
-        qualified=all(r["qualified"] for r in reports) and
-        reports[1]["frames"][0]["sequence"]>reports[0]["frames"][-1]["sequence"]),indent=2))
+        **reconnect_summary(*reports)),indent=2))
 
 
 if __name__=="__main__":
