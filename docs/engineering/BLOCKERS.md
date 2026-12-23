@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+d3fd3ff6 CI 51408652077 failed one concurrent reservation test (1 debit vs 10). Lock sensitivity reproduced locally. Runner lock duration unknown. Recheck full suite.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 Verify a current trusted operator session, independent EP39 installation proof and previous DEMO VIEW binding. Connect the private admission source, test recovery on a replacement installation, packaging and rollback. Keep registration closed until all gates pass. OAuth and connection require separate approval. Public Asset Links responded 200, S20 verification remains unknown. Receiver proof cannot establish browser or broker ownership.

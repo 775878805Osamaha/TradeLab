@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+Reservation lock wait can reach one second. Router checks time left before invoking a provider. This is not a hard end-to-end latency bound.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 Linux gateway node --test with isolated Redis took 3.179 s for 206 cases. Depth/recovery subset took 3.185 s for 56 cases. No S20 measurements or new replay throughput claims.

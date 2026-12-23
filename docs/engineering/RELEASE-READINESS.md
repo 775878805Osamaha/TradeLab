@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+P06-23 Linux regression addressed. No mobile, cTrader or release qualification inferred.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 BLOCKED_PRE_OAUTH. Conditional registration approval only. Production unchanged. Do not promote the deliberately closed Preview. No proof of persistent active session, balance UI or real quotes on EP39.

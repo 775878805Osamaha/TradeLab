@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+P06-23 persistent budget → router verified locally against contention and exhausted budget. No provider network access needed.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 P06-25 browser → private Fetch adapter → registrar → Redis → runtime passed offline with synthetic operator and account. No hosted admission. P06-29 release requires both event and snapshot visibility and cannot move twice. P06-15 analyzer correction only.

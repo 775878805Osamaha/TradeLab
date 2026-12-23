@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+Use SQLite busy timeout only on debit (1 second). Keep existing 50 ms on other operations and preserve a single atomic UPDATE.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 Registration-only production approval is conditional on security and independently verified phone and DEMO ownership. Preserve previous routes and data. Reject cross-origin or unbound requests. No new authorization for provider, trading or builds.

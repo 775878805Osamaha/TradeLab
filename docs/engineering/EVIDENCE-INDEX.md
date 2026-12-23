@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+d3fd3ff6 gateway 51408651883, Android native 51408651752 and chart 51408651977 passed. Python 51408652077 failed in job 158846692277. Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 51364920687 build and 51398464792 simulated browser logs verified. 36f9197d checks 51406886867, 51406886934 and 51406887077 passed. 51406886995 and 51406887015 cancelled on supersession. 076faf4e gateway 51407525742, native 51407525500 and chart 51407525545 passed. Remaining checks tracked on PR #761.

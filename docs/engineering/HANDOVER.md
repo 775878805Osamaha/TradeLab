@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+P06-25 remains first. Owner is checking the existing authorization on the phone. No new OAuth. See registration checkpoint below. Review CI on this revision, then qualify the private identity and replacement-device path. Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement.

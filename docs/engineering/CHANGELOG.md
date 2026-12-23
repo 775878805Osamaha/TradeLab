@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+Model budget reservations tolerate brief SQLite writer contention. One conditional debit, no retry after an uncertain commit. Persistent locks deny provider calls.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 36f9197d consumed Redis authority on successful installation, guarded spot bootstrap release and removed a Dart analyzer warning. 076faf4e added the offline runtime journey. This checkpoint routes its enrollment steps through the unmounted protected Fetch adapter.

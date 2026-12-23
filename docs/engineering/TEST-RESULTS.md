@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 Linux Redis 7.0.15 gateway 206/206, Android contract 6/6 on host, browser fixtures 5/5 and one offline Chromium 143 round trip with synthetic admission. Depth 56/56 including Cryptofeed 2.4.1. Agent, risk, portfolio, analytics and Pine Replay subset 64/64 after installing optional dependencies in a disposable environment and verifying the public January 2025 BTCUSDT 1h archive. No protected holdout used. New adverse cases cover owner, installation, DEMO, account, session, epoch, operator, expiry, scope, extra input, query, origin, cross-site and size. No phone or hosted broker tests.

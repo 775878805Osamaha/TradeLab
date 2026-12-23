@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+Keep real enrollment blocked pending independent evidence. Next P06-23 check end-to-end timing with multiple local processes and depleted budgets.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 Verify a current trusted operator session, independent EP39 installation proof and previous DEMO VIEW binding. Connect the private admission source, test recovery on a replacement installation, packaging and rollback. Keep registration closed until all gates pass. OAuth and connection require separate approval. Separately validate market reconnect on Android and preserve the previous replay and VectorBT evidence boundaries.

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import threading
+import sqlite3
+from contextlib import closing
 import unittest
 from unittest.mock import patch
 
@@ -121,6 +123,36 @@ class AdaptersTest(unittest.TestCase):
             finally:
                 server.shutdown()
                 thread.join()
+
+    def test_durable_budget_brief_contention_then_permanent_lock(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "budget.sqlite"
+            budget = adapters.PersistentTokenBudget(path, "contention", 300)
+            with closing(sqlite3.connect(path)) as blocker, ThreadPoolExecutor(1) as pool:
+                blocker.execute("BEGIN IMMEDIATE")
+                started = threading.Event()
+
+                def reserve():
+                    started.set()
+                    return budget.reserve(10)
+
+                debit = pool.submit(reserve)
+                self.assertTrue(started.wait(2))
+                try:
+                    with self.assertRaises(TimeoutError):
+                        debit.result(timeout=0.12)
+                finally:
+                    blocker.rollback()
+                self.assertTrue(debit.result(timeout=2))
+                self.assertEqual(budget.remaining, 290)
+                blocker.execute("BEGIN IMMEDIATE")
+                with patch.object(adapters, "_send") as send:
+                    result = route_hypothesis(_REQUEST, (provider("ollama", env={}),),
+                                              budget, timeout_seconds=3)
+                    self.assertEqual(result.attempts[0].outcome, "budget_skipped")
+                    send.assert_not_called()
+                blocker.rollback()
+            self.assertEqual(adapters.PersistentTokenBudget(path, "contention", 300).remaining, 290)
 
     def test_durable_budget_atomic_no_reset_and_usable_with_router(self):
         with TemporaryDirectory() as directory:

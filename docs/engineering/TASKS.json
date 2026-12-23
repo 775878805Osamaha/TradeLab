@@ -834,7 +834,8 @@
       "Timeout, discard late models, require fresh index and exact revision for local plan"
     ],
     "executed": [
-      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI."
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "Model budget reservations tolerate brief SQLite writer contention. One conditional debit, no retry after an uncertain commit. Persistent locks deny provider calls. Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -848,10 +849,11 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052891",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51408652077/job/158846692277"
     ],
     "acceptance": "timeouts and budgets",
-    "remaining": "timeouts and budgets",
+    "remaining": "End-to-end deadline evidence. Confirm full CI after the reservation fix.",
     "checkpoint": {
       "base": "0710c8f9d4938221a2a9be016352d1a96077bf4b",
       "summary": "052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux.",
@@ -913,7 +915,8 @@
       "c98cc1145d05e8260d6353e89b29f51d23fe4416",
       "33251e51cb2c4a9f18a473df03bce37695a28956",
       "36f9197d313e4d5abdec6f1caa1256a6836489df",
-      "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f"
+      "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
+      "d3fd3ff6510e350f16d7729bebb947e960d50118"
     ],
     "required": [
       "protected preview and S20"
@@ -951,7 +954,8 @@
       "connection": "BLOCKED_PRE_OAUTH",
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
       "browser_run": 51398464792,
-      "registration_approval": "CONDITIONAL_ONLY"
+      "registration_approval": "CONDITIONAL_ONLY",
+      "owner_action": "Owner checking previous DEMO VIEW authorization. This alone cannot establish admission."
     }
   },
   {
@@ -972,7 +976,8 @@
       "BLOCKERS.md"
     ],
     "acceptance": "Exact source before 3m study",
-    "remaining": "BLOCKED_SOURCE_MISSING"
+    "remaining": "BLOCKED_SOURCE_MISSING",
+    "checkpoint_source_search": "Seven private candidate files and tracked Pine sources checked. No exact approved source digest. Protected holdout untouched."
   },
   {
     "id": "P06-26",

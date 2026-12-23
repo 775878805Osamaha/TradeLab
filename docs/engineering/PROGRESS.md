@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-23 · P06-23 · Concurrent budget reservations
+
+Model budget reservations tolerate brief SQLite writer contention. One conditional debit, no retry after an uncertain commit. Persistent locks deny provider calls.
+
 ## 2026-12-23 · P06-25 · Registration admission checkpoint
 
 EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement. Agent, risk, Replay and portfolio checks remain scoped to Linux. No production credential or APK changes.
