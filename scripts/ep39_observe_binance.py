@@ -47,6 +47,23 @@ def admit(gate, gen, events, observed):
                 available=observed, complete=frame["complete"]), stats
 
 
+async def next_event(queue, reader, timeout=4):
+    """Give reader termination priority over queued or simultaneously arriving data."""
+    pending = asyncio.create_task(queue.get())
+    try:
+        await asyncio.wait((reader, pending), timeout=timeout,
+                           return_when=asyncio.FIRST_COMPLETED)
+        if reader.done():
+            reader.result()
+            raise ConnectionError()
+        if not pending.done():
+            raise TimeoutError()
+        return pending.result()
+    finally:
+        pending.cancel()
+        await asyncio.gather(pending, return_exceptions=True)
+
+
 async def observe(gate):
     from websockets.asyncio.client import connect
     gen = gate.begin(hold_publication=True)
@@ -73,12 +90,7 @@ async def observe(gate):
                         return report
                     until = time.monotonic()+20
                     while time.monotonic()<until:
-                        if task.done():
-                            task.result()
-                            raise ConnectionError()
-                        events = [await asyncio.wait_for(queue.get(),4)]
-                        # The producer can terminate while the consumer waits,
-                        # even on the last batch of the observation window.
+                        events = [await next_event(queue, task)]
                         if task.done():
                             task.result()
                             raise ConnectionError()

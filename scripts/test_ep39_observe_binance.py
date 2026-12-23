@@ -102,3 +102,40 @@ class Transport(unittest.IsolatedAsyncioTestCase):
         report = await self.window(end="invalid")
         self.assertFalse(report["qualified"])
         self.assertEqual(report["reason"], "JSONDecodeError")
+
+
+class IdleReader(unittest.IsolatedAsyncioTestCase):
+    async def test_empty_queue_surfaces_reader_cause(self):
+        import asyncio
+        from ep39_observe_binance import next_event
+
+        async def close(error):
+            await asyncio.sleep(0)
+            if error:
+                raise ValueError("invalid stream")
+
+        for error in (True, False):
+            reader = asyncio.create_task(close(error))
+            with self.assertRaises(ValueError if error else ConnectionError):
+                await next_event(asyncio.Queue(), reader, timeout=1)
+
+    async def test_timeout_and_cancellation_do_not_steal_next_event(self):
+        import asyncio
+        from ep39_observe_binance import next_event
+
+        reader = asyncio.create_task(asyncio.Event().wait())
+        queue = asyncio.Queue()
+        try:
+            with self.assertRaises(TimeoutError):
+                await next_event(queue, reader, timeout=0)
+            waiter = asyncio.create_task(next_event(queue, reader))
+            await asyncio.sleep(0)
+            waiter.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await waiter
+            self.assertFalse(reader.done())
+            queue.put_nowait("first")
+            self.assertEqual(await next_event(queue, reader, timeout=1), "first")
+        finally:
+            reader.cancel()
+            await asyncio.gather(reader, return_exceptions=True)
