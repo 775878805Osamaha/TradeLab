@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-23 · P06-25 · Hosted routing audit
+
+Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.[Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)
+
 ## 2026-12-23 · P06-25 · Existing authorization review
 
 Fixed owner readiness 404, legacy disabled, protected Preview 503. No owner vault key name observed. No authorized hosted lease inspector or independent phone binding available.

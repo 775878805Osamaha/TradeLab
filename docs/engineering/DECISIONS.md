@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-23 · P06-25 · Hosted routing audit
+
+Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. [Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)
+
 ## 2026-12-23 · P06-25 · Existing authorization review
 
 Multiple entries alone prove neither duplicate creation cause nor token validity. Require separate approval even if a lease is missing.

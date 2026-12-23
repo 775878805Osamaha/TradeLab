@@ -6,6 +6,7 @@ import {deploymentPaths,ownerConnectPaths} from '../preview-ctrader-host/vercel/
 import {createOwnerConnectTransport} from '../preview-ctrader-host/read-data/owner-connect-transport.mjs';
 const config=JSON.parse(readFileSync(new URL('./vercel.json',import.meta.url)));
 const host='tradelab-ctrader-preview-ro.vercel.app';
+const health='/auth/ctrader/preview34/owner-connect/health';
 const ready='/auth/ctrader/preview34/owner-connect/readiness';
 const preview=gateway({env:{VERCEL_ENV:'preview',VERCEL_URL:'preview.invalid'}});
 function hit(fn,url,headers={host:'preview.invalid'},method='GET'){
@@ -14,7 +15,7 @@ function hit(fn,url,headers={host:'preview.invalid'},method='GET'){
   return {status,body};
 }
 test('every owner HTTP route exactly once, no wildcard or order path',()=>{
-  assert.deepEqual(config.rewrites.map(x=>x.source).sort(),[...deploymentPaths,...ownerConnectPaths].sort());
+  assert.deepEqual(config.rewrites.map(x=>x.source).sort(),[...deploymentPaths,...ownerConnectPaths,health].sort());
   assert.ok(config.rewrites.every(x=>x.destination==='/api/index'));
 });
 test('protected preview never qualifies Android',()=>{
@@ -46,4 +47,15 @@ test('real transport requires both independent qualification and enrollment; no 
     assert.deepEqual(await r.json(),{enabled:true,protocol:'tradelab.ctrader.owner-connect.v1',
       scope:'accounts',ownerVerification:'passkey_uv_required',demoOnly:true});
   }
+});
+
+test('preview health is separate from eligibility and unavailable on production',()=>{
+  const r=hit(preview,health);
+  assert.equal(r.status,200);
+  assert.equal(r.body.ownerAccess,'disabled');
+  assert.equal(r.body.storage,'not_checked');
+  assert.equal(hit(preview,health+'?x').status,404);
+  assert.equal(hit(preview,health,undefined,'POST').status,404);
+  assert.equal(hit(preview,health,{host:'preview.invalid',authorization:'x'}).status,404);
+  assert.equal(hit(gateway({env:{VERCEL_ENV:'production'}}),health,{host}).status,404);
 });

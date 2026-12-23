@@ -2,6 +2,10 @@
   "framework": null,
   "rewrites": [
     {
+      "source": "/auth/ctrader/preview34/owner-connect/health",
+      "destination": "/api/index"
+    },
+    {
       "source": "/.well-known/assetlinks.json",
       "destination": "/api/index"
     },

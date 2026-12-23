@@ -1,6 +1,7 @@
 import {deploymentPaths,ownerConnectPaths} from '../../preview-ctrader-host/vercel/owner-entry.mjs';
 import {createOwnerSelfServiceCandidate} from '../../preview-ctrader-host/vercel/owner-self-service-candidate.mjs';
-const routes=new Set([...deploymentPaths,...ownerConnectPaths]);
+const health='/auth/ctrader/preview34/owner-connect/health';
+const routes=new Set([...deploymentPaths,...ownerConnectPaths,health]);
 const ready=ownerConnectPaths[1];
 const headers={'Content-Type':'application/json','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
 export function gateway({env=process.env,admission}={}){
@@ -16,6 +17,11 @@ export function gateway({env=process.env,admission}={}){
        (req.headersDistinct?.host?.length??1)!==1)return deny(404,'not_found');
     if(path===ready&&(req.method!=='GET'||raw!==ready||req.headers.authorization!==undefined))
       return deny(404,'not_found');
+    if(path===health){
+      if(env.VERCEL_ENV!=='preview'||raw!==health||req.method!=='GET'||
+         req.headers.authorization!==undefined)return deny(404,'not_found');
+      return diagnostic(res);
+    }
     if(dispatch)return dispatch(req,res);
     if(env.VERCEL_ENV==='preview'&&req.method==='GET'&&raw===ready){
       res.writeHead(503,headers);
@@ -24,5 +30,10 @@ export function gateway({env=process.env,admission}={}){
     }
     return deny(503,'owner_unavailable');
   };
+}
+function diagnostic(res){
+  res.writeHead(200,headers);
+  res.end(JSON.stringify({routing:'ok',ownerAccess:'disabled',provider:'not_checked',
+    storage:'not_checked',scope:'accounts',demoOnly:true}));
 }
 export default gateway();

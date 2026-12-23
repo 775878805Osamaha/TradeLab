@@ -930,7 +930,8 @@
       "Production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM unchanged. Probe 51395262951 owner-connect/readiness 404, legacy disabled, public assetlinks match. Protected HTTP preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn is deliberately closed (503), not promotable. First Redis run 51396177008 passed all four isolated Redis fixtures but missed public XAUUSD test input. Fixed sparse checkout c98cc114. CI 51396476202 passed 5/5 routing and 206/206 gateway with Redis 7.0.15 and zero skips. Synthetic scope only. No real provider, hosted session or phone authorization. Independent depth 7cebc7a6 passed 11 local tests.",
       "Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.",
       "EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement.",
-      "Added private lease inspection and guarded passkey-to-OAuth redirect in the unmounted candidate."
+      "Added private lease inspection and guarded passkey-to-OAuth redirect in the unmounted candidate.",
+      "Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -943,15 +944,16 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51395815772",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51396476202",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51398464792",
-      "docs/engineering/evidence/EP39-ENROLLMENT-ONLY.md"
+      "docs/engineering/evidence/EP39-ENROLLMENT-ONLY.md",
+      "docs/engineering/evidence/EP39-DEPLOYMENT-AUDIT.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Require a trusted installation and DEMO binding, an existing opaque lease reference and its matching private vault in the authenticated operator environment. Check prior session without rotation before considering separate OAuth approval. Keep registration closed until independent admission and recovery gates pass.",
+    "remaining": "Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.",
     "checkpoint": {
-      "base": "53239a82e807b249537a30036f7de93c3426ecb8",
-      "summary": "Owner confirms multiple prior DEMO VIEW authorizations. Cause unknown. No private account details recorded. Live access and refresh validity unknown. Do not issue or revoke OAuth.",
-      "tests": "Linux Node with isolated Redis 7.0.15 passed 209/209 with zero skips. Includes expired access without rotation, concurrent retirement and synthetic single-use admission. No live token test.",
-      "next": "Require a trusted installation and DEMO binding, an existing opaque lease reference and its matching private vault in the authenticated operator environment. Check prior session without rotation before considering separate OAuth approval. Keep registration closed until independent admission and recovery gates pass.",
+      "base": "9c9abd089b251a5353d96e885101637b3feb730b",
+      "summary": "Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access.",
+      "tests": "6/6 routing. Hosted health 200, owner 503. No broker or storage probe.",
+      "next": "Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.",
       "run": 51407525742,
       "commit": "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "production_changed": false,
@@ -959,7 +961,8 @@
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
       "browser_run": 51398464792,
       "registration_approval": "CONDITIONAL_ONLY",
-      "owner_action": "Prior DEMO VIEW grant confirmed by owner. No new authorization."
+      "owner_action": "Prior DEMO VIEW grant confirmed by owner. No new authorization.",
+      "preview": "dpl_er3D2crJCQfd24xzHC82BNK7A6iU"
     }
   },
   {

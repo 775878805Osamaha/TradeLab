@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-23 · P06-25 · Hosted routing audit
+
+Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. [Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)
+
 ## 2026-12-23 · P06-25 · Existing authorization review
 
 Base 53239a82 passed all five workflows including 51412346415 and 51412346562. See read-lease.test.mjs for inspection and redirect guard tests.

@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-23 · P06-25 · Hosted routing audit
+
+Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. [Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)
+
 ## 2026-12-23 · P06-25 · Existing authorization review
 
 Linux Node with isolated Redis 7.0.15 passed 209/209 with zero skips. Includes expired access without rotation, concurrent retirement and synthetic single-use admission. No live token test.

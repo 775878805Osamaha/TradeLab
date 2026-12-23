@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-23 · P06-25 · Hosted routing audit
+
+Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.[Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)
+
 ## 2026-12-23 · P06-25 · Existing authorization review
 
 Require a trusted installation and DEMO binding, an existing opaque lease reference and its matching private vault in the authenticated operator environment. Check prior session without rotation before considering separate OAuth approval. Keep registration closed until independent admission and recovery gates pass.
