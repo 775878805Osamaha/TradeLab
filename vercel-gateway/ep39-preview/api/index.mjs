@@ -1,4 +1,4 @@
-import {checkLease} from '../vault-check.mjs';
+import {checkLease,probeReadScope} from '../vault-check.mjs';
 import {deploymentPaths,ownerConnectPaths} from '../../preview-ctrader-host/vercel/owner-entry.mjs';
 import {createOwnerSelfServiceCandidate} from '../../preview-ctrader-host/vercel/owner-self-service-candidate.mjs';
 const health='/auth/ctrader/preview34/owner-connect/health';
@@ -21,7 +21,7 @@ export function gateway({env=process.env,admission}={}){
     if(path===health){
       if(env.VERCEL_ENV!=='preview'||raw!==health||req.method!=='GET'||
          req.headers.authorization!==undefined)return deny(404,'not_found');
-      if(env.VERCEL_PROJECT_ID)return checkLease(env).then(ok=>diagnostic(res,ok));
+      if(env.VERCEL_PROJECT_ID)return Promise.all([checkLease(env),probeReadScope(env)]).then(([ok,storage])=>diagnostic(res,ok,storage));
       return diagnostic(res);
     }
     if(dispatch)return dispatch(req,res);
@@ -33,9 +33,9 @@ export function gateway({env=process.env,admission}={}){
     return deny(503,'owner_unavailable');
   };
 }
-function diagnostic(res,leaseMemoryCheck){
+function diagnostic(res,leaseMemoryCheck,storage='not_checked'){
   res.writeHead(200,headers);
   res.end(JSON.stringify({leaseMemoryCheck,routing:'ok',ownerAccess:'disabled',provider:'not_checked',
-    storage:'not_checked',scope:'accounts',demoOnly:true}));
+    storage,scope:'accounts',demoOnly:true}));
 }
 export default gateway();

@@ -94,3 +94,29 @@ test('Preview self-check uses isolated leases only on target project',async()=>{
   assert.equal(await checkLease({...env,VERCEL_PROJECT_ID:'other'}),false);
   assert.equal(await checkLease({...env,TL_EP39_PREVIEW_B_VAULT_KEY_B64:'invalid'}),false);
 });
+
+import {probeReadScope} from './vault-check.mjs';
+test('only a scoped GET plus explicit ACL rejection proves negative read boundary',async()=>{
+  const env={VERCEL_ENV:'preview',VERCEL_PROJECT_ID:'prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm',
+    TL_EP39_PREVIEW_B_REDIS_TOKEN:'fixture-only-not-real',TL_EP39_PREVIEW_B_STORAGE:'shared-restricted',
+    TL_EP39_PREVIEW_B_REDIS_URL:'https://fixture.upstash.io'};
+  for(const [reply,status,expected] of [[{error:'NOPERM key'},403,'get_scope_verified'],
+      [{result:null},200,'scope_too_broad'],[{error:'unauthorized'},401,'denial_unconfirmed'],
+      [{result:null,error:'NOPERM'},200,'denial_unconfirmed'],[{error:'NOPERM'},500,'denial_unconfirmed']]){
+    const calls=[];
+    const actual=await probeReadScope(env,async(url,o)=>{
+      calls.push(JSON.parse(o.body));
+      return calls.length===1?Response.json({result:null}):Response.json(reply,{status});
+    });
+    assert.equal(actual,expected);
+    assert.deepEqual(calls.map(c=>c[0]),['GET','GET']);
+    assert.match(calls[0][1],/^tl-preview:ep39-b:demo-view-vault:[\w-]{43}$/);
+    assert.equal(calls[1][1],calls[0][1].replace('ep39-b:',''));
+  }
+  let calls=0;
+  for(const bad of [{VERCEL_ENV:'production'},{KV_REST_API_TOKEN:'present'},
+      {TL_EP39_PREVIEW_B_REDIS_URL:'https://fixture.upstash.io.example.org'}]){
+    await probeReadScope({...env,...bad},()=>{calls++;});
+  }
+  assert.equal(calls,0);
+});

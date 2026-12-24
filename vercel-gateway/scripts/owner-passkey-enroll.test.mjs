@@ -343,6 +343,11 @@ test('isolated Preview B restores a sealed synthetic lease without touching lega
   assert.throws(()=>previewVault({...env,VERCEL_ENV:'production'},runtime),/preview_only/);
   const {sessionId:id}=await previewVault(env,runtime).admit({accountId:'7',
     grant:{access:'fixture-access',refresh:'fixture-refresh',until:Date.now()+180000}});
+  const {probeReadScope}=await import('../ep39-preview/vault-check.mjs');
+  assert.equal(await probeReadScope(env,async(_,{body})=>{
+    try{return Response.json({result:await limited(JSON.parse(body))});}
+    catch(e){if(e.message!=='denied')throw e;return Response.json({error:'NOPERM'},{status:403});}
+  }),'get_scope_verified');
   const old='tl-preview:demo-view-vault:'+id;
   await command(['SET',old,'legacy-marker']);
   await assert.rejects(limited(['GET',old]),/denied/);
@@ -358,5 +363,16 @@ test('isolated Preview B restores a sealed synthetic lease without touching lega
   const reopened=previewVault({...env,[name]:recovered.toString('base64')},runtime);
   recovered.fill(0);
   assert.equal(await reopened.use(id,({access})=>access==='fixture-access'),true);
+  const key='tl-preview:ep39-b:demo-view-vault:'+id;
+  const wrong=previewVault({...env,[name]:randomBytes(32).toString('base64')},runtime);
+  await assert.rejects(wrong.revoke(id),/vault_corrupt/);
+  assert.equal(await limited(['GET',key]),row);
+  assert.equal(await reopened.revoke(id),true);
+  await assert.rejects(previewVault(env,runtime).active(id),/reauthorization_required/);
+  assert.ok(await command(['PTTL',key])>0);
+  // Bound only the disposable tombstone lifetime in this private loopback fixture.
+  assert.equal(await command(['PEXPIRE',key,100]),1);
+  await sleep(200);
+  await assert.rejects(previewVault(env,runtime).active(id),/session_missing/);
   assert.equal(await command(['GET',old]),'legacy-marker');
 }));

@@ -29,3 +29,33 @@ export async function checkLease(env){
     return await denied(()=>open().active(b),'reauthorization_required');
   }catch{return false;}finally{key?.fill(0);}
 }
+
+// Operator-enabled diagnostic for a protected deployment only. No user input,
+// no writes, no existing identifiers and no raw REST results in responses.
+export async function probeReadScope(env,fetcher=fetch){
+  if(env.VERCEL_ENV!=='preview'||env.VERCEL_PROJECT_ID!=='prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm'||
+     env.TL_EP39_PREVIEW_B_STORAGE!=='shared-restricted')return 'not_configured';
+  const url=env.TL_EP39_PREVIEW_B_REDIS_URL;
+  const token=env.TL_EP39_PREVIEW_B_REDIS_TOKEN;
+  if(typeof url!=='string'||!/^https:\/\/[a-z0-9-]+\.upstash\.io$/.test(url)||
+     typeof token!=='string'||!/^[-A-Za-z0-9_+/=]{16,2048}$/.test(token)||
+     env.KV_REST_API_TOKEN||env.KV_REST_API_READ_ONLY_TOKEN||env.REDIS_URL||env.KV_URL)
+    return 'invalid_binding';
+  const nonce=randomBytes(32).toString('base64url');
+  async function read(prefix){
+    const res=await fetcher(url,{method:'POST',redirect:'error',cache:'no-store',
+      signal:AbortSignal.timeout(3000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(['GET',prefix+nonce])});
+    const body=await res.json();
+    if(!body||Object.keys(body).length!==1)return 'unknown';
+    if(res.status===200&&body.result===null)return 'allowed';
+    if([200,400,403].includes(res.status)&&typeof body.error==='string'&&/^NOPERM\b/i.test(body.error))
+      return 'denied';
+    return 'unknown';
+  }
+  try{
+    if(await read('tl-preview:ep39-b:demo-view-vault:')!=='allowed')return 'read_unconfirmed';
+    const outside=await read('tl-preview:demo-view-vault:');
+    return outside==='denied'?'get_scope_verified':outside==='allowed'?'scope_too_broad':'denial_unconfirmed';
+  }catch{return 'read_unconfirmed';}
+}
