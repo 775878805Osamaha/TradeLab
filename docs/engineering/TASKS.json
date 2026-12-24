@@ -935,7 +935,8 @@
       "Added private lease inspection and guarded passkey-to-OAuth redirect in the unmounted candidate.",
       "Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access.",
       "Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.",
-      "Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof."
+      "Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof.",
+      "Protected diagnostic deployment dpl_Aq3RKyFLTnH1t5nZLzTkPfsgNhrr based on 24bf2c6f with temporary health instrumentation and adjusted imports returned 200 with matching key digest and AES-GCM round trip, readiness 503 disabled. Storage and provider unchecked. Linux bash helper 3/3 (fixture recovery, wrong digest and unrelated key rejected). No phone restore yet."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -952,12 +953,12 @@
       "docs/engineering/evidence/EP39-DEPLOYMENT-AUDIT.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Verify restricted Upstash credentials for Preview B only, including Lua denial outside the prefix, and independently verify a new offline recovery recipient. Do not copy production tokens or change existing users. Confirm free tier before provisioning.",
+    "remaining": "Verify backup 02 on device via scripts/verify-preview-b.sh and independently pinned digest. Confirm free Upstash ACL and restricted REST token, test prefix isolation including Lua before session use. Production owner route 404 unresolved. Keep enrollment and connection off.",
     "checkpoint": {
-      "base": "c9f981413b038924faba2c75c18c8f44e6898af2",
-      "summary": "Owner reports zero visible keys in current Redis and approves logical isolation on that free store only. No separate database, paid plan, Production change or OAuth. Hosted provisioning remains blocked.",
-      "tests": "Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof.",
-      "next": "Verify restricted Upstash credentials for Preview B only, including Lua denial outside the prefix, and independently verify a new offline recovery recipient. Do not copy production tokens or change existing users. Confirm free tier before provisioning.",
+      "base": "24bf2c6f43050c771f203ab70447773f7c13739b",
+      "summary": "Preview B sensitive key created in project Preview scope (all branches). First backup attempt inactive. Use encrypted backup 02 only. No Production changes, Redis binding or OAuth.",
+      "tests": "Protected diagnostic deployment dpl_Aq3RKyFLTnH1t5nZLzTkPfsgNhrr based on 24bf2c6f with temporary health instrumentation and adjusted imports returned 200 with matching key digest and AES-GCM round trip, readiness 503 disabled. Storage and provider unchecked. Linux bash helper 3/3 (fixture recovery, wrong digest and unrelated key rejected). No phone restore yet.",
+      "next": "Verify backup 02 on device via scripts/verify-preview-b.sh and independently pinned digest. Confirm free Upstash ACL and restricted REST token, test prefix isolation including Lua before session use. Production owner route 404 unresolved. Keep enrollment and connection off.",
       "run": 51407525742,
       "commit": "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "production_changed": false,

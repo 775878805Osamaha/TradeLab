@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-24 · P06-25 · Preview B key
+
+Preview B sensitive key created in project Preview scope (all branches). First backup attempt inactive. Use encrypted backup 02 only. No Production changes, Redis binding or OAuth. Protected diagnostic deployment dpl_Aq3RKyFLTnH1t5nZLzTkPfsgNhrr based on 24bf2c6f with temporary health instrumentation and adjusted imports returned 200 with matching key digest and AES-GCM round trip, readiness 503 disabled. Storage and provider unchecked. Linux bash helper 3/3 (fixture recovery, wrong digest and unrelated key rejected). No phone restore yet. Verify backup 02 on device via scripts/verify-preview-b.sh and independently pinned digest. Confirm free Upstash ACL and restricted REST token, test prefix isolation including Lua before session use. Production owner route 404 unresolved. Keep enrollment and connection off.
+
 ## 2026-12-24 · P06-25 · Shared free Redis
 
 Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof.
