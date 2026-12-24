@@ -54,6 +54,42 @@ def _empirical_tail_loss(returns):
             "expected_shortfall_loss_per_bar": shortfall, "availability": "measured"}
 
 
+def _drawdown_episode(rows, legs, grid):
+    """First deepest drawdown, using the most recent prior peak within this window."""
+    wealth = peak = deepest = 0.
+    high = top = low = -1
+    recovery = None
+    for i, r in enumerate(rows):
+        wealth += log1p(r)
+        if wealth >= peak:
+            if low >= 0 and recovery is None:
+                recovery = i
+            peak, high = wealth, i
+        depth = peak - wealth
+        if depth > deepest:
+            deepest, top, low, recovery = depth, high, i, None
+    if low < 0:
+        return None
+    # Contributions use pre-bar wealth relative to peak, with daily or intraday
+    # rebalancing at the same cadence as the equal-weight reference.
+    weights = []
+    relative = 1.
+    for i in range(top + 1, low + 1):
+        weights.append(relative / len(legs))
+        relative *= 1 + rows[i]
+    parts = [fsum(-w * leg[i] for i, w in enumerate(weights, top + 1)) for leg in legs]
+    loss = -expm1(-deepest)
+    if not isclose(fsum(parts), loss, abs_tol=1e-10, rel_tol=1e-9):
+        raise AllocationBlocked("drawdown contributions failed reconciliation")
+    return {"peak_close": grid[top].isoformat() if top >= 0 else None,
+            "peak_is_initial_capital": top < 0, "trough_close": grid[low].isoformat(),
+            "loss": loss, "decline_bars": low - top,
+            "recovery_close": None if recovery is None else grid[recovery].isoformat(),
+            "recovery_bars_from_trough": None if recovery is None else recovery - low,
+            "unrecovered_at_window_end": recovery is None,
+            "loss_contributions_in_sleeve_order": parts}
+
+
 def _variance_attribution(sleeves, grid, start, stop):
     legs = [sleeve.returns[start:stop] for sleeve in sleeves]
     portfolio = [fsum(row) / len(legs) for row in zip(*legs, strict=True)]
@@ -70,6 +106,7 @@ def _variance_attribution(sleeves, grid, start, stop):
         "end_close": grid[stop - 1].isoformat(),
         "portfolio_returns_sha256": _digest(portfolio),
         "variance_per_bar": variance,
+        "deepest_drawdown": _drawdown_episode(portfolio, legs, grid[start:stop]),
         "sleeves": [
             {"strategy_id": sleeve.strategy_id,
              "strategy_revision_sha256": sleeve.strategy_revision_sha256,
@@ -203,7 +240,7 @@ def main():
     parser.add_argument("--study-bars", required=True, type=int,
                         help="declared study length; input must already contain only its 80%% development prefix")
     parser.add_argument("--risk-attribution", action="store_true",
-                        help="add variance contributions on synchronized development returns")
+                        help="add variance and peak-to-trough contributions on synchronized development returns")
     parser.add_argument("--historical-tail", action="store_true",
                         help="add historical per-bar loss VaR and expected shortfall")
     parser.add_argument("--output", required=True, type=Path)

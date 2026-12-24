@@ -64,11 +64,13 @@ def verify_audit(path, expected_head):
 
 def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_manifest_sha256,
                       study_bars, performance_assumptions=None, portfolio_inputs=(), diverse_research=False,
-                      portfolio_benchmark_only=False, portfolio_historical_tail=False,
+                      portfolio_benchmark_only=False, portfolio_historical_tail=False, portfolio_risk_attribution=False,
                       research_index=None):
     """Run only a new, authorized development cycle with no credential inputs."""
     if set(ROUTES)!=set(ROLE_NAMES):
         raise RuntimeError("role route registry is out of sync")
+    if portfolio_risk_attribution and (not portfolio_benchmark_only or not portfolio_inputs):
+        raise AllocationBlocked("risk attribution requires an explicit portfolio benchmark")
     if portfolio_historical_tail and (not portfolio_benchmark_only or not portfolio_inputs):
         raise AllocationBlocked("historical loss tail requires an explicit portfolio benchmark")
     root=Path(new_root)
@@ -190,7 +192,7 @@ def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_mani
             allocation = run_diagnostic(
                 PortfolioInput(csv, manifest, approved_sha256, approved_manifest_sha256),
                 portfolio_inputs, study_bars=study_bars, benchmark_only=portfolio_benchmark_only,
-                historical_tail=portfolio_historical_tail)
+                historical_tail=portfolio_historical_tail, risk_attribution=portfolio_risk_attribution)
         except (ImportError, AllocationBlocked, OSError, ValueError) as exc:
             # Do not log raw platform errors, filesystem paths, or supplied manifests.
             event("portfolio_manager","research_allocation_only","blocked",{
@@ -267,6 +269,8 @@ def main():
                         help="run the fixed equal-weight reference without the optional solver")
     parser.add_argument("--diverse-research", action="store_true",
                         help="evaluate additional predeclared families on approved development data only")
+    parser.add_argument("--portfolio-risk-attribution", action="store_true",
+                        help="report variance, drawdown contributions and recovery for each development window")
     parser.add_argument("--portfolio-historical-tail", action="store_true",
                         help="add loss VaR and expected shortfall to the fixed portfolio reference")
     parser.add_argument("--research-index", nargs=2, metavar=("PATH", "SHA256"),
@@ -276,6 +280,8 @@ def main():
         parser.error("both performance conventions must be explicit")
     if o.portfolio_benchmark_only and not o.portfolio_source:
         parser.error("--portfolio-benchmark-only requires --portfolio-source")
+    if o.portfolio_risk_attribution and not o.portfolio_benchmark_only:
+        parser.error("--portfolio-risk-attribution requires --portfolio-benchmark-only")
     if o.portfolio_historical_tail and not o.portfolio_benchmark_only:
         parser.error("--portfolio-historical-tail requires --portfolio-benchmark-only")
     perf=((o.report_periods_per_year,o.report_annual_risk_free)
@@ -286,6 +292,7 @@ def main():
                              research_index=o.research_index,
                              portfolio_benchmark_only=o.portfolio_benchmark_only,
                              portfolio_historical_tail=o.portfolio_historical_tail,
+                             portfolio_risk_attribution=o.portfolio_risk_attribution,
                              portfolio_inputs=tuple(PortfolioInput(Path(csv), Path(meta), a, b)
                                                     for csv, meta, a, b in o.portfolio_source))
     print(_canonical({k:result[k] for k in ("scope","roles_executed","roles_blocked",

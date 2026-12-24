@@ -2,6 +2,10 @@
   "framework": null,
   "rewrites": [
     {
+      "source": "/v1/owner-read/quotes",
+      "destination": "/api/quotes"
+    },
+    {
       "source": "/auth/ctrader/preview34/owner-connect/health",
       "destination": "/api/index"
     },

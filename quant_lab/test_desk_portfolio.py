@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from desk_portfolio import PortfolioInput, _empirical_tail_loss, _variance_attribution, run_diagnostic
+from desk_portfolio import PortfolioInput, _drawdown_episode, _empirical_tail_loss, _variance_attribution, run_diagnostic
 from portfolio_research import AllocationBlocked
 
 
@@ -197,6 +197,24 @@ class DeskPortfolioTests(unittest.TestCase):
         self.assertEqual(flat["variance_per_bar"], 0)
         self.assertEqual([row["variance_share"] for row in flat["sleeves"]], [None, None])
 
+    def test_drawdown_tracks_hedges_recovery_and_new_lower_trough(self):
+        grid = [datetime(2025, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=i)
+                for i in range(6)]
+        a, b = [-.3, -.3, .6, -.6, -.6, .01], [.1, .1, .6, .1, .1, .01]
+        rows = [(x+y)/2 for x, y in zip(a, b)]
+        first = _drawdown_episode(rows[:3], [a[:3], b[:3]], grid[:3])
+        self.assertTrue(first["peak_is_initial_capital"])
+        self.assertEqual(first["recovery_bars_from_trough"], 1)
+        self.assertAlmostEqual(first["loss"], .19)
+        self.assertAlmostEqual(first["loss_contributions_in_sleeve_order"][1], -.095)
+        later = _drawdown_episode(rows, [a, b], grid)
+        self.assertEqual(later["peak_close"], grid[2].isoformat())
+        self.assertEqual(later["trough_close"], grid[4].isoformat())
+        self.assertTrue(later["unrecovered_at_window_end"])
+        self.assertIsNone(later["recovery_close"])
+        self.assertAlmostEqual(later["loss"], .4375)
+        self.assertIsNone(_drawdown_episode([0., .2], [[0., .2]], grid[:2]))
+
     def test_attribution_cli_binds_separate_windows_and_exact_bytes(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
@@ -219,6 +237,10 @@ class DeskPortfolioTests(unittest.TestCase):
                                                     study_bars=500, benchmark_only=True))
             for window, benchmark in ((attribution["training"], report["train"]),
                                       (attribution["evaluation"], report["evaluation"]["benchmark"])):
+                episode = window["deepest_drawdown"]
+                self.assertAlmostEqual(episode["loss"] if episode else 0, benchmark["max_drawdown"])
+                if episode:
+                    self.assertAlmostEqual(sum(episode["loss_contributions_in_sleeve_order"]), episode["loss"])
                 self.assertEqual(window["bars"], benchmark["bars"])
                 self.assertEqual(window["portfolio_returns_sha256"], benchmark["returns_sha256"])
                 self.assertEqual(window["start_close"], benchmark["start_close"])

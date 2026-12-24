@@ -45,6 +45,23 @@ class DeskRuntimeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"owner pin"):
                 verify_audit(log,r["audit_head_sha256"])
 
+    def test_development_manager_attributes_drawdown_without_risk_approval(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = make_sample(root, "BTCUSDT", 1), make_sample(root, "ETHUSDT", 2)
+            dest = root/"cycle"
+            result = development_cycle(a.csv, a.manifest, dest, approved_sha256=a.csv_sha256,
+                approved_manifest_sha256=a.manifest_sha256, study_bars=500, portfolio_inputs=[b],
+                portfolio_benchmark_only=True, portfolio_risk_attribution=True)
+            events = {e["role"]: e for e in result["events"] if e["state"] != "observation"}
+            payload = (dest/"portfolio.json").read_bytes()
+            self.assertEqual(sha256(payload).hexdigest(), events["portfolio_manager"]["result"]["result_sha256"])
+            report = json.loads(payload)
+            self.assertFalse(report["risk_approval"] or report["execution_allowed"] or result["final_holdout_opened"])
+            for role in ("risk_officer","execution_trader"):
+                self.assertEqual(events[role]["state"], "blocked")
+            self.assertIn("deepest_drawdown", report["variance_attribution"]["evaluation"])
+
     @unittest.skipUnless(find_spec("skfolio"), "optional skfolio absent")
     def test_approved_portfolio_result_is_audited_without_executing(self):
         with TemporaryDirectory() as tmp:

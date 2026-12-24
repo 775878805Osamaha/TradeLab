@@ -15,8 +15,9 @@ function hit(fn,url,headers={host:'preview.invalid'},method='GET'){
   return {status,body};
 }
 test('every owner HTTP route exactly once, no wildcard or order path',()=>{
-  assert.deepEqual(config.rewrites.map(x=>x.source).sort(),[...deploymentPaths,...ownerConnectPaths,health].sort());
-  assert.ok(config.rewrites.every(x=>x.destination==='/api/index'));
+  assert.deepEqual(config.rewrites.slice(1).map(x=>x.source).sort(),[...deploymentPaths,...ownerConnectPaths,health].sort());
+  assert.deepEqual(config.rewrites[0],{source:'/v1/owner-read/quotes',destination:'/api/quotes'});
+  assert.ok(config.rewrites.slice(1).every(x=>x.destination==='/api/index'));
 });
 test('protected preview never qualifies Android',()=>{
   const r=hit(preview,ready);
@@ -58,4 +59,38 @@ test('preview health is separate from eligibility and unavailable on production'
   assert.equal(hit(preview,health,undefined,'POST').status,404);
   assert.equal(hit(preview,health,{host:'preview.invalid',authorization:'x'}).status,404);
   assert.equal(hit(gateway({env:{VERCEL_ENV:'production'}}),health,{host}).status,404);
+});
+
+import {createForegroundVercelServer} from '../preview-ctrader-host/read-data/foreground-vercel.mjs';
+import {WebSocket} from 'ws';
+test('closed quote server distinguishes HTTP transport from authorized streaming',async t=>{
+  const server=createForegroundVercelServer({previewProbeHost:'preview.invalid'});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const address='127.0.0.1:'+server.address().port;
+  const path='/v1/owner-read/quotes';
+  const {get}=await import('node:http');
+  function status(host){
+    return new Promise((resolve,reject)=>get('http://'+address+path,{headers:{host}},
+      r=>{r.resume();resolve(r.statusCode);}).on('error',reject));
+  }
+  assert.equal(await status('preview.invalid'),426);
+  assert.equal(await status(host),404);
+  const code=await new Promise((resolve,reject)=>{
+    const ws=new WebSocket('ws://'+address+path+'?symbol=7',{headers:{host:'preview.invalid'},handshakeTimeout:2000});
+    ws.once('open',()=>{ws.terminate();reject(Error('admitted'));});
+    ws.once('unexpected-response',(req,res)=>{res.resume();resolve(res.statusCode);});
+    ws.once('error',reject);
+  });
+  assert.equal(code,404);
+});
+
+import {checkLease} from './vault-check.mjs';
+test('Preview self-check uses isolated leases only on target project',async()=>{
+  const env={VERCEL_ENV:'preview',VERCEL_PROJECT_ID:'prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm',
+    TL_EP39_PREVIEW_B_VAULT_KEY_B64:Buffer.alloc(32,2).toString('base64')};
+  assert.equal(await checkLease(env),true);
+  assert.equal(await checkLease({...env,VERCEL_ENV:'production'}),false);
+  assert.equal(await checkLease({...env,VERCEL_PROJECT_ID:'other'}),false);
+  assert.equal(await checkLease({...env,TL_EP39_PREVIEW_B_VAULT_KEY_B64:'invalid'}),false);
 });

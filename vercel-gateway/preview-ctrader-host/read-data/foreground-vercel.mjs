@@ -16,7 +16,7 @@ const timeout=(ms,signal)=>new Promise(resolve=>{
   if(signal.aborted)finish();
 });
 
-export function createForegroundVercelServer({enabled=false,authorize,issueTicket,market,
+export function createForegroundVercelServer({enabled=false,previewProbeHost=null,authorize,issueTicket,market,
   lifeMs=25000,checkMs=2500,expectedOrigin=origin}={}){
   if(typeof enabled!=='boolean'||(enabled&&(typeof authorize!=='function'||
       typeof market?.stream!=='function'||typeof market?.assertSessionActive!=='function'))||
@@ -75,6 +75,13 @@ export function createForegroundVercelServer({enabled=false,authorize,issueTicke
     })().catch(()=>{if(!res.destroyed&&!res.headersSent)empty(res);});
   }
   const server=createServer({maxHeaderSize:8192,requestTimeout:10000},(req,res)=>{
+    if(!enabled && previewProbeHost && req.headers.host===previewProbeHost &&
+       req.method==='GET' && req.url===route && req.headers.authorization===undefined){
+      res.writeHead(426,{'Cache-Control':'no-store','Upgrade':'websocket',
+        'Content-Type':'application/json'});
+      res.end(JSON.stringify({transport:'websocket',enabled:false,provider:'not_checked'}));
+      return;
+    }
     if(req.url==='/v1/owner-read/ticket'){ownerTicket(req,res);return;}
     const input=requestParts(req);
     if(!input||input.url.pathname!=='/v1/owner-read/history'||
