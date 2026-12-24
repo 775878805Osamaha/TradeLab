@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-24 · P06-25 · Redis rotation
+
+Managed Redis rotation recorded and applied at 19:30:05 UTC. One Production project on Free. Five integration variable timestamps advanced. Preview vault key timestamp unchanged. Redeployed the same Production source, all 17 source IDs matched. Vercel dialog also reported unchanged secrets. Reload and resource metadata confirmed rotation completion. Managed browser read zero keys. Public probe job 159664356682 matched baseline (owner 404, legacy disabled accounts, EP39 asset link match). No direct old-token rejection or new runtime Redis authentication proof. No OAuth. Verify revocation and runtime Redis access through private operator checks without publishing credentials. Preview user disabled per owner. Reissue only scoped access and test read isolation before writes. Keep enrollment and OAuth closed.
+
 ## 2026-12-24 · P06-25 · Preview B key
 
 Preview B sensitive key created in project Preview scope (all branches). First backup attempt inactive. Use encrypted backup 02 only. No Production changes, Redis binding or OAuth. Protected diagnostic deployment dpl_Aq3RKyFLTnH1t5nZLzTkPfsgNhrr based on 24bf2c6f with temporary health instrumentation and adjusted imports returned 200 with matching key digest and AES-GCM round trip, readiness 503 disabled. Storage and provider unchecked. Linux bash helper 3/3 (fixture recovery, wrong digest and unrelated key rejected). Owner-provided Galaxy S20 Termux evidence shows script checksum OK and PREVIEW B RESTORE PASS for backup 02. Verified key recovery only. No hosted session, phone attestation or Demo ownership proven. Check existing free Upstash ACL support and restrict REST access to tl-preview:ep39-b:demo-view-vault:* before testing isolation, Lua and expiry. Do not use Production tokens. Keep OAuth and enrollment disabled. Production owner route 404 unresolved. Keep enrollment and connection off.

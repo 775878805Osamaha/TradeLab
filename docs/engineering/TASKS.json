@@ -937,7 +937,8 @@
       "Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.",
       "Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof.",
       "Protected diagnostic deployment dpl_Aq3RKyFLTnH1t5nZLzTkPfsgNhrr based on 24bf2c6f with temporary health instrumentation and adjusted imports returned 200 with matching key digest and AES-GCM round trip, readiness 503 disabled. Storage and provider unchecked. Linux bash helper 3/3 (fixture recovery, wrong digest and unrelated key rejected). No phone restore yet.",
-      "Owner-provided Galaxy S20 Termux evidence shows script checksum OK and PREVIEW B RESTORE PASS for backup 02. Verified key recovery only. No hosted session, phone attestation or Demo ownership proven."
+      "Owner-provided Galaxy S20 Termux evidence shows script checksum OK and PREVIEW B RESTORE PASS for backup 02. Verified key recovery only. No hosted session, phone attestation or Demo ownership proven.",
+      "Vercel dialog also reported unchanged secrets. Reload and resource metadata confirmed rotation completion. Managed browser read zero keys. Public probe job 159664356682 matched baseline (owner 404, legacy disabled accounts, EP39 asset link match). No direct old-token rejection or new runtime Redis authentication proof. No OAuth."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -954,12 +955,12 @@
       "docs/engineering/evidence/EP39-DEPLOYMENT-AUDIT.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Check existing free Upstash ACL support and restrict REST access to tl-preview:ep39-b:demo-view-vault:* before testing isolation, Lua and expiry. Do not use Production tokens. Keep OAuth and enrollment disabled.",
+    "remaining": "Verify revocation and runtime Redis access through private operator checks without publishing credentials. Preview user disabled per owner. Reissue only scoped access and test read isolation before writes. Keep enrollment and OAuth closed.",
     "checkpoint": {
-      "base": "477bbfd4e656a021edd38eae0c1cc4ddb4b26e5c",
-      "summary": "Owner-provided Galaxy S20 Termux evidence shows script checksum OK and PREVIEW B RESTORE PASS for backup 02. Verified key recovery only. No hosted session, phone attestation or Demo ownership proven.",
-      "tests": "Protected diagnostic deployment dpl_Aq3RKyFLTnH1t5nZLzTkPfsgNhrr based on 24bf2c6f with temporary health instrumentation and adjusted imports returned 200 with matching key digest and AES-GCM round trip, readiness 503 disabled. Storage and provider unchecked. Linux bash helper 3/3 (fixture recovery, wrong digest and unrelated key rejected). Owner-provided Galaxy S20 Termux evidence shows script checksum OK and PREVIEW B RESTORE PASS for backup 02. Verified key recovery only. No hosted session, phone attestation or Demo ownership proven.",
-      "next": "Check existing free Upstash ACL support and restrict REST access to tl-preview:ep39-b:demo-view-vault:* before testing isolation, Lua and expiry. Do not use Production tokens. Keep OAuth and enrollment disabled.",
+      "base": "9937ee9785609cc4d1a30abfb69a65bc2cbac6ad",
+      "summary": "Managed Redis rotation recorded and applied at 19:30:05 UTC. One Production project on Free. Five integration variable timestamps advanced. Preview vault key timestamp unchanged. Redeployed the same Production source, all 17 source IDs matched.",
+      "tests": "Vercel dialog also reported unchanged secrets. Reload and resource metadata confirmed rotation completion. Managed browser read zero keys. Public probe job 159664356682 matched baseline (owner 404, legacy disabled accounts, EP39 asset link match). No direct old-token rejection or new runtime Redis authentication proof. No OAuth.",
+      "next": "Verify revocation and runtime Redis access through private operator checks without publishing credentials. Preview user disabled per owner. Reissue only scoped access and test read isolation before writes. Keep enrollment and OAuth closed.",
       "run": 51407525742,
       "commit": "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "production_changed": false,
