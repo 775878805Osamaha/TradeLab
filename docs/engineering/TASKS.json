@@ -908,7 +908,8 @@
       "vercel-gateway/scripts/private-registration/protected-registration.mjs",
       "vercel-gateway/scripts/private-registration/offline-registrar.mjs",
       "vercel-gateway/scripts/private-registration/offline_roundtrip.py",
-      "vercel-gateway/scripts/preview-vault-b.mjs"
+      "vercel-gateway/scripts/preview-vault-b.mjs",
+      "vercel-gateway/scripts/preview-b-recipient.sh"
     ],
     "commits": [
       "18d5ec0b27d740600055abac71e2ac0228784e36",
@@ -933,7 +934,8 @@
       "EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement.",
       "Added private lease inspection and guarded passkey-to-OAuth redirect in the unmounted candidate.",
       "Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access.",
-      "Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence."
+      "Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.",
+      "Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -950,12 +952,12 @@
       "docs/engineering/evidence/EP39-DEPLOYMENT-AUDIT.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Obtain aggregate legacy Redis inventory without exposing IDs, then evaluate recovery. Require a dedicated Preview Redis binding and independently pinned backup recipient. Never reuse EP39 signing or delivery keys. No OAuth or production activation.",
+    "remaining": "Verify restricted Upstash credentials for Preview B only, including Lua denial outside the prefix, and independently verify a new offline recovery recipient. Do not copy production tokens or change existing users. Confirm free tier before provisioning.",
     "checkpoint": {
-      "base": "685272f077b11e7902b735aeeb4b0736ef62a5c0",
-      "summary": "Option B approved for Preview only after prior session inventory. Owner reports no original key backup. No hosted provisioning yet. Production owner readiness still 404 and protected Preview 503 disabled.",
-      "tests": "Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.",
-      "next": "Obtain aggregate legacy Redis inventory without exposing IDs, then evaluate recovery. Require a dedicated Preview Redis binding and independently pinned backup recipient. Never reuse EP39 signing or delivery keys. No OAuth or production activation.",
+      "base": "c9f981413b038924faba2c75c18c8f44e6898af2",
+      "summary": "Owner reports zero visible keys in current Redis and approves logical isolation on that free store only. No separate database, paid plan, Production change or OAuth. Hosted provisioning remains blocked.",
+      "tests": "Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof.",
+      "next": "Verify restricted Upstash credentials for Preview B only, including Lua denial outside the prefix, and independently verify a new offline recovery recipient. Do not copy production tokens or change existing users. Confirm free tier before provisioning.",
       "run": 51407525742,
       "commit": "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "production_changed": false,

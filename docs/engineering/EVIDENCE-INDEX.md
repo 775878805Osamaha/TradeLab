@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 See vercel-gateway/scripts/owner-passkey-enroll.test.mjs and preview-vault-b.mjs. Base 685272f0 passed five Actions checks.

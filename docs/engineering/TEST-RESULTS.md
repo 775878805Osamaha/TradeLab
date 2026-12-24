@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.

@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Owner reports zero visible keys in current Redis and approves logical isolation on that free store only. No separate database, paid plan, Production change or OAuth. Hosted provisioning remains blocked. Verify restricted Upstash credentials for Preview B only, including Lua denial outside the prefix, and independently verify a new offline recovery recipient. Do not copy production tokens or change existing users. Confirm free tier before provisioning.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 Option B approved for Preview only after prior session inventory. Owner reports no original key backup. No hosted provisioning yet. Production owner readiness still 404 and protected Preview 503 disabled. Obtain aggregate legacy Redis inventory without exposing IDs, then evaluate recovery. Require a dedicated Preview Redis binding and independently pinned backup recipient. Never reuse EP39 signing or delivery keys. No OAuth or production activation. Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.

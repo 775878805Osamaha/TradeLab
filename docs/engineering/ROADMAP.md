@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Verify restricted Upstash credentials for Preview B only, including Lua denial outside the prefix, and independently verify a new offline recovery recipient. Do not copy production tokens or change existing users. Confirm free tier before provisioning.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 Obtain aggregate legacy Redis inventory without exposing IDs, then evaluate recovery. Require a dedicated Preview Redis binding and independently pinned backup recipient. Never reuse EP39 signing or delivery keys. No OAuth or production activation.

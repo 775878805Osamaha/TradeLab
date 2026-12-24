@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Prefix tl-preview:ep39-b:demo-view-vault:* requires a separate restricted principal. A mode flag alone cannot attest an ACL. Never upload private recipient material.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 Random 32-byte key wrapped to pinned RSA-OAEP SHA256 recipient. Persist wrapped backup and independent digest before create-only provisioning. Preserve existing keys. Backup restores the key only and requires surviving encrypted records.

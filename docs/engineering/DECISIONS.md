@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Owner reports zero visible keys in current Redis and approves logical isolation on that free store only. No separate database, paid plan, Production change or OAuth. Hosted provisioning remains blocked.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 Option B approved for Preview only after prior session inventory. Owner reports no original key backup. No hosted provisioning yet. Production owner readiness still 404 and protected Preview 503 disabled.

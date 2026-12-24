@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+No hosted measurements. Local security fixture only.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 211 gateway checks in 2.979 seconds on Linux. No phone or network benchmark.

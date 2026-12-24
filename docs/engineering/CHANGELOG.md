@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Added shared-restricted mode, same-store ACL checks and preview-b-recipient.sh.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 Private preview-vault-b.mjs uses the existing lease engine with an isolated Redis prefix and private backup interface.

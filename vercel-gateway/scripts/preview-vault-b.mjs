@@ -36,7 +36,10 @@ export function restore(backup,privateKey,expectedCheck){
 export function previewVault(env,{attest,refresh,fetcher=fetch,now=Date.now}){
   if(env.VERCEL_ENV!=='preview'||env.VERCEL_PROJECT_ID!=='prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm'||
      !env.TL_EP39_PREVIEW_B_REDIS_URL||!env.TL_EP39_PREVIEW_B_REDIS_TOKEN||
-     env.TL_EP39_PREVIEW_B_REDIS_URL===env.KV_REST_API_URL||
+     env.TL_EP39_PREVIEW_B_REDIS_TOKEN===env.KV_REST_API_TOKEN||
+     env.TL_EP39_PREVIEW_B_REDIS_TOKEN===env.KV_REST_API_READ_ONLY_TOKEN||
+     (env.TL_EP39_PREVIEW_B_REDIS_URL===env.KV_REST_API_URL&&
+      env.TL_EP39_PREVIEW_B_STORAGE!=='shared-restricted')||
      typeof env[name]!=='string'||env[name]===env.PREVIEW_CTRADER_OWNER_VAULT_KEY_B64)
     throw Error('preview_only');
   const key=Buffer.from(env[name],'base64');

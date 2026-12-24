@@ -111,10 +111,11 @@ async function withRedis(witness){
   const proc=spawn(redisServer,['--port',port,'--bind','127.0.0.1','--protected-mode','yes','--requirepass',
     password,'--save','','--appendonly','no','--dir',dir],{stdio:'ignore'});
   const exited=new Promise(ok=>{proc.once('close',ok);proc.once('error',ok);});
-  async function command(args){
+  async function command(args,user=null,pass=password){
     const {stdout}=await promisify(execFile)(join(dirname(redisServer),'redis-cli'),
-      ['-h','127.0.0.1','-p',port,'--json',...args.map(String)],
-      {timeout:2000,env:{REDISCLI_AUTH:password}});
+      ['-h','127.0.0.1','-p',port,'--json',...(user?['--user',user]:[]),...args.map(String)],
+      {timeout:2000,env:{REDISCLI_AUTH:pass}});
+    if(stdout.includes('NOPERM'))throw Error('denied');
     return JSON.parse(stdout);
   }
   try{
@@ -324,18 +325,29 @@ test('isolated Preview B restores a sealed synthetic lease without touching lega
   const env={VERCEL_ENV:'preview',VERCEL_PROJECT_ID:'prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm',
     TL_EP39_PREVIEW_B_REDIS_URL:'https://fixture.upstash.io',
     TL_EP39_PREVIEW_B_REDIS_TOKEN:'fixture-local-redis-only',[name]:installed};
+  env.KV_REST_API_URL=env.TL_EP39_PREVIEW_B_REDIS_URL;
+  assert.throws(()=>previewVault(env,{}),/preview_only/);
+  env.TL_EP39_PREVIEW_B_STORAGE='shared-restricted';
+  assert.throws(()=>previewVault({...env,KV_REST_API_TOKEN:env.TL_EP39_PREVIEW_B_REDIS_TOKEN},{}),/preview_only/);
+  const pass=nonce();
+  assert.equal(await command(['ACL','SETUSER','previewb','on','>'+pass,
+    '~tl-preview:ep39-b:demo-view-vault:*','+get','+set','+eval']),'OK');
+  const limited=args=>command(args,'previewb',pass);
   const runtime={attest:async()=>({permissionScope:0,accounts:[{accountId:'7',isLive:false}]}),
     refresh:async()=>{throw Error('no_rotation')},
     fetcher:async(_,{body})=>{
       const args=JSON.parse(body);
       assert.match(args[0]==='GET'?args[1]:args[3],/^tl-preview:ep39-b:demo-view-vault:/);
-      return Response.json({result:await command(args)});
+      return Response.json({result:await limited(args)});
     }};
   assert.throws(()=>previewVault({...env,VERCEL_ENV:'production'},runtime),/preview_only/);
   const {sessionId:id}=await previewVault(env,runtime).admit({accountId:'7',
     grant:{access:'fixture-access',refresh:'fixture-refresh',until:Date.now()+180000}});
   const old='tl-preview:demo-view-vault:'+id;
   await command(['SET',old,'legacy-marker']);
+  await assert.rejects(limited(['GET',old]),/denied/);
+  await assert.rejects(limited(['SET',old,'forbidden']),/denied/);
+  await assert.rejects(limited(['EVAL','return redis.call("GET",KEYS[1])',1,old]),/denied/);
   const row=await command(['GET','tl-preview:ep39-b:demo-view-vault:'+id]);
   assert.ok(row&&!row.includes('fixture-'));
   await assert.rejects(previewVault({...env,[name]:randomBytes(32).toString('base64')},runtime)

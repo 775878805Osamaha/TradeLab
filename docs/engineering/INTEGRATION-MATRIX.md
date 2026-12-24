@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Owner reports zero visible keys in current Redis and approves logical isolation on that free store only. No separate database, paid plan, Production change or OAuth. Hosted provisioning remains blocked.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 Operator ports tested with fixtures only. No hosted key creation adapter or private storage binding connected.

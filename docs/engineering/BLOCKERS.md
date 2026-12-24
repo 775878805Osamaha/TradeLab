@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-24 · P06-25 · Shared free Redis
+
+Verify restricted Upstash credentials for Preview B only, including Lua denial outside the prefix, and independently verify a new offline recovery recipient. Do not copy production tokens or change existing users. Confirm free tier before provisioning.
+
 ## 2026-12-24 · P06-25 · Preview vault B
 
 Vercel lists only Production sensitive Redis bindings. Storage console requires login. No authoritative lease inventory or independent recovery recipient available.
