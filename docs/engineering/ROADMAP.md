@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-24 · P06-25 · Preview vault B
+
+Obtain aggregate legacy Redis inventory without exposing IDs, then evaluate recovery. Require a dedicated Preview Redis binding and independently pinned backup recipient. Never reuse EP39 signing or delivery keys. No OAuth or production activation.
+
 ## 2026-12-23 · P06-25 · Hosted routing audit
 
 Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.[Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)

@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-24 · P06-25 · Preview vault B
+
+Random 32-byte key wrapped to pinned RSA-OAEP SHA256 recipient. Persist wrapped backup and independent digest before create-only provisioning. Preserve existing keys. Backup restores the key only and requires surviving encrypted records.
+
 ## 2026-12-23 · P06-25 · Hosted routing audit
 
 Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. [Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)

@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-24 · P06-25 · Preview vault B
+
+Vercel lists only Production sensitive Redis bindings. Storage console requires login. No authoritative lease inventory or independent recovery recipient available.
+
 ## 2026-12-23 · P06-25 · Hosted routing audit
 
 Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.[Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)

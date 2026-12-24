@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-24 · P06-25 · Preview vault B
+
+Operator ports tested with fixtures only. No hosted key creation adapter or private storage binding connected.
+
 ## 2026-12-23 · P06-25 · Hosted routing audit
 
 Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. [Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)

@@ -907,7 +907,8 @@
     "files": [
       "vercel-gateway/scripts/private-registration/protected-registration.mjs",
       "vercel-gateway/scripts/private-registration/offline-registrar.mjs",
-      "vercel-gateway/scripts/private-registration/offline_roundtrip.py"
+      "vercel-gateway/scripts/private-registration/offline_roundtrip.py",
+      "vercel-gateway/scripts/preview-vault-b.mjs"
     ],
     "commits": [
       "18d5ec0b27d740600055abac71e2ac0228784e36",
@@ -931,7 +932,8 @@
       "Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.",
       "EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement.",
       "Added private lease inspection and guarded passkey-to-OAuth redirect in the unmounted candidate.",
-      "Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access."
+      "Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access.",
+      "Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -948,12 +950,12 @@
       "docs/engineering/evidence/EP39-DEPLOYMENT-AUDIT.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.",
+    "remaining": "Obtain aggregate legacy Redis inventory without exposing IDs, then evaluate recovery. Require a dedicated Preview Redis binding and independently pinned backup recipient. Never reuse EP39 signing or delivery keys. No OAuth or production activation.",
     "checkpoint": {
-      "base": "9c9abd089b251a5353d96e885101637b3feb730b",
-      "summary": "Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access.",
-      "tests": "6/6 routing. Hosted health 200, owner 503. No broker or storage probe.",
-      "next": "Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.",
+      "base": "685272f077b11e7902b735aeeb4b0736ef62a5c0",
+      "summary": "Option B approved for Preview only after prior session inventory. Owner reports no original key backup. No hosted provisioning yet. Production owner readiness still 404 and protected Preview 503 disabled.",
+      "tests": "Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.",
+      "next": "Obtain aggregate legacy Redis inventory without exposing IDs, then evaluate recovery. Require a dedicated Preview Redis binding and independently pinned backup recipient. Never reuse EP39 signing or delivery keys. No OAuth or production activation.",
       "run": 51407525742,
       "commit": "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "production_changed": false,

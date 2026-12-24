@@ -134,11 +134,13 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
 }
 
 const casLua="local v=redis.call('GET',KEYS[1]); if ARGV[1]=='absent' then if v then return 0 end elseif v~=ARGV[2] then return 0 end; redis.call('SET',KEYS[1],ARGV[3],'PX',ARGV[4]); return 1";
-export function createRedisVaultStore({origin,token:bearer,fetcher=fetch,now=Date.now}) {
+export function createRedisVaultStore({origin,token:bearer,fetcher=fetch,now=Date.now,partition='legacy'}) {
   const u=new URL(origin);
   if(u.origin!==origin||u.protocol!=='https:'||!/^[a-z0-9-]+\.upstash\.io$/.test(u.hostname)||
      !token(bearer)||bearer.length<16)failure('vault_store_config');
-  const k=id=>idOk(id)?'tl-preview:demo-view-vault:'+id:failure('invalid_session');
+  if(!['legacy','ep39-preview-b'].includes(partition))failure('vault_partition');
+  const prefix=partition==='legacy'?'tl-preview:demo-view-vault:':'tl-preview:ep39-b:demo-view-vault:';
+  const k=id=>idOk(id)?prefix+id:failure('invalid_session');
   async function cmd(command,signal){
     const limit=AbortSignal.timeout(3000);
     const requestSignal=signal?AbortSignal.any([signal,limit]):limit;

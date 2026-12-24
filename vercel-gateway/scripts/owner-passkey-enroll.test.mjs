@@ -304,3 +304,47 @@ test('private custody pins origin/operator, bounds initial enrollment, and retir
   assert.equal(await runtimeFor(third).readOwner(),null);
   assert.equal(JSON.parse(await command(['GET',k3.enrollment])).enabled,false);
 }));
+
+test('isolated Preview B restores a sealed synthetic lease without touching legacy Redis',
+  {skip:!redisServer,timeout:30000},()=>withRedis(async command=>{
+  const {name,provision,restore,previewVault}=await import('./preview-vault-b.mjs');
+  const {publicKey,privateKey}=generateKeyPairSync('rsa',{modulusLength:3072});
+  const pinnedFingerprint=createHash('sha256').update(publicKey.export({type:'spki',format:'der'})).digest('hex');
+  let backup,installed;
+  const ports={recipient:publicKey,pinnedFingerprint,inventory:async()=> 'checked_no_recoverable_lease',
+    saveExclusive:async data=>{if(backup)return false;backup=data;return true;},
+    createExclusive:async(field,key)=>{
+      assert.equal(field,name);if(installed)return false;
+      installed=key.toString('base64');return true;
+    }};
+  await assert.rejects(provision({...ports,inventory:async()=> 'unknown'}),/inventory_required/);
+  assert.equal(backup,undefined);
+  assert.equal(await provision(ports),true);
+  await assert.rejects(provision(ports),/backup_required/);
+  const env={VERCEL_ENV:'preview',VERCEL_PROJECT_ID:'prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm',
+    TL_EP39_PREVIEW_B_REDIS_URL:'https://fixture.upstash.io',
+    TL_EP39_PREVIEW_B_REDIS_TOKEN:'fixture-local-redis-only',[name]:installed};
+  const runtime={attest:async()=>({permissionScope:0,accounts:[{accountId:'7',isLive:false}]}),
+    refresh:async()=>{throw Error('no_rotation')},
+    fetcher:async(_,{body})=>{
+      const args=JSON.parse(body);
+      assert.match(args[0]==='GET'?args[1]:args[3],/^tl-preview:ep39-b:demo-view-vault:/);
+      return Response.json({result:await command(args)});
+    }};
+  assert.throws(()=>previewVault({...env,VERCEL_ENV:'production'},runtime),/preview_only/);
+  const {sessionId:id}=await previewVault(env,runtime).admit({accountId:'7',
+    grant:{access:'fixture-access',refresh:'fixture-refresh',until:Date.now()+180000}});
+  const old='tl-preview:demo-view-vault:'+id;
+  await command(['SET',old,'legacy-marker']);
+  const row=await command(['GET','tl-preview:ep39-b:demo-view-vault:'+id]);
+  assert.ok(row&&!row.includes('fixture-'));
+  await assert.rejects(previewVault({...env,[name]:randomBytes(32).toString('base64')},runtime)
+    .use(id,()=>true),/vault_corrupt/);
+  const check=backup.check;
+  assert.throws(()=>restore({...backup,wrapped:'broken'},privateKey,check));
+  const recovered=restore(JSON.parse(JSON.stringify(backup)),privateKey,check);
+  const reopened=previewVault({...env,[name]:recovered.toString('base64')},runtime);
+  recovered.fill(0);
+  assert.equal(await reopened.use(id,({access})=>access==='fixture-access'),true);
+  assert.equal(await command(['GET',old]),'legacy-marker');
+}));

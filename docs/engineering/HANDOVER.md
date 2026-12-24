@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-24 · P06-25 · Preview vault B
+
+Option B approved for Preview only after prior session inventory. Owner reports no original key backup. No hosted provisioning yet. Production owner readiness still 404 and protected Preview 503 disabled. Obtain aggregate legacy Redis inventory without exposing IDs, then evaluate recovery. Require a dedicated Preview Redis binding and independently pinned backup recipient. Never reuse EP39 signing or delivery keys. No OAuth or production activation. Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.
+
 ## 2026-12-23 · P06-25 · Hosted routing audit
 
 Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access. Obtain private operator evidence of original vault provenance and installation binding. Keep registration closed. Do not promote Preview or enable OAuth. Qualify the separate quote upgrade mount.[Deployment evidence and EP39 matrix](evidence/EP39-DEPLOYMENT-AUDIT.md)
