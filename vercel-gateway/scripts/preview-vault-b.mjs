@@ -1,3 +1,4 @@
+import {previewStorage} from '../preview-ctrader-host/vercel/preview-storage.mjs';
 // Private operator tooling. Never import the backup functions into HTTP routes.
 import {randomBytes,publicEncrypt,privateDecrypt,constants,createHash,createPublicKey} from 'node:crypto';
 import {createReadLeaseVault,createRedisVaultStore} from '../preview-ctrader-host/read-data/read-lease.mjs';
@@ -34,19 +35,13 @@ export function restore(backup,privateKey,expectedCheck){
   return key;
 }
 export function previewVault(env,{attest,refresh,fetcher=fetch,now=Date.now}){
-  if(env.VERCEL_ENV!=='preview'||env.VERCEL_PROJECT_ID!=='prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm'||
-     !env.TL_EP39_PREVIEW_B_REDIS_URL||!env.TL_EP39_PREVIEW_B_REDIS_TOKEN||
-     env.TL_EP39_PREVIEW_B_REDIS_TOKEN===env.KV_REST_API_TOKEN||
-     env.TL_EP39_PREVIEW_B_REDIS_TOKEN===env.KV_REST_API_READ_ONLY_TOKEN||
-     (env.TL_EP39_PREVIEW_B_REDIS_URL===env.KV_REST_API_URL&&
-      env.TL_EP39_PREVIEW_B_STORAGE!=='shared-restricted')||
-     typeof env[name]!=='string'||env[name]===env.PREVIEW_CTRADER_OWNER_VAULT_KEY_B64)
-    throw Error('preview_only');
+  let binding;
+  try{binding=previewStorage(env);}catch{throw Error('preview_only');}
+  if(typeof env[name]!=='string')throw Error('preview_only');
   const key=Buffer.from(env[name],'base64');
   try{
     if(!valid(key)||key.toString('base64')!==env[name])throw Error('invalid_key');
-    const store=createRedisVaultStore({origin:env.TL_EP39_PREVIEW_B_REDIS_URL,
-      token:env.TL_EP39_PREVIEW_B_REDIS_TOKEN,partition:'ep39-preview-b',fetcher,now});
+    const store=createRedisVaultStore({...binding,fetcher,now});
     return createReadLeaseVault({key,store,attest,refresh,now});
   }finally{key.fill(0);}
 }

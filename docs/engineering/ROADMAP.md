@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Restricted runtime candidate
+
+Keep exposed Preview credential unused. Confirm ACL disabled privately and obtain separate replacement approval. Verify Preview-only binding and permitted null plus three explicit NOPERM results before write qualification. No OAuth, deployment or production changes.
+
 ## 2026-12-24 · P06-25 · Read isolation
 
 Managed Vercel REPL PING returned PONG, ACL command denied. Provider UI confirms Preview user off and GET only on the dedicated prefix. Owner confirmed empty password list. No repeat rotation. Production runtime and former-token rejection remain unproven. c319b9cf five workflows successful. Gateway 208 passed, 5 skipped. Desk integration 100 passed, 3 skipped. New read-scope tests 9/9 locally. Protected dpl_FtLcb4BqB8kFSy43DjD3WTtRPTqT reported leaseMemoryCheck true and storage not_configured before staging Preview-only origin and storage mode. No restricted token present. Provision scoped GET credential through private handoff only. Verify not_configured changes to get_scope_verified on a fresh protected Preview. Do not assume write or Lua isolation. Check provider revocation and request separate permission for Production runtime instrumentation.

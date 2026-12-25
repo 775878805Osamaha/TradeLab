@@ -109,14 +109,45 @@ test('only a scoped GET plus explicit ACL rejection proves negative read boundar
       return calls.length===1?Response.json({result:null}):Response.json(reply,{status});
     });
     assert.equal(actual,expected);
-    assert.deepEqual(calls.map(c=>c[0]),['GET','GET']);
+    assert.deepEqual(calls.map(c=>c[0]),Array(expected==='get_scope_verified'?4:2).fill('GET'));
     assert.match(calls[0][1],/^tl-preview:ep39-b:demo-view-vault:[\w-]{43}$/);
     assert.equal(calls[1][1],calls[0][1].replace('ep39-b:',''));
   }
   let calls=0;
-  for(const bad of [{VERCEL_ENV:'production'},{KV_REST_API_TOKEN:'present'},
+  for(const bad of [{VERCEL_ENV:'production'},{KV_REST_API_TOKEN:'present'},{UPSTASH_REDIS_REST_TOKEN:'present'},
       {TL_EP39_PREVIEW_B_REDIS_URL:'https://fixture.upstash.io.example.org'}]){
     await probeReadScope({...env,...bad},()=>{calls++;});
   }
   assert.equal(calls,0);
+});
+
+import {trustedAdmission} from '../preview-ctrader-host/vercel/trusted-admission.mjs';
+test('unresolved inventory, revoked and unavailable authority cannot qualify or reserve',async()=>{
+  const installation='i'.repeat(43);
+  assert.throws(()=>trustedAdmission({installation}),/authority_required/);
+  for(const raw of [null,'{',JSON.stringify({installation,inventory:'unknown'}),JSON.stringify({authorization:'pending'})]){
+    let writes=0;
+    const admission=trustedAdmission({installation,authority:{read:async()=>raw,compareAndSet:()=>{writes++;}}});
+    assert.equal(await admission.isQualified(),false);
+    assert.equal(await admission.reserveNewAuthorization(installation),null);
+    assert.equal(writes,0);
+  }
+});
+test('sibling namespace leaks and ambiguous second reads cannot pass',async()=>{
+  const env={VERCEL_ENV:'preview',VERCEL_PROJECT_ID:'prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm',
+    TL_EP39_PREVIEW_B_REDIS_TOKEN:'fixture-only-not-real',TL_EP39_PREVIEW_B_STORAGE:'shared-restricted',
+    TL_EP39_PREVIEW_B_REDIS_URL:'https://fixture.upstash.io'};
+  for(const ambiguous of [true,false]){
+    let calls=0;
+    assert.equal(await probeReadScope(env,async()=>{
+      if(++calls===2)return Response.json({error:'NOPERM'});
+      if(calls===3&&ambiguous)throw Error();
+      return Response.json({result:null});
+    }),ambiguous?'denial_unconfirmed':'scope_too_broad');
+  }
+});
+
+test('no implicit Redis partition, even with valid transport settings',async()=>{
+  const {createRedisVaultStore}=await import('../preview-ctrader-host/read-data/read-lease.mjs');
+  assert.throws(()=>createRedisVaultStore({origin:'https://fixture.upstash.io',token:'fixture-only-not-real'}),/vault_partition/);
 });

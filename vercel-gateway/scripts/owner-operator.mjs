@@ -99,7 +99,7 @@ export function createPrivateOwnerSessionRetirement({env=process.env,fetcher=fet
   };
   const mobileKey=key('MOBILE'), vaultKey=key('VAULT');
   if(mobileKey.equals(vaultKey))throw Error('private_owner_retirement_not_configured');
-  const redis={origin:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN,fetcher,now};
+  const redis={partition:'legacy',origin:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN,fetcher,now};
   const never=()=>{throw Error('retirement_has_no_broker_access');};
   const vault=createReadLeaseVault({key:vaultKey,store:createRedisVaultStore(redis),now,
     attest:never,refresh:never});

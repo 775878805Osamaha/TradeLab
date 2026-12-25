@@ -82,7 +82,7 @@ test('approved exchange calls only demo, encrypts token pair, and exposes only b
 test('aborted vault eligibility GET stops transport and refuses even a late successful body',async()=>{
  const abort=new AbortController();let transported;
  const f=harness(),{sessionId}=await f.admit();
- const store=createRedisVaultStore({origin:'https://offline-test.upstash.io',token:'offline-test-redis-token',
+ const store=createRedisVaultStore({partition:'legacy',origin:'https://offline-test.upstash.io',token:'offline-test-redis-token',
    fetcher:async (_origin,options)=>{
      transported=options.signal;
      return {ok:true,json:async()=>{abort.abort();return {result:f.db.get(sessionId)};}};

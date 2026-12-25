@@ -25,7 +25,8 @@ export function createOwnerDeploymentRuntime(env=process.env,{configureOwnerConn
     throw Error('owner_config');
   const clientId=env.PREVIEW_CTRADER_CLIENT_ID,clientSecret=env.PREVIEW_CTRADER_CLIENT_SECRET;
   if(!/^46509_[A-Za-z0-9_-]{1,120}$/.test(clientId??''))throw Error('owner_config');
-  const redis={origin:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN};
+  if(Object.keys(env).some(k=>k.startsWith('TL_EP39_PREVIEW_B_')))throw Error('mixed_storage');
+  const redis={partition:'legacy',origin:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN};
   const store=createRedisVaultStore(redis);
   const gate=new CTraderGateway(clientId,clientSecret);
   const market=createReadOnlyCTraderData({vaultKey:keys.VAULT,store,clientId,clientSecret,

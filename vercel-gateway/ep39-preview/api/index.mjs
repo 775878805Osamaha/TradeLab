@@ -1,3 +1,4 @@
+import {trustedAdmission} from '../../preview-ctrader-host/vercel/trusted-admission.mjs';
 import {checkLease,probeReadScope} from '../vault-check.mjs';
 import {deploymentPaths,ownerConnectPaths} from '../../preview-ctrader-host/vercel/owner-entry.mjs';
 import {createOwnerSelfServiceCandidate} from '../../preview-ctrader-host/vercel/owner-self-service-candidate.mjs';
@@ -10,7 +11,7 @@ export function gateway({env=process.env,admission}={}){
   // deployment variable as proof of owner identity or provider readiness.
   const production=env.VERCEL_ENV==='production';
   const host=production?'tradelab-ctrader-preview-ro.vercel.app':env.VERCEL_URL;
-  const dispatch=production&&admission?createOwnerSelfServiceCandidate({...admission,env}):null;
+  const dispatch=production&&admission?createOwnerSelfServiceCandidate({...trustedAdmission(admission),env}):null;
   return function handle(req,res){
     const deny=(status,reason)=>{res.writeHead(status,headers);res.end(JSON.stringify({error:reason}));};
     const raw=req.url??'', path=raw.split('?')[0];

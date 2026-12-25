@@ -20,7 +20,7 @@ const asJson=(url,body,headers={})=>new Request(url,{method:'POST',
 export async function qualifyOwnerRedis(env=process.env,{fetcher=fetch}={}){
   if(env.VERCEL_ENV!=='production'||env.PREVIEW_CTRADER_RUN_OWNER_REDIS_QA!=='true')
     throw Error('protected_redis_preflight_required');
-  const redis={origin:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN,fetcher};
+  const redis={partition:'legacy',origin:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN,fetcher};
   // Unique fixture prefix and IDs. Every write or leftover failed-test
   // reservation is TTL-bounded; no flush, scan, or lookup by real identity.
   const owner='qa_'+nonce(),account=randomInt(1,2**40),code='qa_'+nonce();

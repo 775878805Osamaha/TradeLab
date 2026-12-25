@@ -32,7 +32,7 @@ export function guardNewAuthorization(flow,installation,reserve){
   return Object.freeze({async issueFromPasskey(proof,signal){
     try{
       signal?.throwIfAborted();
-      const decision=await reserve(installation,signal);
+      const decision=await reserve(installation,signal,proof);
       if(decision!=='approved_new_once')return null;
       signal?.throwIfAborted();
       return await flow.issueFromPasskey(proof,signal);

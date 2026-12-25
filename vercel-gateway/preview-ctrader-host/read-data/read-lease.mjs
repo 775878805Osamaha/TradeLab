@@ -134,7 +134,7 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
 }
 
 const casLua="local v=redis.call('GET',KEYS[1]); if ARGV[1]=='absent' then if v then return 0 end elseif v~=ARGV[2] then return 0 end; redis.call('SET',KEYS[1],ARGV[3],'PX',ARGV[4]); return 1";
-export function createRedisVaultStore({origin,token:bearer,fetcher=fetch,now=Date.now,partition='legacy'}) {
+export function createRedisVaultStore({origin,token:bearer,fetcher=fetch,now=Date.now,partition}) {
   const u=new URL(origin);
   if(u.origin!==origin||u.protocol!=='https:'||!/^[a-z0-9-]+\.upstash\.io$/.test(u.hostname)||
      !token(bearer)||bearer.length<16)failure('vault_store_config');

@@ -1,3 +1,4 @@
+import {previewStorage} from '../preview-ctrader-host/vercel/preview-storage.mjs';
 import {createReadLeaseVault} from '../preview-ctrader-host/read-data/read-lease.mjs';
 import {randomBytes} from 'node:crypto';
 
@@ -33,14 +34,9 @@ export async function checkLease(env){
 // Operator-enabled diagnostic for a protected deployment only. No user input,
 // no writes, no existing identifiers and no raw REST results in responses.
 export async function probeReadScope(env,fetcher=fetch){
-  if(env.VERCEL_ENV!=='preview'||env.VERCEL_PROJECT_ID!=='prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm'||
-     env.TL_EP39_PREVIEW_B_STORAGE!=='shared-restricted')return 'not_configured';
-  const url=env.TL_EP39_PREVIEW_B_REDIS_URL;
-  const token=env.TL_EP39_PREVIEW_B_REDIS_TOKEN;
-  if(typeof url!=='string'||!/^https:\/\/[a-z0-9-]+\.upstash\.io$/.test(url)||
-     typeof token!=='string'||!/^[-A-Za-z0-9_+/=]{16,2048}$/.test(token)||
-     env.KV_REST_API_TOKEN||env.KV_REST_API_READ_ONLY_TOKEN||env.REDIS_URL||env.KV_URL)
-    return 'invalid_binding';
+  let url,token;
+  try{({origin:url,token}=previewStorage(env));}
+  catch(e){return e.message==='not_configured'?'not_configured':'invalid_binding';}
   const nonce=randomBytes(32).toString('base64url');
   async function read(prefix){
     const res=await fetcher(url,{method:'POST',redirect:'error',cache:'no-store',
@@ -55,7 +51,13 @@ export async function probeReadScope(env,fetcher=fetch){
   }
   try{
     if(await read('tl-preview:ep39-b:demo-view-vault:')!=='allowed')return 'read_unconfirmed';
-    const outside=await read('tl-preview:demo-view-vault:');
-    return outside==='denied'?'get_scope_verified':outside==='allowed'?'scope_too_broad':'denial_unconfirmed';
   }catch{return 'read_unconfirmed';}
+  for(const prefix of ['tl-preview:demo-view-vault:','tl-preview:ep39-b:passkey:','tl-acl-negative:']){
+    try{
+      const outside=await read(prefix);
+      if(outside==='allowed')return 'scope_too_broad';
+      if(outside!=='denied')return 'denial_unconfirmed';
+    }catch{return 'denial_unconfirmed';}
+  }
+  return 'get_scope_verified';
 }
