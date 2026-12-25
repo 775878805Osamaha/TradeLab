@@ -211,7 +211,7 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
   int? _previousBucket;
   WebSocket? _socket;
   StreamSubscription<dynamic>? _subscription;
-  Timer? _reconnect, _deadline, _freshness, _balanceDeadline;
+  Timer? _reconnect, _deadline, _freshness, _balanceDeadline, _balanceRefresh;
   PreviewBidAsk? _quote;
   Ep40FormingBid? _forming;
   _Balance? _balance;
@@ -264,6 +264,7 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
     _deadline?.cancel();
     _freshness?.cancel();
     _balanceDeadline?.cancel();
+    _balanceRefresh?.cancel();
     _reconnect?.cancel();
     final socket = _socket;
     _socket = null;
@@ -312,15 +313,30 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
     if (denied) widget.onAuthorizationLost?.call();
   }
 
-  Future<void> _readBalance(int id) async {
+  // Renewal of the WebSocket ticket can be much slower than balance
+  // expiry. Schedule one foreground read after its predecessor settles.
+  // The HTTP session already bounds headers plus body to at most 18 s.
+  Future<void> _readBalance(int id, DateTime renewAt) async {
+    if (!_current(id) || !_now().isBefore(renewAt)) return;
+    var delay = const Duration(seconds: 10);
     try {
-      final value = await widget.loadBalance().timeout(const Duration(seconds: 12));
+      final value = await widget.loadBalance().timeout(const Duration(seconds: 19));
       if (!_current(id)) return;
       final now = _now().millisecondsSinceEpoch;
+      final prior = _balance;
       final row = _Balance.parse(value, now);
+      if (prior != null && row != null &&
+          (row.asset != prior.asset || row.at < prior.at ||
+           (row.at == prior.at && row.amount != prior.amount))) {
+        // Never overwrite a newer observation or silently change the
+        // account denomination. Keep the previous, independent expiry.
+        return;
+      }
       setState(() => _balance = row);
       _balanceDeadline?.cancel();
       if (row != null) {
+        final next = (row.at + 10000 - now).clamp(5000, 10000).toInt();
+        delay = Duration(milliseconds: next);
         _balanceDeadline = Timer(
           Duration(milliseconds: row.at + _Balance.maxAgeMs + 1 - now),
           () {
@@ -334,6 +350,13 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
       _retry(id, denied: true);
     } catch (_) {
       if (_current(id)) setState(() => _balance = null);
+    } finally {
+      if (_current(id) &&
+          _now().add(delay + const Duration(seconds: 2)).isBefore(renewAt)) {
+        _balanceRefresh = Timer(delay, () {
+          unawaited(_readBalance(id, renewAt));
+        });
+      }
     }
   }
 
@@ -356,7 +379,7 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
       _deadline = Timer(renewal, () {
         _retry(id, recycle: _socket != null);
       });
-      unawaited(_readBalance(id));
+      unawaited(_readBalance(id, start.add(renewal)));
       final socket = await (widget.dial ?? _dial)(grant);
       if (!_current(id) || !_now().isBefore(grant.expires)) {
         unawaited(_close(socket));

@@ -129,6 +129,8 @@ final class Ep40MtfLayout extends StatefulWidget {
   State<Ep40MtfLayout> createState() => _Ep40MtfLayoutState();
 }
 
+enum _MtfRange { all, center, latest }
+
 class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
   static const _storage = FlutterSecureStorage();
   final _available = <int, Ep40MtfSeries>{};
@@ -173,6 +175,54 @@ class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
     _span = _bounded(count);
     _first = _series.base.length - _span;
     _index = _series.base.length - 1;
+  }
+
+  bool get _selectedVisible {
+    final x = _series.viewport(false, 1, _first, _span).chartX(
+      index: _index, candleCount: _series.base.length, plotWidth: 1,
+    );
+    return x >= 0 && x < 1;
+  }
+
+  void _centerSelection() {
+    _first = (_index + .5 - _span / 2)
+        .clamp(0, _series.base.length - _span).toDouble();
+  }
+
+  void _changeFrame(int minutes) {
+    if (!_owns || _gestureOwner != null || minutes == _higher) return;
+    final close = _series.base[_index].closeUtcMs;
+    final next = _available[minutes]!;
+    final match = next.base.indexWhere((row) => row.closeUtcMs == close);
+    setState(() {
+      _choose(minutes, _span);
+      if (match >= 0) {
+        _index = match;
+        _centerSelection();
+      }
+    });
+    if (match < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        previewLabel(context,
+          'التحديد خارج الفترة المشتركة. انتقل المؤشر إلى آخر إغلاق مشترك.',
+          'Selection outside the shared window. Moved to the last shared close.'),
+      )));
+    }
+  }
+
+  void _range(_MtfRange action) {
+    if (!_owns || _gestureOwner != null) return;
+    setState(() {
+      switch (action) {
+        case _MtfRange.all:
+          _first = 0;
+          _span = _series.base.length.toDouble();
+        case _MtfRange.center:
+          _centerSelection();
+        case _MtfRange.latest:
+          _choose(_higher, _span);
+      }
+    });
   }
 
   Future<void> _restore() async {
@@ -242,7 +292,9 @@ class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
     final candle = selected == null ? null : candles[selected];
     final frame = higher ? '${_higher}m' : widget.interval;
     final id = higher ? 'higher' : 'base';
-    final values = candle == null
+    final values = !_selectedVisible
+        ? previewLabel(context, 'التحديد خارج العرض', 'Selection off screen')
+        : candle == null
         ? previewLabel(context, 'لا إغلاق متزامن', 'No matching close')
         : 'O ${candle.open}  H ${candle.high}  L ${candle.low}  C ${candle.close}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -338,6 +390,20 @@ class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
             IconButton(key: const Key('mtf-save'), tooltip: l('حفظ التخطيط', 'Save layout'),
                 icon: const Icon(Icons.bookmark_border),
                 onPressed: !_storageOk || _saving ? null : _save),
+            PopupMenuButton<_MtfRange>(
+              key: const Key('mtf-navigation'),
+              tooltip: l('نطاق العرض المشترك', 'Shared chart range'),
+              icon: const Icon(Icons.zoom_out_map),
+              onSelected: _range,
+              itemBuilder: (_) => [
+                PopupMenuItem(key: const Key('mtf-fit-all'), value: _MtfRange.all,
+                    child: Text(l('عرض الفترة كاملة', 'Fit full range'))),
+                PopupMenuItem(key: const Key('mtf-center'), value: _MtfRange.center,
+                    child: Text(l('توسيط التحديد', 'Center selection'))),
+                PopupMenuItem(key: const Key('mtf-latest'), value: _MtfRange.latest,
+                    child: Text(l('آخر إغلاق مشترك', 'Last shared close'))),
+              ],
+            ),
           ],
         ],
       ),
@@ -357,7 +423,7 @@ class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
                         for (final minutes in _available.keys)
                           PreviewAction(key: ValueKey('mtf-frame-$minutes'),
                             showLabel: true, label: '${minutes}m', selected: _higher == minutes,
-                            onPressed: () => setState(() => _choose(minutes, _span))),
+                            onPressed: () => _changeFrame(minutes)),
                       ])),
                     Text(l('لقطة ثابتة · الإطار الأكبر مجمّع من شموع مكتملة',
                         'Frozen snapshot · higher frame from complete candles'),

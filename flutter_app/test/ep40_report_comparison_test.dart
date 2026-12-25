@@ -101,6 +101,37 @@ void main() {
     expect(d.drawdowns, 0);
   });
 
+  testWidgets('a replacement report scope cannot save or compare a previous run', (tester) async {
+    final driver = _Driver();
+    PreviewDeepReportAccess access() => PreviewDeepReportAccess(
+      current: () => true,
+      save: (_) async => fail('stale report save'),
+      read: () async => _receipt(),
+    );
+    final scope = ValueNotifier(access());
+    addTearDown(scope.dispose);
+    await tester.pumpWidget(MaterialApp(
+      theme: preview34Theme(Brightness.light),
+      home: ValueListenableBuilder<PreviewDeepReportAccess>(
+        valueListenable: scope,
+        builder: (_, value, child) => PreviewDeepBacktest(driver: driver, reportAccess: value),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('deep-run')));
+    await tester.pumpAndSettle();
+    scope.value = access();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('deep-save-report')), findsNothing);
+    final open = find.byKey(const Key('deep-open-saved-report'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('deep-saved-report')), findsOneWidget);
+    expect(find.byKey(const Key('deep-saved-comparison')), findsNothing);
+    expect(driver.starts, 1);
+  });
+
   for (final lang in ['ar', 'en']) {
     testWidgets('$lang reopen compares without rerunning, saving or exporting', (tester) async {
       final driver = _Driver();

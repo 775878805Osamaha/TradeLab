@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -81,6 +83,80 @@ void main() {
   });
 
   for (final ar in [false, true]) {
+    testWidgets('linked ranges preserve exact closes, expose off-screen cursor, ar=$ar', (t) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      await t.binding.setSurfaceSize(const Size(366, 760));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final retired = Completer<void>();
+      await t.pumpWidget(MaterialApp(
+        locale: Locale(ar ? 'ar' : 'en'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(Brightness.light),
+        home: Ep40MtfLayout(
+          symbol: tradeSymbols.firstWhere((s) => s.code == 'BTCUSDT'),
+          interval: '5m',
+          fixture: PreviewFixture('Test', 'BINANCE:BTCUSDT', '5', _rows(5, 123),
+              const [], null),
+          current: () => true,
+          retired: retired.future,
+        ),
+      ));
+      await t.pumpAndSettle();
+      Finder key(String id) => find.byKey(Key(id));
+      Future<void> tap(String id) async {
+        await t.tap(key(id));
+        await t.pumpAndSettle();
+      }
+      Future<void> range(String id) async {
+        await tap('mtf-navigation');
+        await tap(id);
+      }
+      String close() => t.widget<Text>(key('mtf-close')).data!;
+      double spacing(String panel) {
+        final paint = find.descendant(of: key('mtf-$panel-chart'),
+          matching: find.byWidgetPredicate((w) =>
+              w is CustomPaint && w.painter is PineWorkspaceCandlePainter));
+        final painter = t.widget<CustomPaint>(paint).painter! as PineWorkspaceCandlePainter;
+        return painter.viewport.barWidth;
+      }
+
+      expect(close(), endsWith('10:15 UTC'));
+      await tap('mtf-frame-30');
+      expect(close(), endsWith('10:00 UTC'));
+      expect(find.textContaining(ar ? 'خارج الفترة المشتركة' : 'outside the shared window'),
+        findsOneWidget);
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
+      await tap('mtf-frame-15');
+      expect(close(), endsWith('10:00 UTC'));
+      await tap('mtf-higher-chart');
+      final selected = close();
+      expect(selected, isNot(endsWith('10:00 UTC')));
+      await tap('mtf-frame-30');
+      expect(close(), selected);
+      final initial = spacing('base');
+      await t.drag(key('mtf-base-chart'), const Offset(300, 0));
+      await t.pumpAndSettle();
+      expect(key('mtf-base-cursor'), findsNothing);
+      expect(find.textContaining(ar ? 'خارج العرض' : 'Selection off screen'), findsNWidgets(2));
+      await range('mtf-center');
+      expect(key('mtf-base-cursor'), findsOneWidget);
+      expect(close(), selected);
+      expect(spacing('base'), closeTo(initial, 1e-9));
+      await range('mtf-fit-all');
+      expect(close(), selected);
+      final fit = spacing('base');
+      expect(fit, lessThan(initial));
+      expect(spacing('higher'), closeTo(6 * fit, 1e-9));
+      await range('mtf-latest');
+      expect(close(), endsWith('10:00 UTC'));
+      expect(key('mtf-higher-cursor'), findsOneWidget);
+      expect(spacing('base'), closeTo(fit, 1e-9));
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('workspace opens two linked panes and restores choices, ar=$ar', (t) async {
       FlutterSecureStorage.setMockInitialValues({});
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));

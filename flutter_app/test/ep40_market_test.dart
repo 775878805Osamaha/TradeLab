@@ -164,6 +164,70 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('balance renews before expiry without changing the stream or rolling back',
+      (tester) async {
+    final flow = _Flow();
+    await flow.mount(tester);
+    expect(flow.balanceReads, 1);
+    flow.amount = '200.8901';
+    await flow.advance(tester, 10);
+    expect(flow.balanceReads, 2);
+    expect(find.text(flow.amount), findsOneWidget);
+    expect(find.text('100.53099944'), findsNothing);
+    flow.balanceAge = 11000;
+    flow.amount = '12.345';
+    await flow.advance(tester, 10);
+    expect(find.text('200.8901'), findsOneWidget);
+    expect(find.text('12.345'), findsNothing);
+    expect(flow.balanceReads, 3);
+    expect(flow.issued, 1);
+    await flow.advance(tester, 6);
+    expect(find.text('200.8901'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a pending refresh cannot overlap or resurrect values while inactive',
+      (tester) async {
+    final flow = _Flow();
+    await flow.mount(tester, arabic: true);
+    final pending = Completer<void>();
+    flow.waitForBalance = pending;
+    flow.amount = '205.42';
+    await flow.advance(tester, 10);
+    await flow.advance(tester, 11);
+    expect(flow.balanceReads, 2);
+    expect(find.text('100.53099944'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    pending.complete();
+    await tester.pump();
+    await flow.advance(tester, 60);
+    expect(find.text('205.42'), findsNothing);
+    expect(flow.balanceReads, 2);
+    expect(flow.issued, 1);
+    await tester.pumpWidget(const SizedBox());
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('authorization loss on balance renewal retires quotes and timers',
+      (tester) async {
+    final flow = _Flow();
+    await flow.mount(tester);
+    flow.quote(151);
+    await tester.pump();
+    expect(find.text('151'), findsOneWidget);
+    flow.rejectBalance = true;
+    await flow.advance(tester, 10);
+    expect(flow.sockets.single.closed, isTrue);
+    expect(find.text('Owner verification required'), findsOneWidget);
+    expect(find.text('100.53099944'), findsNothing);
+    await flow.advance(tester, 120);
+    expect(flow.balanceReads, 2);
+    expect(flow.issued, 1);
+    expect(flow.denials, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('manual recovery after missed periods requests closed history exactly once',
       (tester) async {
     final flow = _Flow()..unreachable = true;
@@ -223,7 +287,17 @@ void main() {
 
 class _Flow {
   final List<_Socket> sockets = [];
-  int balanceAge = 0;
+  int balanceAge = 0, balanceReads = 0;
+  bool rejectBalance = false;
+  String amount = '100.53099944';
+  Completer<void>? waitForBalance;
+  Future<void> advance(WidgetTester tester, int seconds) async {
+    final elapsed = Duration(seconds: seconds);
+    clock = clock.add(elapsed);
+    await tester.pump(elapsed);
+    await tester.pump();
+  }
+
   DateTime clock = DateTime.utc(2030, 1, 1, 0, 0, 59);
   bool deny = false, unreachable = false, badBalance = false;
   int issued = 0, rollovers = 0, denials = 0;
@@ -274,12 +348,17 @@ class _Flow {
                   sockets.add(socket);
                   return socket;
                 },
-            loadBalance: () async => {
-              'scope': badBalance ? 'trading' : 'accounts',
-              'demo': true,
-              'asOfUtcMs': clock.millisecondsSinceEpoch - balanceAge,
-              'depositAssetId': 2,
-              'balance': '100.53099944',
+            loadBalance: () async {
+              balanceReads++;
+              if (rejectBalance) throw const Ep40MarketDenied();
+              if (waitForBalance != null) await waitForBalance!.future;
+              return {
+                'scope': badBalance ? 'trading' : 'accounts',
+                'demo': true,
+                'asOfUtcMs': clock.millisecondsSinceEpoch - balanceAge,
+                'depositAssetId': 2,
+                'balance': amount,
+              };
             },
           ),
         ),
