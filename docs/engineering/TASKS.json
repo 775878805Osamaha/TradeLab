@@ -936,7 +936,8 @@
       "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
       "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
       "63891482a88acbefa4ed8c3ce433e2bc7e2651ce",
-      "418cf37f3a1b2a6a40f1041542017a3fcee1916f"
+      "418cf37f3a1b2a6a40f1041542017a3fcee1916f",
+      "8bee5306121bef3ac797ccab773a011c0a82e742"
     ],
     "required": [
       "protected preview and S20"
@@ -966,7 +967,8 @@
       "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass.",
       "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result.",
       "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI.",
-      "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV."
+      "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV.",
+      "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -998,23 +1000,23 @@
       "docs/engineering/evidence/EP39-RESUME.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Retest the offline return journey with Chromium's navigation event under the original CSP. Keep operator admission closed pending independent phone and account receipts. Preserve both Preview identities and all existing grants.",
+    "remaining": "Resume at P06-25, code 8bee5306. Browser CSP retest passed. Do not re-provision credentials or retest storage by default. First establish a trusted signed receipt for this installation, an authenticated owner inventory and a private handle to the existing signed mobile session with a single attested Demo VIEW lease. None is available. EP39 cannot issue a server-nonce installation signature. If no independent verifier exists, obtain approval for a client update before building. OAuth and fixed-host exposure remain separate decisions.",
     "checkpoint": {
-      "base": "418cf37f3a1b2a6a40f1041542017a3fcee1916f",
-      "summary": "No deployment delta. Browser harness fix only. 418cf37f server passed CI and Preview checks. Real device not verified.",
-      "tests": "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV.",
-      "next": "Retest the offline return journey with Chromium's navigation event under the original CSP. Keep operator admission closed pending independent phone and account receipts. Preserve both Preview identities and all existing grants.",
+      "base": "8bee5306121bef3ac797ccab773a011c0a82e742",
+      "summary": "8bee5306 resolved the browser test failure. Protected Preview storage and no-refresh margin verified with synthetic sessions. Real connection BLOCKED_PRE_OAUTH.",
+      "tests": "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED.",
+      "next": "Resume at P06-25, code 8bee5306. Browser CSP retest passed. Do not re-provision credentials or retest storage by default. First establish a trusted signed receipt for this installation, an authenticated owner inventory and a private handle to the existing signed mobile session with a single attested Demo VIEW lease. None is available. EP39 cannot issue a server-nonce installation signature. If no independent verifier exists, obtain approval for a client update before building. OAuth and fixed-host exposure remain separate decisions.",
       "production_changed": false,
       "connection": "BLOCKED_PRE_OAUTH",
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
       "registration_approval": "CONDITIONAL_ONLY",
-      "owner_action": "Prior DEMO VIEW grant confirmed by owner. No new authorization.",
+      "owner_action": "No enrollment or provider interaction at this gate. Do not send secrets.",
       "preview": "dpl_4HUyskK3yWKbmqygosxSHe3AW1aE",
       "proof_preview": "dpl_FmQRyzHCUhtVdSMks2xhk867ZuMt",
       "restore_preview": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy",
-      "commit": "418cf37f3a1b2a6a40f1041542017a3fcee1916f",
-      "run": 51829368687,
-      "browser_run": 51829368826,
+      "commit": "8bee5306121bef3ac797ccab773a011c0a82e742",
+      "run": 51829673836,
+      "browser_run": 51829673841,
       "boundary_preview": "dpl_HzV2wQbDkQAHX82t41Pz6nEgS39F"
     }
   },

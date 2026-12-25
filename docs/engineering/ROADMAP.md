@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+Continue from the installation and existing-session evidence gate. If unavailable, separate client release approval from any server enrollment or OAuth approval. No further ACL grants required for the proven scope. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 Keep the offline browser return and S20 verification as distinct acceptance criteria. [Evidence](evidence/EP39-RESUME.md)

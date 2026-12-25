@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+P06-25 · Preview GET/SET, synthetic lease and virtual browser path VERIFIED within test scope. Android return NOT_TESTED. Live provider, chart, reconnect and disconnect BLOCKED. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 P06-25 · Synthetic browser return pending rerun. Provider and physical App Link remain untested. [Evidence](evidence/EP39-RESUME.md)

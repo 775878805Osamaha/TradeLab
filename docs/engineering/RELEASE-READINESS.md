@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+HOLD. Browser test passed with a virtual authenticator. Conditional enrollment prerequisites remain unmet. No production publication, OAuth, paid resources or APK. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 HOLD. No change to user access. Browser test correction has no effect on live routing or credentials. [Evidence](evidence/EP39-RESUME.md)

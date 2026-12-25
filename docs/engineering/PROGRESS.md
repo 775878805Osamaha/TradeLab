@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+8bee5306 resolved the browser test failure. Protected Preview storage and no-refresh margin verified with synthetic sessions. Real connection BLOCKED_PRE_OAUTH. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 No deployment delta. Browser harness fix only. 418cf37f server passed CI and Preview checks. Real device not verified. [Evidence](evidence/EP39-RESUME.md)

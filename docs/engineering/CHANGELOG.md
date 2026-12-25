@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+Recorded successful Chromium navigation, authenticated synthetic handoff and denial of repeat redemption under the unchanged CSP. No additional deployment. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 Changed the Chromium test from a CSP-incompatible string evaluation to a real navigation wait and exact external URL match. [Evidence](evidence/EP39-RESUME.md)

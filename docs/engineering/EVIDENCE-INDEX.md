@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+[Gateway and Redis](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829673836) · [browser return](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829673841) · [fixed route observation](https://github.com/775878805Osamaha/TradeLab/actions/runs/51827380544). [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 [Gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829368687) · [first browser run](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829368826). [Evidence](evidence/EP39-RESUME.md)

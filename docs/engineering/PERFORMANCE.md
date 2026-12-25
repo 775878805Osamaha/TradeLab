@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+CI 8bee5306 · 25012 ms until synthetic foreground retirement, two runs and 17 fixture reads. No estimate of user-specific Redis quota or broker performance. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 418cf37f loopback quote reconnect after 25011 ms and one resumed frame, then policy closure 1008. No broker measurement. [Evidence](evidence/EP39-RESUME.md)

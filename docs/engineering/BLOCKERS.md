@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+Closed the Chromium CSP test failure. Fixed readiness and quotes still lack routing. No trusted installation receipt, confirmed old signed mobile session or provider credential. No phone enrollment link. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 Offline browser assertion hit CSP. Device identity and provider inventory remain separate blockers after the test correction. [Evidence](evidence/EP39-RESUME.md)

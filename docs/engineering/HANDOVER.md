@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+Resume at P06-25, code 8bee5306. Browser CSP retest passed. All ten workflows successful. 50 skips in the main Quant group. Do not re-provision credentials or retest storage by default. First establish a trusted signed receipt for this installation, an authenticated owner inventory and a private handle to the existing signed mobile session with a single attested Demo VIEW lease. None is available. EP39 cannot issue a server-nonce installation signature. If no independent verifier exists, obtain approval for a client update before building. OAuth and fixed-host exposure remain separate decisions. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 Retest the offline return journey with Chromium's navigation event under the original CSP. Keep operator admission closed pending independent phone and account receipts. Preserve both Preview identities and all existing grants. [Evidence](evidence/EP39-RESUME.md)

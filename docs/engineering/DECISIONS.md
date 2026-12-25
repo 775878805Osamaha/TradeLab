@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+The corrected browser run supersedes the failed predicate at 418cf37f. Require physical verification before classifying Android return as verified. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 Keep the browser security policy intact and verify navigation without injecting page predicates. [Evidence](evidence/EP39-RESUME.md)

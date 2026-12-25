@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Verified virtual return
+
+An actual offline Chromium navigation under the unchanged CSP returned only the fixed fragment ticket after virtual UV. The test rejected the wrong app verifier and a second redemption. External installation and broker proofs remain unavailable. No legacy credential rotation claim. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Browser navigation under CSP
 
 Preserve the nonce-only script policy and prohibit unsafe-eval. The offline test watches browser navigation and validates the exact fragment outside the page. [Evidence](evidence/EP39-RESUME.md)
