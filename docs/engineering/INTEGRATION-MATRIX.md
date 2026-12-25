@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+Restricted Preview storage VERIFIED for synthetic recovery and expiry. Fixed readiness and plain quote GET both 404. Asset Links target verified remotely, installed Android routing untested. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 P06-25 · Preview ACL and cold synthetic restoration VERIFIED. Private admission PARTIALLY_VERIFIED with fixtures. Fixed-origin registration, Demo account and market data BLOCKED. [Evidence](evidence/EP39-RESUME.md)

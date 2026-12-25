@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+HOLD. The fixed alias still points to the previous Production deployment. No production configuration, authorization or app release was changed. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 HOLD. Protected readiness is disabled, quotes inactive and first registration unpublished. No Android or provider sign-off. Production remains unchanged. [Evidence](evidence/EP39-RESUME.md)

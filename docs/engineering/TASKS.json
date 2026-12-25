@@ -934,7 +934,8 @@
       "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "d3fd3ff6510e350f16d7729bebb947e960d50118",
       "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
-      "0f0805570a9b2e9028b4e62e7e10a1508134efb8"
+      "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
+      "63891482a88acbefa4ed8c3ce433e2bc7e2651ce"
     ],
     "required": [
       "protected preview and S20"
@@ -962,7 +963,8 @@
       "P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated. Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed.",
       "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation.",
       "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass.",
-      "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result."
+      "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result.",
+      "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -994,20 +996,24 @@
       "docs/engineering/evidence/EP39-RESUME.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "The private recovery adapter now handles EP39 readiness before its fresh challenge. Next verify independent installation evidence and an existing signed session reference in authenticated custody. Neither is established. Do not enable registration or OAuth. The latest closed Preview is dpl_AzDAZefBHDYRh9cDVkXbY2FQ5sYi.",
+    "remaining": "Closed Preview dpl_4HUyskK3yWKbmqygosxSHe3AW1aE matches 37 source files. Confirm an external, nonce-bound installation receipt and a private reference to the previously signed Demo mobile session. If these cannot be obtained, preserve the block and seek separate approval for client changes or any OAuth. Never use the recovery key for app authentication.",
     "checkpoint": {
-      "base": "c239f6f290120c6cf8440ec8219f6523cc75156f",
-      "summary": "P06-25 · New restricted Preview probes passed. Private resume no longer expects the application challenge to exist before discovery. Public readiness remains closed.",
-      "tests": "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result.",
-      "next": "The private recovery adapter now handles EP39 readiness before its fresh challenge. Next verify independent installation evidence and an existing signed session reference in authenticated custody. Neither is established. Do not enable registration or OAuth. The latest closed Preview is dpl_AzDAZefBHDYRh9cDVkXbY2FQ5sYi.",
+      "base": "63891482a88acbefa4ed8c3ce433e2bc7e2651ce",
+      "summary": "Closed Preview denies recovery at the renewal threshold. Deployment sources matched 37 of 37. No live account connection.",
+      "tests": "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI.",
+      "next": "Closed Preview dpl_4HUyskK3yWKbmqygosxSHe3AW1aE matches 37 source files. Confirm an external, nonce-bound installation receipt and a private reference to the previously signed Demo mobile session. If these cannot be obtained, preserve the block and seek separate approval for client changes or any OAuth. Never use the recovery key for app authentication.",
       "production_changed": false,
       "connection": "BLOCKED_PRE_OAUTH",
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
       "registration_approval": "CONDITIONAL_ONLY",
       "owner_action": "Prior DEMO VIEW grant confirmed by owner. No new authorization.",
-      "preview": "dpl_AzDAZefBHDYRh9cDVkXbY2FQ5sYi",
+      "preview": "dpl_4HUyskK3yWKbmqygosxSHe3AW1aE",
       "proof_preview": "dpl_FmQRyzHCUhtVdSMks2xhk867ZuMt",
-      "restore_preview": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy"
+      "restore_preview": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy",
+      "commit": "63891482a88acbefa4ed8c3ce433e2bc7e2651ce",
+      "run": 51827380538,
+      "browser_run": 51827380549,
+      "boundary_preview": "dpl_HzV2wQbDkQAHX82t41Pz6nEgS39F"
     }
   },
   {

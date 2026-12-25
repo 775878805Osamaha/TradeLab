@@ -15,6 +15,50 @@ server = Path(os.environ["TRADELAB_REDIS_FIXTURE_BINARY"]).absolute()
 origin = 'https://tradelab-ctrader-preview-ro.vercel.app'
 
 
+def exercise_resume(ctx, page, call):
+    # Fulfill only offline requests. A redirect to any other host fails.
+    init = call('resume-init')
+    start = origin + '/auth/ctrader/preview34/owner-connect'
+    end = origin + '/tradelab-preview34/ctrader-return'
+    ctx.add_cookies([dict(name='__Host-tl-owner', value=init['cookie'], url=origin + '/',
+                          secure=True, httpOnly=True, sameSite='Strict')])
+    paths = []
+
+    def serve(route):
+        req = route.request
+        url = req.url.split('#')[0]
+        if url == end:
+            paths.append('return')
+            return route.fulfill(content_type='text/html', body='<p>Offline return</p>')
+        if url not in [start, start + '/options', start + '/verify']:
+            if req.is_navigation_request():
+                paths.append('unexpected')
+            return route.abort()
+        suffix = url[len(start):]
+        paths.append(suffix)
+        allowed = {'cookie', 'origin', 'sec-fetch-site', 'content-type'}
+        headers = {k: v for k, v in req.all_headers().items() if k in allowed}
+        if req.method == 'POST':
+            # Chromium intercepts requests before final Fetch Metadata headers.
+            # Model that header only after checking the exact initiating frame,
+            # target, method, document origin and browser-provided Origin.
+            assert req.frame == page.main_frame and req.frame.url == start
+            assert req.url in [start + '/options', start + '/verify']
+            assert headers.get('origin') == origin and req.resource_type == 'fetch'
+            assert headers.setdefault('sec-fetch-site', 'same-origin') == 'same-origin'
+        reply = call('resume-http', dict(method=req.method, suffix=suffix, headers=headers, body=req.post_data))
+        return route.fulfill(**reply)
+
+    page.route('**/*', serve)
+    page.goto(start + '#challenge=' + init['challenge'])
+    page.wait_for_function('location.hash === "" && document.querySelector("#continue")?.disabled === false', timeout=8000)
+    page.click('#continue')
+    page.wait_for_function('location.pathname === "/tradelab-preview34/ctrader-return"', timeout=10000)
+    assert paths == ['', '/options', '/verify', 'return'], paths
+    assert page.evaluate('location.search === "" && /^#data_ticket=[a-zA-Z0-9_-]{43}$/.test(location.hash)')
+    assert call('resume-accept', page.evaluate('location.hash.split("=")[1]')) is True
+
+
 def exercise(node, mode):
     def call(step, body=None):
         print(json.dumps(dict(step=step, body=body)), file=node.stdin, flush=True)
@@ -46,6 +90,10 @@ def exercise(node, mode):
             page.click('button')
             page.wait_for_function('!!window.result', timeout=8000)
             assert page.evaluate('result') == expected, step
+        if mode == 'normal':
+            exercise_resume(ctx, page, call)
+            page.unroute('**/*')
+            page.goto(origin)
         page.evaluate("""()=>{
           window.result=false;
           document.querySelector('button').onclick=async()=>{
@@ -84,5 +132,6 @@ with TemporaryDirectory() as directory:
                     assert node.wait(timeout=5) == 0
         finally:
             redis.terminate()
+print('Offline Chromium UV, fixed App Link, single redemption and no provider redirect PASS')
 print('Virtual enrollment, runtime verification, replay denial and permanent retirement PASS')
 print('Lost installation acknowledgement, read-only reconciliation and retirement PASS')

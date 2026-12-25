@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+Propagated the existing-access policy to market reads. Added a wall-clock Preview boundary check and a Chromium return journey with disposable loopback Redis and synthetic inputs. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 Added exclusive first enrollment and a resume-only App Link path, including negative browser, approval race and acknowledgement loss tests. Kept dispatch disabled. [Evidence](evidence/EP39-RESUME.md)

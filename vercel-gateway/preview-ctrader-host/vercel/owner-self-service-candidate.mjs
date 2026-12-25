@@ -17,6 +17,7 @@ export function createOwnerSelfServiceCandidate({
     throw Error('owner_connect_host_admission_required');
   const dispatch=createOwnerDeploymentHandler({env,now,allowOwnerConnect:true,
     loadRuntime:deployment=>createOwnerDeploymentRuntime(deployment,{
+      existingAccessOnly:resumeOnly,
       configureOwnerConnect({clientId,redis}){
         const proof=createOwnerPasskeyProof({now,
           store:createRedisOwnerPasskeyStore({...redis,installation})});

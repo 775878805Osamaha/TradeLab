@@ -23,8 +23,8 @@ export async function requestRefresh({clientId,clientSecret,refresh,fetcher=fetc
 
 // Redis only sees authenticated ciphertext. A refresh reservation overwrites the old
 // token before contacting the provider; an ambiguous/crashed exchange is never retried.
-export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,lifeMs=30*86400000,refreshEarlyMs=60000}){
-  if(!Buffer.isBuffer(key)||key.length!==32||!Number.isSafeInteger(lifeMs)||lifeMs<1000||
+export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,lifeMs=30*86400000,refreshEarlyMs=60000,existingAccessOnly=false}){
+  if(typeof existingAccessOnly!=='boolean'||!Buffer.isBuffer(key)||key.length!==32||!Number.isSafeInteger(lifeMs)||lifeMs<1000||
      lifeMs>30*86400000||!Number.isSafeInteger(refreshEarlyMs)||refreshEarlyMs<0)failure('vault_config');
   const secret=Buffer.from(key);
   const aad=id=>Buffer.from('tradelab.ctrader.demo.view.v1\0'+id);
@@ -54,6 +54,7 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
        !a.accounts.some(x=>x.accountId===accountId))failure('view_only_not_attested');
   }
   async function admit({grant,accountId}){
+    if(existingAccessOnly)failure('existing_access_only');
     if(!rawAccount(accountId))failure('invalid_account');
     const g=validate(grant);await verify(g,accountId);validate(g);
     const id=nonce(),ends=now()+lifeMs;
@@ -70,6 +71,9 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
     if(saved.kind!=='ready'||!rawAccount(saved.accountId)||!Number.isSafeInteger(saved.ends)||saved.ends<=now())
       failure('reauthorization_required');
     if(saved.until-now()>refreshEarlyMs) return op({access:saved.access,accountId:saved.accountId});
+    // A resume approval never authorizes consuming the refresh token. Stop
+    // before reservation so neither a timeout nor a retry can alter the lease.
+    if(existingAccessOnly)failure('existing_access_only');
     const pending=seal(id,{kind:'refreshing',ends:saved.ends,rotation:nonce()});
     if(!await store.compareAndSet(id,old,pending,saved.ends))failure('retry_session_read');
     let refreshed;
@@ -98,6 +102,8 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
     if(!blob)failure('session_missing');
     const saved=open(id,blob);
     if(saved.kind!=='ready'||saved.ends<=now())failure('reauthorization_required');
+    if(existingAccessOnly&&(!Number.isSafeInteger(saved.until)||saved.until-now()<=refreshEarlyMs))
+      failure('existing_access_only');
   }
   async function revoke(id){
     if(!idOk(id))failure('invalid_session');
@@ -126,7 +132,7 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
       await verify(row,accountId);
       if(await store.read(id,signal)!==blob||row.ends<=now()||row.until<=now())return 'unknown';
       signal?.throwIfAborted();
-      return {accessUntil:Math.min(row.until,row.ends)};
+      return {accessUntil:Math.min(row.until-(existingAccessOnly?refreshEarlyMs:0),row.ends)};
     }catch{return 'unknown';}
   }
   async function inspectExisting(id,accountId,signal){
@@ -135,7 +141,7 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
   }
   async function verifiedAccessUntil(id,accountId,signal){
     const result=await inspect(id,accountId,signal);
-    return result?.accessUntil??null;
+    return result?.accessUntil>now()?result.accessUntil:null;
   }
   return {admit,use,active,revoke,inspectExisting,verifiedAccessUntil};
 }

@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+Resume-only access now forbids code exchange, lease admission and refresh reservation. Near expiry two concurrent readers and the active session check stopped without changing the encrypted row. No ACL or key changes. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 One owner-wide reservation and a browser digest guard first enrollment across installations. Recovery independently rechecks the device receipt and refuses fallback to OAuth. Two protected Redis credentials passed 16 explicit out-of-scope denials. Old credential revocation remains unproven. [Evidence](evidence/EP39-RESUME.md)

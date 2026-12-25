@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+Recovery cannot refresh or create a grant. The private signed mobile credential and independently verified owner and device receipts are absent. A provider grant shown in cTrader ID cannot reconstruct these. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 The deployed gateway deliberately has no trusted admission. EP39 supplies a PKCE verifier after readiness and lacks a signed installation challenge interface. Existing broker grant and signed mobile session availability remain unknown to the server. [Evidence](evidence/EP39-RESUME.md)

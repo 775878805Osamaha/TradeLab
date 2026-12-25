@@ -200,3 +200,42 @@ test('an extra Demo account or duplicate changes the approved inventory and bloc
   assert.equal(f.readCalls(),0);
  }
 });
+
+test('recovery discovery and reads stop before refresh, leaving both owner tokens untouched',async()=>{
+ const f=harness(),{sessionId}=await f.admit(),prior=f.db.get(sessionId);
+ const inspect=()=>createReadLeaseVault({...f.opts,existingAccessOnly:true});
+ const limit=await inspect().verifiedAccessUntil(sessionId,'7');
+ assert.equal(limit,1_060_000);
+ await assert.rejects(inspect().admit({accountId:'7',grant:{}}),/existing_access_only/);
+ f.advance(59999);
+ assert.equal(await inspect().use(sessionId,g=>g.accountId),'7');
+ f.advance(1);
+ for(const delta of [0,11000,50000]){
+   f.advance(delta);
+   assert.equal(await inspect().verifiedAccessUntil(sessionId,'7'),null);
+   await assert.rejects(inspect().active(sessionId),/existing_access_only/);
+   const race=await Promise.allSettled([inspect(),inspect()].map(v=>v.use(sessionId,()=>assert.fail())));
+   assert.ok(race.every(r=>r.status==='rejected'&&r.reason.message==='existing_access_only'));
+   assert.ok(f.db.get(sessionId)===prior);assert.equal(f.readCalls(),0);
+ }
+ assert.throws(()=>createReadLeaseVault({...f.opts,existingAccessOnly:'true'}),/vault_config/);
+});
+
+test('resume-only broker rejects code exchange and market-triggered refresh before transport',async()=>{
+ const {createReadOnlyCTraderData}=await import('./broker-data.mjs');
+ const f=harness(),{sessionId}=await f.admit(),prior=f.db.get(sessionId);
+ let sends=0,catalogs=0;
+ const data=createReadOnlyCTraderData({existingAccessOnly:true,vaultKey:f.opts.key,
+   store:f.opts.store,now:f.opts.now,clientId:'46509_local',clientSecret:'fixture',
+   fetcher:async()=>{sends++;throw Error('forbidden');},
+   demoOnlyGateway:{channel(live){
+     assert.equal(live,false);
+     return {symbols:async()=>{catalogs++;return [{symbolId:7,symbolName:'fixture'}];}};
+   }}});
+ await assert.rejects(data.exchangeAdmittedCode({code:'offline',accountId:'7',scope:'accounts',
+   redirectUri:'https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback'}),/existing_access_only/);
+ assert.equal((await data.symbols(sessionId)).length,1);
+ f.advance(60000);
+ await assert.rejects(data.symbols(sessionId),/existing_access_only/);
+ assert.deepEqual([sends,catalogs],[0,1]);assert.ok(f.db.get(sessionId)===prior);
+});

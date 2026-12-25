@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+Hosted boundary check passed before and during the 60 s margin. Prior 63891482 synthetic reconnect at 25018 ms involved no broker. No performance inference for Samsung. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 Two separate Preview deployments exercised encrypted storage without process memory reuse. The 1600 ms synthetic lease expired while the longer record was readable. No phone or provider latency claim. [Evidence](evidence/EP39-RESUME.md)

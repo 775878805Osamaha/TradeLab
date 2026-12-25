@@ -1,5 +1,6 @@
 // Test process only. All state lives in a disposable local Redis socket.
 // No listener, broker, deploy configuration or owner-supplied identifiers.
+import {offlineResume} from './offline-resume.mjs';
 import {protectedRegistration} from './protected-registration.mjs';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
@@ -66,7 +67,7 @@ const store=createRedisOwnerPasskeyStore({...pins,origin:'https://fixture.upstas
   fetcher:async(_,{body})=>Response.json({result:await command(JSON.parse(body))})});
 const runtime=createOwnerPasskeyProof({store});
 const challenge=nonce();
-let verification,inquiry;
+let verification,inquiry,resume;
 for await(const line of createInterface({input:process.stdin})){
   const {step,body}=JSON.parse(line);
   let result;
@@ -88,6 +89,13 @@ for await(const line of createInterface({input:process.stdin})){
     assert.equal((await send('prove',body)).status,403);
     assert.notEqual(await registrar.prove(op,body),true);
     assert.equal(await registrar.begin(op),null);
+  }else if(step==='resume-init'&&!loss&&!resume){
+    resume=await offlineResume({proof:runtime,store,command,pins});
+    result=resume.init;
+  }else if(step==='resume-http'){
+    result=await resume.http(body);
+  }else if(step==='resume-accept'){
+    result=await resume.accept(body);
   }else if(step==='options'){
     verification=await runtime.begin(challenge);
     result=verification.options;

@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+P06-25 stays at private proof. Require operator, S20 and independent Demo VIEW evidence before enrollment. Existing and new grant flows remain mutually exclusive. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 Keep P06-25 in pre-OAuth qualification. Resolve the missing S20 installation receipt and existing mobile session inventory before considering any fixed-origin rollout. [Evidence](evidence/EP39-RESUME.md)

@@ -17,7 +17,7 @@ export async function resumeProof(env,{phase,run,deadline}={}){
   let key;
   try{
     check('window',Number.isSafeInteger(deadline)&&deadline>Date.now()&&deadline-Date.now()<=300000&&
-      ['write','restore'].includes(phase)&&typeof run==='string'&&/^[0-9a-f]{64}$/.test(run));
+      ['write','restore','boundary'].includes(phase)&&typeof run==='string'&&/^[0-9a-f]{64}$/.test(run));
     const binding=previewStorage(env);
     key=Buffer.from(env.TL_EP39_PREVIEW_B_VAULT_KEY_B64,'base64');
     check('key',key.length===32&&!key.equals(Buffer.alloc(32))&&
@@ -38,7 +38,25 @@ export async function resumeProof(env,{phase,run,deadline}={}){
     check('once',await store.compareAndSet(lock,null,'used',deadline+1000));
     const open=(opts={})=>createReadLeaseVault({store,key,lifeMs:210000,
       attest:async()=>view,refresh:()=>{refreshes++;throw Error('unexpected');},...opts});
-    if(phase==='write'){
+    if(phase==='boundary'){
+      // Separate smoke test, real wall clock. Exercise the last safe instant
+      // for a catalog read without ever contacting a market or OAuth endpoint.
+      const until=Date.now()+64500;
+      const {sessionId:id}=await open({lifeMs:30000}).admit({
+        accountId:'1',grant:{access:nonce(),refresh:nonce(),until}});
+      const prior=await store.read(id),limit=until-60000;
+      const existing=()=>open({existingAccessOnly:true});
+      check('safeUntil',await existing().verifiedAccessUntil(id,'1')===limit);
+      let reads=0;
+      const inspect=()=>existing().use(id,({accountId})=>{reads++;return accountId==='1';});
+      check('before',await inspect()&&Date.now()<limit);
+      await new Promise(r=>setTimeout(r,Math.max(limit-Date.now()+50,0)));
+      check('inMargin',Date.now()>=limit&&Date.now()<until);
+      const attempts=await Promise.allSettled([inspect(),inspect(),existing().active(id)]);
+      check('closed',attempts.every(r=>r.status==='rejected'&&r.reason.message==='existing_access_only'));
+      check('admissionClosed',await existing().verifiedAccessUntil(id,'1')===null);
+      check('preserved',reads===1&&writes===2&&refreshes===0&&prior===await store.read(id));
+    }else if(phase==='write'){
       const result=await identityProof(env,deadline,run);
       for(const [k,v] of Object.entries(result.checks))check('acl_'+k,v);
       check('isolation',result.complete);

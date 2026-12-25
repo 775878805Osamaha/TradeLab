@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+Closed Preview denies recovery at the renewal threshold. Deployment sources matched 37 of 37. No live account connection. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 P06-25 · New restricted Preview probes passed. Private resume no longer expects the application challenge to exist before discovery. Public readiness remains closed. [Evidence](evidence/EP39-RESUME.md)

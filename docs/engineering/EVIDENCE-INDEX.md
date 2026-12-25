@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+63891482 · [route observation](https://github.com/775878805Osamaha/TradeLab/actions/runs/51827380544), [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51827380538) and [WebAuthn](https://github.com/775878805Osamaha/TradeLab/actions/runs/51827380549). [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 P06-25 · Hosted scope, independent recovery, registration custody and exact browser return. [Sanitized checks](evidence/EP39-RESUME-CHECKS.json). [Evidence](evidence/EP39-RESUME.md)

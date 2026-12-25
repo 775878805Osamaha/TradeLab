@@ -9,7 +9,7 @@ import {CTraderGateway} from '../../ctrader.mjs';
 const origin='https://tradelab-ctrader-preview-ro.vercel.app';
 const callback=origin+'/auth/ctrader/preview34/callback';
 const requiredKeyNames=['CALLBACK','MOBILE','HANDOFF','VAULT'];
-export function createOwnerDeploymentRuntime(env=process.env,{configureOwnerConnect}={}){
+export function createOwnerDeploymentRuntime(env=process.env,{configureOwnerConnect,existingAccessOnly=false}={}){
   if(env.VERCEL_ENV!=='production'||env.PREVIEW_CTRADER_OWNER_DATA_ENABLED!=='true'||
      env.PREVIEW_CTRADER_ORIGIN!==origin||env.PREVIEW_CTRADER_REGISTERED_CALLBACK!==callback||
      env.PREVIEW_CTRADER_REGISTERED_APPLICATION_ID!=='46509'||
@@ -29,7 +29,7 @@ export function createOwnerDeploymentRuntime(env=process.env,{configureOwnerConn
   const redis={partition:'legacy',origin:env.KV_REST_API_URL,token:env.KV_REST_API_TOKEN};
   const store=createRedisVaultStore(redis);
   const gate=new CTraderGateway(clientId,clientSecret);
-  const market=createReadOnlyCTraderData({vaultKey:keys.VAULT,store,clientId,clientSecret,
+  const market=createReadOnlyCTraderData({vaultKey:keys.VAULT,store,clientId,clientSecret,existingAccessOnly,
     demoOnlyGateway:{channel(live){if(live!==false)throw Error('demo_only');return gate.channel(false);}}});
   const invitation=createOwnerDataInvitations({store:createRedisOwnerInvitationStore(redis),
     authorizeIssuer:async()=>null});

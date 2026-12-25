@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · Resume expiry guard
+
+Decline a resumed market read during the existing 60-second refresh margin instead of rotating a credential. Preserve normal renewal behavior for the separately authorized runtime. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Private session recovery
 
 Use a separate approved_resume_once mode, authenticated private inventory and one CAS. No upgrade to approved_new_once. Keep multi-key custody atomic and out of both restricted Preview identities. [Evidence](evidence/EP39-RESUME.md)

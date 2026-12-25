@@ -3,7 +3,7 @@ import {createDemoMarketReader} from './read-market.mjs';
 
 const callback='https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback';
 
-export function createReadOnlyCTraderData({vaultKey,store,demoOnlyGateway,clientId,clientSecret,fetcher=fetch,now=Date.now,confirmedCalendarThrough}) {
+export function createReadOnlyCTraderData({vaultKey,store,demoOnlyGateway,clientId,clientSecret,fetcher=fetch,now=Date.now,confirmedCalendarThrough,existingAccessOnly=false}) {
   if(!demoOnlyGateway||typeof demoOnlyGateway.channel!=='function'||
      typeof clientId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(clientId)||
      typeof clientSecret!=='string'||!clientSecret||clientSecret.length>1024||/\s/.test(clientSecret))
@@ -15,13 +15,14 @@ export function createReadOnlyCTraderData({vaultKey,store,demoOnlyGateway,client
     return {permissionScope:info.permissionScope,
       accounts:info.ctidTraderAccount.map(a=>({isLive:a.isLive,accountId:String(a.ctidTraderAccountId)}))};
   };
-  const vault=createReadLeaseVault({key:vaultKey,store,attest,now,
+  const vault=createReadLeaseVault({key:vaultKey,store,attest,now,existingAccessOnly,
     refresh:refresh=>requestRefresh({clientId,clientSecret,refresh,fetcher,now})});
   const market=createDemoMarketReader({vault,demoChannel:demo,now,confirmedCalendarThrough});
   return {
     // Host must call only after exact callback+state and durable one-use code
     // admission. There is intentionally no HTTP route in this module.
     async exchangeAdmittedCode({code,redirectUri,scope,accountId}) {
+      if(existingAccessOnly)throw Error('existing_access_only');
       if(scope!=='accounts'||redirectUri!==callback||
          typeof code!=='string'||code.length>2048||!/^[!-~]+$/.test(code))throw Error('code_rejected');
       const url=new URL('https://openapi.ctrader.com/apps/token');
