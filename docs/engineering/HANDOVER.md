@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+Continue with the unmounted owner ports, signed device inventory, verified Demo lease, case-specific trust checks and browser test. Confirm updated chart and history gates before changing their status. Preserve EP39, its data and signer. No build, deployment, OAuth or live orders.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 Resume at P06-25. EP40 source only is authorized. Qualify the new source workflow first. Then provide a fresh independent PKIX and revocation verifier, authoritative inventory and the private registrar bridge. Resolve the existing Demo VIEW lease privately. No automatic OAuth. Keep EP39 installed. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

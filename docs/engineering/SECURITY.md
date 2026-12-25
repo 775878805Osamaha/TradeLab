@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+Private verifier at 8daf4a6 requires operator-approved anchors, current Google status and a strict OpenSSL path. No automatic provider access. Legacy factory expiration, strict extensions and the private runtime remain unverified. No relaxation of trust policy. The public route is closed.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 Android hardware key policy pins the fixed origin, package, proposed 592002 code, signer, boot state and a server challenge. Pending disconnect survives process death. The trust path and current revocation list still require private operator services. No provider credentials in the app. Prior rotation and production REDIS_TOKEN identification remain unresolved. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+Mobile session response bodies now have a six-second total budget. Early renewal targets 30 seconds before expiry on grants of at least 60 seconds. These limits are not benchmarks. The Android frame-time comparison is open.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 New source caps Android proofs at 8 certificates and 24576 DER bytes, pages at 128 candles and catalog at 20000. Backoff before a proof is 1/2/4 s. No benchmark or hosted cost result. Measure per-ticket Redis reads, data age and frames on device. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

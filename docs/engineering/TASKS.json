@@ -58,7 +58,8 @@
       "Flutter study lifecycle and chart appearance fixtures, Android pending",
       "Chart to depth route, market eligibility and context retirement.",
       "Guarded Replay and layout slots, scoped studies and drawing shelf changes tested.",
-      "Watchlist stale owners, interrupted writes and chart history retry passed."
+      "Watchlist stale owners, interrupted writes and chart history retry passed.",
+      "Chart alert book wired to public Spot foreground close events."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -99,7 +100,8 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+      "docs/research/ep40-chart.md"
     ],
     "acceptance": "Replay fence and persisted multi-pane changes",
     "remaining": "Check chart alerts, panels, restored parameters and durable remount.",
@@ -168,9 +170,12 @@
     "required": [
       "live coverage"
     ],
-    "executed": [],
+    "executed": [
+      "Flutter page-local Spot scanner uses fresh quote rows and optional rolling 24h counts."
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "docs/research/ep40-chart.md"
     ],
     "acceptance": "live coverage",
     "remaining": "live coverage"
@@ -226,13 +231,18 @@
     "status": "PARTIALLY_VERIFIED",
     "dependencies": [],
     "files": [],
-    "commits": [],
+    "commits": [
+      "5d6ccc61f93d685d5aa0dc0bd3d717053819905b"
+    ],
     "required": [
       "layer restore"
     ],
-    "executed": [],
+    "executed": [
+      "Drawing names, group selection, sorting and one-step movement passed widget checks on 5d6ccc6."
+    ],
     "evidence": [
-      "INTEGRATION-MATRIX.md"
+      "INTEGRATION-MATRIX.md",
+      "docs/research/ep40-chart.md"
     ],
     "acceptance": "layer restore",
     "remaining": "layer restore"
@@ -928,7 +938,10 @@
       "vercel-gateway/scripts/private-registration/initial-admission.mjs",
       "vercel-gateway/scripts/private-registration/bootstrap-challenge.mjs",
       "vercel-gateway/scripts/private-registration/bootstrap-challenge.test.mjs",
-      "vercel-gateway/scripts/ep39-foreground-window.mjs"
+      "vercel-gateway/scripts/ep39-foreground-window.mjs",
+      "flutter_app/lib/engineering_preview/ep40_session.dart",
+      "vercel-gateway/preview-ctrader-host/read-data/ep40-trust.mjs",
+      "vercel-gateway/preview-ctrader-host/read-data/ep40-enrollment.mjs"
     ],
     "commits": [
       "18d5ec0b27d740600055abac71e2ac0228784e36",
@@ -945,7 +958,9 @@
       "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
       "63891482a88acbefa4ed8c3ce433e2bc7e2651ce",
       "418cf37f3a1b2a6a40f1041542017a3fcee1916f",
-      "8bee5306121bef3ac797ccab773a011c0a82e742"
+      "8bee5306121bef3ac797ccab773a011c0a82e742",
+      "5d6ccc61f93d685d5aa0dc0bd3d717053819905b",
+      "8daf4a639aad2d0118416a7614bed0531946ebdd"
     ],
     "required": [
       "protected preview and S20"
@@ -979,7 +994,8 @@
       "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED.",
       "17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test.",
       "2ec728e6 · Gateway 249 passed with isolated Redis, zero skips. Fourteen SSO redirects. Five virtual browser checks and offline journeys passed. Main Quant group 2,097 passed and 50 skipped, including 16 successful scenario tests. Historical Flutter group 47 passed, 2 skipped. No device or broker.",
-      "Added opt-in EP40 Android source overlay, signed device challenge, encrypted compare-and-swap reference and retirement flag, mobile authorization, Demo balance, scoped quotes, history and closed-bar anchored analysis. Added research-boundary validation. EP39 targets and default deployment remain unchanged."
+      "Added opt-in EP40 Android source overlay, signed device challenge, encrypted compare-and-swap reference and retirement flag, mobile authorization, Demo balance, scoped quotes, history and closed-bar anchored analysis. Added research-boundary validation. EP39 targets and default deployment remain unchanged.",
+      "EP40 browser enrollment source, private PKIX/status verifier, pre-expiry mobile renewal, bounded streams and disconnect after read rejection. Synthetic evidence only."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -1015,10 +1031,11 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199743",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199618",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838205523",
-      "docs/engineering/evidence/EP40-SYSTEMS.md"
+      "docs/engineering/evidence/EP40-SYSTEMS.md",
+      "docs/research/ep40-identity.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Resume at P06-25. EP40 source only is authorized. Qualify the new source workflow first. Then provide a fresh independent PKIX and revocation verifier, authoritative inventory and the private registrar bridge. Resolve the existing Demo VIEW lease privately. No automatic OAuth. Keep EP39 installed.",
+    "remaining": "Verify the private runtime and fresh trust set, inventory and exclusive owner reservation, binding to the existing Demo VIEW lease, passkey and real S20 upgrade and recovery. No deployed EP40 route.",
     "checkpoint": {
       "base": "14bc646ad30970b637c673c5f58735bfac54b53c",
       "summary": "A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build.",
@@ -1067,25 +1084,32 @@
     "id": "P06-AHV10",
     "system": "AHV10",
     "priority": 1,
-    "status": "BLOCKED",
+    "status": "PARTIALLY_VERIFIED",
     "dependencies": [
-      "Original Pine"
+      "Pinned private Pine",
+      "Public development inputs"
     ],
-    "files": [],
-    "commits": [],
+    "files": [
+      "quant_lab/history_engine/ep40_public_year.py",
+      "quant_lab/history_engine/test_ep40_public_year.py"
+    ],
+    "commits": [
+      "8daf4a639aad2d0118416a7614bed0531946ebdd"
+    ],
     "required": [
       "Original Pine SHA-256 c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7"
     ],
     "executed": [
-      "2026-12-26 Seven private candidates checked byte-for-byte. None matched the approved SHA-256. No annual strategy run or holdout access."
+      "2026-12-26 Seven private candidates checked byte-for-byte. None matched the approved SHA-256. No annual strategy run or holdout access.",
+      "Two private Stage28 archives matched c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7. 525600 public 1m rows matched both prior canonical digests. 175200 complete M3 buckets. Protected holdout untouched."
     ],
     "evidence": [
       "BLOCKERS.md",
       "docs/engineering/evidence/EP40-SYSTEMS.md"
     ],
-    "acceptance": "Exact source before 3m study",
-    "remaining": "BLOCKED_SOURCE_MISSING",
-    "checkpoint_source_search": "Seven private candidate files and tracked Pine sources checked. No exact approved source digest. Protected holdout untouched."
+    "acceptance": "Approved original annual 3m replay, contiguous spot data, cross-instrument and HTF causality, no holdout access.",
+    "remaining": "Full original M3 replay, prefix and cross-feed checks, statistical comparison and independent broker agreement.",
+    "checkpoint_source_search": "Two private Stage28 archives matched c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7. 525600 public 1m rows matched both prior canonical digests. 175200 complete M3 buckets. Protected holdout untouched."
   },
   {
     "id": "P06-26",

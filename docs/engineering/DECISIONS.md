@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+Keep the private attestation adapter closed until approved roots, a fresh Google status document, the verifier runtime and S20 compatibility are independently checked. Separate original source defaults from native GOLD account sizing sensitivity. Do not promote the latter as an approved BTC broker configuration.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 Option C is authorized for source only. Reuse the existing package and signer. Retain the EP39 generator. Deny an unverified root, invalid operator receipt, stale session, pending local retirement or ambiguous confirmation. Do not retry an uncertain rotation automatically. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+Next in parallel are confirmed chart insights, screen-level scanner/alerts, an independent time-series comparison and private account verification. Real Android acceptance depends on separate authorization for a future build and a physical device.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 Prioritize mobile and owner proof, authoritative enrollment, a bound reusable Demo VIEW lease and snapshots before sustained quotes. Parallel tracks are chart analytics, Pine and walk-forward evidence. Build, installation and production are separate decisions. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

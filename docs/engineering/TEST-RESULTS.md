@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+[5d6ccc6](https://github.com/775878805Osamaha/TradeLab/actions/runs/51862253166) passed 27 Flutter cases, seven Android protocol/overlay checks, 21 EP40 server cases and 18 independent engine cases. [Wider gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51862253175/job/160339719055) passed 263 and skipped seven. Suites overlap. Device and provider checks are absent. Earlier CI failures at f19ed0b6 are superseded for the repaired paths.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 Linux Node 24.24.0 ran all ep40*.test.mjs with ctrader-scope, ctrader-connection-race, broker-rejection and spot-transport (36/36, 0 skipped before the final client tests). JVM and overlay 7/7. Agent boundary and related tests 17/17. These are synthetic. Flutter and Android SDK CI pending. No provider, emulator or handset claim. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

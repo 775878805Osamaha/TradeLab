@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+EP40 private device verification and enrollment are conditional source paths. Drawing metadata round-trips in a widget memory store. Spot price thresholds use confirmed closes on the selected foreground chart. The scanner is page-local. [Chart evidence](../research/ep40-chart.md)
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 EP40 opt-in entry → account route → device channel → challenge/proof → private passkey ceremony → exchange → symbol lookup, history, balance and foreground quotes. Server handlers remain unmounted. No fallback to production or local fake prices. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

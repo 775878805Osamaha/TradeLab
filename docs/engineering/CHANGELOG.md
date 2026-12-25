@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+5d6ccc6 added searchable drawing names, groups and layer movement. Owner enrollment now has an opt-in bilingual browser bridge. 8daf4a6 introduces a private trust adapter, ticket claims, bounded reads and independent year reconciliation. The public Spot scanner and close alerts are being qualified separately.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 Added opt-in EP40 Android source overlay, signed device challenge, encrypted compare-and-swap reference and retirement flag, mobile authorization, Demo balance, scoped quotes, history and closed-bar anchored analysis. Added research-boundary validation. EP39 targets and default deployment remain unchanged. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

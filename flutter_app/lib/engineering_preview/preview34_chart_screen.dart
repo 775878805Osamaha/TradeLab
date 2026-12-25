@@ -1,4 +1,6 @@
 import 'dart:async';
+import '../chart/chart_price_alerts_page.dart';
+import 'ep40_spot_alerts.dart';
 import 'preview34_chart_research.dart';
 import 'preview34_quant_local_research.dart';
 import 'preview34_quant_research_transport.dart';
@@ -114,6 +116,7 @@ class Preview34ChartScreen extends StatefulWidget {
     required this.onAccount,
     required this.onImmersive,
     this.loadMarket,
+    this.alertClock = DateTime.now,
     this.loadRange,
     this.openDepth,
     this.loadTpo,
@@ -141,6 +144,7 @@ class Preview34ChartScreen extends StatefulWidget {
 
   // Injected for deterministic host acceptance, never by the Android entrypoint.
   final PreviewMarketLoader? loadMarket;
+  final DateTime Function() alertClock;
   final PreviewTickerOpener? openDepth;
   final Future<BinanceTradeRange> Function(TradeSymbol)? loadRange;
   final Preview34TpoLoader? loadTpo;
@@ -240,6 +244,64 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   _PreviewMarketIssue? _marketIssue;
 
   (Preview34CTrader, int, bool)? _ctraderReadState;
+  final _spotAlerts = ep40SpotAlertBook();
+  late final Future<void> _alertsReady = _spotAlerts.restore();
+
+  bool get _spotAlertContext {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return mounted && (state == null || state == AppLifecycleState.resumed) &&
+        _mayUseSavedStyle && !_historicalPage && !_loadingHistory &&
+        _resumeClose == null && _canKeepRawSpot(_fixture);
+  }
+
+  Ep40SpotCloses? _spotCloses() => !_spotAlertContext ? null
+      : Ep40SpotCloses.read(_symbol, _interval, _fixture,
+          widget.alertClock().millisecondsSinceEpoch);
+
+  Future<void> _observeAlertCloses() async {
+    if (!_spotAlertContext) return;
+    final stamp = _context;
+    final observed = _fixture;
+    await _alertsReady;
+    if (!mounted || !_current(stamp) || !identical(observed, _fixture) ||
+        !_spotAlerts.hasActive('BINANCE:${_symbol.code}:$_interval')) return;
+    final snapshot = _spotCloses();
+    if (snapshot == null) return;
+    final result = snapshot.observe(_spotAlerts);
+    if (result.fired.isEmpty && result.paused == 0) return;
+    final details = <String>[
+      if (result.fired.isNotEmpty)
+        previewLabel(context, 'تحقق ${result.fired.length} عند الإغلاق ${result.fired.first.triggeredPrice}',
+            '${result.fired.length} triggered at close ${result.fired.first.triggeredPrice}'),
+      if (result.paused > 0)
+        previewLabel(context, 'توقف ${result.paused} لتعذر التحقق من الإغلاق السابق',
+            '${result.paused} paused due to unverified previous closes'),
+    ];
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text('${_symbol.code} · $_interval · ${details.join(' · ')}'),
+    ));
+  }
+
+  Future<void> _openSpotAlerts() async {
+    if (!_spotAlertContext) return;
+    final stamp = _context;
+    final scope = 'BINANCE:${_symbol.code}:$_interval';
+    await _alertsReady;
+    if (!mounted || !_current(stamp) || !_spotAlertContext) return;
+    final symbol = _symbol.code;
+    final interval = _interval;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (panel) => ChartPriceAlertsPage(
+        book: _spotAlerts, scope: scope, symbol: symbol, timeframe: interval,
+        english: Localizations.localeOf(panel).languageCode == 'en',
+        baseline: () {
+          if (!mounted || !_current(stamp)) return null;
+          final current = _spotCloses();
+          return current != null && current.scope == scope ? current.bars.last : null;
+        },
+      ),
+    ));
+  }
 
   void _ctraderChanged() {
     final connection = widget.cTrader;
@@ -614,6 +676,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _fixture = fixture;
         _loading = false;
       });
+      unawaited(_observeAlertCloses());
       if (_mayUseSavedStyle && widget.loadMarket == null) {
         final revision = _presetRevision;
         unawaited(Preview34StudyPresets.read(symbol.code, interval).then((saved) {
@@ -975,6 +1038,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             null,
           );
         });
+        unawaited(_observeAlertCloses());
         unawaited(_evaluate());
       },
     );
@@ -1759,6 +1823,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     _api.close();
     _clearLevels();
     _paperJournal?.dispose();
+    _spotAlerts.dispose();
     _strategyCandleFocus.dispose();
     super.dispose();
   }
@@ -3088,6 +3153,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         ('مساحة التحليل','Analysis',[
           if (_researchAvailable)
             item('assistant', Icons.insights, 'مساعد الشارت','Chart assistant'),
+          if (_spotAlertContext)
+            item('spot-alerts', Icons.notifications_outlined, 'تنبيهات الإغلاق','Close alerts'),
           item('scripts', Icons.code, 'محرر Pine','Pine editor'),
           if (_fixture?.script == null && _replay == null && !_fullSynthetic)
             item('library', Icons.stacked_line_chart, 'المؤشرات','Indicators'),
@@ -3288,6 +3355,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       action = await _workspaceDeck();
       if (!mounted || !_current(stamp)) return;
       if (action == 'spot-depth') await _openSpotDepth();
+      if (action == 'spot-alerts') await _openSpotAlerts();
       if (action == 'assistant') await _chartResearch();
       if (action == 'levels') await _toggleLevels();
       if (action == 'desk') await _openChartDesk();

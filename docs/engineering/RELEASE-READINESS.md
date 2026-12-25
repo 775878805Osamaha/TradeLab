@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+Source qualification at 5d6ccc6 passed. Release remains blocked on real installation evidence, in-place update and data preservation, authorization inventory, account checks and supervised phone traces. No APK, signing, hosted change or OAuth performed.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 BLOCKED for deployment and distribution. No APK, signing, provider login, Redis ACL, secret or infrastructure change. Real WebAuthn, verified lease, upgrade preserving data and all S20 market acceptance cases remain outstanding. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

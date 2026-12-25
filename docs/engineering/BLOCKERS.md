@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-26 · EP40 · source and evidence checkpoint
+
+AHV10 source recovered and matched in two private archives. The 2025 BTC spot year reconciled at both prior minute digests. No protected holdout was opened. The remaining phone and Demo VIEW checks are independent of the historical study.
+
 ## 2026-12-26 · Phase 06 · EP40 source candidate
 
 Unprovisioned private trust and control plane, owner-wide enrollment inventory, verified account lease and confirmed certificate status. No phone proof, deployed EP40 route or real prices. Seven private candidate files failed the original AHV10 SHA-256. Protected holdout untouched. [System evidence and estimates](evidence/EP40-SYSTEMS.md)

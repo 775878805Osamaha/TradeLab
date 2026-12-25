@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../data/tradelab_data.dart';
 import '../data/watchlist_controller.dart';
 import '../widgets/trade_design_system.dart';
+import 'ep40_spot_scan.dart';
 import 'preview34_market_discovery.dart';
 import 'preview34_market_table.dart';
 import 'preview34_market_quote_details.dart';
@@ -92,6 +93,20 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
   PreviewMarketCategory _category = PreviewMarketCategory.all;
   final _scroll = ScrollController();
   _MarketOrder _order = _MarketOrder.listed;
+  Ep40SpotScan _scan = const Ep40SpotScan();
+
+  Future<void> _configureScan() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final result = await showPreviewPanel<Ep40SpotScan>(
+      context,
+      previewLabel(context, 'ماسح الأسواق', 'Market scanner'),
+      Ep40SpotScanEditor(_scan),
+      fitContent: true,
+    );
+    if (!mounted || !widget.active || result == null) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _scan = result);
+  }
 
   @override
   void dispose() {
@@ -317,7 +332,7 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
         }
       });
     }
-    final rows = previewMarketSnapshot(
+    final checked = previewMarketSnapshot(
       visible,
       widget.quotes,
       widget.clock().millisecondsSinceEpoch,
@@ -325,7 +340,10 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
           ? PreviewMarketSort.listed
           : PreviewMarketSort.change,
       descending: _order.descending,
-    ).toList();
+    );
+    // Keep subscription ownership with the unfiltered page. New ticks
+    // may move any of its rows back into the visible set.
+    final rows = checked.where((row) => _scan.accepts(row.stat)).toList();
     if (_order.turnover) {
       rows.sort((a, b) {
         final x = a.stat?.rollingWindow;
@@ -427,6 +445,18 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                           l('أزواج عامة للقراءة فقط. لا تُعرض حسابات الوسيط هنا.',
                               'Public, read-only pairs. Broker accounts are not shown here.'),
                           style: TextStyle(color: p.muted, fontSize: 12)),
+                      PreviewAction(
+                        key: const Key('ep40-scan-open'),
+                        label: l('ماسح الأسواق', 'Market scanner'),
+                        showLabel: true,
+                        selected: _scan.active,
+                        onPressed: widget.active ? _configureScan : null,
+                      ),
+                      if (_scan.active)
+                        Text(l('نتائج الصفحة ${rows.length} من ${checked.length} · تُستبعد البيانات الناقصة',
+                            'Page matches ${rows.length} of ${checked.length} · missing fields excluded'),
+                            key: const Key('ep40-scan-count'),
+                            style: TextStyle(color: p.muted, fontSize: 12)),
                       if (_order != _MarketOrder.listed)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
@@ -463,13 +493,13 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                         PreviewSpotHealth(
                             refreshing: widget.refreshing,
                             quotes:
-                                rows.where((row) => row.stat != null).length,
+                                checked.where((row) => row.stat != null).length,
                             failure: widget.spotFailure,
                             tickerCaption: widget.tickerCaption),
                       if (widget.showSpotHealth)
                         Text(
-                          l('أسعار حديثة في الصفحة: ${rows.where((row) => row.stat != null).length} من ${rows.length}',
-                              'Fresh quotes on this page: ${rows.where((row) => row.stat != null).length} of ${rows.length}'),
+                          l('أسعار حديثة في الصفحة: ${checked.where((row) => row.stat != null).length} من ${checked.length}',
+                              'Fresh quotes on this page: ${checked.where((row) => row.stat != null).length} of ${checked.length}'),
                           key: const Key('preview34-markets-visible-quality'),
                           style: TextStyle(color: p.muted, fontSize: 12),
                         ),
@@ -498,7 +528,11 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                   ),
                 ),
               const SizedBox(height: 10),
-              if (rows.isEmpty && widget.probing)
+              if (rows.isEmpty && checked.isNotEmpty && _scan.active)
+                Text(l('لا نتائج في هذه الصفحة. عدّل الشروط أو حدّث الأسعار.',
+                    'No matches on this page. Edit filters or refresh prices.'),
+                    key: const Key('ep40-scan-empty'))
+              else if (rows.isEmpty && widget.probing)
                 Text(
                     l('جارٍ التحقق من الرمز لدى Binance…',
                         'Checking this symbol with Binance…'),
