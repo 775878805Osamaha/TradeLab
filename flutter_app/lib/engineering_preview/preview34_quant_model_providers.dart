@@ -185,11 +185,22 @@ final class QuantProviderDraft {
   final int plannedTokens, revision;
   static const roles = ['SCOUT', 'SHILL'];
   static const tokenOptions = [0, 128, 256, 512];
+  // The worker can read the final signed 32-bit revision but cannot advance it.
+  bool get canAdvance => revision < 0x7fffffff;
+
+  bool _consistentAfter(QuantProviderDraft prior) =>
+      revision > prior.revision ||
+      (revision == prior.revision &&
+          model == prior.model &&
+          role == prior.role &&
+          plannedTokens == prior.plannedTokens);
 
   static QuantProviderDraft decode(Map<String, dynamic> reply) {
     final model = reply['model'], role = reply['role'];
     final tokens = reply['planned_tokens'], revision = reply['revision'];
     if (reply.length != 8 ||
+        !reply.containsKey('model') ||
+        !reply.containsKey('role') ||
         reply['schema'] != 'tradelab.quant.local-provider-draft.v1' ||
         reply['provider'] != 'ollama' ||
         reply['inference_allowed'] != false ||
@@ -284,6 +295,10 @@ class _Preview34QuantModelProviderScreenState
   bool _workerFailed = false;
   QuantProviderWorkerPolicy? _workerPolicy;
   QuantProviderDraft? _draft;
+  // Keep the last verified receipt even while a failed read or uncertain
+  // save hides the editable plan. Scope is this visit to the local manager.
+  QuantProviderDraft? _lastConfirmed;
+  bool _draftConflict = false;
   String _draftRole = QuantProviderDraft.roles.first;
   int _draftTokens = 0;
   bool _draftPending = false, _draftFailed = false;
@@ -303,11 +318,13 @@ class _Preview34QuantModelProviderScreenState
     if (save &&
         (model == null ||
             revision == null ||
+            _draft?.canAdvance != true ||
             _history.firstOrNull?.models.contains(model) != true))
       return;
     setState(() {
       _draftPending = true;
       _draftFailed = false;
+      _draftConflict = false;
       _draftModelUnverified = false;
     });
     try {
@@ -328,13 +345,23 @@ class _Preview34QuantModelProviderScreenState
           reply.plannedTokens != _draftTokens || reply.revision - 1 != revision)) {
         throw const FormatException('Mismatched draft acknowledgement');
       }
+      final prior = _lastConfirmed;
+      if (prior != null && !reply._consistentAfter(prior)) {
+        setState(() {
+          _draft = null;
+          _modelForInspection = null;
+          _draftConflict = true;
+        });
+        return;
+      }
       setState(() {
+        _lastConfirmed = reply;
         _draft = reply;
         _draftRole = reply.role ?? QuantProviderDraft.roles.first;
         _draftTokens = reply.plannedTokens;
       });
     } on PreviewQuantResearchError catch (error) {
-      if (mounted && error.code == 'provider_model_unverified') {
+      if (mounted && save && error.code == 'provider_model_unverified') {
         setState(() {
           _draftModelUnverified = true;
           _modelForInspection = null;
@@ -343,6 +370,7 @@ class _Preview34QuantModelProviderScreenState
       } else if (mounted) {
         setState(() {
           _draft = null;
+          _modelForInspection = null;
           _draftFailed = true;
         });
       }
@@ -350,6 +378,7 @@ class _Preview34QuantModelProviderScreenState
       if (mounted)
         setState(() {
           _draft = null;
+          _modelForInspection = null;
           _draftFailed = true;
         });
     } finally {
@@ -391,6 +420,14 @@ class _Preview34QuantModelProviderScreenState
                 'No permissions changed. Reload the plan before saving.',
               ),
             ),
+          if (_draftConflict)
+            Text(
+              l(
+                'وصلت نسخة أقدم أو متعارضة. أعد تحميل الخطة للتحقق من النسخة المحفوظة.',
+                'Older or conflicting plan received. Reload to verify the saved revision.',
+              ),
+              key: const ValueKey('quant-provider-draft-conflict'),
+            ),
           if (saved != null) ...[
             Text(
               saved.model == null
@@ -400,8 +437,15 @@ class _Preview34QuantModelProviderScreenState
                       'Saved: ${saved.model} · ${saved.role}',
                     ),
             ),
+            Text(
+              l('نسخة الخطة ${saved.revision}', 'Plan revision ${saved.revision}'),
+              key: const ValueKey('quant-provider-draft-revision'),
+            ),
             Text(l('حد التشغيل: 0 رمز', 'Execution limit: 0 tokens')),
-            if (selected != null) ...[
+            if (!saved.canAdvance)
+              Text(l('بلغت الخطة حد النسخ. متاحة للقراءة فقط.',
+                  'Revision limit reached. This plan is read only.')),
+            if (selected != null && saved.canAdvance) ...[
               Text(l('الدور الاستشاري', 'Advisory role')),
               Wrap(
                 spacing: 6,

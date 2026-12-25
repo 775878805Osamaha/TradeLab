@@ -34,6 +34,29 @@ final class Preview34DeepReplayPane extends StatefulWidget {
 class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     with WidgetsBindingObserver {
   List<PineChartCandle> _rows = const [];
+  PineWorkspaceChart? _chart;
+
+  // The page verifier returns an immutable list. Transport-only updates
+  // (speed, play/pause, pending reads) must not refreeze its full prefix
+  // or recreate candle/volume projections. A new verified page always
+  // replaces the widget, even if its final UTC close has not changed.
+  PineWorkspaceChart _pageChart(String series) {
+    final current = _chart;
+    if (current != null && identical(current.historicalCandles, _rows) &&
+        current.fullWitnessLabel == series) {
+      return current;
+    }
+    return _chart = PineWorkspaceChart(
+      key: ValueKey(series),
+      lanes: const [],
+      historicalCandles: _rows,
+      fillAvailableSpace: true,
+      navigationWitness: true,
+      drawingWitness: true,
+      fullWitnessLabel: series,
+    );
+  }
+
   int? _target, _playbackStop;
   ({int cursor, int? anchor, bool checkpointSaved, String equity})? _outcome;
   int _generation = 0;
@@ -209,6 +232,11 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           : driver is Preview34VerifiedStrategyReplayDriver
           ? await driver.readVerified(closeUtcMs, persist: persist)
           : await driver.read(closeUtcMs);
+      // A canceled or superseded worker completion has no authority to
+      // consume CPU walking the returned page, even for a manual seek.
+      if (!mounted || stamp != _generation || !identical(driver, widget.driver)) {
+        return;
+      }
       final actualClose = reopen && result.isNotEmpty ? result.last.closeUtcMs : closeUtcMs;
       if (reopen && (result.isEmpty || actualClose > closeUtcMs)) {
         throw const FormatException('Reopened Replay exceeds the selected close');
@@ -404,6 +432,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       }
       _stopPlayback();
       _rows = const [];
+      _chart = null;
       _outcome = null;
       _target = _playbackStop = null;
       _manualResume = false;
@@ -516,14 +545,13 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                 // no longer display its previously verified causal prefix.
                 Offstage(
                   offstage: !_visible,
-                  child: PineWorkspaceChart(
-                    key: ValueKey(driver.seriesIdentity),
-                    lanes: const [],
-                    historicalCandles: _rows,
-                    fillAvailableSpace: true,
-                    navigationWitness: true,
-                    drawingWitness: true,
-                    fullWitnessLabel: driver.seriesIdentity,
+                  child: TickerMode(
+                    key: const Key('preview34-deep-replay-frame-ticker'),
+                    enabled: _visible && _foreground,
+                    child: ExcludeFocus(
+                      excluding: !_visible || !_foreground,
+                      child: RepaintBoundary(child: _pageChart(driver.seriesIdentity)),
+                    ),
                   ),
                 ),
                 if (!_visible)

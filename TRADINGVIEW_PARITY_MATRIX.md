@@ -1,4 +1,30 @@
 # TradingView Android parity evidence matrix
+
+## مراجعة 26 ديسمبر 2026 لمصدر EP40
+
+تتناول [مصفوفة المقارنة العربية](docs/research/ep40-chart.md) 21 مطلبًا في 22 صفًا، مع فصل السعر عن الوقت. تشمل المراجعة السلوك والحسابات والمظهر والأداء. القبول الشامل يتطلب مرجعًا مقابلًا مطابقًا في الأصل والإطار والنطاق وإعدادات العرض وإصدار الهاتف. عدد الصفوف التي اجتازت جميع محاورها حتى الآن **0 من 22**. لا توجد نسبة مثبتة للتشابه البصري. يُقرأ الجدول الإنجليزي أدناه كمرجع تاريخي.
+
+### مقارنة رقمية مستقلة عن اختبار اللمس
+
+قارنت [أداة المقارنة](quant_lab/ep40_price_reference.py) مخرجات محرك Pine باستدعاءات مسماة في v5 وv6 مع سجل TradingView V2 المحفوظ في المشروع لرمز TVC:GOLD على الساعة. بصمة السجل `6a052a535dc4bf77d3687a10446e9572bdf523a3bc80e2fe728a2c290899da7f`. استُخدمت أول 5,334 شمعة حسب [سياسة المرجع الموجودة](flutter_app/test/chart_viewport_test.dart)، واستُبعد آخر صف. لا تُملأ فجوات إغلاق السوق. يختبر التشغيل نفسه صيغتين للمحرك المحلي مقابل سجل واحد ولا يثبت إصدار الصيغة التي ولّدت السجل.
+
+| الحقل | قيم عددية لكل إصدار | قيم غائبة عند الطرفين | اختلافات قبل الإصلاح | اختلافات بعده |
+|---|---:|---:|---:|---:|
+| MACD | 5309 | 25 | 223 | 0 |
+| Signal | 5301 | 33 | 228 | 0 |
+| Histogram | 5301 | 33 | 213 | 0 |
+| DI+ | 5320 | 14 | 0 | 0 |
+| DI− | 5320 | 14 | 0 | 0 |
+| ADX | 5307 | 27 | 0 | 0 |
+| Supertrend | 5325 | — | 0 | 0 |
+| اتجاه Supertrend | 5325 | — | 0 | 0 |
+
+يبلغ الإجمالي 42,508 قيم عددية و146 موضعًا فارغًا لكل وضع تشغيل. الاستثناء المحدد مسبقًا هو أول تسع شموع من حقلي Supertrend أثناء تهيئة ATR. هامش الخطأ المطلق هو ‎1e−6‎ ودقة الاتجاه مطلقة. تبيّن أن أول فرق في MACD كان قيمة صفرية قبل توفر فترة التهيئة. بعد [تصحيح المحرك](https://github.com/775878805Osamaha/TradeLab/commit/d421a0acaeb510c7525edc2994c593c86e54e880) صار أول فرق بين المتوسطين عند الشمعة 26 وأول إشارة عند 34. لم يتغيّر حساب EMA المنفرد. يجب بدء الإعادة من البيانات الأصلية إذا كانت الحالة القديمة تحوي مُراكم MACD بالسلوك السابق.
+
+للتحقق المحلي من البصمة والأرقام شغّل `python3 quant_lab/ep40_price_reference.py`. يشمل [اختبار الانحدار](quant_lab/test_ep40_macd_reference.py) التهيئة والاستعادة ورفض الحالة القديمة. لا يُستنتج من هذه العينة تطابق التغذيات الأخرى أو مخرجات الأوامر أو الخطوط والألوان أو زمن اللمس أو عائد AHV10.
+
+### السجل السابق
+
 No estimated percentages. An implementation or synthetic result does not certify TradingView or Android parity. Compare the same vendor, symbol, timeframe, timezone/session, candle set, theme/density and input trace. Capture originals privately; record SHA-256 and comparison settings without publishing customer data.
 
 | Surface | Visual | Functional | Gesture/motion | Numerical | Next acceptance evidence |

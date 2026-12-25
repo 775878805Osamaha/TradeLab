@@ -9,6 +9,7 @@ import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_workspace_chart.dart';
 import '../widgets/trade_design_system.dart';
+import 'ep40_mtf_layout.dart' show ep40AggregateCloses;
 import 'preview34_history_jump.dart';
 import 'preview34_line_break_panel.dart';
 import 'preview34_deep_replay.dart';
@@ -461,6 +462,7 @@ class _Preview34PublicHistoryPaneState
   _Download? _active;
   PreviewPublicPendingDownload? _pending;
   int _bookmarkEpoch = 0;
+  bool _bookmarkUnavailable = false;
   _HistoryFailure? _failure;
   var _choosing = false;
 
@@ -480,25 +482,41 @@ class _Preview34PublicHistoryPaneState
   }
 
   Future<void> _restoreBookmark(PreviewPublicBookmarkStore store) async {
-    final epoch = _bookmarkEpoch;
+    final epoch = ++_bookmarkEpoch;
     try {
-      final hint =
-          PreviewPublicPendingDownload.decode(await store.read(), _closed);
-      if (mounted && _bookmarkEpoch == epoch && hint != null) {
-        setState(() => _pending = hint);
+      final raw = await store.read();
+      final hint = PreviewPublicPendingDownload.decode(raw, _closed);
+      if (mounted && _bookmarkEpoch == epoch) {
+        setState(() {
+          _pending = hint;
+          _bookmarkUnavailable = raw != null && hint == null;
+        });
       }
     } on Object {
-      // Bookmark failure does not relax admission or block manual downloading.
+      if (mounted && _bookmarkEpoch == epoch) {
+        setState(() => _bookmarkUnavailable = true);
+      }
     }
   }
 
   Future<void> _clearBookmark(PreviewPublicPendingDownload hint) async {
+    final epoch = ++_bookmarkEpoch;
+    final store = widget.bookmarks;
     try {
-      await widget.bookmarks?.clearIf(hint.encode());
+      if (store != null && !_bookmarkUnavailable) {
+        await store.clearIf(hint.encode());
+      }
     } on Object {
-      // A stale hint grants no data, and reopening always re-verifies.
+      // Do not show a successful discard when storage threw. A retained
+      // hint only ever enables a fresh verification request.
+      if (mounted && epoch == _bookmarkEpoch) {
+        setState(() => _bookmarkUnavailable = true);
+      }
+      return;
     }
-    if (mounted && identical(_pending, hint)) setState(() => _pending = null);
+    if (mounted && epoch == _bookmarkEpoch && identical(_pending, hint)) {
+      setState(() => _pending = null);
+    }
   }
 
   Future<void> _resume() async {
@@ -593,9 +611,9 @@ class _Preview34PublicHistoryPaneState
     var verifying = false;
     try {
       try {
-        await widget.bookmarks?.save(hint.encode());
+        if (!_bookmarkUnavailable) await widget.bookmarks?.save(hint.encode());
       } on Object {
-        // Storage is optional; the worker's cryptographic checks are not.
+        if (mounted) setState(() => _bookmarkUnavailable = true);
       }
       if (!mounted || task.cancelled) return;
       final worker = _worker ?? await widget.openWorker();
@@ -798,7 +816,15 @@ class _Preview34PublicHistoryPaneState
                 'Binance Spot · دقيقة واحدة · تنزيل عند الطلب، وليس سعرًا مباشرًا أو أرشيف استراتيجيات.',
                 'Binance Spot · 1 minute · Download on demand, not live or a strategy archive.',
               )),
-            if (_pending case final pending? when !busy)
+            if (_bookmarkUnavailable && !busy && widget.bookmarks != null)
+              TextButton.icon(
+                key: const Key('public-history-retry-bookmark'),
+                icon: const Icon(Icons.sync_problem),
+                label: Text(l('تعذّر تأكيد حفظ طلب الاستئناف. أعد قراءة السجل',
+                    'Resume state unavailable. Check saved request again')),
+                onPressed: () => _restoreBookmark(widget.bookmarks!),
+              ),
+            if (_pending case final pending? when !busy && !_bookmarkUnavailable)
               PreviewRow(
                 key: const Key('public-history-resume'),
                 title: _failure != null && pending.symbol == _symbol
@@ -1010,12 +1036,25 @@ class _ArchiveBounds extends StatelessWidget {
 
 /// Exact in-memory page already verified by the worker. Opening it performs
 /// no fetch and does not replace the tab's current market/interval.
-class _VerifiedArchiveChart extends StatelessWidget {
+class _VerifiedArchiveChart extends StatefulWidget {
   const _VerifiedArchiveChart(this.page);
   final PreviewPublicArchivePage page;
+  @override
+  State<_VerifiedArchiveChart> createState() => _VerifiedChartState();
+}
+
+class _VerifiedChartState extends State<_VerifiedArchiveChart> {
+  PreviewPublicArchivePage get page => widget.page;
+  int _minutes = 1;
+  late final _series = <int, List<PineChartCandle>>{
+    1: page.candles,
+    for (final width in [3, 5, 15])
+      width: ep40AggregateCloses(page.candles, 1, width),
+  }..removeWhere((_, bars) => bars.isEmpty);
+  List<PineChartCandle> get _rows => _series[_minutes]!;
 
   Future<void> _chooseEventChart(BuildContext context) async {
-    if (!page.canChart || page.candles.length < 2) return;
+    if (!page.canChart || _rows.length < 2) return;
     final kind = await showPreviewPanel<Preview34HistoricalEventKind>(
       context,
       previewLabel(context, 'نوع شارت الأرشيف', 'Archive chart type'),
@@ -1058,8 +1097,8 @@ class _VerifiedArchiveChart extends StatelessWidget {
     await Navigator.of(context).push<void>(MaterialPageRoute(
       builder: (_) => Preview34HistoricalEventRoute(
         symbol: 'BINANCE:${page.symbol}',
-        interval: '1m',
-        source: page.candles,
+        interval: '${_minutes}m',
+        source: _rows,
         kind: kind,
       ),
     ));
@@ -1070,7 +1109,8 @@ class _VerifiedArchiveChart extends StatelessWidget {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     String when(int ms) => '${preview34HistoryUtcMinute(ms)} UTC';
-    final identity = 'BINANCE:${page.symbol} · 1m';
+    final identity = 'BINANCE:${page.symbol} · ${_minutes}m';
+    final excluded = page.candles.length - _rows.length * _minutes;
     return Scaffold(
       key: const Key('public-history-verified-chart-route'),
       backgroundColor: p.surface,
@@ -1082,7 +1122,7 @@ class _VerifiedArchiveChart extends StatelessWidget {
               title: l('شارت الأرشيف الموثّق', 'Verified archive chart'),
               allowTwoTitleLines: true,
               actions: [
-                if (page.candles.length >= 2)
+                if (_rows.length >= 2)
                   PreviewAction(
                     key: const Key('public-history-verified-chart-type'),
                     label: l('نوع شارت الأرشيف', 'Archive chart type'),
@@ -1102,18 +1142,40 @@ class _VerifiedArchiveChart extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(identity,
-                      key: const Key('public-history-verified-chart-identity'),
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(
-                          color: p.ink,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700)),
+                  Row(children: [
+                    Expanded(child: Text(identity,
+                        key: const Key('public-history-verified-chart-identity'),
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(color: p.ink, fontSize: 16,
+                            fontWeight: FontWeight.w700))),
+                    if (_series.length > 1)
+                      DropdownButton<int>(
+                        key: const Key('archive-timeframe'),
+                        isDense: true,
+                        value: _minutes,
+                        items: [
+                          for (final width in _series.keys)
+                            DropdownMenuItem<int>(
+                              value: width,
+                              child: Text('${width}m', textDirection: TextDirection.ltr),
+                            ),
+                        ],
+                        onChanged: (width) {
+                          if (width != null && width != _minutes) {
+                            setState(() => _minutes = width);
+                          }
+                        },
+                      ),
+                  ]),
                   Text(
-                    '${when(page.start)}\n${when(page.end)}',
+                    '${when(_rows.first.openUtcMs)}\n${when(_rows.last.closeUtcMs)}',
                     textDirection: TextDirection.ltr,
                     style: TextStyle(color: p.muted, fontSize: 12),
                   ),
+                  if (excluded > 0)
+                    Text(l('دقائق مستبعدة عند حدود الفترة · $excluded',
+                        'Boundary minutes excluded · $excluded'),
+                        key: const Key('archive-partial-buckets')),
                   Text(
                       l('شموع مغلقة من الأرشيف فقط؛ لا يوجد بث مباشر.',
                           'Closed archive candles only; no live feed.'),
@@ -1123,13 +1185,14 @@ class _VerifiedArchiveChart extends StatelessWidget {
             ),
             Expanded(
               child: PineWorkspaceChart(
+                key: ValueKey(identity),
                 lanes: const [],
-                historicalCandles: page.candles,
+                historicalCandles: _rows,
                 fillAvailableSpace: true,
                 navigationWitness: true,
                 fullWitnessLabel: identity,
                 verifiedTradedVolume: true,
-                tradedVolumeIntervalMs: Duration.millisecondsPerMinute,
+                tradedVolumeIntervalMs: _minutes * Duration.millisecondsPerMinute,
               ),
             ),
           ],
