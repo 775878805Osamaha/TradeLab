@@ -46,7 +46,10 @@ class BuiltinTupleWarmup(unittest.TestCase):
                 for i in range(5):
                     outputs.append(tuple(v for _,v in vm.step(bar(i)).plots))
                 self.assertEqual(outputs[0],(None,)*7)
-                self.assertEqual(outputs[1],(None,6.,None,None,0.,None,None))
+                self.assertEqual(outputs[1],(None,6.,None,None,None,None,None))
+                # The first input is missing. A 3-sample slow average and
+                # two differences yield a histogram only on the fifth bar.
+                self.assertEqual([row[4] for row in outputs], [None,None,None,None,0.])
                 self.assertAlmostEqual(outputs[2][0],(8/3)**.5*4)
                 self.assertEqual(outputs[2][2],200/3)
                 self.assertEqual(outputs[2][3],None)

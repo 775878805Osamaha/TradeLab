@@ -52,6 +52,7 @@ class _Harness {
   final overrides = <String, Object?>{};
   final sessions = <Ep40Session>[];
   Completer<http.Response>? balance;
+  Completer<http.Response>? ticketGate;
   Completer<void>? balanceSent;
 
   String get token => [_sample(1), _sample(2), _sample(3 + issued)].join('.');
@@ -171,6 +172,7 @@ class _Harness {
       case '$_read/symbols':
         return _json({'symbols': [{'id': 2, 'name': 'SYNTHETIC'}]});
       case '$_read/ticket':
+        if (ticketGate != null) return ticketGate!.future;
         return _json({'ticket': _sample(70 + ticketCount++), 'symbol': 2, 'expiresUtcMs': now + 45000});
       case '$_read/history':
         if (page != null) return page!(url);
@@ -448,6 +450,66 @@ void main() {
     await expectLater(result, throwsA(isA<Ep40MarketDenied>()));
     expect(s.readable, isFalse);
     expect(s.phase, Ep40Phase.disconnected);
+  });
+
+  test('fast background round trip retires pending reads and history without rotating a fresh grant', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    final t = h.now - 180000;
+    h.page = (_) => _json({
+      'status': 'continue', 'nextTo': t - 1, 'uncertainGaps': [],
+      'candles': [_candle(t)],
+    });
+    final previous = await s.historyPage(2, 'M3');
+    h.balance = Completer<http.Response>();
+    h.balanceSent = Completer<void>();
+    final pending = s.balance();
+    await h.balanceSent!.future;
+    final old = s.generation;
+    s.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    s.didChangeAppLifecycleState(AppLifecycleState.paused);
+    s.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(s.generation, old + 1);
+    final discarded = expectLater(pending, throwsA(isA<Ep40MarketDenied>()));
+    h.balance!.complete(_json({'balance': '1.23'}));
+    await discarded;
+    await expectLater(s.historyPage(2, 'M3', earlierThan: previous), throwsFormatException);
+    expect(h.ticketCount, 1);
+    expect(s.readable, isTrue);
+    expect((await s.historyPage(2, 'M3')).rows.single.timestamp, t);
+    expect(h.issued, 1);
+  });
+
+  testWidgets('revocation hides an open broker symbol sheet and prohibits late selection', (tester) async {
+    h.reference = _sample(20);
+    // Both the live panel and closed history stop at this mocked HTTP port.
+    // A WebSocket upgrade cannot be attempted without a ticket.
+    h.ticketGate = Completer<http.Response>();
+    final s = h.open();
+    await s.start();
+    await tester.pumpWidget(MaterialApp(home: Ep40Account(session: s)));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('SYNTHETIC'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.widgetWithText(ListTile, 'SYNTHETIC'), findsOneWidget);
+    s.onAuthorizationLost();
+    await tester.pump();
+    expect(find.text('SYNTHETIC'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    final close = find.byKey(const Key('ep40-symbol-picker-retired'));
+    expect(close, findsOneWidget);
+    h.ticketGate!.complete(_json({}, 403));
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(s.phase, Ep40Phase.recovery);
+    expect(h.paths, isNot(contains('$_read/history')));
+    expect(h.paths, isNot(contains('$_read/balance')));
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.close(s);
   });
 
   test('an orphan signing key or ambiguous native state never starts new enrollment', () async {

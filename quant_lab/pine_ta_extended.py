@@ -108,21 +108,48 @@ class TAExtendedCall:
 
 
 class MACDCall:
-    def __init__(self):
-        from pine_ta import TACall
-        self.fast=TACall("ema")
-        self.slow=TACall("ema")
-        self.line=TACall("ema")
+    """Seed each EMA with its first complete mean, matching the V2 log.
 
-    def update(self,*args):
-        if len(args)!=4:
+    Keep the MACD convention isolated from standalone ta.ema. A saved
+    first-sample accumulator must be replayed from history, never mixed
+    with this initialization. Ignore missing input during warm-up.
+    """
+    def __init__(self):
+        self.fast = self.slow = self.line = None
+
+    def update(self, *args):
+        from pine_ta import _Average
+
+        if len(args) != 4:
             raise ValueError("ta.macd requires source, fast, slow and signal lengths")
-        value,fast,slow,signal=args
-        a=self.fast.update(value,fast)
-        b=self.slow.update(value,slow)
-        delta=None if a is None or b is None else a-b
-        mid=self.line.update(delta,signal)
-        return delta,mid,None if delta is None or mid is None else delta-mid
+        value = _number(args[0])
+        lengths = args[1:]
+        if any(type(n) is not int or not 1 <= n <= _MAX_LENGTH for n in lengths):
+            raise ValueError("invalid or unsupported MACD lookback")
+        if self.fast is None and self.slow is None and self.line is None:
+            self.fast, self.slow, self.line = (_Average("macd_ema", n) for n in lengths)
+        for avg, n in zip((self.fast, self.slow, self.line), lengths):
+            if type(avg) is not _Average or avg.kind != "macd_ema" or avg.length != n:
+                raise ValueError("incompatible MACD history or length, restart from the first bar")
+
+        def smooth(avg, sample):
+            if sample is None:
+                return avg.result
+            if avg.result is None:
+                avg.window.append(sample)
+                if len(avg.window) == avg.length:
+                    avg.result = fsum(avg.window) / avg.length
+                    avg.window.clear()
+            else:
+                alpha = 2.0 / (avg.length + 1)
+                avg.result = alpha * sample + (1 - alpha) * avg.result
+            return avg.result
+
+        a = smooth(self.fast, value)
+        b = smooth(self.slow, value)
+        delta = None if a is None or b is None else a - b
+        mid = smooth(self.line, delta if value is not None else None)
+        return delta, mid, None if delta is None or mid is None else delta - mid
 
 
 DYNAMIC_EXTREMA=frozenset({"highest","lowest","highestbars","lowestbars"})

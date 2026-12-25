@@ -145,6 +145,63 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('balance expires from its observation time without waiting for the next socket',
+      (tester) async {
+    final flow = _Flow()..balanceAge = 14000;
+    await flow.mount(tester);
+    expect(find.text('100.53099944'), findsOneWidget);
+    flow.clock = flow.clock.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('100.53099944'), findsOneWidget);
+    flow.clock = flow.clock.add(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(find.text('100.53099944'), findsNothing);
+    flow.quote(103);
+    await tester.pump();
+    expect(find.text('103'), findsOneWidget);
+    expect(flow.issued, 1);
+    expect(flow.denials, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('manual recovery after missed periods requests closed history exactly once',
+      (tester) async {
+    final flow = _Flow()..unreachable = true;
+    await flow.mount(tester);
+    for (final seconds in [1, 2, 4, 8]) {
+      await tester.pump(Duration(seconds: seconds));
+    }
+    flow.clock = flow.clock.add(const Duration(minutes: 3));
+    flow.unreachable = false;
+    await tester.tap(find.text('Reconnect'));
+    await tester.pump();
+    await tester.pump();
+    flow.quote(99);
+    flow.quote(101);
+    await tester.pump();
+    expect(flow.rollovers, 1);
+    expect(find.textContaining('O 99.0'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a tick within clock tolerance cannot start a future bucket',
+      (tester) async {
+    final flow = _Flow();
+    await flow.mount(tester);
+    flow.quote(93);
+    flow.quote(105, aheadMs: 1000);
+    await tester.pump();
+    expect(flow.rollovers, 0);
+    expect(find.text('105'), findsNothing);
+    expect(find.textContaining('O 93.0'), findsOneWidget);
+    flow.clock = flow.clock.add(const Duration(seconds: 1));
+    flow.quote(105);
+    await tester.pump();
+    expect(flow.rollovers, 1);
+    expect(find.textContaining('O 105.0'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('late upgrade is closed, invalid balance rejected, null ticket terminal',
       (tester) async {
     final pending = Completer<WebSocket>();
@@ -166,6 +223,7 @@ void main() {
 
 class _Flow {
   final List<_Socket> sockets = [];
+  int balanceAge = 0;
   DateTime clock = DateTime.utc(2030, 1, 1, 0, 0, 59);
   bool deny = false, unreachable = false, badBalance = false;
   int issued = 0, rollovers = 0, denials = 0;
@@ -219,7 +277,7 @@ class _Flow {
             loadBalance: () async => {
               'scope': badBalance ? 'trading' : 'accounts',
               'demo': true,
-              'asOfUtcMs': clock.millisecondsSinceEpoch,
+              'asOfUtcMs': clock.millisecondsSinceEpoch - balanceAge,
               'depositAssetId': 2,
               'balance': '100.53099944',
             },
@@ -231,11 +289,11 @@ class _Flow {
     await tester.pump();
   }
 
-  void quote(int bid, {int symbol = 7}) {
+  void quote(int bid, {int symbol = 7, int aheadMs = 0}) {
     sockets.last.frames.add(jsonEncode({
       'type': 'quote',
       'symbol': symbol,
-      'timestamp': clock.millisecondsSinceEpoch,
+      'timestamp': clock.millisecondsSinceEpoch + aheadMs,
       'bid': bid,
       'ask': bid + 1,
       'spread': 1,

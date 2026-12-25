@@ -129,25 +129,73 @@ class _MarketState extends State<_Market> {
   }
 
   Future<void> selectSymbol() async {
-    var matches=catalog.keys.toList();
-    final next=await showModalBottomSheet<int>(context:context,isScrollControlled:true,useSafeArea:true,
-      builder:(sheet)=>StatefulBuilder(builder:(context,update)=>Padding(
-        padding:EdgeInsets.only(bottom:MediaQuery.viewInsetsOf(context).bottom),
-        child:Column(children:[
-          TextField(decoration:InputDecoration(prefixIcon:const Icon(Icons.search),
-            labelText:l('بحث في رموز الوسيط','Search broker symbols')),
-            onChanged:(q)=>update((){
-              final filter=q.toLowerCase().trim();
-              matches=catalog.keys.where((id)=>catalog[id]!.toLowerCase().contains(filter)).toList();
-            })),
-          Expanded(child:ListView.builder(itemCount:matches.length,itemBuilder:(_,i) {
-            final id=matches[i];
-            return ListTile(title:Text(catalog[id]!,textDirection:TextDirection.ltr),
-              selected:symbol==id,onTap:()=>Navigator.pop(sheet,id));
-          })),
-        ]))));
-    if(!mounted || next==null || next==symbol) return;
-    symbol=next;
+    final session = widget.session;
+    final generation = session.generation;
+    bool current() => mounted && session.readable &&
+        session.generation == generation && identical(widget.session, session);
+    if (!current()) return;
+    final search = l('بحث في رموز الوسيط', 'Search broker symbols');
+    final expired = l('تغيّرت الجلسة. أغلق البحث.', 'Session changed. Close search.');
+    var matches = catalog.keys.toList();
+    final next = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      // This modal has its own route. The account underneath can retire
+      // without disposing the sheet, including on a short background visit.
+      builder: (sheet) => ListenableBuilder(
+        listenable: session,
+        builder: (context, _) {
+          if (!current()) {
+            return SafeArea(
+              child: TextButton(
+                key: const Key('ep40-symbol-picker-retired'),
+                onPressed: () => Navigator.pop(sheet),
+                child: Text(expired),
+              ),
+            );
+          }
+          return StatefulBuilder(
+            builder: (context, update) => Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+              child: Column(children: [
+                TextField(
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    labelText: search,
+                  ),
+                  onChanged: (q) {
+                    if (!current()) return;
+                    final filter = q.toLowerCase().trim();
+                    update(() {
+                      matches = catalog.keys.where((id) =>
+                          catalog[id]!.toLowerCase().contains(filter)).toList();
+                    });
+                  },
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: matches.length,
+                    itemBuilder: (_, i) {
+                      final id = matches[i];
+                      return ListTile(
+                        title: Text(catalog[id]!, textDirection: TextDirection.ltr),
+                        selected: symbol == id,
+                        onTap: () {
+                          if (current()) Navigator.pop(sheet, id);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+    if (!current() || next == null || next == symbol) return;
+    symbol = next;
     await load();
   }
 

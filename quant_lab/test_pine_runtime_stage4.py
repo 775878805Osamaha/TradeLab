@@ -71,10 +71,15 @@ plot(ta.highest(close,n))
 plot(macd)
 plot(hist)
 """))
-        outputs=[[v for _,v in e.step(bar(i,close=x)).plots] for i,x in enumerate((10,12,9))]
-        self.assertEqual([x[0] for x in outputs],[None,12,12])
-        self.assertAlmostEqual(outputs[1][1],1/3)
-        self.assertAlmostEqual(outputs[1][2],1/9)
+        outputs=[[v for _,v in e.step(bar(i,close=x)).plots] for i,x in enumerate((10,12,9,12))]
+        self.assertEqual([x[0] for x in outputs],[None,12,12,12])
+        self.assertEqual([x[1:] for x in outputs[:2]], [[None,None],[None,None]])
+        # Mean seeds: fast=11 at i=1, slow=31/3 at i=2. Signal needs
+        # two actual differences, so the first histogram is at i=3.
+        self.assertAlmostEqual(outputs[2][1], -2/3)
+        self.assertIsNone(outputs[2][2])
+        self.assertAlmostEqual(outputs[3][1], 1/18)
+        self.assertAlmostEqual(outputs[3][2], 13/36)
 
     def test_loop_callsite_commits_final_evaluation_without_advancing_bar(self):
         e=PineRuntime(script('''two(float v) =>

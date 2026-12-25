@@ -105,7 +105,11 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_closed) return;
-    _foreground = state == AppLifecycleState.resumed;
+    final resumed = state == AppLifecycleState.resumed;
+    // Retire page cursors and in-flight reads even if no frame is painted
+    // between inactive and resumed. Keep an already submitted rotation intact.
+    if (_foreground && !resumed) _generation++;
+    _foreground = resumed;
     notifyListeners();
     if (!_foreground || _locked || _revoking) return;
     if (_phase == Ep40Phase.browser) {

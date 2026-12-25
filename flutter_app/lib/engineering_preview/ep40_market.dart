@@ -97,8 +97,10 @@ final class Ep40FormingBid {
 
 final class _Balance {
   _Balance(this.amount, this.asset, this.at);
+  static const maxAgeMs = 15000;
   final String amount;
   final int asset, at;
+  bool fresh(int now) => at <= now + 1000 && now - at <= maxAgeMs;
 
   static _Balance? parse(Map<String, dynamic> body, int now) {
     final amount = body['balance'];
@@ -116,7 +118,7 @@ final class _Balance {
         at is! int ||
         at <= 0 ||
         at > now + 1000 ||
-        now - at > 15000) {
+        now - at > maxAgeMs) {
       return null;
     }
     return _Balance(amount, asset, at);
@@ -209,7 +211,7 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
   int? _previousBucket;
   WebSocket? _socket;
   StreamSubscription<dynamic>? _subscription;
-  Timer? _reconnect, _deadline, _freshness;
+  Timer? _reconnect, _deadline, _freshness, _balanceDeadline;
   PreviewBidAsk? _quote;
   Ep40FormingBid? _forming;
   _Balance? _balance;
@@ -261,6 +263,7 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
     _generation++;
     _deadline?.cancel();
     _freshness?.cancel();
+    _balanceDeadline?.cancel();
     _reconnect?.cancel();
     final socket = _socket;
     _socket = null;
@@ -313,8 +316,20 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
     try {
       final value = await widget.loadBalance().timeout(const Duration(seconds: 12));
       if (!_current(id)) return;
-      final row = _Balance.parse(value, _now().millisecondsSinceEpoch);
+      final now = _now().millisecondsSinceEpoch;
+      final row = _Balance.parse(value, now);
       setState(() => _balance = row);
+      _balanceDeadline?.cancel();
+      if (row != null) {
+        _balanceDeadline = Timer(
+          Duration(milliseconds: row.at + _Balance.maxAgeMs + 1 - now),
+          () {
+            if (_current(id) && identical(row, _balance)) {
+              setState(() => _balance = null);
+            }
+          },
+        );
+      }
     } on Ep40MarketDenied {
       _retry(id, denied: true);
     } catch (_) {
@@ -360,9 +375,20 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
           }
           final ms = time.millisecondsSinceEpoch;
           final tick = PreviewBidAsk.decode(frame, grant.symbol, ms);
-          if (tick == null || !_forming!.add(tick)) return;
+          final width = _forming!.width;
+          // Clock tolerance on the transport must never advance the candle
+          // or trigger a history request before this UTC bucket has begun.
+          if (tick == null ||
+              tick.utcMs ~/ width > ms ~/ width ||
+              !_forming!.add(tick)) return;
           final bucket = _forming!.bar!.timestamp;
-          final changed = _previousBucket != null && _previousBucket != bucket;
+          final history = widget.history;
+          final changed = _previousBucket != null
+              ? _previousBucket != bucket
+              : !identical(history, _retiredHistory) &&
+                  history.isNotEmpty &&
+                  history.last.valid &&
+                  bucket - history.last.timestamp > width;
           _previousBucket = bucket;
           setState(() => _quote = tick);
           _freshness?.cancel();
@@ -429,8 +455,8 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final quote = _quote;
-    final balance = _balance;
     final ms = _now().millisecondsSinceEpoch;
+    final balance = _balance?.fresh(ms) == true ? _balance : null;
     final history = _closed(ms);
     final last = _forming!.bar;
     final forming = quote != null &&
