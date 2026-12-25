@@ -1,6 +1,7 @@
 import 'dart:async';
 import '../chart/chart_price_alerts_page.dart';
 import 'ep40_spot_alerts.dart';
+import 'ep40_mtf_layout.dart';
 import 'preview34_chart_research.dart';
 import 'preview34_quant_local_research.dart';
 import 'preview34_quant_research_transport.dart';
@@ -278,6 +279,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             '${result.paused} paused due to unverified previous closes'),
     ];
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      key: const Key('ep40-spot-alert-notice'),
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 60),
+      hitTestBehavior: HitTestBehavior.deferToChild,
       content: Text('${_symbol.code} · $_interval · ${details.join(' · ')}'),
     ));
   }
@@ -2682,6 +2687,33 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  bool get _canCompareIntervals => _mayUseSavedStyle &&
+      !_loadingHistory && _compareRetirement == null &&
+      Ep40MtfLayout.supports(_symbol, _interval, _fixture);
+
+  Future<void> _showIntervalComparison() async {
+    if (!_canCompareIntervals) return;
+    final source = _fixture!;
+    final snapshot = PreviewFixture(source.label, source.symbol, source.timeframe,
+        List.unmodifiable(source.candles), const [], null);
+    final symbol = _symbol;
+    final interval = _interval;
+    final stamp = _context;
+    final retired = _compareRetirement = Completer<void>();
+    try {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => Ep40MtfLayout(
+          symbol: symbol, interval: interval, fixture: snapshot,
+          retired: retired.future,
+          current: () => _current(stamp) && !retired.isCompleted,
+        ),
+      ));
+    } finally {
+      if (identical(_compareRetirement, retired)) _compareRetirement = null;
+      if (!retired.isCompleted) retired.complete();
+    }
+  }
+
   bool get _canCompareMarkets =>
       widget.active &&
       !_loading &&
@@ -3155,6 +3187,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             item('assistant', Icons.insights, 'مساعد الشارت','Chart assistant'),
           if (_spotAlertContext)
             item('spot-alerts', Icons.notifications_outlined, 'تنبيهات الإغلاق','Close alerts'),
+          if (_canCompareIntervals)
+            item('mtf', Icons.view_agenda_outlined, 'إطاران متزامنان','Synced intervals'),
           item('scripts', Icons.code, 'محرر Pine','Pine editor'),
           if (_fixture?.script == null && _replay == null && !_fullSynthetic)
             item('library', Icons.stacked_line_chart, 'المؤشرات','Indicators'),
@@ -3356,6 +3390,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       if (!mounted || !_current(stamp)) return;
       if (action == 'spot-depth') await _openSpotDepth();
       if (action == 'spot-alerts') await _openSpotAlerts();
+      if (action == 'mtf') await _showIntervalComparison();
       if (action == 'assistant') await _chartResearch();
       if (action == 'levels') await _toggleLevels();
       if (action == 'desk') await _openChartDesk();
@@ -3418,6 +3453,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       final focus = await showPreview34StrategyResults(
         context,
         reportLanes,
+        showAnnualResearch: closedSpotReport,
         canLocateTradeCandle: closedSpotReport ? ownsFocus : null,
         reportAccessFor: available && requested.admittedPublicSpotFeed
             ? (script) {

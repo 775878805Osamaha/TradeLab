@@ -1,0 +1,182 @@
+"""Offline guards use synthetic inputs, without publishing the private script."""
+from decimal import Decimal as D
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import ahv10_spot_year as study
+from ahv10_acceptance import AcceptanceError
+from history_engine.schema import update_row_digest
+
+
+class TestPinnedInput(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+
+    def test_wrong_source_fails_before_market(self):
+        path = self.root / 'wrong.pine'
+        path.write_bytes(b'changed bytes')
+        with patch.object(study, '_read') as loader:
+            with self.assertRaisesRegex(AcceptanceError, 'hash mismatch'):
+                study.annual(path, self.root / 'btc', self.root / 'eth', study.FIXED)
+            loader.assert_not_called()
+
+    def test_archive_ambiguity_and_observer_rejected(self):
+        path = self.root / 'archive.zip'
+        with ZipFile(path, 'w') as archive:
+            archive.writestr('a/private/ahv.pine', b'observer only')
+        with self.assertRaisesRegex(AcceptanceError, 'hash mismatch'):
+            study.original(path)
+        with ZipFile(path, 'a') as archive:
+            archive.writestr('b/private/ahv.pine', b'different version')
+        with self.assertRaisesRegex(AcceptanceError, 'exactly one'):
+            study.original(path)
+
+    def test_protected_and_linked_paths_refused(self):
+        path = self.root / 'HoldOut.pine'
+        path.write_bytes(b'X')
+        link = self.root / 'link'
+        link.symlink_to(path)
+        for candidate in (path, link):
+            with self.assertRaisesRegex(AcceptanceError, 'protected path'):
+                study.original(candidate)
+        other = self.root / 'other'
+        other.write_bytes(b'x')
+        link.unlink()
+        link.symlink_to(other)
+        with self.assertRaisesRegex(AcceptanceError, 'regular local file'):
+            study.original(link)
+
+    @patch.object(study, 'YEAR', 2)
+    def test_chart_continuity_and_hash(self):
+        path = self.root / 'btc.csv'
+        rows, digest = [], sha256()
+        for i in range(2):
+            t = study.START + study.STEP * i
+            data = (t, t + study.STEP, '2', '4', '1', '3', '0')
+            rows.append(','.join(map(str, data)) + '\n')
+            update_row_digest(digest, data)
+        pin = digest.hexdigest()
+        path.write_text(''.join(rows))
+        self.assertEqual(len(study._read(path, pin)), 2)
+        with self.assertRaises(AcceptanceError):
+            study._read(path, '0' * 64)
+        for payload in (rows[0], rows[0] * 2, ''.join(rows) + rows[-1], ''.join(reversed(rows))):
+            path.write_text(payload)
+            with self.assertRaises(AcceptanceError):
+                study._read(path, pin)
+
+    @patch.object(study, 'YEAR', 1)
+    def test_peer_inclusive_end_and_price_domain(self):
+        path = self.root / 'eth.csv'
+        def read(end, price='3'):
+            raw = f'{study.START},2,4,1,{price},6,{end},3,1,0,0,0\n'.encode()
+            path.write_bytes(raw)
+            return study._read(path, sha256(raw).hexdigest(), peer=True)
+        end = study.START + study.STEP - 1
+        self.assertEqual(read(end)[0].time_close, end + 1)
+        with self.assertRaises(AcceptanceError):
+            read(end + 1)
+        with self.assertRaises(ValueError):
+            read(end, '5')
+
+
+class TestClosedAnalytics(unittest.TestCase):
+    def test_previous_hour_oracle_cannot_move_with_current_hour(self):
+        bars = [study.Bar(i, i + 1, 10, 20, 9, 12, 1) for i in range(4)]
+        first = study._directions(bars)
+        bars[-1] = study.Bar(3, 4, 1, 2, 1, 2, 7)
+        changed = study._directions(bars)
+        self.assertEqual(first[:2], [None, 1])
+        self.assertEqual(first[:-1], changed[:-1])
+        self.assertNotEqual(first[-1], changed[-1])
+
+    def test_leg_resampling_refuses_short_and_preserves_constant(self):
+        self.assertIsNone(study._bootstrap([D(1)] * 39))
+        draws = study._bootstrap([D('-1.75')] * 47)
+        for k in ('mean_leg_p05', 'mean_leg_p50', 'mean_leg_p95'):
+            self.assertEqual(draws[k], D('-1.75'))
+
+    def test_bootstrap_with_partial_final_block_reproducible(self):
+        rows = list(map(D, range(-25, 26)))
+        a = study._bootstrap(rows)
+        self.assertEqual(a, study._bootstrap(rows))
+        self.assertLess(a['mean_leg_p05'], a['mean_leg_p50'])
+        self.assertLess(a['mean_leg_p50'], a['mean_leg_p95'])
+
+
+class TestPublishedCandles(unittest.TestCase):
+    def setUp(self):
+        from io import BytesIO
+        import ahv10_spot_market as market
+        self.market = market
+        self.enterContext(patch.object(market, 'YEAR', 1))
+        t = study.START
+        digest = sha256()
+        update_row_digest(digest, (t, t + study.STEP, '10', '12', '8', '9', '0.3'))
+        self.enterContext(patch.object(market, 'CHART_SHA', digest.hexdigest()))
+        self.local = f'{t},{t + study.STEP},10,12,8,9,0.3\n'.encode()
+        self.remote = f'{t},10.0,12.000,8.0,9,0.30000000,{t + study.STEP - 1},1,1,1,1,0\n'.encode()
+        self.stream = BytesIO
+
+    def compare(self, a, b):
+        return list(self.market._rows(self.stream(a), self.stream(b)))
+
+    def test_normalization_does_not_round(self):
+        self.assertEqual(self.compare(self.local, self.remote)[0].volume, '0.3')
+        with self.assertRaisesRegex(ValueError, 'first BTCUSDT 3m mismatch'):
+            self.compare(self.local, self.remote.replace(b'0.30000000', b'0.30000001'))
+
+    def test_both_modified_still_requires_approved_pin(self):
+        with self.assertRaisesRegex(ValueError, 'unapproved BTCUSDT'):
+            self.compare(self.local.replace(b'0.3', b'0.4'), self.remote.replace(b'0.3', b'0.4'))
+
+    def test_extra_and_partial_bars_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'extra bar'):
+            self.compare(self.local, self.remote + self.remote)
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            self.compare(self.local, self.remote[:18])
+
+
+class TestStudyPresentation(unittest.TestCase):
+    def setUp(self):
+        self.market = dict(bars=175200, matches=175200, m3_sha256=study.CHART_SHA,
+                           scope='public_BTCUSDT_spot_market_only_no_strategy',
+                           minimum_low='76000', price_return_pct='2.800',
+                           daily_sample_sd_pct='3.00', daily_returns=365,
+                           private_debug='never copy this')
+        self.result = dict(
+            schema='tradelab.ahv10.btc2025.m3.v1', profile=study.FIXED,
+            source_sha256=study.PIN['source'], m3_rows_sha256=study.CHART_SHA,
+            peer_csv_sha256=study.PEER_SHA, rows=study.YEAR, prefix_check=480,
+            study='public_spot_development_no_external_warmup', holdout_read=False,
+            execution_allowed=False, native_equivalence=False, timeline_sha256='1' * 64,
+            broker_assumptions=dict(initial_capital=10000, fixed_units=1, equity_percent=None,
+                                    margin_percent=100, tick='0.01', contract='0.00001',
+                                    fees_pct=0, slip_ticks=0, same_node_exit_priority='bracket',
+                                    margin_substep_clip='0.00001'),
+            realized=dict(net='0', closes=0), end_equity='10000', open_pnl='0',
+            max_drawdown_pct_at_close='0', requested_entries=3, entry_requests_without_fill=3,
+            fills=0, margin_events=0, private_debug='never copy this')
+
+    def test_missing_does_not_become_zero_and_debug_fields_stay_private(self):
+        from ahv10_spot_report import snapshot
+        out = snapshot(self.market, fixed=self.result)
+        self.assertIn('"sensitivity":null', out)
+        self.assertIn('"fills":0', out)
+        self.assertNotIn('never copy this', out)
+        self.assertNotIn('private_debug', out)
+
+    def test_profile_swap_holdout_and_incomplete_scope_rejected(self):
+        from ahv10_spot_report import snapshot
+        with self.assertRaises(AcceptanceError):
+            snapshot(self.market, sensitivity=self.result)
+        for mutation in (dict(rows=1), dict(holdout_read=True), dict(execution_allowed=True),
+                         dict(native_equivalence=True), dict(prefix_check=0),
+                         dict(m3_rows_sha256='a' * 64), dict(end_equity='20000'),
+                         dict(open_pnl='NaN'), dict(fills=-1)):
+            with self.assertRaises(AcceptanceError):
+                snapshot(self.market, fixed=self.result | mutation)

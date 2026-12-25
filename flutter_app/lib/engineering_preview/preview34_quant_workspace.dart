@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'ep40_market_intelligence.dart';
 import 'preview34_execution_audit.dart';
 import 'preview34_ui.dart';
 import '../widgets/trade_design_system.dart';
@@ -492,6 +493,23 @@ class _Preview34QuantWorkspaceScreenState
                         builder: (_) => const Preview34QuantModelProviderScreen(),
                       ),
                     )),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                WorkbenchSurface(
+                  child: PreviewRow(
+                    key: const Key('quant-market-intelligence'),
+                    title: l('معلومات السوق', 'Market intelligence'),
+                    subtitle: l('استعرض لقطات Polymarket وHyperliquid المحفوظة.',
+                        'Review saved Polymarket and Hyperliquid snapshots.'),
+                    trailing: const Icon(Icons.manage_search_outlined),
+                    onTap: () {
+                      final current = (widget.researchRouteCurrent ?? widget.researchCurrent)?.call();
+                      if (current != null && !current()) return;
+                      unawaited(Navigator.of(context).push<void>(
+                        MaterialPageRoute(builder: (_) => Ep40MarketIntelligence(current: current)),
+                      ));
+                    },
                   ),
                 ),
                 const SizedBox(height: 12),

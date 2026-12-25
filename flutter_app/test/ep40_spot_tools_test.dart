@@ -146,6 +146,10 @@ void main() {
           alertClock: () => DateTime.fromMillisecondsSinceEpoch(stamp, isUtc: true),
         )));
         await t.pumpAndSettle();
+        if (stamp > _stamp) {
+          expect(find.byKey(const Key('ep40-spot-alert-notice')), findsOneWidget);
+          expect(find.byKey(const Key('preview34-chart-more')).hitTestable(), findsOneWidget);
+        }
         await _tap(t, 'preview34-chart-more');
         await _tap(t, 'chart-workspace');
         await _tap(t, 'workspace-spot-alerts');

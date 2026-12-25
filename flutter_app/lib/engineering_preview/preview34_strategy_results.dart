@@ -13,6 +13,7 @@ import '../pine_runtime/pine_strategy_report.dart';
 import '../pine_runtime/pine_strategy_ledger_csv.dart';
 import '../pine_runtime/pine_ledger_exit_days.dart';
 import '../pine_runtime/pine_workspace.dart';
+import 'ep40_ahv10.dart';
 import 'preview34_broker_prefix.dart';
 import 'preview34_ui.dart';
 import 'preview_deep_backtest.dart';
@@ -26,6 +27,7 @@ typedef Preview34TradeCandleFocus = ({
 Future<Preview34TradeCandleFocus?> showPreview34StrategyResults(
   BuildContext context,
   List<PineWorkspaceLane> lanes, {
+  bool showAnnualResearch = false,
   PreviewDeepDriver? Function(PineWorkspaceScript script)? deepDriverFor,
   Future<PreviewDeepDriver?> Function(
     PineWorkspaceScript script,
@@ -46,6 +48,7 @@ Future<Preview34TradeCandleFocus?> showPreview34StrategyResults(
     heightFactor: .88,
     child: Preview34StrategyResults(
       lanes: lanes,
+      showAnnualResearch: showAnnualResearch,
       deepDriverFor: deepDriverFor,
       discoverDeepDriverFor: discoverDeepDriverFor,
       onDeepVerified: onDeepVerified,
@@ -67,6 +70,7 @@ class Preview34StrategyResults extends StatefulWidget {
   const Preview34StrategyResults({
     super.key,
     required this.lanes,
+    this.showAnnualResearch = false,
     this.onDismiss,
     this.deepDriverFor,
     this.discoverDeepDriverFor,
@@ -75,6 +79,7 @@ class Preview34StrategyResults extends StatefulWidget {
     this.onLocateTradeCandle,
   });
   final List<PineWorkspaceLane> lanes;
+  final bool showAnnualResearch;
   final VoidCallback? onDismiss;
   final PreviewDeepDriver? Function(PineWorkspaceScript script)? deepDriverFor;
   final Future<PreviewDeepDriver?> Function(
@@ -364,11 +369,13 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                                     'No confirmed simulation results to show.',
                                   ),
                           ),
+                          if (widget.showAnnualResearch) const Ep40Ahv10Link(),
                         ],
                       )
                     : _ResultPages(
                         key: ObjectKey(verified.report),
                         report: verified,
+                        showAnnualResearch: widget.showAnnualResearch && verified.compareHistoricalCloses,
                         selected: _page,
                         onLocateTradeCandle: selected != null &&
                                 widget.onLocateTradeCandle != null
@@ -393,11 +400,13 @@ class _ResultPages extends StatefulWidget {
   const _ResultPages({
     super.key,
     required this.report,
+    required this.showAnnualResearch,
     required this.selected,
     this.onLocateTradeCandle,
   });
 
   final _VerifiedReport report;
+  final bool showAnnualResearch;
   final int selected;
   final bool Function(PineChartCandle)? onLocateTradeCandle;
 
@@ -421,7 +430,7 @@ class _ResultPagesState extends State<_ResultPages> {
   }
 
   Widget _page(int index) => switch (index) {
-    0 => _Summary(widget.report),
+    0 => _Summary(widget.report, widget.showAnnualResearch),
     1 => _Equity(widget.report.report,
         compareHistoricalCloses: widget.report.compareHistoricalCloses),
     _ => _LedgerPane(
@@ -698,7 +707,8 @@ class _Notice extends StatelessWidget {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary(this.verified);
+  const _Summary(this.verified, this.showAnnualResearch);
+  final bool showAnnualResearch;
   final _VerifiedReport verified;
 
   @override
@@ -900,6 +910,7 @@ class _Summary extends StatelessWidget {
             fitContent: true,
           ),
         ),
+        if (showAnnualResearch) const Ep40Ahv10Link(),
         const SizedBox(height: 12),
         Text(
           tr(
