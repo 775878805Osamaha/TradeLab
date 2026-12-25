@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_public_history.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_session.dart' show Preview34PublicHistoryWorker;
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 import 'preview34_public_history_test.dart' show bar, reply;
