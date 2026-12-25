@@ -2720,7 +2720,7 @@ class PineRuntime:
                         and ("function",e.value) not in self.functions):
                     source_type = inferred_expression(ta_source(e,0), requested)
                     return "int" if source_type == "int" else "float"
-                if e.value in {"color.new","color.rgb"}:
+                if e.value in {"color.new","color.rgb","color.from_gradient"}:
                     return "color"
                 if e.value in STRATEGY_GETTER_TYPES:
                     return STRATEGY_GETTER_TYPES[e.value]

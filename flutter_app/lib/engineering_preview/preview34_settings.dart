@@ -12,6 +12,16 @@ import 'preview34_public_history.dart';
 import 'preview34_quant_workspace.dart';
 import 'preview34_ui.dart';
 
+/// An opt-in account route. Existing entrypoints retain their original flow.
+class PreviewAccountRoute extends InheritedWidget {
+  const PreviewAccountRoute({super.key, required this.builder, required super.child});
+  final WidgetBuilder builder;
+  static PreviewAccountRoute? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<PreviewAccountRoute>();
+  @override
+  bool updateShouldNotify(PreviewAccountRoute oldWidget) => oldWidget.builder != builder;
+}
+
 class Preview34Settings extends StatelessWidget {
   const Preview34Settings({
     super.key,
@@ -236,7 +246,17 @@ Future<void> showPreview34Account(
                 'Digital assets · Public spot market; no sign-in',
               ),
             ),
-            if (cTrader == null)
+            if (PreviewAccountRoute.of(context) != null)
+              ListTile(
+                title: const Text('cTrader'),
+                subtitle: Text(l('تجريبي · قراءة فقط', 'Demo · Read only')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(panel);
+                  unawaited(showPreview34CTrader(context));
+                },
+              )
+            else if (cTrader == null)
               const _PreviewCTraderAccountRows()
             else
               ListenableBuilder(
@@ -260,6 +280,11 @@ Future<void> showPreview34CTrader(BuildContext context, {
   Preview34CTrader? cTrader,
   ValueChanged<TradeSymbol>? onOpenBrokerChart,
 }) async {
+  final route = PreviewAccountRoute.of(context);
+  if (route != null) {
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: route.builder));
+    return;
+  }
   await showPreviewPanel<void>(context, 'cTrader', Builder(builder:(panel) =>
     cTrader == null ? const _PreviewCTraderAccountRows()
       : ListenableBuilder(listenable: cTrader, builder: (_, __) =>

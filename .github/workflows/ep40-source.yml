@@ -1,0 +1,59 @@
+name: EP40 source qualification
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - '.github/workflows/ep40-source.yml'
+      - 'flutter_app/lib/engineering_preview/ep40*.dart'
+      - 'flutter_app/lib/engineering_preview/main_preview40.dart'
+      - 'flutter_app/test/ep40*.dart'
+      - 'flutter_app/tool/engineering_preview/ep40*'
+      - 'flutter_app/tool/engineering_preview/ep40/**'
+      - 'quant_lab/runtime_probe/test_ep40_android.py'
+      - 'vercel-gateway/preview-ctrader-host/read-data/ep40*.mjs'
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Android SDK type check and portable device protocol
+        run: |
+          set -euo pipefail
+          sdk=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          test -f "$sdk"
+          mkdir "$RUNNER_TEMP/ep40classes"
+          javac -cp "$sdk" -d "$RUNNER_TEMP/ep40classes" flutter_app/tool/engineering_preview/ep40/*.java
+          python3 -m unittest discover -s quant_lab/runtime_probe -p 'test_ep40_android*.py' -v
+      - name: Server with isolated fixtures
+        working-directory: vercel-gateway
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test --test-reporter=tap preview-ctrader-host/read-data/ep40*.test.mjs | tee "$RUNNER_TEMP/ep40.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/ep40.tap"
+      - name: Independent evidence audit
+        working-directory: quant_lab
+        run: python3 -m unittest -v test_role_boundary_audit test_role_runtime test_role_risk_followup test_pine_color_gradient
+  flutter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/engineering_preview/main_preview40.dart lib/engineering_preview/ep40_*.dart lib/engineering_preview/preview34_settings.dart test/ep40_*.dart
+      - run: flutter test --no-pub --reporter expanded test/ep40_*.dart

@@ -803,7 +803,7 @@ def compile_pine(source):
             return 3 if field is not None else 1
         if expr.tag=="call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
             return 1
-        if expr.tag=="call" and expr.value=="str.format_time":
+        if expr.tag=="call" and expr.value in {"str.format_time","color.from_gradient"}:
             return 3
         if expr.tag=="call" and expr.value=="timestamp":
             grade=max((strength(x) for x in expr.args),default=0)

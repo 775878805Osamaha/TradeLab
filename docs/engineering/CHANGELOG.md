@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+Added opt-in EP40 Android source overlay, signed device challenge, encrypted compare-and-swap reference and retirement flag, mobile authorization, Demo balance, scoped quotes, history and closed-bar anchored analysis. Added research-boundary validation. EP39 targets and default deployment remain unchanged. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 Recorded 2ec728e6 regression evidence, verified the old Preview user status via provider metadata and measured the incremental reader against 14bc646a. [Verified scope](evidence/EP39-FEASIBILITY.md)

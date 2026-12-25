@@ -98,6 +98,7 @@ class PineSourceController extends TextEditingController {
     'barstate.isconfirmed',
     'close',
     'color.blue',
+    'color.from_gradient',
     'color.green',
     'color.new',
     'color.red',

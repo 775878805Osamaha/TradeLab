@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+BLOCKED for deployment and distribution. No APK, signing, provider login, Redis ACL, secret or infrastructure change. Real WebAuthn, verified lease, upgrade preserving data and all S20 market acceptance cases remain outstanding. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 Code 2ec728e6 remains BLOCKED_PRE_OAUTH. No link, build or deployment approval follows from the synthetic results. Preserve the signing lineage, existing grant and recovery material. [Verified scope](evidence/EP39-FEASIBILITY.md)

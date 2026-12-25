@@ -11,6 +11,9 @@
     "check": "node --check api/index.mjs && node --check session.mjs && node --check ctrader.mjs && node --check tick-response.mjs"
   },
   "dependencies": {
+    "@peculiar/asn1-android": "2.11.1",
+    "@peculiar/asn1-schema": "2.11.1",
+    "@peculiar/asn1-x509": "2.11.1",
     "@simplewebauthn/server": "14.2.0",
     "ws": "8.23.0"
   }

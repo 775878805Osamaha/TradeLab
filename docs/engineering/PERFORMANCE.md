@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+New source caps Android proofs at 8 certificates and 24576 DER bytes, pages at 128 candles and catalog at 20000. Backoff before a proof is 1/2/4 s. No benchmark or hosted cost result. Measure per-ticket Redis reads, data age and frames on device. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 Linux Chan reader, 1,440 public 3m bars, median of five warm runs, 327.43 ms before and 28.31 ms after. All states matched. Loopback foreground reconnect 25,015 ms. No phone timing. [Verified scope](evidence/EP39-FEASIBILITY.md)

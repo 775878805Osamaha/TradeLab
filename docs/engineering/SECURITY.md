@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+Android hardware key policy pins the fixed origin, package, proposed 592002 code, signer, boot state and a server challenge. Pending disconnect survives process death. The trust path and current revocation list still require private operator services. No provider credentials in the app. Prior rotation and production REDIS_TOKEN identification remain unresolved. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 The old Preview ACL principal still exists and is off with one verifier. The default rotation remains partially verified. Do not re-enable, rotate or delete anything. Do not redeploy Production with the unresolved Preview-named variable. The provider panel omitted the disabled user. Read-only ACL enumeration and targeted state inspection confirmed its status without using the old token. [Verified scope](evidence/EP39-FEASIBILITY.md)

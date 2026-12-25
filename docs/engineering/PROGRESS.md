@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+Reviewed all 30 items and 23 additional systems. The baseline evidence score is 1675/3000, additional 1225/2300. No complete EP40 journey accepted on Galaxy S20. A new offline audit checks research partition boundaries without changing RISK authority. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 Verified the old user is disabled, the two active restricted scopes remain separate and the main gateway CI suite passed. No broker authorization or Android execution. [Verified scope](evidence/EP39-FEASIBILITY.md)

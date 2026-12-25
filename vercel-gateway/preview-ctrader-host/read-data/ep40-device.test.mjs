@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes,createHash,sign} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {AsnSerializer,OctetString} from '@peculiar/asn1-schema';
+import {KeyDescription,RootOfTrust,AttestationPackageInfo,AttestationApplicationId,IntegerSet,
+  AuthorizationList,id_ce_keyDescription} from '@peculiar/asn1-android';
+import {androidProof,checkAndroidExtension,ep40Signer,fixedOrigin} from './ep40-attestation.mjs';
+import {ep40Device} from './ep40-device.mjs';
+import {identityPrefix} from '../../scripts/private-registration/identity-stages.mjs';
+const id=()=>randomBytes(32).toString('base64url');
+const hash=x=>createHash('sha256').update(x).digest('base64url');
+const oct=x=>new OctetString(Buffer.from(x));
+const der=x=>Buffer.from(AsnSerializer.serialize(x));
+function statement(nonce,{level=1,locked=true,pkg='com.tradelab.integratedpreview.ctrader',
+    signer=ep40Signer,version=592002,boot=0}={}){
+  const app=new AttestationApplicationId({
+    packageInfos:[new AttestationPackageInfo({packageName:oct(pkg),version})],
+    signatureDigests:[oct(Buffer.from(signer,'hex'))]});
+  return der(new KeyDescription({
+    attestationVersion:3,keymasterVersion:4,attestationSecurityLevel:level,keymasterSecurityLevel:level,
+    attestationChallenge:oct(Buffer.from(nonce,'base64url')),uniqueId:oct(''),
+    softwareEnforced:new AuthorizationList({attestationApplicationId:oct(der(app))}),
+    teeEnforced:new AuthorizationList({origin:0,algorithm:3,ecCurve:1,keySize:256,
+      purpose:new IntegerSet([2]),digest:new IntegerSet([4]),
+      rootOfTrust:new RootOfTrust({deviceLocked:locked,verifiedBootState:boot,
+        verifiedBootKey:oct(randomBytes(32)),verifiedBootHash:oct(randomBytes(32))})})}));
+}
+
+test('Android DER policy pins nonce, package, signer, update code and verified locked hardware',()=>{
+  const n=id();
+  assert.ok(checkAndroidExtension(statement(n),n));
+  for(const bad of [{level:0},{locked:false},{pkg:'other'},{version:592001},
+      {signer:'ff'.repeat(32)},{boot:2}])assert.throws(()=>checkAndroidExtension(statement(n,bad),n));
+  assert.throws(()=>checkAndroidExtension(statement(id()),n));
+});
+
+test('synthetic X.509 fixture, P-256 possession and revocation gate. No hardware evidence',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'ep40-cert-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const openssl=(...args)=>execFileSync('openssl',args,{cwd:dir,stdio:['ignore','pipe','ignore']});
+  const challenge=id(),appChallenge=id();
+  for(const name of ['root','leaf']){
+    openssl('ecparam','-name','prime256v1','-genkey','-noout','-out',name+'.key');
+    openssl('req','-new','-key',name+'.key','-subj','/CN=Fixture'+name,'-out',name+'.csr');
+  }
+  writeFileSync(join(dir,'root.ext'),'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\n');
+  openssl('x509','-req','-in','root.csr','-signkey','root.key','-days','1','-extfile','root.ext','-out','root.pem');
+  writeFileSync(join(dir,'leaf.ext'),'basicConstraints=critical,CA:FALSE\n'+id_ce_keyDescription+
+    '=DER:'+statement(challenge).toString('hex')+'\n');
+  openssl('x509','-req','-in','leaf.csr','-CA','root.pem','-CAkey','root.key','-set_serial','2',
+    '-days','1','-extfile','leaf.ext','-out','leaf.pem');
+  const chain=['leaf','root'].map(n=>openssl('x509','-in',n+'.pem','-outform','DER').toString('base64url'));
+  const keyId=hash(openssl('pkey','-in','leaf.key','-pubout','-outform','DER'));
+  const signature=sign('sha256',Buffer.from(['tradelab.ep40.device.v1',fixedOrigin,'pair',challenge,
+    appChallenge].join('\n')),readFileSync(join(dir,'leaf.key'))).toString('base64url');
+  const input={challenge,appChallenge,initialChallenge:challenge,operation:'pair',proof:{chain,keyId,signature}};
+  const check=(revoked=false)=>androidProof({trustedRoots:[Buffer.from(chain[1],'base64url')],
+    validatePath:async certs=>({trusted:true,revocationChecked:certs.length,revoked,validUntil:Date.now()+1000})});
+  assert.equal(await check()(input),keyId);
+  await assert.rejects(check(true)(input));
+  await assert.rejects(check()({...input,operation:'disconnect'}));
+  await assert.rejects(check()({...input,appChallenge:id()}));
+  await assert.rejects(check()({...input,proof:{...input.proof,chain:chain.concat(chain)}}));
+});
+
+function fixture(){
+  const records=new Map(), keyId=id(),verifier=id(),appChallenge=hash(verifier);
+  let time=Date.now(), fault=false;
+  const now=()=>time;
+  const pin={owner:'synthetic',account:42,installation:keyId,lease:id(),authorizationEpoch:id(),
+    release:'b'.repeat(40),demo:true,permission:'SCOPE_VIEW',passkeyActive:true,passkeyUV:true,
+    ownerVerified:true,demoVerified:true,inventoryVerified:true,expires:time+3600000};
+  const service=ep40Device({now,macKey:randomBytes(32),
+    async command([op,k,value,flag,expected,ttl]){
+      assert.ok(k.startsWith(identityPrefix+'ep40:'));
+      if(op==='GET')return records.get(k)??null;
+      assert.equal(op,'SET');
+      if(flag==='NX'){
+        assert.equal(expected,'PX');assert.ok(+ttl>0);
+        if(records.has(k))return null;
+      }else{
+        assert.equal(flag,'IFEQ');assert.equal(ttl,'KEEPTTL');
+        if(records.get(k)!==expected)return null;
+      }
+      records.set(k,value);
+      if(fault&&k.includes(':family:'))throw Error('synthetic_lost_ack');
+      return 'OK';
+    },
+    // This fixture tests the state machine, independent of the DER tests.
+    async verifyDevice({proof}){return proof.keyId===keyId?keyId:null},
+    admission:{async current(){return {...pin}},async approved(row){
+      return pin.pending?null:{...row,...pin};
+    }}});
+  async function post(path,fields){
+    const res=await service.http(new Request(fixedOrigin+'/auth/ctrader/ep40/'+path,{
+      method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(fields)}));
+    assert.equal(res.headers.get('cache-control'),'no-store');
+    return res.ok?res.json():null;
+  }
+  async function prepare(operation,reference){
+    const input={operation,appChallenge,...reference?{reference}:{}};
+    const {challenge}=await post('challenge',input);
+    return {...input,challenge,proof:{keyId,chain:[],signature:''}};
+  }
+  const prove=async(...args)=>post('proof',await prepare(...args));
+  const begin=async()=>({handle:(await prove('pair')).handle,verifier});
+  return {post,prepare,prove,begin,pin,records,service,advance:x=>time+=x,fail:v=>fault=v};
+}
+test('pair, single exchange, cold resume, stale ticket invalidation and retryable disconnect',async()=>{
+  const f=fixture(),data=await f.begin();
+  f.pin.pending=true;
+  assert.deepEqual(await f.post('exchange',data),{status:'pending'});
+  f.pin.pending=false;
+  assert.equal(await f.post('exchange',{...data,verifier:id()}),null);
+  const grants=await Promise.all(Array.from({length:12},()=>f.post('exchange',data)));
+  assert.equal(grants.filter(Boolean).length,1);
+  const a=grants.find(Boolean);
+  assert.equal((await f.service.authorize(a.sessionToken)).account,42);
+  const binding={installation:f.pin.installation,digest:hash(a.sessionToken)};
+  assert.equal((await f.service.authorizeTicket(binding)).scope,'SCOPE_VIEW');
+  const race=await Promise.all([f.prove('resume',a.reference),f.prove('resume',a.reference)]);
+  assert.equal(race.filter(Boolean).length,1);
+  const b=race.find(Boolean);
+  assert.notEqual(b.reference,a.reference);
+  await assert.rejects(f.service.authorize(a.sessionToken));
+  await assert.rejects(f.service.authorizeTicket(binding));
+  assert.equal(await f.prove('resume',a.reference),null);
+  for(const raw of f.records.values())for(const field of [data.verifier,data.handle,b.reference,b.sessionToken])
+    assert.ok(!raw.includes(field));
+  f.fail(true);
+  assert.equal(await f.prove('disconnect',b.reference),null);
+  f.fail(false);
+  assert.deepEqual(await f.prove('disconnect',b.reference),{disconnected:true});
+  await assert.rejects(f.service.authorize(b.sessionToken));
+  assert.equal(await f.prove('resume',b.reference),null);
+});
+test('expiry, nonce replay, operation swapping, altered storage and URL injection fail closed',async()=>{
+  const f=fixture(),q=await f.prepare('pair');
+  assert.equal(await f.post('proof',{...q,operation:'resume'}),null);
+  assert.equal(await f.post('proof',{...q,url:'https://invalid.invalid'}),null);
+  assert.ok(await f.post('proof',q));
+  assert.equal(await f.post('proof',q),null);
+  const late=await f.prepare('pair');
+  f.advance(120001);
+  assert.equal(await f.post('proof',late),null);
+  const corrupt=await f.prepare('pair');
+  const last=[...f.records.keys()].at(-1);
+  f.records.set(last,f.records.get(last).replace('pair','resume'));
+  assert.equal(await f.post('proof',corrupt),null);
+});
+test('access cannot outlive owner, Demo VIEW, passkey, policy epoch or the mobile deadline',async()=>{
+  for(const change of [{demo:false},{permission:'SCOPE_TRADE'},{passkeyUV:false},{ownerVerified:false},
+    {demoVerified:false},{inventoryVerified:false},{installation:id()},{passkeyActive:false}]){
+    const f=fixture(),q=await f.begin();
+    Object.assign(f.pin,change);
+    assert.equal(await f.post('exchange',q),null);
+  }
+  const f=fixture(),a=await f.post('exchange',await f.begin());
+  f.pin.authorizationEpoch=id();
+  await assert.rejects(f.service.authorize(a.sessionToken));
+  const g=fixture(),b=await g.post('exchange',await g.begin());
+  g.advance(600000);
+  await assert.rejects(g.service.authorize(b.sessionToken));
+});

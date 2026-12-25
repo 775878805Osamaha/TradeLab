@@ -1,0 +1,400 @@
+// Synthetic native and HTTP boundaries. No real broker, phone or OAuth.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tradelab_flutter/engineering_preview/ep40_account.dart';
+import 'package:tradelab_flutter/engineering_preview/ep40_market.dart';
+import 'package:tradelab_flutter/engineering_preview/ep40_session.dart';
+
+const _device = MethodChannel('tradelab.ep40.device');
+const _links = MethodChannel('tradelab.preview.ctraderLink');
+const _host = 'tradelab-ctrader-preview-ro.vercel.app';
+const _auth = '/auth/ctrader/ep40';
+const _read = '/v1/owner-read';
+const _now = 1735689600000;
+String _encode(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
+String _sample(int x) => _encode(List<int>.filled(32, x));
+http.Response _json(Object body, [int code = 200]) => http.Response(
+      jsonEncode(body),
+      code,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+class _Harness {
+  String? reference;
+  bool verified = true, acceptStore = true, retiring = false;
+  bool pending = false, denyRead = false, disconnected = true;
+  int failures = 0, issued = 0, clearCalls = 0;
+  int now = _now;
+  String? lostProof;
+  String? digest;
+  bool exchangeMatches = false;
+  bool hostMatches = true;
+  final urls = <Uri>[];
+  final auths = <String?>[];
+  final paths = <String>[];
+  final proofs = <Map<Object?, Object?>>[];
+  final stores = <Map<Object?, Object?>>[];
+  final launched = <Uri>[];
+  final overrides = <String, Object?>{};
+  final sessions = <Ep40Session>[];
+  Completer<http.Response>? balance;
+  Completer<void>? balanceSent;
+
+  String get token => [_sample(1), _sample(2), _sample(3 + issued)].join('.');
+
+  void install() {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_links, (call) async =>
+        verified && call.method == 'verified' && call.arguments == _host);
+    messenger.setMockMethodCallHandler(_device, (call) async {
+      if (call.method == 'load') return reference;
+      if (call.method == 'retiring') return retiring;
+      final input = Map<Object?, Object?>.from(call.arguments as Map);
+      switch (call.method) {
+        case 'proof':
+          proofs.add(input);
+          return {
+            'keyId': _sample(1), 'signature': _sample(2), 'chain': ['AQ', 'Ag'],
+          };
+        case 'store':
+          stores.add(input);
+          if (retiring || reference != input['expected'] || !acceptStore) return false;
+          reference = input['reference'] as String;
+          return true;
+        case 'retire':
+          if (reference == null || reference != input['expected']) return false;
+          retiring = true;
+          return true;
+        case 'clear':
+          clearCalls++;
+          if (!retiring || reference == null || reference != input['expected']) return false;
+          retiring = false;
+          reference = null;
+          return true;
+        default:
+          throw MissingPluginException();
+      }
+    });
+  }
+
+  void tearDown() {
+    for (final s in sessions) {
+      s.dispose();
+    }
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_links, null);
+    messenger.setMockMethodCallHandler(_device, null);
+  }
+
+  Ep40Session open() {
+    final session = Ep40Session(
+      client: MockClient(_request),
+      launch: (url) async {
+        launched.add(url);
+        return true;
+      },
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now, isUtc: true),
+    );
+    sessions.add(session);
+    return session;
+  }
+
+  void close(Ep40Session session) {
+    sessions.remove(session);
+    session.dispose();
+  }
+
+  http.Response _grant() {
+    issued++;
+    return _json({
+      'sessionToken': token,
+      'reference': _sample(20 + issued),
+      'expiresUtcMs': now + 90000,
+      'accountId': 7,
+      'permission': 'read_only',
+      'scope': 'accounts',
+      'demo': true,
+      ...overrides,
+    });
+  }
+
+  Future<http.Response> _request(http.Request req) async {
+    final url = req.url;
+    hostMatches &= url.origin == 'https://$_host' && url.fragment.isEmpty;
+    urls.add(url);
+    paths.add(url.path);
+    auths.add(req.headers['authorization']);
+    final body = req.method == 'POST'
+        ? jsonDecode(req.body) as Map<String, dynamic>
+        : const <String, dynamic>{};
+    if (url.path.startsWith(_read) && denyRead) return _json({}, 403);
+    switch (url.path) {
+      case '$_auth/challenge':
+        if (failures > 0) {
+          failures--;
+          throw http.ClientException('synthetic transport loss');
+        }
+        digest = body['appChallenge'] as String;
+        return _json({'challenge': _sample(10 + proofs.length)});
+      case '$_auth/proof':
+        if (body['operation'] == lostProof) {
+          throw http.ClientException('synthetic lost acknowledgement');
+        }
+        if (body['operation'] == 'disconnect') {
+          return _json({'disconnected': disconnected});
+        }
+        if (body['operation'] == 'pair') return _json({'handle': _sample(9)});
+        return _grant();
+      case '$_auth/exchange':
+        final verifier = body['verifier'] as String;
+        exchangeMatches = body.length == 2 &&
+            body['handle'] == _sample(9) &&
+            _encode(sha256.convert(ascii.encode(verifier)).bytes) == digest;
+        if (pending) return _json({'status': 'pending'});
+        return _grant();
+      case '$_read/symbols':
+        return _json({'symbols': [{'id': 2, 'name': 'SYNTHETIC'}]});
+      case '$_read/ticket':
+        return _json({'ticket': _sample(70), 'symbol': 2, 'expiresUtcMs': now + 45000});
+      case '$_read/history':
+        final last = int.parse(url.queryParameters['to']!);
+        return _json({
+          'status': 'range_lower_edge_reached',
+          'nextTo': null,
+          'uncertainGaps': [],
+          'candles': [
+            {'timestamp': last, 'open': 10, 'high': 12, 'low': 9, 'close': 11, 'volume': 12},
+          ],
+        });
+      case '$_read/balance':
+        balanceSent?.complete();
+        if (balance != null) return balance!.future;
+        return _json({'balance': '1.23'});
+    }
+    return _json({}, 404);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late _Harness h;
+  setUp(() {
+    h = _Harness()..install();
+  });
+  tearDown(() => h.tearDown());
+
+  test('pair binds owner browser to the verifier and stores only a reference', () async {
+    final s = h.open();
+    await s.start();
+    expect(s.phase, Ep40Phase.idle);
+    expect(h.paths, isEmpty);
+    await Future.wait([s.pair(), s.pair()]);
+    expect(s.phase, Ep40Phase.browser);
+    expect(h.launched.single.origin, 'https://$_host');
+    expect(h.launched.single.path, '$_auth/enroll');
+    expect(h.launched.single.query, isEmpty);
+    expect(h.launched.single.fragment == 'handle=${_sample(9)}', isTrue);
+    final proof = h.proofs.single;
+    expect(proof.keys.toSet(), {'operation', 'appChallenge', 'challenge'});
+    expect(proof['operation'], 'pair');
+    expect(proof['appChallenge'] == h.digest, isTrue);
+    expect(proof['challenge'] == _sample(10), isTrue);
+    expect(h.stores, isEmpty);
+    expect(s.readable, isFalse);
+    h.pending = true;
+    await s.complete();
+    expect(h.exchangeMatches, isTrue);
+    expect(s.phase, Ep40Phase.browser);
+    expect(h.stores, isEmpty);
+    h.pending = false;
+    await s.complete();
+    expect(h.exchangeMatches, isTrue);
+    expect(s.readable, isTrue);
+    expect(s.account, 7);
+    expect(h.stores.single.keys.toSet(), {'expected', 'reference'});
+    expect(h.stores.single['expected'], isNull);
+    expect(h.stores.single['reference'] == _sample(21), isTrue);
+    expect(h.auths.every((value) => value == null), isTrue);
+    expect(h.paths, ['$_auth/challenge', '$_auth/proof', '$_auth/exchange', '$_auth/exchange']);
+    expect(h.hostMatches, isTrue);
+  });
+
+  test('cold resume rotates the reference and separates ticket and bearer', () async {
+    h.reference = _sample(20);
+    final first = h.open();
+    await first.start();
+    expect(first.readable, isTrue);
+    final previous = h.token;
+    h.close(first);
+    final second = h.open();
+    await second.start();
+    expect(second.readable, isTrue);
+    expect(h.stores.last['expected'] == _sample(21), isTrue);
+    expect(h.reference == _sample(22), isTrue);
+    expect(h.proofs.map((m) => m['operation']), ['resume', 'resume']);
+    expect(h.launched, isEmpty);
+    expect(await second.symbols(), {2: 'SYNTHETIC'});
+    expect(h.auths.last == 'Bearer ${h.token}', isTrue);
+    expect(h.auths.last == 'Bearer $previous', isFalse);
+    final bars = await second.history(2, 'M3');
+    expect(bars.single.ticks, 12);
+    expect(bars.single.timestamp, h.now - 180000);
+    expect(h.auths.last == 'Bearer ${_sample(70)}', isTrue);
+    expect(h.urls.last.queryParameters.keys.toSet(), {'symbol', 'period', 'from', 'to'});
+    expect(h.hostMatches, isTrue);
+    second.didChangeAppLifecycleState(AppLifecycleState.paused);
+    expect(second.readable, isFalse);
+    await expectLater(second.balance(), throwsA(isA<Ep40MarketDenied>()));
+    second.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    expect(second.readable, isTrue);
+    h.now += 90000;
+    expect(second.readable, isFalse);
+    await expectLater(second.balance(), throwsA(isA<Ep40MarketDenied>()));
+  });
+
+  test('link failure and rejected native CAS prevent a usable session', () async {
+    final s = h.open();
+    h.verified = false;
+    await s.pair();
+    expect(h.paths, isEmpty);
+    expect(h.launched, isEmpty);
+    h.verified = true;
+    h.reference = _sample(20);
+    h.acceptStore = false;
+    await s.resume();
+    expect(h.stores, hasLength(1));
+    expect(h.reference == _sample(20), isTrue);
+    expect(s.phase, Ep40Phase.recovery);
+    expect(s.readable, isFalse);
+    expect(s.account, isNull);
+  });
+
+  test('wrong scope, account type, lifetime or reference are never committed', () async {
+    h.reference = _sample(20);
+    for (final override in [
+      {'scope': 'trading'},
+      {'permission': 'trade'},
+      {'demo': false},
+      {'expiresUtcMs': _now},
+      {'expiresUtcMs': _now + 600001},
+      {'reference': _sample(20)},
+      {'sessionToken': 'invalid'},
+      {'sessionToken': [_sample(88), _sample(2), _sample(3)].join('.')},
+      {'extra': true},
+    ]) {
+      h.overrides..clear()..addAll(override);
+      final s = h.open();
+      await s.start();
+      expect(s.phase, Ep40Phase.recovery);
+      expect(s.readable, isFalse);
+      expect(h.stores, isEmpty);
+      h.close(s);
+    }
+  });
+
+  test('disconnect requires server confirmation and blocks resume until resolved', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    h.lostProof = 'disconnect';
+    await s.disconnect();
+    expect(s.phase, Ep40Phase.revocationPending);
+    expect(h.clearCalls, 0);
+    expect(s.readable, isFalse);
+    final attempts = h.proofs.length;
+    await s.resume();
+    expect(h.proofs, hasLength(attempts));
+    expect(h.retiring, isTrue);
+    h.close(s);
+    final cold = h.open();
+    await cold.start();
+    expect(cold.phase, Ep40Phase.revocationPending);
+    expect(cold.readable, isFalse);
+    expect(h.proofs, hasLength(attempts));
+    h.lostProof = null;
+    h.disconnected = false;
+    await cold.disconnect();
+    expect(h.clearCalls, 0);
+    expect(h.reference, isNotNull);
+    h.disconnected = true;
+    await cold.disconnect();
+    expect(h.clearCalls, 1);
+    expect(h.reference, isNull);
+    expect(h.retiring, isFalse);
+    expect(cold.phase, Ep40Phase.idle);
+    expect(cold.account, isNull);
+  });
+
+  test('revocation discards pending reads even if the response later succeeds', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    h.balance = Completer<http.Response>();
+    h.balanceSent = Completer<void>();
+    final result = s.balance();
+    await h.balanceSent!.future;
+    await s.disconnect();
+    h.balance!.complete(_json({'balance': '1.23'}));
+    await expectLater(result, throwsA(isA<Ep40MarketDenied>()));
+    expect(s.readable, isFalse);
+    expect(s.phase, Ep40Phase.idle);
+  });
+
+  test('a rejected bearer retires the active view and retains the recovery handle', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    h.denyRead = true;
+    await expectLater(s.symbols(), throwsA(isA<Ep40MarketDenied>()));
+    expect(s.phase, Ep40Phase.recovery);
+    expect(s.account, isNull);
+    expect(h.reference, isNotNull);
+    expect(h.clearCalls, 0);
+  });
+
+  testWidgets('bounded pre-proof backoff never retries a submitted mutation', (tester) async {
+    h.reference = _sample(20);
+    h.failures = 2;
+    final s = h.open();
+    await s.start();
+    expect(s.phase, Ep40Phase.offline);
+    await tester.pump(const Duration(milliseconds: 999));
+    expect(h.paths, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(h.paths, hasLength(2));
+    h.lostProof = 'resume';
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(s.phase, Ep40Phase.recovery);
+    expect(h.proofs, hasLength(1));
+    await tester.pump(const Duration(seconds: 30));
+    expect(h.proofs, hasLength(1));
+    expect(h.stores, isEmpty);
+    h.close(s);
+  });
+
+  testWidgets('account UI waits for an independently approved browser exchange', (tester) async {
+    final s = h.open();
+    await s.start();
+    await tester.pumpWidget(MaterialApp(home: Ep40Account(session: s)));
+    await tester.tap(find.text('Verify and connect'));
+    await tester.pumpAndSettle();
+    expect(find.text('Complete verification'), findsOneWidget);
+    expect(h.stores, isEmpty);
+    h.overrides['demo'] = false;
+    await tester.tap(find.text('Complete verification'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check saved session'), findsOneWidget);
+    expect(find.text('Disconnect this device'), findsNothing);
+    expect(h.stores, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    h.close(s);
+  });
+}

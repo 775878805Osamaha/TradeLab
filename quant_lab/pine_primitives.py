@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from fractions import Fraction
 import math
 import re
 
@@ -96,7 +97,46 @@ def bind_args(args, kwargs, names, *, required=0, extras=()):
     return result
 
 
+def _gradient(value, bottom_value, top_value, bottom_color, top_color):
+    """Bounded ascending linear RGBA gradient for v5 and v6."""
+    numbers = (value, bottom_value, top_value)
+    if any(n is not None and not _numeric(n) for n in numbers):
+        raise ValueError("color.from_gradient requires finite numeric inputs")
+    if any(c is not None and not isinstance(c, PineColor) for c in (bottom_color, top_color)):
+        raise ValueError("color.from_gradient requires colors or na")
+    if any(n is None for n in numbers):
+        return None
+    if bottom_value >= top_value:
+        raise ValueError("color.from_gradient currently requires increasing bounds")
+    if value <= bottom_value:
+        return bottom_color
+    if value >= top_value:
+        return top_color
+    if bottom_color is None and top_color is None:
+        return None
+    # Fade to transparency without introducing black into a single-color ramp.
+    if bottom_color is None:
+        bottom_color = PineColor(top_color.r, top_color.g, top_color.b, 0)
+    if top_color is None:
+        top_color = PineColor(bottom_color.r, bottom_color.g, bottom_color.b, 0)
+    # Bounded native numbers. Avoid overflow across -1e308..1e308 or lost
+    # resolution for adjacent 64-bit integers. Round each channel once.
+    low = Fraction(bottom_value)
+    mix = (Fraction(value) - low) / (Fraction(top_value) - low)
+    part, whole = mix.numerator, mix.denominator
+
+    def channel(a, b):
+        weighted = a * (whole - part) + b * part
+        return (2 * weighted + whole) // (2 * whole)
+
+    return PineColor(*(channel(getattr(bottom_color, key), getattr(top_color, key))
+                       for key in "rgba"))
+
+
 def call_color(name,args,kwargs):
+    if name == "from_gradient":
+        return _gradient(**bind_args(args, kwargs, ("value", "bottom_value", "top_value",
+                                                   "bottom_color", "top_color"), required=5))
     if name=="new":
         p=bind_args(args,kwargs,("color","transp"),required=2)
         c=p["color"]
@@ -182,7 +222,7 @@ def _format_simple(args):
 
 STRING_NAMES={"tostring","tonumber","format","split","replace","replace_all","repeat","trim","contains","length",
               "format_time","startswith","endswith","lower","upper","substring","pos"}
-COLOR_NAMES={"new","rgb","r","g","b","t"}
+COLOR_NAMES={"new","rgb","from_gradient","r","g","b","t"}
 INPUT_NAMES={"int","float","bool","string","color","symbol","timeframe","session","time"}
 
 

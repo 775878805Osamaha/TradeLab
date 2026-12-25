@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+Resume at P06-25. EP40 source only is authorized. Qualify the new source workflow first. Then provide a fresh independent PKIX and revocation verifier, authoritative inventory and the private registrar bridge. Resolve the existing Demo VIEW lease privately. No automatic OAuth. Keep EP39 installed. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 Resume from code 2ec728e6. Do not repeat Redis or browser qualification. First review the no-build client pairing specification, obtain independent owner-wide inventory and locate an authorized session reference. Phone, broker and Production remain blocked. The old Preview ACL principal still exists and is off with one verifier. The default rotation remains partially verified. Do not re-enable, rotate or delete anything. Do not redeploy Production with the unresolved Preview-named variable. [Verified scope](evidence/EP39-FEASIBILITY.md)

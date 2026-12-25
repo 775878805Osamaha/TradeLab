@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+Linux Node 24.24.0 ran all ep40*.test.mjs with ctrader-scope, ctrader-connection-race, broker-rejection and spot-transport (36/36, 0 skipped before the final client tests). JVM and overlay 7/7. Agent boundary and related tests 17/17. These are synthetic. Flutter and Android SDK CI pending. No provider, emulator or handset claim. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 2ec728e6 completed eight push workflows and five PR workflows. Gateway 249 passed with isolated Redis, zero skips. Fourteen SSO redirects. Five virtual browser checks and offline journeys passed. Main Quant group 2,097 passed and 50 skipped, including 16 successful scenario tests. Historical Flutter group 47 passed, 2 skipped. No device or broker. [Verified scope](evidence/EP39-FEASIBILITY.md)

@@ -201,3 +201,111 @@ def draft_hypothesis(lab, identifier, *, token_budget):
                        "intent TEXT PRIMARY KEY, digest TEXT NOT NULL)")
             db.execute("INSERT INTO local_role_hypotheses_v1 VALUES (?, ?)", (identifier, digest))
         return read_hypothesis(lab, identifier)
+
+
+def audit_boundaries(lab, identifier):
+    """Reconcile completed reports without changing the v1 role timeline.
+
+    This is the independent validator's *metadata* check. The development
+    backtest already saw the full sample, including the forward interval.
+    This cannot issue an out-of-sample, qualification or trading verdict.
+    """
+    from sqlite3 import Error as DatabaseError
+
+    try:
+        return _audit_boundaries(lab, identifier)
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError,
+            DatabaseError, RecursionError):
+        raise ValueError("development boundary evidence unavailable or inconsistent") from None
+
+
+def _audit_boundaries(lab, identifier):
+    from datetime import datetime, timedelta
+
+    from intent_backtest import _ms
+    from intent_risk_review import review
+    from market_data import FRAMES
+    from research_walkforward_stage14 import EMBARGO
+    from role_market_scout import read_profile
+
+    def checked(body):
+        doc = json.loads(body)
+        if type(doc) is not dict or canonical(doc) != body:
+            raise ValueError("invalid receipt")
+        return doc
+
+    def utc_ms(stamp):
+        instant = datetime.fromisoformat(stamp)
+        if (instant.utcoffset() != timedelta(0) or instant.isoformat() != stamp
+                or instant.microsecond % 1000):
+            raise ValueError("invalid UTC timestamp")
+        return _ms(instant)
+
+    timeline = read(lab, identifier)
+    if timeline["state"] != "complete":
+        raise ValueError("complete development evidence required")
+    stages = timeline["stages"]
+    # Resolve immutable checkpoint digests first, then check live pointers.
+    evidence = [checked(lab.get(s["evidence_sha256"], max_bytes=32768).decode())
+                for s in stages]
+    witness = evidence[1]
+    scout = read_profile(lab, identifier)
+    prior = intent_backtest.read_report(lab, identifier)
+    diagnostic = intent_validation.read_validation(lab, identifier)
+    if (not scout or scout["sha256"] != witness["market_profile_sha256"]
+            or not prior or prior["sha256"] != evidence[2]["adapter_sha256"]
+            or not diagnostic or diagnostic["sha256"] != evidence[3]["adapter_sha256"]):
+        raise ValueError("changed research evidence")
+    market, full, forward = (checked(r["body"]) for r in (scout, prior, diagnostic))
+    bars = witness["bars"]
+    period = FRAMES[market["timeframe"]] * 1000
+    first, end = utc_ms(witness["open"]), utc_ms(witness["close"])
+    split = bars // 2
+    start = split + EMBARGO
+    begin = first + start * period
+    expected = {
+        "prior_context_range": [0, split], "embargo_range": [split, start],
+        "evaluation_range": [start, bars], "evaluation_open_ms": begin,
+        "evaluation_end_ms": end,
+        "strategy_revision_sha256": full["strategy_revision_sha256"],
+        "development_data_sha256": witness["data_sha256"],
+        "backtest_receipt_sha256": prior["sha256"],
+        "selection_warning": "full_development_already_available_not_out_of_sample",
+        "status": "DEVELOPMENT_DIAGNOSTIC",
+    }
+    # Canonical comparisons reject booleans masquerading as integer offsets.
+    if (end - first != bars * period or begin >= end
+            or utc_ms(market["open"]) != end - market["closed_bars"] * period
+            or full["status"] != "BACKTESTED" or full["executed"] is not True
+            or canonical({k: forward[k] for k in expected}) != canonical(expected)):
+        raise ValueError("interval mismatch")
+    source = lab.strategy_registry().get(full["strategy_revision_sha256"])["source_sha256"]
+    for result, count in ((full["backtest"], bars), (forward["result"], bars-start)):
+        if (type(result["bars"]) is not int or result["bars"] != count
+                or result["source_sha256"] != source
+                or result["input_sha256"] != full["backtest"]["input_sha256"]):
+            raise ValueError("result lineage mismatch")
+
+    # Only surface an already-recorded veto. Absence never implies approval.
+    risk = review(lab, identifier, persist=False)
+    if risk is not None:
+        veto = checked(risk["body"])
+        if (veto["backtest_receipt_sha256"] != prior["sha256"]
+                or veto["risk_approval"] is not False or veto["paper_eligible"] is not False):
+            raise ValueError("risk linkage mismatch")
+    if read(lab, identifier) != timeline:
+        raise ValueError("changed research timeline")
+    return {
+        "schema": "tradelab.quant.development-boundary-audit.v1", "scope": _SCOPE,
+        "experiment_sha256": identifier, "role": "independent_validator",
+        "task": "reconcile_saved_development_intervals",
+        "timeline_terminal_sha256": stages[-1]["evidence_sha256"],
+        "diagnostic_sha256": diagnostic["sha256"],
+        "bars": bars, "context_bars": split, "embargo_bars": EMBARGO,
+        "evaluation_bars": bars-start, "evaluation_open_ms": begin, "evaluation_end_ms": end,
+        "intervals_consistent": True, "selection_warning": expected["selection_warning"],
+        "independent_holdout": False, "qualification": False, "paper_eligible": False,
+        "risk_approval": False, "execution_allowed": False,
+        "risk_state": "recorded_veto" if risk is not None else "review_absent_blocked",
+        "risk_evidence_sha256": risk["sha256"] if risk is not None else None,
+    }

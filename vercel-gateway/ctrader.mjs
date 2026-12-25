@@ -5,6 +5,9 @@ import {setTimeout as delay} from 'node:timers/promises';
 import { hash as tokenHash } from './session.mjs';
 
 const REQUEST_RESPONSE = new Map([[2100,2101],[2149,2150],[2102,2103],[2114,2115],[2116,2117],[2137,2138],[2145,2146],[2127,2128],[2129,2130],[2153,2154],[2160,2161]]);
+// Keep ProtoOATraderReq out of generic request/send and all EP39 callers.
+const ep40BalanceChannels = new WeakSet();
+const ep40BalanceRead = Symbol('EP40 demo balance');
 const HOSTS = { demo: 'wss://demo.ctraderapi.com:5036', live: 'wss://live.ctraderapi.com:5036' };
 export const PERIODS = Object.freeze({M1:1,M2:2,M3:3,M4:4,M5:5,M10:6,M15:7,M30:8,H1:9,H4:10,H12:11,D1:12,W1:13,MN1:14});
 export function isReadOnlyScope(scope) {
@@ -196,8 +199,9 @@ class Channel {
     })().finally(()=>{this.connecting=null;});
     return this.connecting;
   }
-  async send(type,payload) {
-    const expected=REQUEST_RESPONSE.get(type);
+  async send(type,payload,capability) {
+    const expected=type===2121&&capability===ep40BalanceRead&&this.mode==='demo'&&
+      ep40BalanceChannels.has(this)?2122:REQUEST_RESPONSE.get(type);
     if (!expected)throw new Error('Write or unsupported cTrader operation blocked');
     if(this.socket?.readyState!==WebSocket.OPEN)throw new Error('cTrader is offline');
     const clientMsgId=randomUUID();
@@ -219,6 +223,34 @@ class Channel {
   async request(type,payload) {
     await this.connect();
     return this.send(type,payload);
+  }
+  async ep40DemoTrader(accountId,accessToken,signal) {
+    const deny=()=>{throw Error('ep40_balance_denied');};
+    if(!ep40BalanceChannels.has(this)||this.mode!=='demo'||
+       !Number.isSafeInteger(accountId)||accountId<1||typeof accessToken!=='string'||
+       !/^[!-~]{1,2048}$/.test(accessToken))deny();
+    signal?.throwIfAborted();
+    await this.connect();
+    signal?.throwIfAborted();
+    const socket=this.socket;
+    const check=()=>{
+      signal?.throwIfAborted();
+      if(this.socket!==socket||socket?.readyState!==WebSocket.OPEN)deny();
+    };
+    // Never reuse the cross-host account cache or its optional-scope policy.
+    const list=await this.send(2149,{accessToken});
+    check();
+    const accounts=list.ctidTraderAccount;
+    const matches=id=>id===accountId||id===String(accountId);
+    if(![0,'0','SCOPE_VIEW'].includes(list.permissionScope)||!Array.isArray(accounts)||
+       accounts.length!==1||accounts[0]?.isLive!==false||!matches(accounts[0].ctidTraderAccountId))deny();
+    await this.account(accountId,accessToken);
+    check();
+    const row=await this.send(2121,{ctidTraderAccountId:accountId},ep40BalanceRead);
+    check();
+    if(!matches(row.ctidTraderAccountId)||!matches(row.trader?.ctidTraderAccountId))deny();
+    const {balance,moneyDigits,depositAssetId}=row.trader;
+    return {balance,moneyDigits,depositAssetId};
   }
   async account(accountId,accessToken) {
     await this.connect();
@@ -456,9 +488,10 @@ class Channel {
   }
 }
 export class CTraderGateway {
-  constructor(clientId,clientSecret,{socketFactory}={}) {
+  constructor(clientId,clientSecret,{socketFactory,ep40DemoBalance=false}={}) {
     this.channels={live:new Channel('live',clientId,clientSecret,socketFactory),
       demo:new Channel('demo',clientId,clientSecret,socketFactory)};
+    if(ep40DemoBalance===true)ep40BalanceChannels.add(this.channels.demo);
     // Only read-only account metadata; scoped by hash of the OAuth token.
     // Avoid two Open API account-list requests on every history/spot page.
     this.accountCache=new Map();

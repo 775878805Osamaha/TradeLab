@@ -278,7 +278,8 @@
       "Preset persistence and hidden EMA configuration tested.",
       "Added scoped ink and legacy fallback.",
       "P06-08 use only active writes for the relevant key during remount. P06-13 agent invalidation passed. Recheck the full Flutter suite before declaring a green source.",
-      "Scoped ink regression passed unchanged after lifetime correction."
+      "Scoped ink regression passed unchanged after lifetime correction.",
+      "2026-12-26 EP40 source connects closed tick-weighted anchor studies to a broker history view. Device acceptance pending."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -295,7 +296,8 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158925",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158814",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158825",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158813"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158813",
+      "docs/engineering/evidence/EP40-SYSTEMS.md"
     ],
     "acceptance": "all sources and persistence",
     "remaining": "Phone interaction and pane persistence after process death",
@@ -574,7 +576,8 @@
       "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
       "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
       "Late agent response rejected after lease retirement.",
-      "Removed redundant null-aware scope check after explicit context rejection. No RISK or execution permission changes."
+      "Removed redundant null-aware scope check after explicit context rejection. No RISK or execution permission changes.",
+      "2026-12-26 Offline evidence boundary review and fail-closed validation. No execution privileges."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -591,7 +594,8 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737",
+      "docs/engineering/evidence/EP40-SYSTEMS.md"
     ],
     "acceptance": "seven and ten agent evidence freshness",
     "remaining": "seven and ten agent evidence freshness",
@@ -974,7 +978,8 @@
       "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV.",
       "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED.",
       "17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test.",
-      "2ec728e6 · Gateway 249 passed with isolated Redis, zero skips. Fourteen SSO redirects. Five virtual browser checks and offline journeys passed. Main Quant group 2,097 passed and 50 skipped, including 16 successful scenario tests. Historical Flutter group 47 passed, 2 skipped. No device or broker."
+      "2ec728e6 · Gateway 249 passed with isolated Redis, zero skips. Fourteen SSO redirects. Five virtual browser checks and offline journeys passed. Main Quant group 2,097 passed and 50 skipped, including 16 successful scenario tests. Historical Flutter group 47 passed, 2 skipped. No device or broker.",
+      "Added opt-in EP40 Android source overlay, signed device challenge, encrypted compare-and-swap reference and retirement flag, mobile authorization, Demo balance, scoped quotes, history and closed-bar anchored analysis. Added research-boundary validation. EP39 targets and default deployment remain unchanged."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -1009,10 +1014,11 @@
       "docs/engineering/evidence/EP39-WINDOW.json",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199743",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199618",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838205523"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838205523",
+      "docs/engineering/evidence/EP40-SYSTEMS.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Resume P06-25 with the client specification and trusted operator inventory. No equivalent EP39 device receipt was found. Require an independently authenticated owner-wide register, a private reference to the signed mobile credential and a bound Demo VIEW lease. Review the client change before any build. Resolve Production metadata and old credential revocation independently without changes. No phone step, OAuth, ACL or Production action now.",
+    "remaining": "Resume at P06-25. EP40 source only is authorized. Qualify the new source workflow first. Then provide a fresh independent PKIX and revocation verifier, authoritative inventory and the private registrar bridge. Resolve the existing Demo VIEW lease privately. No automatic OAuth. Keep EP39 installed.",
     "checkpoint": {
       "base": "14bc646ad30970b637c673c5f58735bfac54b53c",
       "summary": "A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build.",
@@ -1046,6 +1052,14 @@
         "push_success": 8,
         "pull_request_success": 5,
         "skips_count_as_success": false
+      },
+      "ep40": {
+        "base": "0d0e9f7df764e7247bbd6dbb1f56ca4937bb4e10",
+        "scope": "source_only",
+        "acceptance": "BLOCKED",
+        "next": "Resume at P06-25. EP40 source only is authorized. Qualify the new source workflow first. Then provide a fresh independent PKIX and revocation verifier, authoritative inventory and the private registrar bridge. Resolve the existing Demo VIEW lease privately. No automatic OAuth. Keep EP39 installed.",
+        "built": false,
+        "deployed": false
       }
     }
   },
@@ -1062,9 +1076,12 @@
     "required": [
       "Original Pine SHA-256 c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7"
     ],
-    "executed": [],
+    "executed": [
+      "2026-12-26 Seven private candidates checked byte-for-byte. None matched the approved SHA-256. No annual strategy run or holdout access."
+    ],
     "evidence": [
-      "BLOCKERS.md"
+      "BLOCKERS.md",
+      "docs/engineering/evidence/EP40-SYSTEMS.md"
     ],
     "acceptance": "Exact source before 3m study",
     "remaining": "BLOCKED_SOURCE_MISSING",

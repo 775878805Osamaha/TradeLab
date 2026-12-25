@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+EP40 opt-in entry → account route → device channel → challenge/proof → private passkey ceremony → exchange → symbol lookup, history, balance and foreground quotes. Server handlers remain unmounted. No fallback to production or local fake prices. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 Free store shows Production attachment. Provider ACL lists distinct GET/SET identities. Private admission, existing grant recovery and installed app attestation still BLOCKED. [Verified scope](evidence/EP39-FEASIBILITY.md)

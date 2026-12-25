@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+Prioritize mobile and owner proof, authoritative enrollment, a bound reusable Demo VIEW lease and snapshots before sustained quotes. Parallel tracks are chart analytics, Pine and walk-forward evidence. Build, installation and production are separate decisions. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 Review protected pre-discovery pairing against the qualified application, then plan private account verification and loss recovery. Keep the installed version intact. [Verified scope](evidence/EP39-FEASIBILITY.md)

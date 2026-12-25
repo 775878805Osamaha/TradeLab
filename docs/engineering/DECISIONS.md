@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+Option C is authorized for source only. Reuse the existing package and signer. Retain the EP39 generator. Deny an unverified root, invalid operator receipt, stale session, pending local retirement or ambiguous confirmation. Do not retry an uncertain rotation automatically. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 Preserve the disabled principal. Treat the integration rotation and ACL status as separate evidence. Retain C as the minimum complete solution under present guarantees. [Verified scope](evidence/EP39-FEASIBILITY.md)

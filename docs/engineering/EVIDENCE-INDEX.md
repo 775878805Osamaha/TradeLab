@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+See [machine-readable gates](evidence/EP40-SYSTEMS.json), [generator](evidence/EP40-SYSTEMS.py), [device protocol](../../flutter_app/tool/engineering_preview/ep40/README.md) and [CI definition](../../.github/workflows/ep40-source.yml). [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 [Gateway CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199743) · [Virtual browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199618) · [Provider follow-up](evidence/EP39-FEASIBILITY.md#provider-follow-up-after-2ec728e6) · [Verified scope](evidence/EP39-FEASIBILITY.md)

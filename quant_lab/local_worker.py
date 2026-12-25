@@ -166,6 +166,7 @@ def main():
     hypothesis.add_argument("experiment_sha256")
     hypothesis.add_argument("--token-budget", type=int, required=True)
     commands.add_parser("read-research-hypothesis", help="Reopen a checked offline draft hypothesis").add_argument("experiment_sha256")
+    commands.add_parser("audit-research-boundaries", help="Check saved development split and risk evidence offline").add_argument("experiment_sha256")
     commands.add_parser("read-research", help="Read checked local research progress").add_argument("experiment_sha256")
     commands.add_parser("read-market-profile", help="Read closed-bar Market Scout evidence").add_argument("experiment_sha256")
     commands.add_parser("export-market-profile", help="Export Market Scout evidence and timeline witness").add_argument("experiment_sha256")
@@ -180,7 +181,7 @@ def main():
         print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
     elif a.command=="work-once":
         print(lab.once() or "")
-    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent", "list-intents", "verify-intent", "inspect-intent", "backtest-intent", "read-backtest", "validate-intent", "read-validation", "run-research", "read-research", "export-research", "read-market-profile", "export-market-profile", "draft-research-hypothesis", "read-research-hypothesis"}:
+    elif a.command in {"strategy-lineage", "research-roles", "verify-draft", "read-intent", "record-intent", "list-intents", "verify-intent", "inspect-intent", "backtest-intent", "read-backtest", "validate-intent", "read-validation", "audit-research-boundaries", "run-research", "read-research", "export-research", "read-market-profile", "export-market-profile", "draft-research-hypothesis", "read-research-hypothesis"}:
         try:
             if a.command == "strategy-lineage":
                 chain = lab.strategy_registry().lineage(a.strategy_id)
@@ -217,6 +218,9 @@ def main():
                 result = action(lab, a.experiment_sha256)
                 if result is None:
                     raise ValueError("no completed local development evidence")
+            elif a.command == "audit-research-boundaries":
+                from role_runtime import audit_boundaries
+                result = audit_boundaries(lab, a.experiment_sha256)
             elif a.command in {"run-research", "read-research", "export-research"}:
                 from research_worker_lease import ResearchWorkerBusy
                 from role_runtime import read, run

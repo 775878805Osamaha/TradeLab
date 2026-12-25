@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-26 · Phase 06 · EP40 source candidate
+
+Unprovisioned private trust and control plane, owner-wide enrollment inventory, verified account lease and confirmed certificate status. No phone proof, deployed EP40 route or real prices. Seven private candidate files failed the original AHV10 SHA-256. Protected holdout untouched. [System evidence and estimates](evidence/EP40-SYSTEMS.md)
+
 ## 2026-12-25 · P06-25 · Provider and CI evidence
 
 The previous Preview identity is confirmed off. Evidence of default credential invalidation, a trusted session handle, a signed device proof and an operator service are still missing. [Verified scope](evidence/EP39-FEASIBILITY.md)
