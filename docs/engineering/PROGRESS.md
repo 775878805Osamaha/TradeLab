@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-25 · P06-25 · Hosted conditional writes
+
+P06-25 · Upstash Free ACL verified before and after. GET became GET + SET only, same tl-preview:ep39-b:demo-view-vault:* boundary, no channels. Preview B uses NX/IFEQ with PX, no Lua fallback. Production unchanged. Synthetic Vercel writer dpl_BobvBAgz31DgfdFzqcaVv7yW5mpR and independent reader dpl_9mdrZepV6hGCzge7zQ8UbnPEY29m passed. Three external NX EX denials, NX overwrite prevented, one IFEQ winner, distinct IVs, no literal grant in sampled ciphertext, wrong key and tamper refused without overwrite, one ambiguous refresh fenced, expiry, cold restore, revoke and replay denial. Linux 213 pass, 5 skips. Closed dpl_2qvkgDtcuwLcZtdnj7ZM35BXCdv6 excludes operator proof, GET scope verified, owner 503, quotes 426.
+
 ## 2026-12-25 · P06-25 · Hosted GET boundary
 
 P06-25 · Protected Preview dpl_EXB4KeuDMqfbAYpRBPDTf5Jw4bcV from 7b36451a. Replacement ACL identity enabled with GET only on tl-preview:ep39-b:demo-view-vault:* and no channels. Previous identity OFF, credential still registered. Sensitive replacement scoped to Preview only. Production deployment unchanged. Hosted Upstash get_scope_verified: one random null inside and three explicit NOPERM outside. Memory lease check true. Readiness 503 disabled, quotes 426 disabled, provider not checked. Prior 7b36451a CI 9 workflows successful including 51789485039 (217 passed, zero skipped, loopback Redis). No hosted write, script or OAuth evidence. Keep old identity disabled. Before enabling hosted persistence, qualify conditional writes and TTL on synthetic isolated keys only. Require separate write authorization. No EVAL or financial access. Operator authority, account proof and enrollment still blocked.

@@ -169,3 +169,21 @@ test('new authorization requires separate atomic approval even after proof',asyn
  await Promise.all([guarded.issueFromPasskey({}),guarded.issueFromPasskey({})]);
  assert.equal(count,1);
 });
+
+test('Preview B sends one conditional SET per write, rejects ambiguous replies and never falls back',async()=>{
+ const id='A'.repeat(43),path='tl-preview:ep39-b:demo-view-vault:'+id,calls=[];
+ let reply={result:'OK'};
+ const store=createRedisVaultStore({partition:'ep39-preview-b',origin:'https://fixture.upstash.io',
+   token:'fixture-restricted-only',now:()=>1000,fetcher:async(_,opts)=>{
+     calls.push(JSON.parse(opts.body));return Response.json(reply);
+   }});
+ assert.equal(await store.compareAndSet(id,null,'blob',4000),true);
+ assert.equal(await store.compareAndSet(id,'blob','new',3000),true);
+ assert.deepEqual(calls,[['SET',path,'blob','NX','PX','3000'],['SET',path,'new','IFEQ','blob','PX','2000']]);
+ reply={result:null};
+ assert.equal(await store.compareAndSet(id,'stale','new',3000),false);
+ for(reply of [{result:1},{result:'OK',error:null},{error:'syntax error'}])
+   await assert.rejects(store.compareAndSet(id,'blob','new',3000),/vault_store_unavailable/);
+ assert.equal(calls.length,6);
+ assert.ok(calls.every(x=>x[0]==='SET'&&x[1]===path));
+});

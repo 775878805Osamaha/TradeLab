@@ -28,17 +28,22 @@ jobs:
           class NoRedirect(request.HTTPRedirectHandler):
               def redirect_request(self,*args):
                   return None
-          url='https://tradelab-ctrader-preview-dhbtgpp0y-775878805osamaha.vercel.app/auth/ctrader/preview34/owner-connect/readiness'
-          try:
-              request.build_opener(NoRedirect).open(url,timeout=15)
-          except error.HTTPError as r:
-              loc=parse.urlsplit(r.headers.get('location',''))
-              print('PROTECTION_STATUS',r.code,'VERCEL_SSO',loc.hostname=='vercel.com' and loc.path=='/sso-api')
-              if r.code in (401,403):
-                  raise SystemExit(0)
-              if r.code==302 and loc.scheme=='https' and loc.netloc=='vercel.com' and loc.path=='/sso-api' and parse.parse_qs(loc.query).get('url')==[url]:
-                  raise SystemExit(0)
-          raise SystemExit('Unverified preview protection')
+          for host in [
+              'tradelab-ctrader-preview-2bvvjqnn6-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-nlhbgrpev-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-6xm9qqy5d-775878805osamaha.vercel.app',
+          ]:
+              url='https://'+host+'/auth/ctrader/preview34/owner-connect/readiness'
+              try:
+                  request.build_opener(NoRedirect).open(url,timeout=15)
+              except error.HTTPError as r:
+                  loc=parse.urlsplit(r.headers.get('location',''))
+                  print('PROTECTION_STATUS',r.code,'VERCEL_SSO',loc.hostname=='vercel.com' and loc.path=='/sso-api')
+                  if r.code in (401,403):
+                      continue
+                  if r.code==302 and loc.scheme=='https' and loc.netloc=='vercel.com' and loc.path=='/sso-api' and parse.parse_qs(loc.query).get('url')==[url]:
+                      continue
+              raise SystemExit('Unverified preview protection')
       - name: Isolated loopback Redis admission, revocation, refresh and gateway tests
         working-directory: vercel-gateway
         run: |

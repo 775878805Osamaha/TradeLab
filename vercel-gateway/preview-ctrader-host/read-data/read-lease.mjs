@@ -152,7 +152,7 @@ export function createRedisVaultStore({origin,token:bearer,fetcher=fetch,now=Dat
       if(!res.ok)failure('vault_store_unavailable');
       const body=await res.json();
       requestSignal.throwIfAborted();
-      if(body?.error||!Object.hasOwn(body,'result'))failure('vault_store_unavailable');
+      if(!body||Object.keys(body).length!==1||!Object.hasOwn(body,'result'))failure('vault_store_unavailable');
       return body.result;
     }catch{signal?.throwIfAborted();failure('vault_store_unavailable');}
   }
@@ -163,6 +163,12 @@ export function createRedisVaultStore({origin,token:bearer,fetcher=fetch,now=Dat
       if(!Number.isSafeInteger(ttl)||ttl<=0||ttl>30*86400000||
          (expected!==null&&(typeof expected!=='string'||expected.length>9000))||
          typeof newBlob!=='string'||newBlob.length>9000)failure('vault_store_write');
+      if(partition==='ep39-preview-b'){
+        const condition=expected===null?['NX']:['IFEQ',expected];
+        const reply=await cmd(['SET',k(id),newBlob,...condition,'PX',String(ttl)]);
+        if(reply!=='OK'&&reply!==null)failure('vault_store_unavailable');
+        return reply==='OK';
+      }
       const r=await cmd(['EVAL',casLua,'1',k(id),expected===null?'absent':'present',expected??'',newBlob,String(ttl)]);
       if(r!==0&&r!==1)failure('vault_store_unavailable');
       return r===1;

@@ -331,13 +331,14 @@ test('isolated Preview B restores a sealed synthetic lease without touching lega
   assert.throws(()=>previewVault({...env,KV_REST_API_TOKEN:env.TL_EP39_PREVIEW_B_REDIS_TOKEN},{}),/preview_only/);
   const pass=nonce();
   assert.equal(await command(['ACL','SETUSER','previewb','on','>'+pass,
-    '~tl-preview:ep39-b:demo-view-vault:*','+get','+set','+eval']),'OK');
+    '~tl-preview:ep39-b:demo-view-vault:*','+get','+set']),'OK');
   const limited=args=>command(args,'previewb',pass);
   const runtime={attest:async()=>({permissionScope:0,accounts:[{accountId:'7',isLive:false}]}),
     refresh:async()=>{throw Error('no_rotation')},
     fetcher:async(_,{body})=>{
       const args=JSON.parse(body);
-      assert.match(args[0]==='GET'?args[1]:args[3],/^tl-preview:ep39-b:demo-view-vault:/);
+      assert.ok(['GET','SET'].includes(args[0]));
+      assert.match(args[1],/^tl-preview:ep39-b:demo-view-vault:/);
       return Response.json({result:await limited(args)});
     }};
   assert.throws(()=>previewVault({...env,VERCEL_ENV:'production'},runtime),/preview_only/);
@@ -367,10 +368,18 @@ test('isolated Preview B restores a sealed synthetic lease without touching lega
   const wrong=previewVault({...env,[name]:randomBytes(32).toString('base64')},runtime);
   await assert.rejects(wrong.revoke(id),/vault_corrupt/);
   assert.equal(await limited(['GET',key]),row);
-  assert.equal(await reopened.revoke(id),true);
-  await assert.rejects(previewVault(env,runtime).active(id),/reauthorization_required/);
+  // Redis before 8.4 cannot execute IFEQ. Assert fail-closed semantics there.
+  const version=(await promisify(execFile)(redisServer,['--version'])).stdout.match(/v=(\d+)\.(\d+)/);
+  const supports=Number(version[1])>8||(Number(version[1])===8&&Number(version[2])>=4);
+  if(supports){
+    assert.equal(await reopened.revoke(id),true);
+    await assert.rejects(previewVault(env,runtime).active(id),/reauthorization_required/);
+  }else{
+    await assert.rejects(reopened.revoke(id),/vault_store_unavailable/);
+    assert.equal(await limited(['GET',key]),row);
+  }
   assert.ok(await command(['PTTL',key])>0);
-  // Bound only the disposable tombstone lifetime in this private loopback fixture.
+  // Bound only the disposable record lifetime in this private loopback fixture.
   assert.equal(await command(['PEXPIRE',key,100]),1);
   await sleep(200);
   await assert.rejects(previewVault(env,runtime).active(id),/session_missing/);
