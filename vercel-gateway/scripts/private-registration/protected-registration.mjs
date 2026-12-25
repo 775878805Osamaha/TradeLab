@@ -1,5 +1,6 @@
 // Private, unmounted Fetch adapter. A trusted host supplies the installation
 // pins and authenticates its own browser session on every authority check.
+import {createHash} from 'node:crypto';
 import {ownerPasskeyOrigin as origin} from '../../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
 import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from '../owner-passkey-enroll.mjs';
 
@@ -29,9 +30,9 @@ async function input(request){
   }finally{reader.releaseLock();}
 }
 
-export function protectedRegistration({authority,sessionId,appChallenge,stageCommand,store,custody,authenticate,now=Date.now}){
+export function protectedRegistration({authority,sessionId,appChallenge,stageCommand,store,custody,authenticate,acceptBegin,now=Date.now}){
   const expected=privatePasskeyAuthority(authority);
-  if(!expected||!opaque(sessionId)||!opaque(appChallenge)||typeof store?.installInitial!=='function'||
+  if((stageCommand!==undefined&&typeof acceptBegin!=='function')||!expected||!opaque(sessionId)||!opaque(appChallenge)||typeof store?.installInitial!=='function'||
      typeof authenticate!=='function'||typeof custody?.registrationAuthority!=='function')
     throw Error('missing_registration_authority');
   const matches=value=>Object.keys(expected).every(k=>value?.[k]===expected[k]);
@@ -39,22 +40,54 @@ export function protectedRegistration({authority,sessionId,appChallenge,stageCom
   // server sessions can select a stage. Final custody remains an atomic port.
   const stages=stageCommand===undefined?store:identityStages({
     installation:expected.installation,sessionId,appChallenge,command:stageCommand,now});
-  const boundStore={
-    save:(lane,id,row,ttl,signal)=>stages.save(lane,id,{...row,sessionId,appChallenge},ttl,signal),
-    async take(lane,id,signal){
-      const row=await stages.take(lane,id,signal);
-      return row?.sessionId===sessionId&&row.appChallenge===appChallenge?row:null;
-    },
-    installInitial:(value,signal)=>store.installInitial(value,signal),
-  };
-  const registrar=createPrivatePasskeyRegistrar({store:boundStore,now,async authorizeOperator(request,signal){
-    const session=await authenticate(request,signal);
-    if(!matches(session)||session.sessionId!==sessionId||session.appChallenge!==appChallenge||session.ownerVerified!==true||session.installationVerified!==true||
-       session.demoVerified!==true||!Number.isSafeInteger(session.expires)||
-       session.expires<=now()||session.expires-now()>120000||!session.operator)return null;
-    const actual=await custody.registrationAuthority(session.operator,signal);
-    return matches(actual)&&session.expires>now()?actual:null;
-  }});
+  const binding=createHash('sha256').update(JSON.stringify([sessionId,appChallenge,expected])).digest('hex');
+  // A new request can shorten the ceremony. Session renewal must never extend it.
+  // Keep the deadline private to this request, including its second authority check.
+  function forRequest(){
+    let deadline=Infinity;
+    const boundStore={
+      async save(lane,id,row,ttl,signal){
+        const expires=Math.min(deadline,row.expires),left=Math.min(ttl,expires-now());
+        if(left<1)return false;
+        if(row.kind==='register'&&acceptBegin!==undefined&&await acceptBegin(signal)!==true)return false;
+        if(expires<=now())return false;
+        const {a,...stage}=row;
+        if(!matches(a))return false;
+        return await stages.save(lane,id,{...stage,binding,expires},Math.min(left,expires-now()),signal)===true&&now()<expires;
+      },
+      async take(lane,id,signal){
+        const row=await stages.take(lane,id,signal);
+        if(row?.binding!==binding||!Number.isSafeInteger(row.expires))return null;
+        deadline=Math.min(deadline,row.expires);
+        return {...row,a:expected,expires:deadline};
+      },
+      async installInitial(value,signal){
+        const expires=Math.min(deadline,value.expires);
+        if(expires<=now())return false;
+        // Redis TIME is still authoritative inside the atomic install.
+        return await store.installInitial({...value,expires},signal)===true&&now()<expires;
+      },
+    };
+    const registrar=createPrivatePasskeyRegistrar({store:boundStore,now,async authorizeOperator(request,signal){
+      const session=await authenticate(request,signal);
+      if(!matches(session)||session.sessionId!==sessionId||session.appChallenge!==appChallenge||
+         session.ownerVerified!==true||session.installationVerified!==true||session.demoVerified!==true||
+         !Number.isSafeInteger(session.expires)||session.expires<=now()||session.expires-now()>120000||
+         !session.operator)return null;
+      deadline=Math.min(deadline,session.expires);
+      const actual=await custody.registrationAuthority(session.operator,signal);
+      return matches(actual)&&deadline>now()?actual:null;
+    }});
+    return async (request,step,body)=>{
+      const result=step==='begin'?await registrar.begin(request,request.signal):
+        await registrar[step](request,body,request.signal);
+      request.signal.throwIfAborted();
+      const left=deadline-now();
+      if(!result||left<=0)return deny();
+      if(result.options)result.options.timeout=Math.min(result.options.timeout,left);
+      return Response.json(result,{headers});
+    };
+  }
   return async request=>{
     try{
       const step=routes.get(request.url), h=request.headers;
@@ -66,9 +99,7 @@ export function protectedRegistration({authority,sessionId,appChallenge,stageCom
       if(!body)return deny();
       if(step==='begin'?Object.keys(body).length!==0:
         Object.keys(body).length!==2||typeof body.handle!=='string'||!body.response)return deny();
-      const result=step==='begin'?await registrar.begin(request,request.signal):
-        await registrar[step](request,body,request.signal);
-      return result?Response.json(result,{headers}):deny();
+      return await forRequest()(request,step,body);
     }catch{return deny();}
   };
 }

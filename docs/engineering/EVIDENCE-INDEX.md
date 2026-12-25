@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-25 · P06-25 · Private enrollment gate
+
+Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Identity stages
 
 128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.

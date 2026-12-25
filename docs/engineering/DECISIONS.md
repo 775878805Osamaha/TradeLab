@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · Private enrollment gate
+
+Use a private nonce before readiness, independent from the later PKCE verifier. Preserve atomic custody and server time. Refuse multiple accounts and duplicate account entries. Unknown ownership, stale evidence or lost acknowledgement never authorize retry or replacement. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Identity stages
 
 128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.

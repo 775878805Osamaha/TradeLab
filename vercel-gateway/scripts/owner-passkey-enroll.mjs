@@ -57,13 +57,14 @@ export function createPrivatePasskeyRegistrar({store,authorizeOperator,now=Date.
     const left=row?.expires-now();
     return Number.isSafeInteger(left)&&left>0&&left<=ttl;
   };
-  async function save(a,kind,data,signal){
+  async function save(a,kind,data,signal,deadline=Infinity){
     signal?.throwIfAborted();
-    const handle=nonce();
+    const handle=nonce(),start=now(),expires=Math.min(start+ttl,deadline);
+    if(!Number.isSafeInteger(expires)||expires<=start)return null;
     const ok=await store.save(a.installation,hash(handle),
-      {...data,kind,a,expires:now()+ttl},ttl,signal);
+      {...data,kind,a,expires},expires-start,signal);
     signal?.throwIfAborted();
-    return ok===true?handle:null;
+    return ok===true&&now()<expires?handle:null;
   }
   async function claim(a,handle,kind,signal){
     if(!opaque(handle))return null;
@@ -99,12 +100,12 @@ export function createPrivatePasskeyRegistrar({store,authorizeOperator,now=Date.
       if(!result.verified||!live(row)||!canonical(c?.id,1024)||c.id!==response.id||
          !(c.publicKey instanceof Uint8Array)||c.publicKey.length<16||c.publicKey.length>2048||
          !counter(c.counter)||!same(a,await authority(operator,signal))||!live(row))return null;
-      const options=await generateAuthenticationOptions({rpID,timeout:ttl,
+      const options=await generateAuthenticationOptions({rpID,timeout:row.expires-now(),
         userVerification:'required',allowCredentials:[{id:c.id}]});
       if(!opaque(options.challenge)||!live(row))return null;
       const next=await save(a,'prove',{challenge:options.challenge,
         credential:{id:c.id,publicKey:Buffer.from(c.publicKey).toString('base64url'),
-          userHandle:row.userHandle,counter:c.counter}},signal);
+          userHandle:row.userHandle,counter:c.counter}},signal,row.expires);
       return next?{handle:next,options}:null;
     },
     async prove(operator,{handle,response}={},signal){

@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Private enrollment gate
+
+Identity rows omit the raw browser session and owner pins. Replay marker lasts through the full allowed proof window. Reject iframe assertions and delayed counter acknowledgements. No changes to production, ACL grants, vault or recovery keys. Old credential rejection still unproved. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Identity stages
 
 128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.

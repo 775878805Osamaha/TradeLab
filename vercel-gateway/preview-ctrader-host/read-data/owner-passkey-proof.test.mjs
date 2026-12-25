@@ -34,8 +34,8 @@ const fixture=()=>({enabled:true,owner:'fixture-owner',account:42,demo:true,perm
  epoch:'B'.repeat(43),revision:1,credential:{id,userHandle,counter:0,publicKey:cose}});
 
 function signed(challenge,{origin=ownerPasskeyOrigin,rp=ownerPasskeyRpId,flags=5,
- counter=0,key=pair.privateKey,responseId=id,handle=userHandle}={}){
-  const bytes=Buffer.from(JSON.stringify({type:'webauthn.get',challenge,origin,crossOrigin:false}));
+ client={},counter=0,key=pair.privateKey,responseId=id,handle=userHandle}={}){
+  const bytes=Buffer.from(JSON.stringify({type:'webauthn.get',challenge,origin,crossOrigin:false,...client}));
   const auth=Buffer.alloc(37);
   hash(rp).copy(auth);
   auth[32]=flags;auth.writeUInt32BE(counter,33);
@@ -95,6 +95,7 @@ test('verified ES256 passkey binds one immutable trusted DEMO owner and app proo
 test('no signed assertion passes for a wrong RP, origin, challenge, credential, key or UV',async()=>{
   const wrong=generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey;
   for(const variant of [
+     {client:{crossOrigin:true}},{client:{topOrigin:ownerPasskeyOrigin}},
      {origin:'https://other.invalid'}, {rp:'other.invalid'}, {flags:1},
      {responseId:'D'.repeat(43)},{key:wrong},{handle:'QA'},
   ]){
@@ -586,4 +587,17 @@ test('offline SDK asset seal refuses an altered runtime file',t=>{
   assert.equal(snapshotPrivatePasskeyAssets(target).length,742);
   appendFileSync(join(target,'node_modules/@simplewebauthn/server/esm/index.js'),'\n// altered fixture\n');
   assert.throws(()=>snapshotPrivatePasskeyAssets(target),/private_passkey_asset_mismatch/);
+});
+
+test('a counter commit acknowledged after expiry cannot issue a proof',async()=>{
+  const h=harness(),b=await h.proof.begin(appProof);
+  const commit=h.store.commitVerified;
+  h.store.commitVerified=async value=>{
+    const result=await commit(value);
+    h.clock=value.expires;
+    return result;
+  };
+  assert.equal(await h.proof.finish(b.browser,signed(b.options.challenge)),null);
+  assert.equal(h.commits,1);
+  assert.equal(await h.proof.finish(b.browser,signed(b.options.challenge)),null);
 });

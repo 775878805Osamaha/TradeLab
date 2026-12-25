@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Private enrollment gate
+
+Identity and vault isolation VERIFIED on sampled keys. Private bootstrap PARTIALLY_VERIFIED. Fixed owner discovery BLOCKED. Android device state, live quotes, reconnect and secure demo disconnect NOT_TESTED. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Identity stages
 
 128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.

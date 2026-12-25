@@ -187,3 +187,16 @@ test('Preview B sends one conditional SET per write, rejects ambiguous replies a
  assert.equal(calls.length,6);
  assert.ok(calls.every(x=>x[0]==='SET'&&x[1]===path));
 });
+
+test('an extra Demo account or duplicate changes the approved inventory and blocks reuse',async()=>{
+ for(const extra of ['7','8']){
+  let broader=false;
+  const f=harness({attest:async()=>({permissionScope:'SCOPE_VIEW',
+    accounts:[{accountId:'7',isLive:false},...(broader?[{accountId:extra,isLive:false}]:[])]})});
+  const {sessionId}=await f.admit();
+  broader=true;
+  assert.equal(await f.vault.inspectExisting(sessionId,'7'),'unknown');
+  await assert.rejects(f.admit,/view_only/);
+  assert.equal(f.readCalls(),0);
+ }
+});

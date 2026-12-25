@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Private enrollment gate
+
+Qualify independent evidence and an owner-wide inventory before mounting registration. Keep the existing Phase 06 scenario work and every data gate intact. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## Smart scenarios · 2026-12-25 · offline research
 
 [Implementation, nine stages and reproducible checks](../../quant_lab/SMART_SCENARIOS.md).

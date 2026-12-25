@@ -50,8 +50,7 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
   }
   async function verify(grant,accountId){
     const a=await attest(grant.access);
-    if(!a||!scope(a.permissionScope)||!Array.isArray(a.accounts)||a.accounts.length<1||
-       a.accounts.length>32||a.accounts.some(x=>x?.isLive!==false||!rawAccount(x?.accountId))||
+    if(!a||!scope(a.permissionScope)||!Array.isArray(a.accounts)||a.accounts.length!==1||a.accounts.some(x=>x?.isLive!==false||!rawAccount(x?.accountId))||
        !a.accounts.some(x=>x.accountId===accountId))failure('view_only_not_attested');
   }
   async function admit({grant,accountId}){

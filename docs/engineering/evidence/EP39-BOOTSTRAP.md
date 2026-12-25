@@ -1,0 +1,82 @@
+# EP39 first enrollment · 2026-12-25
+
+Branch integration/ai-quant-lab, starting at 8354c431. P06-25 stays blocked before OAuth.
+
+## Observations
+
+| Evidence | Classification | Boundary |
+|---|---|---|
+| [Fixed origin observation](https://github.com/775878805Osamaha/TradeLab/actions/runs/51395262951/job/160146642400) | VERIFIED | Owner discovery 404. Legacy discovery 200 with enabled false and accounts. Asset Links package, relation and certificate matched. Android domain state on S20 untested. |
+| Production dpl_EDsmmnud2tK1NpRhXPNuSDchU7h3 | VERIFIED | Downloaded source vercel.json has 10 rewrites, including owner-check and legacy readiness, missing owner-connect/readiness and owner-read quotes. No change. |
+| Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r | VERIFIED | Synthetic random keys on existing Free Redis. Separate identity and vault credentials. No existing keys inspected. Output reduced to checks below. |
+| Protected dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 | VERIFIED | Health 200 with storage get_scope_verified and provider not_checked. Discovery 503 with all five fields and enabled false. Quotes 426 with enabled false. Private registration begin GET 404. No test function in closed source. |
+| Operator, owner-wide first-use inventory, installation, existing Demo VIEW grant | BLOCKED | No independent current receipts or recoverable authorized session handle. Grant inventory remains unknown. Do not refresh or authorize. |
+| WebAuthn on S20, recovery and actual Android return | NOT_TESTED | An offline Chromium virtual authenticator is independent of S20. Fixed Origin and RP ID are required. |
+| Account, symbols, snapshot, historical candles, chart and disconnect | BLOCKED | No broker session. No live evidence. |
+| Live quote upgrade, market events, reconnect after 25/300 seconds or network loss | NOT_TESTED | GET 426 only describes the disabled preview transport. No authenticated 101 or provider events. |
+
+## Hosted run
+
+The proof build contained only the closed gateway and disposable identity QA modules. It did not include the private registrar. Only the pre-readiness challenge primitive and identity stages ran against hosted Redis. Each credential was denied GET and SET NX EX against random test suffixes in the other namespace, two legacy namespaces and an unrelated namespace. No privileged or destructive operations. This samples the ACL boundaries and does not establish global revocation of previously exposed Redis credentials.
+
+An immediate second invocation returned complete false and once false. A one-shot marker covers the entire allowed launch window. The lost acknowledgement was injected after a real conditional write. Bootstrap expiry is an application deadline. The separate stage marker KEEPTTL check read null after expiry.
+
+```json
+{
+  "complete": true,
+  "checks": {
+    "window": true,
+    "once": true,
+    "withinWindow": true,
+    "identity0GET": true,
+    "identity0SET": true,
+    "identity1GET": true,
+    "identity1SET": true,
+    "identity2GET": true,
+    "identity2SET": true,
+    "identity3GET": true,
+    "identity3SET": true,
+    "vault0GET": true,
+    "vault0SET": true,
+    "vault1GET": true,
+    "vault1SET": true,
+    "vault2GET": true,
+    "vault2SET": true,
+    "vault3GET": true,
+    "vault3SET": true,
+    "bootstrapOnce": true,
+    "bootstrapBrowser": true,
+    "bootstrapInstall": true,
+    "bootstrapEpoch": true,
+    "bootstrapDeadline": true,
+    "bootstrapRace": true,
+    "bootstrapReplay": true,
+    "bootstrapShort": true,
+    "create": true,
+    "duplicate": true,
+    "browser": true,
+    "phone": true,
+    "race": true,
+    "replay": true,
+    "prepareLoss": true,
+    "lostAck": true,
+    "short": true,
+    "marker": true,
+    "keepTTL": true,
+    "bootstrapExpired": true,
+    "onTime": true
+  }
+}
+```
+
+## Authority and atomicity
+
+- The bootstrap ticket is bound by digest to a browser, installation and private authorization epoch. A separate verifier must check the fresh nonce, release, version, package, signer and verifier digest on that installation. An App Link or browser assertion alone cannot establish this.
+- An authenticated private operator must hold an exclusive owner-wide first-use reservation through atomic installation. The private host has to supply this inventory and an independently verified installation. No hosted implementation is presumed. The bootstrap handler needs an existing server-side lease, does not refresh, and accepts exactly one current DEMO account and explicit view-only permission. Unknown or revoked state fails closed.
+- SET NX PX creates a disposable record. SET IFEQ KEEPTTL compares the exact serialized value and writes a spent marker. A dropped acknowledgement cannot justify retrying enrollment. Signed proof and final custody share the earliest observed deadline. Inspect authoritative state privately after ambiguous installation. Never replace an existing registration or assume a new installation has no previous owner credential.
+- Keep the atomic multi-key custody, retirement and handoff operations and their Redis time checks. GET with a separate SET cannot safely replace EVAL, TIME, EXISTS, DEL or PSETEX across these records. Neither Preview ACL has been expanded. No production restoration or migration.
+- See [client capabilities](EP39-DEPLOYMENT-AUDIT.md) and [conditional registration and rollback](EP39-ENROLLMENT-ONLY.md). The device checks its App Link and then owner readiness before producing a verifier. The private challenge solves ordering only. Do not synthesize enabled=true, reuse an APK delivery key, or substitute a Preview domain for the fixed RP.
+
+## Next
+
+Verify an independent, nonce-bound S20 installation receipt, authenticated owner-wide custody reservation and the pinned existing DEMO VIEW lease via private operator channels. EP39 has no pre-readiness installation proof API. Without an independent route, a future approved app change is required. No new OAuth, fixed-origin release, recovery replacement or APK is authorized by this result.

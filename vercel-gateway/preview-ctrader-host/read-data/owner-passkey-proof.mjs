@@ -32,7 +32,13 @@ function saneResponse(response,credential){
   if(!response||typeof response!=='object'||response.type!=='public-key'||
      response.id!==credential.id||response.rawId!==credential.id)return false;
   const a=response.response;
-  return canonical(a?.clientDataJSON,4096)&&canonical(a.authenticatorData,4096)&&
+  if(!canonical(a?.clientDataJSON,4096))return false;
+  try{
+    const data=JSON.parse(Buffer.from(a.clientDataJSON,'base64url'));
+    if(data?.origin!==ownerPasskeyOrigin||Object.hasOwn(data,'topOrigin')||
+       (data.crossOrigin!==undefined&&data.crossOrigin!==false))return false;
+  }catch{return false;}
+  return canonical(a.authenticatorData,4096)&&
     canonical(a.signature,2048)&&(a.userHandle==null||a.userHandle===credential.userHandle);
 }
 
@@ -92,7 +98,7 @@ export function createOwnerPasskeyProof({store,now=Date.now}){
         revision:current.revision,credentialId:current.credential.id,expires:now()+browserTTL};
       if(!await store.saveChallenge(idFor(browser),entry,browserTTL,signal))return null;
       signal?.throwIfAborted();
-      return {browser,options};
+      return entry.expires>now()?{browser,options}:null;
     },
     async discardUnpublishedChallenge(browser,signal){
       if(!good(browser,opaque))return;
@@ -126,6 +132,7 @@ export function createOwnerPasskeyProof({store,now=Date.now}){
            counter:current.credential.counter,nextCounter,expires:challenge.expires},signal))
         return null;
       signal?.throwIfAborted();
+      if(challenge.expires<=now())return null;
       const proof=Object.freeze({owner:current.owner,account:current.account,epoch:current.epoch,
         revision:current.revision+1,demo:true,permission:'SCOPE_VIEW',appChallenge:challenge.appChallenge,
         expiresUtcMs:challenge.expires});

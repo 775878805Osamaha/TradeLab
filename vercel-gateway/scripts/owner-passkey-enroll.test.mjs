@@ -13,6 +13,8 @@ import {promisify} from 'node:util';
 import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from './owner-passkey-enroll.mjs';
 import {createPrivatePasskeyEnrollmentStore} from './owner-passkey-enroll-store.mjs';
 import {createPrivatePasskeyCustody} from './owner-passkey-custody.mjs';
+import {initialAdmission} from './private-registration/initial-admission.mjs';
+import {createReadLeaseVault} from '../preview-ctrader-host/read-data/read-lease.mjs';
 import {createOwnerPasskeyProof} from '../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
 import {createRedisOwnerPasskeyStore} from '../preview-ctrader-host/read-data/owner-passkey-redis.mjs';
 const origin='https://tradelab-ctrader-preview-ro.vercel.app',rpID=new URL(origin).hostname;
@@ -49,7 +51,7 @@ function harness(){
   const h={now:10000,active:true,record:null,writes:0,attempts:0};
   const op={},pins=fixturePins(),stages=new Map();
   const store={async save(i,id,value,max){
-    assert.equal(i,pins.installation);assert.match(id,/^[a-f0-9]{64}$/);assert.equal(max,120000);
+    assert.equal(i,pins.installation);assert.match(id,/^[a-f0-9]{64}$/);assert.ok(max>0&&max<=120000);
     if(stages.has(i+id))return false;stages.set(i+id,structuredClone(value));return true;
   },async take(i,id){const row=stages.get(i+id);stages.delete(i+id);return row;},
   async installInitial({authority,record,expires}){
@@ -388,3 +390,128 @@ test('isolated Preview B restores a sealed synthetic lease without touching lega
   await assert.rejects(previewVault(env,runtime).active(id),/session_missing/);
   assert.equal(await command(['GET',old]),'legacy-marker');
 }));
+
+test('a registration delayed by 119 seconds leaves one second to prove possession',async()=>{
+  const h=harness(),a=await h.f.begin(h.op);
+  h.now+=119000;
+  const b=await h.f.register(h.op,{handle:a.handle,response:registration(a.options)});
+  assert.equal(b.options.timeout,1000);
+  h.now+=1000;
+  assert.equal(await h.f.prove(h.op,{handle:b.handle,response:assertion(b.options,a.options.user.id)}),null);
+  assert.equal(h.attempts,0);
+});
+
+// Offline fixtures. No installation/owner verifier is mounted in the gateway.
+async function privateScenario(){
+  const pins=fixturePins(),sessionId=nonce(),appChallenge=nonce(),operator={};
+  const browserDigest=sha(sessionId).toString('base64url'),db=new Map();
+  const h={clock:10000,attempts:0,installed:false,mode:'initial_reserved',leasePresent:true,
+    subject:{origin,owner:pins.owner,sessionId,operator,intent:'first_enrollment',expires:75000},
+    expires:90000,phone:{},scope:'SCOPE_VIEW',isLive:false,stored:[]};
+  const now=()=>h.clock;
+  const grants=new Map();
+  const lease=createReadLeaseVault({key:randomBytes(32),now,
+    store:{read:async id=>h.leasePresent?grants.get(id):null,compareAndSet:async(id,old,row)=>{
+      if((grants.get(id)??null)!==old)return false;
+      grants.set(id,row);return true;
+    }},
+    attest:async()=>({permissionScope:h.scope,accounts:[{isLive:h.isLive,accountId:String(pins.account)}]}),
+    refresh:()=>assert.fail('no refresh allowed')});
+  const {sessionId:leaseId}=await lease.admit({accountId:String(pins.account),
+    grant:{access:nonce(),refresh:nonce(),until:130000}});
+  const ports={authority:pins,sessionId,leaseId,now,
+    async stageCommand([op,key,value,guard,arg]){
+      if(op==='GET')return db.get(key)??null;
+      assert.equal(op,'SET');
+      if(guard==='NX'&&db.has(key))return null;
+      if(guard==='IFEQ'&&db.get(key)!==arg)return null;
+      h.stored.push(value);db.set(key,value);return 'OK';
+    },
+    custody:{registrationAuthority:async op=>op===operator&&!h.installed?pins:null},
+    authenticateOwner:async()=>({...h.subject}),
+    inventory:async()=>({...pins,state:h.mode,browserDigest,expires:h.expires}),
+    async verifyInstallation(expected){
+      return h.phone&&{...expected,expires:h.expires,...h.phone};
+    },
+    market:{inspectExistingSession:lease.inspectExisting},
+    store:{async installInitial({expires}){
+      h.attempts++;
+      if(h.installed||expires<=now())return false;
+      h.committedUntil=expires;
+      h.installed=true;
+      if(h.drop)throw Error('synthetic transport loss');
+      return true;
+    }},
+  };
+  const ticket=await initialAdmission(ports).issue({});
+  assert.ok(ticket);
+  async function post(step,body={},bound=ticket,challenge=appChallenge){
+    const handler=initialAdmission(ports).registration(bound,challenge);
+    const res=await handler(new Request(origin+'/auth/ctrader/preview34/private-registration/'+step,
+      {method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},
+        body:JSON.stringify(body)}));
+    if(res.status===200)return res.json();
+    assert.equal(res.status,403);assert.deepEqual(await res.json(),{error:'unavailable'});return null;
+  }
+  return Object.assign(h,{post,ticket,ports,pins,sessionId,appChallenge,leaseId});
+}
+
+test('private bootstrap consumes one epoch and caps every stage and commit at the earliest deadline',async()=>{
+  const h=await privateScenario();
+  assert.equal(await initialAdmission(h.ports).issue({}),null);
+  assert.equal(await h.post('begin',{}, {...h.ticket,nonce:nonce()}),null);
+  const starts=await Promise.all([h.post('begin'),h.post('begin')]);
+  const a=starts.find(Boolean);assert.ok(a&&starts.includes(null));
+  assert.equal(a.options.timeout,65000);
+  h.clock+=20000;
+  h.subject.expires=110000;
+  h.phone.expires=36000;
+  const b=await h.post('register',{handle:a.handle,response:registration(a.options)});
+  assert.equal(b.options.timeout,6000);
+  h.phone.expires=120000;
+  const proof={handle:b.handle,response:assertion(b.options,a.options.user.id)};
+  const race=await Promise.all([h.post('prove',proof),h.post('prove',proof)]);
+  assert.equal(race.filter(Boolean).length,1);
+  assert.equal(h.committedUntil,36000);assert.equal(h.attempts,1);
+  assert.equal(await h.post('begin'),null);
+  for(const field of [h.sessionId,h.leaseId,h.pins.owner,h.pins.authorizationEpoch,
+    h.pins.installation,h.ticket.nonce,h.appChallenge])
+    assert.ok(!JSON.stringify(h.stored).includes(field),'no raw binding or account in identity rows');
+});
+
+test('unverified inventory, changed package, browser, device, missing lease, trade or live all fail closed',async()=>{
+  const h=await privateScenario();
+  for(const mode of ['retired','already_enrolled','unknown']){
+    h.mode=mode;assert.equal(await h.post('begin'),null);
+  }
+  h.mode='initial_reserved';
+  for(const phone of [null,{nonce:nonce()},{installation:nonce()},{browserDigest:nonce()},
+    {packageName:'different'},{signer:'different'},{versionCode:1},{source:'a'.repeat(40)},
+    {appChallenge:nonce()},{expires:10000}]){
+    h.phone=phone;assert.equal(await h.post('begin'),null);
+  }
+  h.phone={};
+  for(const [key,wrong] of [['scope','SCOPE_TRADE'],['isLive',true],['leasePresent',false]]){
+    const valid=h[key];h[key]=wrong;assert.equal(await h.post('begin'),null);h[key]=valid;
+  }
+  assert.equal(await h.post('begin',{ownerVerified:true,installationVerified:true,demoVerified:true}),null);
+  assert.equal(h.attempts,0);
+  const start=await h.post('begin');
+  h.clock=h.ticket.expires;
+  assert.equal(await h.post('register',{handle:start.handle,response:registration(start.options)}),null);
+  assert.equal(h.attempts,0);
+});
+
+test('revocation before proof or lost final acknowledgement cannot restart enrollment',async()=>{
+  for(const loss of [false,true]){
+    const h=await privateScenario(),a=await h.post('begin');
+    const b=await h.post('register',{handle:a.handle,response:registration(a.options)});
+    h.drop=loss;
+    if(!loss)h.mode='retired';
+    const body={handle:b.handle,response:assertion(b.options,a.options.user.id)};
+    assert.equal(await h.post('prove',body),null);
+    assert.equal(await h.post('prove',body),null);
+    assert.equal(await h.post('begin'),null);
+    assert.equal(h.attempts,loss?1:0);
+  }
+});
