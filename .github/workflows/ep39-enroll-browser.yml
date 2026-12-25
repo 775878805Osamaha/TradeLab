@@ -1,8 +1,12 @@
-name: Offline EP39 passkey browser tests
+name: Offline EP39 and EP40 passkey browser tests
 on:
   push:
     branches: [integration/ai-quant-lab]
-    paths: ['vercel-gateway/scripts/private-registration/**','.github/workflows/ep39-enroll-browser.yml']
+    paths:
+      - 'vercel-gateway/scripts/private-registration/**'
+      - 'vercel-gateway/preview-ctrader-host/read-data/ep40-enrollment.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/ep40_enrollment_browser.py'
+      - '.github/workflows/ep39-enroll-browser.yml'
 permissions:
   contents: read
 jobs:
@@ -29,3 +33,6 @@ jobs:
           python -m playwright install chromium --only-shell
           python test_browser.py
           python offline_roundtrip.py
+          python ../../preview-ctrader-host/read-data/ep40_enrollment_browser.py
+          # Run the seven gated Redis fixtures isolated from the provider.
+          (cd ../.. && node --test --test-name-pattern='two workers verify|isolated Redis fences|private custody pins|isolated Preview B restores|one durable owner reservation|legacy enrollments remain|two instances run Redis')

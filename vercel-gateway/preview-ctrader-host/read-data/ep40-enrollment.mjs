@@ -2,6 +2,7 @@
 // an existing first-enrollment reservation are mandatory. This adapter cannot
 // create either one, arm custody, select an account or initiate OAuth.
 import {createHash,randomBytes} from 'node:crypto';
+import {readEp40Json} from './ep40-body.mjs';
 import {readFileSync} from 'node:fs';
 
 const origin='https://tradelab-ctrader-preview-ro.vercel.app';
@@ -93,15 +94,7 @@ width:100%;border-radius:.7rem}button:disabled{opacity:.5}p{min-height:4rem}</st
 }
 
 async function payload(request,signal){
-  let size=0;
-  const chunks=[];
-  for await(const part of request.body){
-    signal.throwIfAborted();
-    size+=part.byteLength;
-    check(size<=16500);
-    chunks.push(part);
-  }
-  const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
+  const data=await readEp40Json(request,signal,16500);
   check(opaque(data?.pair)&&Object.keys(data).length===2&&data.body&&typeof data.body==='object'&&
     !Array.isArray(data.body));
   return data;

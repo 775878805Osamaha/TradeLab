@@ -1,5 +1,6 @@
 // Source-only. No env selection, OAuth, refresh, credential inventory or public operator.
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+import {readEp40Json} from './ep40-body.mjs';
 import {fixedOrigin} from './ep40-attestation.mjs';
 import {identityPrefix} from '../../scripts/private-registration/identity-stages.mjs';
 import {privatePasskeyAuthority} from '../../scripts/owner-passkey-enroll.mjs';
@@ -15,16 +16,6 @@ const ttl=120000;
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
 const reject=()=>new Response(null,{status:403,headers});
 const base=fixedOrigin+'/auth/ctrader/ep40/';
-async function body(req){
-  const parts=[];
-  let size=0;
-  for await(const part of req.body){
-    size+=part.length;
-    requireState(size<=36000);
-    parts.push(part);
-  }
-  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(parts)));
-}
 
 // command is the existing identity-only port. HMAC binds each row to its key,
 // so a record cannot be moved to another lane. The authoritative private
@@ -178,7 +169,7 @@ export function ep40Device({command,macKey,verifyDevice,admission,now=Date.now})
         /^application\/json(; charset=utf-8)?$/i.test(h.get('content-type'))&&
         !['cookie','authorization','origin','content-encoding'].some(k=>h.has(k)));
       const signal=AbortSignal.any([req.signal,AbortSignal.timeout(10000)]);
-      const result=await dispatch(req.url,await body(req),signal);
+      const result=await dispatch(req.url,await readEp40Json(req,signal,36000),signal);
       signal.throwIfAborted();
       return Response.json(result,{headers});
     }catch{return reject()}

@@ -91,12 +91,16 @@ async function fixture(){
     issue,history,advance:ms=>{clock+=ms;}};
 }
 
-test('EP40 source router is off by default and never exposes registration or OAuth',async()=>{
+test('read access alone never enables registration or OAuth',async()=>{
   const off=createEp40Router();
   assert.equal((await off.http(request('/auth/ctrader/ep40/challenge',null,{}))).status,404);
   assert.equal(off.server.listening,false);
   const {router,config,sessionToken}=await fixture();
   assert.equal(router.server.listening,false);
+  const enroll=new Request(origin+'/auth/ctrader/ep40/enroll',{headers:{cookie:'fixture=1',
+    'sec-fetch-dest':'document','sec-fetch-mode':'navigate','sec-fetch-site':'none'}});
+  assert.equal((await router.http(enroll)).status,404);
+  assert.throws(()=>createEp40Router({...config,enrollment:{enabled:true}}));
   assert.throws(()=>createEp40Router({...config,demoChannel:{...config.demoChannel,mode:'live'}}));
   for(const path of ['/auth/ctrader/ep40/registration','/auth/ctrader/preview34/callback',
     '/v1/owner-read/symbols?account=42','/v1/owner-read/balance?account=42','/v1/owner-read/session'])
@@ -164,7 +168,7 @@ test('resume rotates bearer and invalidates prior tickets; signed disconnect ret
 
 test('loopback WebSocket receives normalized synthetic quote then loses access after disconnect',
   {timeout:8000},async t=>{
-    const {router,issue,prove,reference}=await fixture();
+    const {router,issue,history,prove,reference}=await fixture();
     const {ticket}=await (await issue()).json();
     const server=router.server;
     server.listen(0,'127.0.0.1');
@@ -176,6 +180,67 @@ test('loopback WebSocket receives normalized synthetic quote then loses access a
     const data=JSON.parse(frame);
     assert.deepEqual([data.type,data.symbol,data.bid,data.ask],['quote',7,1.1,1.10001]);
     const closing=once(ws,'close');
+    assert.equal((await history(ticket)).status,404);
     await prove('disconnect',reference);
     assert.equal((await closing)[0],1008);
   });
+
+test('one ticket admits one history request across competing cold routers without consuming on wrong symbol',async()=>{
+  const {router,config,history,issue}=await fixture();
+  let reads=0;
+  const original=config.demoChannel.history;
+  config.demoChannel.history=async(...args)=>{reads++;return original(...args);};
+  const {ticket}=await (await issue()).json();
+  assert.equal((await history(ticket,router,8)).status,404);
+  const others=Array.from({length:6},()=>createEp40Router(config));
+  const results=await Promise.all(others.map(cold=>history(ticket,cold)));
+  assert.equal(results.filter(r=>r.status===200).length,1);
+  assert.equal(results.filter(r=>r.status===404).length,5);
+  assert.equal((await history(ticket)).status,404);
+  assert.equal(reads,1);
+  const next=await (await issue()).json();
+  assert.equal((await history(next.ticket)).status,200);
+  assert.equal(reads,2);
+});
+
+test('a dropped claim acknowledgement cannot grant a replay or reach the provider',async()=>{
+  const {config,history,issue}=await fixture();
+  const {ticket}=await (await issue()).json();
+  let reads=0,claims=0;
+  config.demoChannel.history=async()=>{reads++;throw Error('unexpected_provider_read');};
+  const cold=createEp40Router({...config,async identityCommand(args,signal){
+    const status=await config.identityCommand(args,signal);
+    if(args[0]==='SET'&&args[1]===ticketPrefix+hash(ticket)){
+      claims++;
+      throw Error('synthetic_ack_lost');
+    }
+    return status;
+  }});
+  assert.equal((await history(ticket,cold)).status,404);
+  assert.equal((await history(ticket)).status,404);
+  assert.equal(claims,1);
+  assert.equal(reads,0);
+});
+
+test('all mobile UTC periods use provider enums, closed bars, exact next cursor and gap witnesses',async()=>{
+  const {router,config,issue}=await fixture();
+  const times={M1:1,M2:2,M3:3,M4:4,M5:5,M10:10,M15:15,M30:30,H1:60,H4:240,H12:720};
+  let providerCode=0;
+  for(const [period,minutes] of Object.entries(times)){
+    const width=minutes*60000;
+    const to=(Math.floor(config.now()/width)-1)*width,from=to-Math.min(89*86400000,511*width);
+    providerCode++;
+    const timestamps=[to-width*2,to];
+    const candles=timestamps.map(timestamp=>({timestamp,open:3,high:4,low:2,close:3.5,volume:9}));
+    config.demoChannel.history=async(id,_access,selected,code,start,end,count,opts)=>{
+      assert.deepEqual([id,selected,code,start,end,count,opts.older],[account,symbol,providerCode,from,to,128,true]);
+      return {hasMore:true,candles};
+    };
+    const {ticket}=await (await issue()).json();
+    const reply=await router.http(request('/v1/owner-read/history?symbol='+symbol+'&period='+period+
+      '&from='+from+'&to='+to,ticket));
+    assert.equal(reply.status,200,period);
+    assert.deepEqual(await reply.json(),{candles,status:'continue',nextTo:timestamps[0]-1,
+      uncertainGaps:[{after:timestamps[0],before:to}]});
+  }
+});

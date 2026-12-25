@@ -164,15 +164,25 @@ export function createEp40Router({enabled=false,device,identityCommand,store,vau
     const {ticket,signal}=input;
     check(opaque(ticket));
     signal.throwIfAborted();
-    const {pin,record}=unseal(ticket,await identityCommand(['GET',ticketKey(ticket)],signal));
+    const key=ticketKey(ticket);
+    const raw=await identityCommand(['GET',key],signal);
+    const {pin,record,claimed}=unseal(ticket,raw);
+    const prior=sessions.get(signal);
+    // The first admitted reader claims the encrypted ticket atomically.
+    // Only this socket/request may use its claimed state for ongoing checks.
+    // A new router or transport must obtain a fresh capability after a loss.
+    check(prior?claimed===true&&prior.claim===sha(raw):claimed===undefined);
     check(opaque(pin?.installation)&&opaque(pin.digest)&&opaque(pin.version));
     const verifier=createForegroundTicketPorts({now,verifyOwner:async()=>null,
       store:{putOnce:async()=>false,read:async()=>JSON.stringify(record)},
       async verifyBinding(row,sig){
         const view=await current(row,pin,sig);
-        const prior=sessions.get(sig);
-        check(!prior||(prior.version===view.version&&prior.lease===view.lease));
-        if(!prior)sessions.set(sig,view);
+        if(prior)return prior.version===view.version&&prior.lease===view.lease;
+        const bound=seal(ticket,{record,pin,claimed:true});
+        const status=await identityCommand(['SET',key,bound,'IFEQ',raw,'KEEPTTL'],sig);
+        sig.throwIfAborted();
+        check(status==='OK'&&record.expires>now());
+        sessions.set(sig,{...view,claim:sha(bound)});
         return true;
       }});
     return verifier.authorize(input);
