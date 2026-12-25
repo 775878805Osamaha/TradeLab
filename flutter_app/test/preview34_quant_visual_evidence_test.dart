@@ -141,7 +141,9 @@ void main() {
       await tester.pumpAndSettle();
       Future<void> audit() async {
         final target = find.byKey(const Key('ep40-reconcile'));
-        await tester.ensureVisible(target);
+        final scroll = find.descendant(of: find.byType(ListView),
+            matching: find.byType(Scrollable)).first;
+        await tester.scrollUntilVisible(target, 110, scrollable: scroll);
         await tester.pumpAndSettle();
         await tester.tap(target);
         await tester.pumpAndSettle();
