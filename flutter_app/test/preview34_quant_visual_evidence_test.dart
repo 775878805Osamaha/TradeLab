@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart' show sha256;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -114,6 +115,69 @@ void main() {
     expect(store.writes, 0);
   }, skip: fixtures == null);
   for (final code in ['ar', 'en']) {
+    testWidgets('Scout imports reconcile development windows and reject stale links in $code',
+        (tester) async {
+      tester.view.physicalSize = const Size(340, 710);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const storage = FlutterSecureStorage();
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      String fixture(String name) => File('$fixtures/$name.json').readAsStringSync();
+      final records = {
+        Preview34QuantIntentScreen.storageKey: fixture('intent'),
+        Preview34QuantIntentScreen.timelineKey: fixture('timeline'),
+        QuantScoutScreen.storageKey: fixture('scout'),
+        QuantForwardScreen.storageKey: fixture('same-forward'),
+        QuantRiskScreen.storageKey: fixture('risk'),
+      };
+      FlutterSecureStorage.setMockInitialValues(Map.of(records));
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(code),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const Preview34QuantIntentScreen(storage: storage),
+      ));
+      await tester.pumpAndSettle();
+      Future<void> audit() async {
+        final target = find.byKey(const Key('ep40-reconcile'));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await audit();
+      expect(find.byKey(const Key('ep40-reconciled')), findsOneWidget);
+      expect(find.textContaining('195'), findsWidgets);
+      expect(find.textContaining(code == 'ar' ? 'رفض المخاطر مسجّل' : 'Risk veto recorded'), findsOneWidget);
+      await storage.delete(key: QuantRiskScreen.storageKey);
+      await audit();
+      expect(find.textContaining(code == 'ar' ? 'مراجعة المخاطر غائبة' : 'Risk review missing'), findsOneWidget);
+
+      final original = records[QuantForwardScreen.storageKey]!;
+      for (final field in ['evaluation_open_ms', 'input_sha256']) {
+        final body = jsonDecode(jsonDecode(original)['body'] as String) as Map;
+        if (field == 'input_sha256') {
+          body['result'][field] = 'a' * 64;
+        } else {
+          body[field] = (body[field] as int) + 1;
+        }
+        final raw = jsonEncode(body);
+        await storage.write(key: QuantForwardScreen.storageKey, value: jsonEncode({
+          'body': raw, 'sha256': sha256.convert(utf8.encode(raw)).toString(),
+        }));
+        await audit();
+        expect(find.byKey(const Key('ep40-reconcile-failed')), findsOneWidget);
+        expect(find.byKey(const Key('ep40-reconciled')), findsNothing);
+      }
+      await storage.write(key: QuantForwardScreen.storageKey, value: original);
+      await storage.write(key: Preview34QuantIntentScreen.storageKey, value: fixture('different-intent'));
+      await audit();
+      expect(find.byKey(const Key('ep40-reconcile-failed')), findsOneWidget);
+      expect(find.byKey(const Key('ep40-reconciled')), findsNothing);
+      expect(await storage.read(key: QuantForwardScreen.storageKey), original);
+    }, skip: fixtures == null);
     testWidgets('Scout imports, reopens and isolates actual evidence in $code',
         (tester) async {
       const storage = FlutterSecureStorage();

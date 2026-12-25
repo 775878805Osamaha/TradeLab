@@ -112,6 +112,7 @@ final class QuantForwardReceipt {
           c < 0 ||
           c > f ||
           result['source_sha256'] != parent.backtest?['source_sha256'] ||
+          result['input_sha256'] != parent.backtest?['input_sha256'] ||
           !_pins.every((k) => result[k] is String && _hash.hasMatch(result[k])))
         _bad();
       for (final key in QuantIntentReceipt.metrics) {

@@ -67,6 +67,7 @@ export function ep40Device({command,macKey,verifyDevice,admission,now=Date.now})
         const a=await ports.authenticate(request,sig);
         const latest=await read(tag('pair',handle),sig);
         requireState(!latest.row.used&&latest.row.keyId===row.keyId&&live(row)&&
+          (a.initialChallenge===undefined||a.initialChallenge===row.initialChallenge)&&
           a.pairDigest===row.pairDigest&&a.inventoryVerified===true&&a.installation===row.keyId);
         return {...a,expires:Math.min(a.expires,row.expires)};
       }});

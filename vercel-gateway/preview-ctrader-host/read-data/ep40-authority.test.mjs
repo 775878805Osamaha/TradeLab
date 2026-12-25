@@ -70,8 +70,25 @@ async function scenario(){
     records.set(key,value);
     return 'OK';
   }
+  // Mirror the existing constrained previewRegistrationPorts command surface.
+  async function stageCommand(args){
+    const [op,key,value,mode,expiry,ttl]=args;
+    assert.ok(key.startsWith(identityPrefix));
+    assert.match(key.slice(identityPrefix.length),/^stage:[a-f0-9]{64}:[a-f0-9]{64}$/);
+    if(op==='SET'){
+      assert.ok(Buffer.byteLength(value)<=5500);
+      if(mode==='NX'){
+        assert.equal(expiry,'PX');
+        assert.ok(+ttl>0&&+ttl<=120000);
+        if(value.startsWith('['))state.receiptKey=key;
+      }else{
+        assert.deepEqual([mode,value,ttl],['IFEQ','used','KEEPTTL']);
+      }
+    }else assert.equal(op,'GET');
+    return command(args);
+  }
   const config={enabled:true,authority:pin,lease,sessionId,receiptKeyBytes:randomBytes(32),now,
-    stageCommand:command,verifyRelease:async()=>({...release}),
+    stageCommand,verifyRelease:async()=>({...release}),
     authenticateOwner:async metadata=>metadata.headers.get('cookie')==='synthetic=owner'?{...owner}:null,
     verifyInstallation:async who=>who===operator?{...installation}:null,
     verifyInventory:async()=>({state:state.credential?'enrolled':'initial_reserved',
@@ -148,6 +165,7 @@ test('private EP40 authority is opt-in and rejects EP39, missing or substituted 
       [f.release,'source','d'.repeat(40)],[f.release,'signer','invalid'],[f.release,'packageName','wrong'],
       [f.owner,'owner','another'],[f.owner,'sessionId',id()],[f.owner,'origin','https://wrong.invalid'],
       [f.owner,'issued',f.owner.issued+1001],[f.installation,'browserDigest',id()],
+      [f.installation,'initialChallenge',id()],
       [f.installation,'pairDigest',id()],[f.installation,'appChallenge',id()],[f.inventory,'lease',id()],
       [f.inventory,'permission','SCOPE_TRADE'],[f.state,'inventory',false]]){
     const prior=object[field];
@@ -175,7 +193,7 @@ test('cold EP40 exchange pins the verified lease and credential, with no reusabl
   assert.deepEqual(await f.exchange(),{status:'pending'});
   assert.equal(await f.enroll(),true);
   assert.equal(f.state.writes,1);
-  const key=identityPrefix+'ep40:approval:'+digest(f.handle);
+  const key=f.state.receiptKey;
   const receipt=f.records.get(key);
   assert.ok(receipt);
   for(const field of [f.handle,f.verifier,f.config.lease,f.config.sessionId,f.pin.owner,
@@ -197,6 +215,9 @@ test('cold EP40 exchange pins the verified lease and credential, with no reusabl
     obj[k]=prior;
   }
   assert.equal((await verify()).account,42);
+  f.state.beforeRead=()=>{f.state.inventory=false;};
+  await assert.rejects(verify());
+  f.state.inventory=true;
   f.state.beforeRead=()=>{record.enabled=false;};
   await assert.rejects(verify());
   assert.equal(await f.post('begin'),null);
@@ -210,4 +231,30 @@ test('approval expires independently of a still-live pair, and rejects clock reg
   f.advance(111001);
   assert.equal(await f.exchange(),null);
   assert.equal(f.state.writes,1);
+});
+
+test('ambiguous credential commit and absent approval never re-arm or grant access',async()=>{
+  for(const loss of ['install','receipt']){
+    const f=await scenario();
+    const initial=f.config.store.installInitial,command=f.config.stageCommand;
+    if(loss==='install'){
+      f.config.store.installInitial=async value=>{
+        await initial(value);
+        throw Error('synthetic_lost_ack');
+      };
+    }else{
+      f.config.stageCommand=async args=>{
+        if(args[0]==='SET'&&args[2].startsWith('['))return null;
+        return command(args);
+      };
+    }
+    assert.equal(await f.enroll(),null);
+    assert.equal(f.state.writes,1);
+    assert.deepEqual(await f.exchange(),{status:'pending'});
+    assert.equal(await f.post('begin'),null);
+    f.advance(120001);
+    assert.equal(await f.exchange(),null);
+    assert.equal(f.state.writes,1);
+    assert.ok(![...f.records.keys()].some(k=>k.includes(':family:')));
+  }
 });

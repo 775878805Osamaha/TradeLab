@@ -1899,8 +1899,20 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                         : Icons.star_border,
                                     selected: favorite,
                                     flatSelection: true,
-                                    onPressed: () => widget.watch
-                                        .toggleFavorite(symbol.code),
+                                    onPressed: () {
+                                      final watch = widget.watch;
+                                      if (!watch.isFavorite(symbol.code) &&
+                                          !watch.hasMemberRoom(watch.activeCollectionId)) {
+                                        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                                          SnackBar(content: Text(l(
+                                            'القائمة ممتلئة. أزل رمزًا لإضافة آخر.',
+                                            'List full. Remove a symbol before adding another.',
+                                          ))),
+                                        );
+                                        return;
+                                      }
+                                      watch.toggleFavorite(symbol.code);
+                                    },
                                   ),
                                 ],
                               ),

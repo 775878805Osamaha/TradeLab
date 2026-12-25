@@ -66,6 +66,7 @@ class WatchlistController extends ChangeNotifier {
   static const storageKey = 'tradelab-watchlist-v1';
   static const _defaults = {'XAUUSD', 'EURUSD'};
   static const maxCollections = 8;
+  static const maxMembers = 1200;
   static const _maxCollectionId = 0x7fffffff;
   static final _invalidName =
       RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]');
@@ -140,10 +141,19 @@ class WatchlistController extends ChangeNotifier {
   bool get compactQuotes => _compactQuotes;
   ({PreviewMarketSort field, bool descending}) get quoteOrder => _quoteOrder;
   bool isFavorite(String code) => _activeFavorites.contains(code);
+  bool hasMemberRoom(int? collectionId) {
+    if (_disposed) return false;
+    if (collectionId == null) return _favorites.length < maxMembers;
+    for (final group in _collections) {
+      if (group.id == collectionId) return group.symbols.length < maxMembers;
+    }
+    return false;
+  }
+
   Future<void> get pendingWrites => _writes;
 
   String? _confirmed;
-  static bool _validCodes(Object? raw) => raw is List && raw.length <= 1200 &&
+  static bool _validCodes(Object? raw) => raw is List && raw.length <= maxMembers &&
       raw.every((s) => s is String && _storedCode(s)) && raw.toSet().length == raw.length;
 
   bool _restoreBlocked = false, _restoring = false;
@@ -183,17 +193,15 @@ class WatchlistController extends ChangeNotifier {
         _restoreBlocked = true;
         return;
       }
-      final names = decoded['favorites'];
-      if (names is List) {
-        _favorites
-          ..clear()
-          ..addAll(names.whereType<String>().where(_storedCode).take(1200));
-      }
       if (!_restoreCollections(decoded.containsKey('collections') ? decoded['collections'] : const [],
           decoded['activeCollection'], decoded['nextCollectionId'])) {
         _restoreBlocked = true;
         return;
       }
+      // Publish only after all saved lists have passed validation.
+      _favorites
+        ..clear()
+        ..addAll((decoded['favorites'] as List).cast<String>());
       _confirmed = raw;
       _compactQuotes = decoded['compactQuotes'] == true;
       final marketField = PreviewMarketSort.values.firstWhere(
@@ -223,6 +231,7 @@ class WatchlistController extends ChangeNotifier {
   void toggleFavorite(String code) {
     if (_disposed || !_catalog.any((s) => s.code == code)) return;
     final members = _activeFavorites;
+    if (members.length >= maxMembers && !members.contains(code)) return;
     if (!members.add(code)) members.remove(code);
     _changed();
   }
@@ -265,6 +274,7 @@ class WatchlistController extends ChangeNotifier {
       if (index < 0) return false;
       members = _collections[index].symbols;
     }
+    if (saved && members.length >= maxMembers) return members.contains(code);
     if (saved ? members.add(code) : members.remove(code)) _changed();
     return true;
   }
@@ -275,7 +285,7 @@ class WatchlistController extends ChangeNotifier {
     final code = _unambiguousPublicCode(symbol);
     if (code == null || !_activeFavorites.contains(code)) return null;
     final targets = publicTargets(symbol).where(
-        (row) => row.id != _activeCollection && !row.saved).toList();
+        (row) => row.id != _activeCollection && !row.saved && hasMemberRoom(row.id)).toList();
     if (targets.isEmpty) return null;
     return PublicWatchlistMove._(this, _revision, code, _activeCollection,
         activeCollectionName, targets);
@@ -304,7 +314,10 @@ class WatchlistController extends ChangeNotifier {
       if (index < 0 || _collections[index].name != target.name) return false;
       destination = _collections[index].symbols;
     }
-    if (identical(source, destination) || destination.contains(draft.code)) return false;
+    if (identical(source, destination) || destination.length >= maxMembers ||
+        destination.contains(draft.code)) {
+      return false;
+    }
     destination.add(draft.code);
     source.remove(draft.code);
     _changed();
@@ -344,7 +357,7 @@ class WatchlistController extends ChangeNotifier {
       nextGroups.add((
         id: id,
         name: name,
-        symbols: symbols.whereType<String>().where(_storedCode).take(1200).toSet()
+        symbols: symbols.cast<String>().toSet()
       ));
     }
     if (selected != null && !nextGroups.any((g) => g.id == selected)) return false;
@@ -450,9 +463,13 @@ class WatchlistController extends ChangeNotifier {
     if (index < 0) return null;
     final group = _collections[index];
     if (group.symbols.length < 2) return null;
-    final order = _manualCollectionIds.contains(id)
-        ? group.symbols
-        : _catalog.map((symbol) => symbol.code).where(group.symbols.contains);
+    // Preserve saved codes not in today's public catalog. They are order
+    // entries only, never an admission to a market feed.
+    final order = <String>{
+      if (!_manualCollectionIds.contains(id))
+        ..._catalog.map((symbol) => symbol.code).where(group.symbols.contains),
+      ...group.symbols,
+    };
     return WatchlistOrderDraft._(this, _revision, id, group.name, order);
   }
 
@@ -563,14 +580,12 @@ class WatchlistController extends ChangeNotifier {
     } else if (_sort == WatchlistSort.alphabetical) {
       result.sort((a, b) => a.code.compareTo(b.code));
     } else if (_sort == WatchlistSort.favoritesFirst) {
-      // Stable original instrument ordering within each group.
-      result.sort((a, b) {
-        final priority =
-            (isFavorite(b.code) ? 1 : 0) - (isFavorite(a.code) ? 1 : 0);
-        return priority != 0
-            ? priority
-            : catalog.indexOf(a).compareTo(catalog.indexOf(b));
-      });
+      // Stable partition without a linear catalog search per comparison.
+      final saved = _activeFavorites;
+      return [
+        for (final s in result) if (saved.contains(s.code)) s,
+        for (final s in result) if (!saved.contains(s.code)) s,
+      ];
     }
     return result;
   }

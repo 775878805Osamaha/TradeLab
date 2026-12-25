@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'ep40_research_boundary.dart';
 import 'preview34_quant_intent_receipt.dart';
 import 'preview34_ui.dart';
 import '../widgets/trade_design_system.dart';
@@ -211,6 +212,33 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
       _risk = riskResult;
       _forward = forward;
     });
+  }
+
+  Future<Ep40ResearchBoundary> _boundary(
+      QuantIntentReceipt intent, QuantRoleReceipt timeline) async {
+    final stamp = _evidenceGeneration;
+    const keys = [
+      Preview34QuantIntentScreen.storageKey, Preview34QuantIntentScreen.timelineKey,
+      QuantScoutScreen.storageKey, QuantForwardScreen.storageKey, QuantRiskScreen.storageKey,
+    ];
+    final records = <String, String?>{};
+    for (final key in keys) {
+      records[key] = await widget.storage.read(key: key);
+    }
+    // Treat a changed pointer or stale dashboard as unavailable. Never overwrite
+    // or synthesize missing evidence, even if the experiment IDs still match.
+    for (final key in keys.reversed) {
+      if (records[key] != await widget.storage.read(key: key)) {
+        throw const FormatException('Changed evidence');
+      }
+    }
+    if (!mounted || _busy || stamp != _evidenceGeneration ||
+        !identical(_receipt, intent) || !identical(_timeline, timeline) ||
+        records[keys[0]] != intent.envelope || records[keys[1]] != timeline.envelope) {
+      throw const FormatException('Changed experiment');
+    }
+    return Ep40ResearchBoundary.check(intent, timeline,
+        records[keys[2]]!, records[keys[3]]!, records[keys[4]]);
   }
 
   Future<void> _openEvidence(
@@ -444,6 +472,12 @@ class _IntentState extends State<Preview34QuantIntentScreen> {
                       : l('سجل محفوظ دون اختبار مطابق في هذه اللوحة.',
                           'A receipt is saved but not linked to this backtest.')),
                 if (linked) ...[
+                  if (!_busy && timeline?.state == 'complete')
+                    Ep40BoundaryButton(
+                      key: ValueKey((_evidenceGeneration, timeline)),
+                      arabic: Localizations.localeOf(context).languageCode == 'ar',
+                      read: () => _boundary(receipt, timeline!),
+                    ),
                   Text(l('أدوار لم تُشغّل', 'Roles not run'),
                       style: TextStyle(color: palette.muted)),
                   for (final id in QuantRoleReceipt.roles)

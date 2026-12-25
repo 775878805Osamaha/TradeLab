@@ -1,6 +1,6 @@
 // Private EP40 composition only. No default ports, environment lookup,
 // listener, deployment hook, custody arming or broker authorization.
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {ep40Package,ep40Signer,ep40Version,fixedOrigin} from './ep40-attestation.mjs';
 import {privatePasskeyAuthority} from '../../scripts/owner-passkey-enroll.mjs';
 import {sessionDigest} from '../../scripts/owner-passkey-enroll-store.mjs';
@@ -15,7 +15,7 @@ const canonical=(s,max)=>typeof s==='string'&&s.length>0&&s.length<=max&&
 const opaque=s=>canonical(s,43)&&s.length===43;
 const matches=(pin,row)=>Object.entries(pin).every(([k,v])=>v===row?.[k]);
 const equal=(a,b)=>opaque(a)&&opaque(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
-const receiptKey=digest=>identityPrefix+'ep40:approval:'+digest;
+const hex=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const previousRelease='b80486f9cf147aefc411a05a4ff90e6ac213d627';
 const build=Object.freeze({origin:fixedOrigin,packageName:ep40Package,
   versionCode:ep40Version,signer:ep40Signer});
@@ -37,6 +37,10 @@ export function createEp40Authority({enabled=false,authority,lease,sessionId,rec
       store?.installInitial,ownerStore?.readOwner,stageCommand,now].every(f=>typeof f==='function'));
   Object.freeze(pin);
   const key=Buffer.from(receiptKeyBytes);
+  // Keep the existing restricted identity-stage command grammar. A separate
+  // hash domain prevents confusion with registration and proof stages.
+  const lane=hex(['ep40.approval.v1',pin.installation,pin.authorizationEpoch,browserDigest]);
+  const receiptKey=digest=>identityPrefix+'stage:'+lane+':'+hex(['pair',digest]);
   const expected=Object.freeze({...build,source:pin.release});
   const mac=(...fields)=>createHmac('sha256',key)
     .update(JSON.stringify(['ep40.private.admission.v1',pin,lease,...fields])).digest('base64url');
@@ -54,21 +58,27 @@ export function createEp40Authority({enabled=false,authority,lease,sessionId,rec
       row.expires>time&&row.expires-row.issued<=limit);
     return row.expires;
   }
+  async function inventoryAt(state,signal){
+    const inventory=await verifyInventory(pin,signal);
+    check(matches(pin,inventory)&&inventory.state===state&&inventory.verified===true&&
+      inventory.lease===lease&&opaque(inventory.leaseVersion));
+    return {expires:fresh(inventory,day,signal),
+      leaseVersion:inventory.leaseVersion,passkeyEpoch:inventory.passkeyEpoch};
+  }
   async function qualify(state,signal){
     stamp(signal);
     const release=await verifyRelease(expected,signal);
     check(matches(expected,release)&&release.approved===true);
     const end=fresh(release,day,signal);
-    const inventory=await verifyInventory(pin,signal);
-    check(matches(pin,inventory)&&inventory.state===state&&inventory.verified===true&&
-      inventory.lease===lease&&opaque(inventory.leaseVersion));
-    const until=fresh(inventory,day,signal);
-    const {leaseVersion,passkeyEpoch}=inventory;
+    const {expires:until,leaseVersion,passkeyEpoch}=await inventoryAt(state,signal);
     // The existing vault verifies Demo, view-only scope, one account and
     // unchanged ciphertext. Only an access window is requested here.
     const window=await market.verifiedAccessWindow(lease,String(pin.account),signal);
     check(window?.version===leaseVersion&&positive(window.expires));
-    const expires=Math.min(end,until,window.expires);
+    // Revocation may race a slow read of the broker's access window.
+    const latest=await inventoryAt(state,signal);
+    check(latest.leaseVersion===leaseVersion&&latest.passkeyEpoch===passkeyEpoch);
+    const expires=Math.min(end,until,window.expires,latest.expires);
     check(stamp(signal)<expires);
     return {expires,leaseVersion,passkeyEpoch};
   }
@@ -155,7 +165,7 @@ export function createEp40Authority({enabled=false,authority,lease,sessionId,rec
       deadline=Math.min(deadline,ownerEnd,deviceEnd,scope.expires);
       check(stamp(sig)<deadline&&stamp(signal)<deadline);
       return {...pin,operator:owner.operator,sessionId,intent:owner.intent,pairDigest,
-        appChallenge,leaseVersion:bound,ownerVerified:true,inventoryVerified:true,
+        appChallenge,initialChallenge,leaseVersion:bound,ownerVerified:true,inventoryVerified:true,
         demoVerified:true,installationVerified:true,expires:deadline};
     }
     async function acceptBegin(sig){

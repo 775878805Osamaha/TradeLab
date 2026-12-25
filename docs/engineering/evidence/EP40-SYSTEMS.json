@@ -1,10 +1,10 @@
 {
-  "baseline": "0d0e9f7df764e7247bbd6dbb1f56ca4937bb4e10",
+  "baseline": "29e700847dc8942b57e95960df3fd34fa348b55e",
   "method": {
-    "scope": "المرجع ثابت قبل تعديلات EP40. القياس لتغطية الأدلة وليس نسبة نجاح المنتج أو التشابه مع TradingView.",
+    "scope": "المصدر مؤرّخ بعد تحديثات EP40. يعبّر المقياس عن تغطية أدلة هندسية محددة. يتطلب قبول المنتج وقياس التطابق مع TradingView اختبارات أوسع.",
     "26": "F مسار تسليم الحزمة المؤهلة وU إفادة التثبيت وR تحقق مستقل من هوية الحزمة. D وL يحتاجان بقاء البيانات وسلامتها على الهاتف بعد الترقية.",
     "27": "لهذا التدقيق المكتبي فقط F دمج قفل التبعيات وU سجل فحص فعلي وR مصادر خارجية وD حسم مراجعة التوزيع وL إغلاق المخاطر المكتشفة في النطاق السابق. لا تدل هذه النقاط على هاتف أو إصدار جديد.",
-    "AHV10": "صفر لسلوك الاستراتيجية إلى حين مطابقة SHA-256 للأصل. لا نقاط لأدوات الفحص وحدها.",
+    "AHV10": "ثبُتت بصمة المصدر ومطابقة شموع السوق الفورية. F وU يخصان واجهة عرض الملخص فقط. لا نقاط لتنفيذ السنة على الهاتف، أو لتطابق عائد مع وسيط خارجي.",
     "android": "عدد رحلات S20 الموثقة من 27 وظيفة مستخدم. تُفصل بنود الإصدار والتدقيق ودراسة المصدر الخاصة.",
     "extras": "عرض متداخل مع المهمة الأم. تُحتسب ساعات الإضافات المنفردة فقط خارج الثلاثين."
   },
@@ -61,33 +61,33 @@
     ]
   },
   "task_statuses": {
-    "PARTIALLY_VERIFIED": 26,
-    "BLOCKED": 2,
+    "PARTIALLY_VERIFIED": 27,
+    "BLOCKED": 1,
     "VERIFIED": 2
   },
   "task_metrics": {
-    "points": 1675,
+    "points": 1790,
     "maximum": 3000,
-    "percent": 55.83,
+    "percent": 59.67,
     "gate_counts": {
-      "K": 29,
-      "T": 29,
-      "F": 28,
-      "U": 15,
-      "R": 6,
+      "K": 30,
+      "T": 30,
+      "F": 30,
+      "U": 19,
+      "R": 7,
       "D": 1,
       "L": 1
     }
   },
   "additional_metrics": {
-    "points": 1225,
+    "points": 1350,
     "maximum": 2300,
-    "percent": 53.26,
+    "percent": 58.7,
     "gate_counts": {
       "K": 23,
       "T": 23,
-      "F": 18,
-      "U": 9,
+      "F": 23,
+      "U": 14,
       "R": 6,
       "D": 0,
       "L": 0
@@ -95,46 +95,46 @@
   },
   "android": {
     "features": 27,
-    "static_routes": 26,
-    "documented_ui": 13,
+    "static_routes": 27,
+    "documented_ui": 16,
     "physical_feature_acceptance": 0,
     "physical_recovery": 0
   },
   "effort": {
     "core": {
       "packages": {
-        "E": 58,
-        "F": 46,
-        "V": 38,
+        "E": 51,
+        "F": 41,
+        "V": 36,
         "D": 36
       },
       "hours": [
-        1572,
-        3444
+        1434,
+        3156
       ]
     },
     "extra_only": {
       "packages": {
         "E": 6,
-        "F": 10,
+        "F": 5,
         "V": 7,
         "D": 5
       },
       "hours": [
-        236,
-        524
+        206,
+        464
       ]
     },
     "nonoverlap": {
       "packages": {
-        "E": 64,
-        "F": 56,
-        "V": 45,
+        "E": 57,
+        "F": 46,
+        "V": 43,
         "D": 41
       },
       "hours": [
-        1808,
-        3968
+        1640,
+        3620
       ]
     }
   },
@@ -144,12 +144,12 @@
       "system": "الشارت",
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "تنقل وتخطيطات مستمرة مع حدود الإعادة",
-      "source": "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
-      "implementation": "تحويل موضع 60 شمعة من 5 دقائق إلى 20 شمعة من 15 دقيقة",
+      "source": "flutter_app/lib/engineering_preview/ep40_mtf_layout.dart",
+      "implementation": "عرض إطارين ومزامنة المؤشر وحفظ الاختيار والتنبيه المحلي عند الإغلاق",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/preview34_chart_journey_test.dart",
-      "tested_scope": "سجل Linux يثبت رفض الإغلاق الخاطئ وحجب المستقبل في الإعادة",
+      "test_or_record": "flutter_app/test/ep40_chart_trace_test.dart",
+      "tested_scope": "تحقق 1200 حركة و420 حالة سعر على مضيف Flutter. بقي الانحراف البؤري صفرًا في حالتين اصطناعيتين بالعربية والإنجليزية",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927",
@@ -189,10 +189,12 @@
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+        "docs/research/ep40-chart.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141"
       ],
       "acceptance_original": "Replay fence and persisted multi-pane changes",
-      "blocker": "استمرار النوافذ والنطاقات بعد إنهاء العملية غير مؤهل",
+      "blocker": "زمن الإطارات وتعارض اللمس واستعادة التخطيط والإنذارات بعد موت العملية",
       "next_acceptance": "عدّل نافذتين ثم أغلق وافتح وأعد الإطارين، تطابق الإعدادات وصفر عناصر مستقبلية",
       "phone": "not_verified",
       "passed_evidence_gates": [
@@ -204,13 +206,13 @@
       "points": 60,
       "packages": {
         "E": 2,
-        "F": 2,
+        "F": 1,
         "V": 1,
         "D": 1
       },
       "remaining_hours": [
-        52,
-        112
+        46,
+        100
       ],
       "effort_included_in": null
     },
@@ -293,33 +295,37 @@
       "system": "الماسح",
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "مسح رموز متزامنة بحد زمني",
-      "source": "quant_lab/role_market_scout.py",
-      "implementation": "تصفية وتحليل أدلة سوق مسجلة",
-      "flutter_source": "flutter_app/lib/engineering_preview/preview34_quant_scout_screen.dart",
-      "flutter_evidence": "adjacent",
-      "test_or_record": "quant_lab/test_role_market_scout.py",
-      "tested_scope": "اختبار البحث المحلي، شاشة الدليل لا تثبت وجود ماسح حي",
+      "source": "flutter_app/lib/engineering_preview/ep40_spot_scan.dart",
+      "implementation": "تصفية صفحة Spot الحالية وإظهار المطابقات وربطها بالأسعار المستلمة",
+      "flutter_source": "flutter_app/lib/engineering_preview/preview34_markets_browse.dart",
+      "flutter_evidence": "linked",
+      "test_or_record": "flutter_app/test/ep40_spot_tools_test.dart",
+      "tested_scope": "اختبار واجهة يحفظ الاشتراك أثناء التصفية. نطاق العينة هو الصفحة الحالية",
       "reference": [
-        "INTEGRATION-MATRIX.md"
+        "INTEGRATION-MATRIX.md",
+        "docs/research/ep40-chart.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51863480786"
       ],
       "acceptance_original": "live coverage",
-      "blocker": "تغطية المصدر المتزامنة وأثر النقص غير مؤهلين",
+      "blocker": "تغطية جميع الصفحات في وقت موحد وعمليات المسح بالخلفية",
       "next_acceptance": "قارن ثلاثة رموز بمرجع ثابت واحجب الناقص والمتأخر وعد إلى الرمز من النتيجة",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
-        "T"
+        "T",
+        "F",
+        "U"
       ],
-      "points": 35,
+      "points": 60,
       "packages": {
         "E": 2,
-        "F": 2,
+        "F": 1,
         "V": 1,
         "D": 1
       },
       "remaining_hours": [
-        52,
-        112
+        46,
+        100
       ],
       "effort_included_in": null
     },
@@ -403,13 +409,15 @@
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "إدارة الطبقات والحالة المحفوظة",
       "source": "flutter_app/lib/pine_runtime/pine_drawing_objects.dart",
-      "implementation": "فلترة وترتيب وإخفاء وقفل الرسم",
+      "implementation": "تسمية وتجميع وبحث ورفع وخفض وقفل وإخفاء الرسوم",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/pine_drawing_layer_order_test.dart",
-      "tested_scope": "حالات ترتيب الطبقات والفلاتر",
+      "test_or_record": "flutter_app/test/ep40_chart_layers_test.dart",
+      "tested_scope": "اختبار طبقات Flutter باللغتين وإعادة تركيب الواجهة، دون إثبات استعادة العملية",
       "reference": [
-        "INTEGRATION-MATRIX.md"
+        "INTEGRATION-MATRIX.md",
+        "docs/research/ep40-chart.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51862253166"
       ],
       "acceptance_original": "layer restore",
       "blocker": "هوية الطبقة بعد تبديل التخطيط لم تثبت",
@@ -418,9 +426,10 @@
       "passed_evidence_gates": [
         "K",
         "T",
-        "F"
+        "F",
+        "U"
       ],
-      "points": 50,
+      "points": 60,
       "packages": {
         "E": 1,
         "F": 1,
@@ -439,11 +448,11 @@
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "اختيار المصدر وتحرير وحفظ المؤشرات",
       "source": "flutter_app/lib/engineering_preview/preview34_indicator_studies.dart",
-      "implementation": "مصادر سعر وصيغ وفترات ومفضلة ونوافذ",
+      "implementation": "36 تعريفًا مع قوالب مسماة وتعديل المصدر والمعاملات والترتيب والإظهار وارتفاع اللوحة",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_indicator_library.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/preview34_indicator_studies_test.dart",
-      "tested_scope": "84 حالة توجيه وبادئة وستة ضوابط مستقلة، وتجربة ROC وHLC3 مضغوطة",
+      "test_or_record": "flutter_app/test/ep40_indicator_templates_test.dart",
+      "tested_scope": "19 دراسة بستة مصادر في محرك Pine، وقياس مستقل لخمس دراسات بثلاث فترات. تغطية مختبرية لقوالب Flutter",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "evidence/catalog-routing.txt",
@@ -459,7 +468,10 @@
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158925",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158814",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158825",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158813"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158813",
+        "docs/engineering/evidence/EP40-SYSTEMS.md",
+        "docs/research/ep40-chart.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51865115811"
       ],
       "acceptance_original": "all sources and persistence",
       "blocker": "الضبط الشامل لكل تركيبة مصدر ومؤشر على الهاتف",
@@ -475,13 +487,13 @@
       "points": 70,
       "packages": {
         "E": 2,
-        "F": 3,
+        "F": 2,
         "V": 1,
         "D": 1
       },
       "remaining_hours": [
-        58,
-        124
+        52,
+        112
       ],
       "effort_included_in": null
     },
@@ -490,17 +502,19 @@
       "system": "محرر Pine",
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "تحرير وتشخيص وتنفيذ v5 وv6",
-      "source": "flutter_app/lib/pine_runtime/pine_code_editor.dart",
-      "implementation": "تحرير وتشخيص ضمن مجموعة جزئية من اللغة",
+      "source": "quant_lab/pine_frontend.py",
+      "implementation": "محرر وتشخيص واستدعاءات مسماة لخمس دوال فنية إضافية في v5 وv6 ضمن مجموعة اللغة المنفذة",
       "flutter_source": "flutter_app/lib/pine_runtime/pine_code_editor.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/pine_editor_diagnostic_lease_test.dart",
-      "tested_scope": "اختبار صلاحية التشخيص عند التعديل، دون ادعاء شمول اللغة",
+      "test_or_record": "quant_lab/test_ep40_pine_catalog.py",
+      "tested_scope": "مطابقة المعاملات المسماة والموضعية عبر 96 شمعة لكل إصدار مع تراجع الشمعة المفتوحة واستعادة الحالة. لا مقارنة مباشرة بإخراج TradingView لهذه الدوال",
       "reference": [
-        "INTEGRATION-MATRIX.md"
+        "INTEGRATION-MATRIX.md",
+        "docs/research/ep40-chart.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51865115811"
       ],
       "acceptance_original": "v5/v6 coverage",
-      "blocker": "تنقص تغطية ميزات اللغة ومرجع نتائج مستقل",
+      "blocker": "تغطية اللغة وإسناد موضع التشخيص المستقل ومخرجات Pine Tiles غير مؤهلة",
       "next_acceptance": "ثبّت حزمة موجبة وسالبة لكل نسخة وطابق الأخطاء ومواقعها والقيم عبر الحفظ والفتح، ارفض غير المدعوم بوضوح",
       "phone": "not_verified",
       "passed_evidence_gates": [
@@ -618,7 +632,9 @@
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636",
+        "docs/research/ep40-chart.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141"
       ],
       "acceptance_original": "S20 recovery",
       "blocker": "لا إثبات لاستعادة Binder على S20 بعد موت العملية",
@@ -650,18 +666,20 @@
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "استعادة الحوار وضبط التكلفة والخصوصية",
       "source": "flutter_app/lib/engineering_preview/preview34_chart_research.dart",
-      "implementation": "تفسير محلي للأرشيف ونطاق الإعادة والحماية والرسوم",
+      "implementation": "تفسير محلي للرسوم والسياق وبنية الشموع المتاحة في الإعادة",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_chart_research.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/preview34_chart_research_test.dart",
-      "tested_scope": "رحلة Linux محفوظة ورفض نتيجة من نطاق قديم",
+      "test_or_record": "flutter_app/test/ep40_structure_test.dart",
+      "tested_scope": "إعادة خطوة بالعربية والإنجليزية على عرض 320 وحجب الأفق السابق عند العودة مع اختبار سببية للبادئات",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+        "docs/research/ep40-sources.md"
       ],
       "acceptance_original": "conversation restore, model budgets",
       "blocker": "بقاء السياق وسقف الاستدلال بعد إعادة التشغيل",
@@ -676,13 +694,13 @@
       "points": 60,
       "packages": {
         "E": 2,
-        "F": 2,
+        "F": 1,
         "V": 0,
         "D": 1
       },
       "remaining_hours": [
-        40,
-        82
+        34,
+        70
       ],
       "effort_included_in": null
     },
@@ -712,7 +730,9 @@
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
-        "quant_lab/SMART_SCENARIOS.md"
+        "quant_lab/SMART_SCENARIOS.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+        "docs/research/ep40-sources.md"
       ],
       "acceptance_original": "full configuration roundtrip",
       "blocker": "التطابق الكامل للإعداد وإلغاء الكتابة المقطوعة",
@@ -743,7 +763,7 @@
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "حداثة أدلة سبعة أدوار وعشرة أدوار محلية",
       "source": "quant_lab/role_runtime.py",
-      "implementation": "تنسيق أدوار بحثية وإيصالات وحجب حتمي للمخاطر",
+      "implementation": "تنسيق أدوار بحثية وإيصالات وتدقيق حدود زمنية محلي ونقض حتمي للمخاطر",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_quant_agent_run.dart",
       "flutter_evidence": "linked",
       "test_or_record": "flutter_app/test/preview34_quant_agent_journey_test.dart",
@@ -763,7 +783,8 @@
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737",
+        "docs/engineering/evidence/EP40-SYSTEMS.md"
       ],
       "acceptance_original": "seven and ten agent evidence freshness",
       "blocker": "التمييز بين مجموعتي الأدوار وربط الوقت والهوية بكل نتيجة",
@@ -793,16 +814,18 @@
       "system": "المحفظة",
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "تعرض وترابط واستعادة التقييم",
-      "source": "quant_lab/desk_portfolio.py",
-      "implementation": "لا تقييم بعلامة أقدم من الدخول ولا قمة زائفة",
+      "source": "flutter_app/lib/paper/paper_portfolio_db.dart",
+      "implementation": "رفض تقييم المحفظة وكتابة قمة عند عودة سعر متأخر بعد تغيير الكمية",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/preview34_quant_paper_desk_test.dart",
-      "tested_scope": "SQLite وتعليق عند التقييم وعودة دون اتصال باللغتين",
+      "test_or_record": "flutter_app/test/ep40_paper_recovery_test.dart",
+      "tested_scope": "اختبار SQLite لخفضين وتكرار إيصال واستئناف وتسعير ناقص وتبديل الرمز، مع اختبارات سابقة لواجهة المكتب",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
+        "docs/research/ep40-paper.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
       ],
       "acceptance_original": "exposure and correlation",
       "blocker": "مصالحة التعرض والارتباط مع فجوات بيانات الهاتف",
@@ -816,14 +839,14 @@
       ],
       "points": 60,
       "packages": {
-        "E": 2,
+        "E": 1,
         "F": 2,
         "V": 1,
         "D": 1
       },
       "remaining_hours": [
-        52,
-        112
+        40,
+        88
       ],
       "effort_included_in": null
     },
@@ -833,20 +856,22 @@
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "تعبئات جزئية وإعادة اتصال دون تكرار",
       "source": "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
-      "implementation": "دفتر محلي وإغلاق جزئي وتقاعد تأكيد قديم",
+      "implementation": "دفتر محلي وخفض جزئي ومنع إعادة استخدام مراجعة أو عرض تسعير بعد تغير حالة الإيقاف",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/paper_desk_position_ops_test.dart",
-      "tested_scope": "إغلاق 0.2 وبقاء 0.3 مع إعادة فتح، لا يثبت تجزئة التنفيذ",
+      "test_or_record": "flutter_app/test/ep40_paper_recovery_test.dart",
+      "tested_scope": "استئناف دفتر محلي بعد خفضين يدويين، لا محاكاة تعبئة تلقائية مقسّمة",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50695558769",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
+        "docs/research/ep40-paper.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
       ],
       "acceptance_original": "partial fills and reconnection",
       "blocker": "مصالحة ملء مجزأ عند الانقطاع",
-      "next_acceptance": "مثّل ملأين وأعد تسليم أحدهما بعد استئناف، عمليتان فريدتان وتطابق المركز والرسوم بلا أوامر حقيقية",
+      "next_acceptance": "مثّل تعبئتين لأمر واحد ثم كرر إيصالا بعد استئناف، عمليتان فريدتان وتطابق المركز والرسوم دون أوامر خارجية",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
@@ -856,14 +881,14 @@
       ],
       "points": 60,
       "packages": {
-        "E": 2,
+        "E": 1,
         "F": 1,
         "V": 1,
         "D": 2
       },
       "remaining_hours": [
-        50,
-        110
+        38,
+        86
       ],
       "effort_included_in": null
     },
@@ -872,12 +897,12 @@
       "system": "المخاطر",
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "حد يومي ومفتاح إيقاف دائم ونقض حتمي",
-      "source": "quant_lab/intent_risk_review.py",
+      "source": "flutter_app/lib/paper/paper_desk_db.dart",
       "implementation": "حجب إيصال تالف أو قديم والحفاظ على قرار الرفض",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_quant_risk_screen.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "quant_lab/test_intent_risk_review.py",
-      "tested_scope": "اختبارات النقض، لا دليل قبول دورة يوم كاملة على الهاتف",
+      "test_or_record": "flutter_app/test/ep40_paper_recovery_test.dart",
+      "tested_scope": "منتصف الليل UTC واستمرار الإيقاف ورفض مراجعة سالبة لحالة الاختبار عند إعادة الفتح، دون إثبات دورة الهاتف",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051",
@@ -889,7 +914,9 @@
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+        "docs/research/ep40-paper.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
       ],
       "acceptance_original": "daily and kill switch lifecycle",
       "blocker": "إعادة فتح التطبيق حول حدود اليوم وفشل التخزين",
@@ -902,14 +929,14 @@
       ],
       "points": 50,
       "packages": {
-        "E": 2,
+        "E": 1,
         "F": 1,
         "V": 1,
         "D": 2
       },
       "remaining_hours": [
-        50,
-        110
+        38,
+        86
       ],
       "effort_included_in": null
     },
@@ -1044,7 +1071,9 @@
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+        "docs/research/ep40-sources.md"
       ],
       "acceptance_original": "causal cutoffs",
       "blocker": "إعادة تقدير عند كل حد زمني دون تسريب",
@@ -1161,12 +1190,12 @@
       "system": "اتصال cTrader",
       "baseline_status": "BLOCKED",
       "scope": "تثبيت موثق وPasskey وحساب Demo للقراءة فقط",
-      "source": "flutter_app/lib/engineering_preview/preview34_ctrader.dart",
-      "implementation": "عقد الجاهزية وربط المتصفح والعودة وإدارة الحساب، لا إثبات تثبيت موثوق في EP39",
-      "flutter_source": "flutter_app/lib/engineering_preview/preview34_ctrader.dart",
+      "source": "flutter_app/lib/engineering_preview/ep40_session.dart",
+      "implementation": "طبقة Android للهوية والإثبات وطلب تسجيل المالك ومرجع مشفر. رصيد وأسعار وشموع قيد التكوين وصفحات تاريخ واستئناف وفصل ضمن مسار قراءة تجريبي مغلق",
+      "flutter_source": "flutter_app/lib/engineering_preview/ep40_account.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/preview34_ctrader_cold_return_test.dart",
-      "tested_scope": "18 حالة عودة مصطنعة، وأدلة مستقلة على عوائق النشر لا تثبت حسابا متصلا",
+      "test_or_record": "flutter_app/test/ep40_session_test.dart",
+      "tested_scope": "JVM وAndroid SDK على المضيف، Flutter وWebAuthn وRedis ببيانات معزولة واختبارات انقطاع وسحب صلاحية. لا إثبات لاشتراك وسيط أو جهاز حقيقي",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987",
@@ -1200,59 +1229,73 @@
         "docs/engineering/evidence/EP39-WINDOW.json",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199743",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199618",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838205523"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838205523",
+        "docs/engineering/evidence/EP40-SYSTEMS.md",
+        "docs/research/ep40-identity.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51863191289"
       ],
       "acceptance_original": "protected preview and S20",
-      "blocker": "إثبات التثبيت وسلطة المالك والجلسة ونطاق الخادم وموافقات التنشيط",
+      "blocker": "إثبات عتادي وسلطة مستقلة ومخزون المالك وجلسة Demo واحدة وتشغيل محمي غير منشور ومصالحة الجهاز بعد الفصل",
       "next_acceptance": "تحقق خادم من تحد فريد ومفتاح التطبيق، ثم تسجيل UV وحساب Demo VIEW واحد ورصيد ورموز وسعران وشموع، عودة بعد 25 و300 ثانية وانقطاع وإغلاق ثم فصل يمنع إعادة الاستخدام",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
         "T",
-        "F"
+        "F",
+        "U"
       ],
-      "points": 50,
+      "points": 60,
       "packages": {
-        "E": 6,
-        "F": 4,
+        "E": 3,
+        "F": 3,
         "V": 5,
         "D": 3
       },
       "remaining_hours": [
-        168,
-        372
+        126,
+        288
       ],
       "effort_included_in": null
     },
     {
       "id": "P06-AHV10",
       "system": "الاستراتيجية الأصلية",
-      "baseline_status": "BLOCKED",
+      "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "BTCUSDT Spot لعام 2025 على 3 دقائق",
-      "source": "quant_lab/ahv10_acceptance.py",
-      "implementation": "أدوات قياس وحراسة، لا تشغيل للمنطق المعتمد",
-      "flutter_source": null,
-      "flutter_evidence": "not_established",
-      "test_or_record": "quant_lab/test_ahv10_acceptance.py",
-      "tested_scope": "اختبار أداة القبول لا يمنح نقاطا لمنطق غائب",
+      "source": "quant_lab/ahv10_spot_year.py",
+      "implementation": "مطابقة البصمة وتشغيل خاص للمنطق الأصلي وعرض ملخص النتائج العامة دون نشر المصدر",
+      "flutter_source": "flutter_app/lib/engineering_preview/ep40_ahv10.dart",
+      "flutter_evidence": "linked",
+      "test_or_record": "quant_lab/test_ahv10_spot_year.py",
+      "tested_scope": "525600 دقيقة و175200 شمعة BTC مطابقة للتجميع و175200 شمعة ETH محاذية. ثمانية اختبارات تدخل مستقبلية مستقلة. راجع تقرير السنة لفصل الإعدادات",
       "reference": [
-        "BLOCKERS.md"
+        "BLOCKERS.md",
+        "docs/engineering/evidence/EP40-SYSTEMS.md",
+        "docs/research/ep40-history.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51863480786"
       ],
-      "acceptance_original": "Exact source before 3m study",
-      "blocker": "BLOCKED_SOURCE_MISSING، النسخة البحثية المختلفة غير صالحة للاستبدال",
-      "next_acceptance": "تحقق البصمة أولا ثم 175200 شمعة ثلاثية و525600 دقيقة بلا فجوة في UTC، سجلات رسوم وانزلاق وبادئات وطيّات زمنية منفصلة دون فتح Holdout",
+      "acceptance_original": "Approved original annual 3m replay, contiguous spot data, cross-instrument and HTF causality, no holdout access.",
+      "blocker": "مطابقة وسيط مستقل للحجم والهامش والتكلفة دون تغيير المصدر، وعدم فتح العينة المحمية",
+      "next_acceptance": "قارن سجل الإشارات والأوامر والتعبئات والانزلاق مع تصدير مطابق للإعدادات واشرح أول فرق. افصل نتائج كل شهر وقيود الدلالة الإحصائية",
       "phone": "not_applicable",
-      "passed_evidence_gates": [],
-      "points": 0,
+      "passed_evidence_gates": [
+        "K",
+        "T",
+        "F",
+        "U",
+        "R"
+      ],
+      "points": 70,
       "packages": {
-        "E": 2,
+        "E": 1,
         "F": 1,
-        "V": 4,
+        "V": 2,
         "D": 0
       },
       "remaining_hours": [
-        78,
-        180
+        42,
+        96
       ],
       "effort_included_in": null
     },
@@ -1261,12 +1304,12 @@
       "system": "ترقية التطبيق",
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "تحديث يحتفظ بالتوقيع والبيانات",
-      "source": "flutter_app/tool/engineering_preview/preview_ctrader_android.py",
-      "implementation": "فحوص هوية ورمز وحزمة ARM64 وملف تسليم EP39",
+      "source": "flutter_app/tool/engineering_preview/ep40_source.py",
+      "implementation": "هوية الحزمة وشهادة الإصدار المتوقعة ورمز 592002 في مصدر ترقية EP40، وإيصال تسليم EP39",
       "flutter_source": null,
       "flutter_evidence": "not_applicable",
-      "test_or_record": "quant_lab/runtime_probe/test_preview_ctrader_android.py",
-      "tested_scope": "فحوص بيانات وصفية وتسليم، إفادة المالك تثبت تثبيت EP39 فقط",
+      "test_or_record": "quant_lab/runtime_probe/test_ep40_android.py",
+      "tested_scope": "إنشاء طبقة المصدر وفحص SDK وعقد التخزين دون بناء APK. إفادة التثبيت تخص EP39 فقط",
       "reference": [
         "evidence/android-source.txt",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235",
@@ -1277,7 +1320,9 @@
         "docs/engineering/evidence/P06-27-ANDROID.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+        "docs/research/ep40-identity.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864694568"
       ],
       "acceptance_original": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
       "blocker": "استمرار البيانات عند الترقية التالية غير مثبت ويتطلب إذن بناء لاحقا",
@@ -1596,7 +1641,9 @@
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
-        "quant_lab/SMART_SCENARIOS.md"
+        "quant_lab/SMART_SCENARIOS.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+        "docs/research/ep40-sources.md"
       ],
       "acceptance_original": "full configuration roundtrip",
       "blocker": "التطابق الكامل للإعداد وإلغاء الكتابة المقطوعة",
@@ -1660,18 +1707,20 @@
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "استعادة الحوار وضبط التكلفة والخصوصية",
       "source": "flutter_app/lib/engineering_preview/preview34_chart_research.dart",
-      "implementation": "تفسير محلي للأرشيف ونطاق الإعادة والحماية والرسوم",
+      "implementation": "تفسير محلي للرسوم والسياق وبنية الشموع المتاحة في الإعادة",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_chart_research.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/preview34_chart_research_test.dart",
-      "tested_scope": "رحلة Linux محفوظة ورفض نتيجة من نطاق قديم",
+      "test_or_record": "flutter_app/test/ep40_structure_test.dart",
+      "tested_scope": "إعادة خطوة بالعربية والإنجليزية على عرض 320 وحجب الأفق السابق عند العودة مع اختبار سببية للبادئات",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+        "docs/research/ep40-sources.md"
       ],
       "acceptance_original": "conversation restore, model budgets",
       "blocker": "بقاء السياق وسقف الاستدلال بعد إعادة التشغيل",
@@ -1686,13 +1735,13 @@
       "points": 60,
       "packages": {
         "E": 2,
-        "F": 2,
+        "F": 1,
         "V": 0,
         "D": 1
       },
       "remaining_hours": [
-        40,
-        82
+        34,
+        70
       ],
       "effort_included_in": null,
       "id_additional": 3
@@ -1702,16 +1751,18 @@
       "system": "المحفظة",
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "تعرض وترابط واستعادة التقييم",
-      "source": "quant_lab/desk_portfolio.py",
-      "implementation": "لا تقييم بعلامة أقدم من الدخول ولا قمة زائفة",
+      "source": "flutter_app/lib/paper/paper_portfolio_db.dart",
+      "implementation": "رفض تقييم المحفظة وكتابة قمة عند عودة سعر متأخر بعد تغيير الكمية",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/preview34_quant_paper_desk_test.dart",
-      "tested_scope": "SQLite وتعليق عند التقييم وعودة دون اتصال باللغتين",
+      "test_or_record": "flutter_app/test/ep40_paper_recovery_test.dart",
+      "tested_scope": "اختبار SQLite لخفضين وتكرار إيصال واستئناف وتسعير ناقص وتبديل الرمز، مع اختبارات سابقة لواجهة المكتب",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
+        "docs/research/ep40-paper.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
       ],
       "acceptance_original": "exposure and correlation",
       "blocker": "مصالحة التعرض والارتباط مع فجوات بيانات الهاتف",
@@ -1725,14 +1776,14 @@
       ],
       "points": 60,
       "packages": {
-        "E": 2,
+        "E": 1,
         "F": 2,
         "V": 1,
         "D": 1
       },
       "remaining_hours": [
-        52,
-        112
+        40,
+        88
       ],
       "effort_included_in": null,
       "id_additional": 4
@@ -1742,12 +1793,12 @@
       "system": "المخاطر",
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "حد يومي ومفتاح إيقاف دائم ونقض حتمي",
-      "source": "quant_lab/intent_risk_review.py",
+      "source": "flutter_app/lib/paper/paper_desk_db.dart",
       "implementation": "حجب إيصال تالف أو قديم والحفاظ على قرار الرفض",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_quant_risk_screen.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "quant_lab/test_intent_risk_review.py",
-      "tested_scope": "اختبارات النقض، لا دليل قبول دورة يوم كاملة على الهاتف",
+      "test_or_record": "flutter_app/test/ep40_paper_recovery_test.dart",
+      "tested_scope": "منتصف الليل UTC واستمرار الإيقاف ورفض مراجعة سالبة لحالة الاختبار عند إعادة الفتح، دون إثبات دورة الهاتف",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051",
@@ -1759,7 +1810,9 @@
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+        "docs/research/ep40-paper.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
       ],
       "acceptance_original": "daily and kill switch lifecycle",
       "blocker": "إعادة فتح التطبيق حول حدود اليوم وفشل التخزين",
@@ -1772,14 +1825,14 @@
       ],
       "points": 50,
       "packages": {
-        "E": 2,
+        "E": 1,
         "F": 1,
         "V": 1,
         "D": 2
       },
       "remaining_hours": [
-        50,
-        110
+        38,
+        86
       ],
       "effort_included_in": null,
       "id_additional": 5
@@ -1790,20 +1843,22 @@
       "baseline_status": "PARTIALLY_VERIFIED",
       "scope": "تعبئات جزئية وإعادة اتصال دون تكرار",
       "source": "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
-      "implementation": "دفتر محلي وإغلاق جزئي وتقاعد تأكيد قديم",
+      "implementation": "دفتر محلي وخفض جزئي ومنع إعادة استخدام مراجعة أو عرض تسعير بعد تغير حالة الإيقاف",
       "flutter_source": "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
       "flutter_evidence": "linked",
-      "test_or_record": "flutter_app/test/paper_desk_position_ops_test.dart",
-      "tested_scope": "إغلاق 0.2 وبقاء 0.3 مع إعادة فتح، لا يثبت تجزئة التنفيذ",
+      "test_or_record": "flutter_app/test/ep40_paper_recovery_test.dart",
+      "tested_scope": "استئناف دفتر محلي بعد خفضين يدويين، لا محاكاة تعبئة تلقائية مقسّمة",
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50695558769",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
+        "docs/research/ep40-paper.md",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
       ],
       "acceptance_original": "partial fills and reconnection",
       "blocker": "مصالحة ملء مجزأ عند الانقطاع",
-      "next_acceptance": "مثّل ملأين وأعد تسليم أحدهما بعد استئناف، عمليتان فريدتان وتطابق المركز والرسوم بلا أوامر حقيقية",
+      "next_acceptance": "مثّل تعبئتين لأمر واحد ثم كرر إيصالا بعد استئناف، عمليتان فريدتان وتطابق المركز والرسوم دون أوامر خارجية",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
@@ -1813,14 +1868,14 @@
       ],
       "points": 60,
       "packages": {
-        "E": 2,
+        "E": 1,
         "F": 1,
         "V": 1,
         "D": 2
       },
       "remaining_hours": [
-        50,
-        110
+        38,
+        86
       ],
       "effort_included_in": null,
       "id_additional": 6
@@ -2009,7 +2064,9 @@
       "reference": [
         "INTEGRATION-MATRIX.md",
         "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
-        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288"
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+        "docs/research/ep40-sources.md"
       ],
       "acceptance_original": "causal cutoffs",
       "blocker": "إعادة تقدير عند كل حد زمني دون تسريب",
@@ -2236,31 +2293,33 @@
       "system": "ICT / SMC",
       "baseline_status": null,
       "scope": "مناطق وحوادث مؤكدة زمنيا",
-      "source": "quant_lab/ict_research.py",
-      "implementation": "فرضيات FVG وSMT وكتل الأوامر وسحب السيولة وCISD",
-      "flutter_source": null,
-      "flutter_evidence": "not_established",
-      "test_or_record": "quant_lab/test_ict_research.py",
-      "tested_scope": "حالات بحثية، دون وعد بتطابق تعريفات طرف آخر",
+      "source": "flutter_app/lib/engineering_preview/ep40_structure.dart",
+      "implementation": "تحديد فجوات FVG وسحب السيولة وكتل الأوامر وتحولات CISD على شموع مغلقة",
+      "flutter_source": "flutter_app/lib/engineering_preview/ep40_structure_view.dart",
+      "flutter_evidence": "linked",
+      "test_or_record": "flutter_app/test/ep40_structure_test.dart",
+      "tested_scope": "مرجع اصطناعي وبادئات وإعادة على Flutter، دون تأهيل SMT عبر أصلين",
       "reference": [],
       "acceptance_original": null,
-      "blocker": "واجهة تفسير ومقارنة وتعريف دقيق لكل منطقة",
+      "blocker": "تأكيد SMT ومدة كل منطقة حتى إبطالها ومقارنة التعريفات",
       "next_acceptance": "طابق وقت التأكيد والإبطال لكل نوع مع سجل مستقل وامنع الإظهار قبل التأكيد",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
-        "T"
+        "T",
+        "F",
+        "U"
       ],
-      "points": 35,
+      "points": 60,
       "packages": {
         "E": 1,
-        "F": 2,
+        "F": 1,
         "V": 1,
         "D": 1
       },
       "remaining_hours": [
-        40,
-        88
+        34,
+        76
       ],
       "effort_included_in": null,
       "id_additional": 17
@@ -2271,31 +2330,33 @@
       "baseline_status": null,
       "scope": "تحليل هيكلي متزايد دون إعادة رسم الماضي",
       "source": "quant_lab/chan/structure.mjs",
-      "implementation": "احتواء وكسور ومراكز مؤكدة",
-      "flutter_source": null,
-      "flutter_evidence": "not_established",
-      "test_or_record": "quant_lab/test_smart_scenarios.py",
-      "tested_scope": "مطابقة 1440 قراءة بمرجع البادئة على ثلاثة أيام تطوير فقط",
+      "implementation": "التواءات وضربات مؤكدة بعد معالجة الاحتواء في Flutter. المقاطع والمراكز الأوسع في البحث",
+      "flutter_source": "flutter_app/lib/engineering_preview/ep40_structure_view.dart",
+      "flutter_evidence": "linked",
+      "test_or_record": "flutter_app/test/ep40_structure_test.dart",
+      "tested_scope": "1440 قراءة تاريخية تخص المرجع البحثي. يختبر Flutter البادئات في نافذة مصطنعة فقط",
       "reference": [],
       "acceptance_original": null,
-      "blocker": "تكامل الهاتف والأداء على نطاقات أطول",
+      "blocker": "نقل المقاطع والمراكز مع زمن التأكيد واختبار ذاكرة الإعادة",
       "next_acceptance": "استأنف عند حدود انقطاع متعددة وطابق زمن أول تأكيد لكل بنية بلا تعديل السابق",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
         "T",
+        "F",
+        "U",
         "R"
       ],
-      "points": 45,
+      "points": 70,
       "packages": {
         "E": 1,
-        "F": 2,
+        "F": 1,
         "V": 1,
         "D": 1
       },
       "remaining_hours": [
-        40,
-        88
+        34,
+        76
       ],
       "effort_included_in": null,
       "id_additional": 18
@@ -2306,31 +2367,33 @@
       "baseline_status": null,
       "scope": "خطط تحليلية وحدود نتائج سببية",
       "source": "quant_lab/smart_scenarios.py",
-      "implementation": "سيناريوهات افتراضية على 3 و15 دقيقة",
-      "flutter_source": null,
-      "flutter_evidence": "not_established",
+      "implementation": "سيناريو نطاق سعري تفسيري في Flutter على شموع مغلقة، ومكتبة سيناريوهات أوسع في البحث",
+      "flutter_source": "flutter_app/lib/engineering_preview/ep40_structure_view.dart",
+      "flutter_evidence": "linked",
       "test_or_record": "quant_lab/test_smart_scenarios.py",
       "tested_scope": "2612 خطة متداخلة و17 معلقة، إعادة 720 و1436 تطابق البادئات",
       "reference": [],
       "acceptance_original": null,
-      "blocker": "لا استدلال ربحي أو تنفيذ أو عينة مستقلة ثانية",
+      "blocker": "اختبار نطاق ثان مستقل وربط جميع العائلات بنتائجها دون تسرب مستقبلي",
       "next_acceptance": "ثبّت المخرجات قبل الوسوم واختبر نافذتين غير محميتين واحتفظ بكل نتيجة ناقصة أو ملتبسة",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
         "T",
+        "F",
+        "U",
         "R"
       ],
-      "points": 45,
+      "points": 70,
       "packages": {
         "E": 2,
-        "F": 2,
+        "F": 1,
         "V": 2,
         "D": 1
       },
       "remaining_hours": [
-        64,
-        142
+        58,
+        130
       ],
       "effort_included_in": null,
       "id_additional": 19
@@ -2375,31 +2438,33 @@
       "baseline_status": null,
       "scope": "مرساة تلقائية مؤكدة وتراكم مرجح بالحجم",
       "source": "quant_lab/smart_scenarios.py",
-      "implementation": "تفعيل عند كسر مركز أو نطاق، الرسم اليدوي وظيفة مستقلة",
-      "flutter_source": "flutter_app/lib/pine_runtime/pine_anchored_vwap.dart",
-      "flutter_evidence": "adjacent",
+      "implementation": "مرساة تلقائية عند كسر نطاق مع تجميع السعر والحجم. كسر المركز في البحث",
+      "flutter_source": "flutter_app/lib/engineering_preview/ep40_structure_view.dart",
+      "flutter_evidence": "linked",
       "test_or_record": "quant_lab/test_smart_scenarios.py",
       "tested_scope": "212 مرساة تاريخية من نوع النطاق، كسر المركز في حالة مصطنعة فقط",
       "reference": [],
       "acceptance_original": null,
-      "blocker": "لم يثبت ربط الاختيار التلقائي بالشارت ولا كسر مركز تاريخي",
+      "blocker": "لم يتأهل كسر مركز تاريخي أو استئناف المرساة على الهاتف",
       "next_acceptance": "طابق مجموع السعر مضروبا في الحجم مقسوما على مجموع الحجم لكل مرساة، احجب صفر المقام ولا تسبق التأكيد",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
         "T",
+        "F",
+        "U",
         "R"
       ],
-      "points": 45,
+      "points": 70,
       "packages": {
         "E": 1,
-        "F": 2,
+        "F": 1,
         "V": 1,
         "D": 1
       },
       "remaining_hours": [
-        40,
-        88
+        34,
+        76
       ],
       "effort_included_in": null,
       "id_additional": 21
@@ -2447,37 +2512,39 @@
       "system": "Market Intelligence",
       "baseline_status": null,
       "scope": "الربط بين مصادر سوق عامة موثقة",
-      "source": "quant_lab/public_intelligence.py",
-      "implementation": "قراءة سوق تنبؤ ودفتر وبيانات عقود عامة",
-      "flutter_source": null,
-      "flutter_evidence": "not_established",
-      "test_or_record": "quant_lab/test_public_intelligence.py",
-      "tested_scope": "اختبارات الهوية والمحاذاة والعمق غير القابل للتنفيذ",
+      "source": "flutter_app/lib/engineering_preview/ep40_market_intelligence.dart",
+      "implementation": "استيراد محلي حسب الطلب للقطات Polymarket وHyperliquid العامة مع فحص التعارض والمصدر",
+      "flutter_source": "flutter_app/lib/engineering_preview/ep40_market_intelligence.dart",
+      "flutter_evidence": "linked",
+      "test_or_record": "flutter_app/test/ep40_market_intelligence_test.dart",
+      "tested_scope": "رفض اللقطة القديمة والهوية غير المتسقة وواجهة عربية وإنجليزية في بيئة مضيفة",
       "reference": [],
       "acceptance_original": null,
-      "blocker": "حداثة المصدر والإسناد وواجهة أسباب التعارض",
+      "blocker": "المزامنة المباشرة المستمرة وصلاحية اللقطات بعد إعادة تشغيل الهاتف",
       "next_acceptance": "اربط كل قيمة بمصدر وزمن، ارفض هوية مخالفة ولقطة قديمة دون توقيع أو إرسال أوامر",
       "phone": "not_verified",
       "passed_evidence_gates": [
         "K",
-        "T"
+        "T",
+        "F",
+        "U"
       ],
-      "points": 35,
+      "points": 60,
       "packages": {
         "E": 1,
-        "F": 2,
+        "F": 1,
         "V": 2,
         "D": 1
       },
       "remaining_hours": [
-        52,
-        118
+        46,
+        106
       ],
       "effort_included_in": null,
       "id_additional": 23
     }
   ],
-  "post_baseline": {
+  "research_only": {
     "task": "P06-15",
     "included_in_baseline_points": false,
     "command": "audit-research-boundaries",

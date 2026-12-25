@@ -216,7 +216,9 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                   title: target.name ?? l('المفضلة', 'Favorites'),
                   subtitle: target.saved
                       ? l('محفوظ', 'Saved')
-                      : l('غير محفوظ', 'Not saved'),
+                      : watch.hasMemberRoom(target.id)
+                          ? l('غير محفوظ', 'Not saved')
+                          : l('القائمة ممتلئة', 'List full'),
                   trailing: PreviewAction(
                     key: ValueKey(
                         'preview34-markets-watchlist-edit-${target.id ?? 0}'),
@@ -228,7 +230,7 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                     visibleLabel:
                         target.saved ? l('إزالة', 'Remove') : l('إضافة', 'Add'),
                     showLabel: true,
-                    onPressed: () {
+                    onPressed: !target.saved && !watch.hasMemberRoom(target.id) ? null : () {
                       if (ModalRoute.of(panel)?.isCurrent == true) {
                         Navigator.pop(panel, target);
                       }
