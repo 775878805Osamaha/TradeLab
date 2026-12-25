@@ -11,7 +11,7 @@ import {dirname,join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from './owner-passkey-enroll.mjs';
-import {createPrivatePasskeyEnrollmentStore} from './owner-passkey-enroll-store.mjs';
+import {createPrivatePasskeyEnrollmentStore,ownerRegistrationBinding,ownerRegistrationKey} from './owner-passkey-enroll-store.mjs';
 import {createPrivatePasskeyCustody} from './owner-passkey-custody.mjs';
 import {initialAdmission} from './private-registration/initial-admission.mjs';
 import {createReadLeaseVault} from '../preview-ctrader-host/read-data/read-lease.mjs';
@@ -47,6 +47,8 @@ function assertion(options,userHandle,{flags=5,count=3,site=origin,crossOrigin=f
 }
 const fixturePins=()=>({owner:'fixture-owner',account:42,demo:true,permission:'SCOPE_VIEW',
   installation:nonce(),authorizationEpoch:nonce(),release:'a'.repeat(40)});
+const inventoryFixture=async (_operator,target)=>({...target,state:'verified_no_prior_enrollment',
+  issued:Date.now()-1000,expires:Date.now()+100000});
 function harness(){
   const h={now:10000,active:true,record:null,writes:0,attempts:0};
   const op={},pins=fixturePins(),stages=new Map();
@@ -165,8 +167,10 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
     const {createPrivatePasskeyRegistrar}=await load('owner-passkey-enroll');
     const pins=fixturePins(),op={},base='tl-preview:{owner-data-v1}:passkey:'+pins.installation;
     const authority=base+':registration-authority';
-    const store=createPrivatePasskeyEnrollmentStore({...pins,command});
-    const custody=createPrivatePasskeyCustody({pins:{...pins,origin},command,authorizeCustodian:async x=>x===op,
+    const sessionId=nonce();
+    const store=createPrivatePasskeyEnrollmentStore({...pins,command,sessionId});
+    const custody=createPrivatePasskeyCustody({pins:{...pins,origin},command,sessionId,
+      verifyOwnerInventory:inventoryFixture,authorizeCustodian:async x=>x===op,
       verifyRelease:async()=>true});
     await custody.arm(op,{expectedRevision:0,operationId:nonce()});
     let admitted=await custody.registrationAuthority(op);
@@ -190,7 +194,7 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
     const enrolled=await runtime.readOwner();
     assert.equal(enrolled.owner,pins.owner);
     assert.deepEqual(Buffer.from(enrolled.credential.publicKey),cose);
-    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([base+':enrollment',base+':custody']));
+    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([base+':enrollment',base+':custody',ownerRegistrationKey(pins.owner)]));
     // Continue the same privately enrolled credential into the runtime. No
     // manually seeded credential, synthetic account discovery, or hosted calls.
     const proof=createOwnerPasskeyProof({store:runtime});
@@ -211,14 +215,15 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
     assert.equal(await proof.begin(nonce()),null);
     assert.equal(await runtime.readOwner(),null);
     assert.equal(JSON.parse(await command(['GET',base+':enrollment'])).retired,true);
-    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([base+':enrollment',base+':custody']));
+    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([base+':enrollment',base+':custody',ownerRegistrationKey(pins.owner)]));
     }finally{rmSync(folder,{recursive:true,force:true});}
 }));
 
 test('private custody pins origin/operator, bounds initial enrollment, and retires permanently',
   {skip:!redisServer,timeout:15000},()=>withRedis(async command=>{
   const request=(expectedRevision,operationId=nonce())=>({expectedRevision,operationId});
-  const op={}, configure=(pins,verified=true)=>createPrivatePasskeyCustody({
+  const op={},sessionId=nonce(),configure=(pins,verified=true)=>createPrivatePasskeyCustody({
+    sessionId,verifyOwnerInventory:inventoryFixture,
     pins:{...pins,origin},command,authorizeCustodian:async candidate=>candidate===op,
     verifyRelease:async()=>verified,
   });
@@ -226,7 +231,7 @@ test('private custody pins origin/operator, bounds initial enrollment, and retir
     const base='tl-preview:{owner-data-v1}:passkey:'+pins.installation;
     return {auth:base+':registration-authority',enrollment:base+':enrollment',custody:base+':custody'};
   };
-  const storeFor=pins=>createPrivatePasskeyEnrollmentStore({...pins,command});
+  const storeFor=pins=>createPrivatePasskeyEnrollmentStore({...pins,command,sessionId});
   const runtimeFor=pins=>createRedisOwnerPasskeyStore({...pins,origin:'https://fixture.upstash.io',
     token:'synthetic-redis-test-token',fetcher:async(_,{body})=>Response.json({result:await command(JSON.parse(body))})});
   const registrarFor=(pins,custody)=>createPrivatePasskeyRegistrar({store:storeFor(pins),
@@ -277,7 +282,7 @@ test('private custody pins origin/operator, bounds initial enrollment, and retir
   assert.notEqual(await proof(before,pendingBefore),true);
   assert.equal(await custody.arm(op,request(3)),null);
 
-  const other=fixturePins(),c2=configure(other),k2=keys(other),r2=request(0);
+  const other={...fixturePins(),owner:'other-owner'},c2=configure(other),k2=keys(other),r2=request(0);
   await c2.arm(op,r2);
   const old=await c2.registrationAuthority(op);
   const f2=registrarFor(other,c2),p2=await pending({f:f2,op});
@@ -301,7 +306,7 @@ test('private custody pins origin/operator, bounds initial enrollment, and retir
 
   // Both operations may race; even if install wins first, the only terminal
   // state after successful retirement is the durable disabled tombstone.
-  const third=fixturePins(),c3=configure(third),k3=keys(third);
+  const third={...fixturePins(),owner:'third-owner'},c3=configure(third),k3=keys(third);
   await c3.arm(op,request(0));
   const f3=registrarFor(third,c3),p3=await pending({f:f3,op});
   const [ , retiredThird]=await Promise.all([proof(f3,p3),c3.retire(op,request(1))]);
@@ -427,9 +432,10 @@ async function privateScenario(){
       if(guard==='IFEQ'&&db.get(key)!==arg)return null;
       h.stored.push(value);db.set(key,value);return 'OK';
     },
-    custody:{registrationAuthority:async op=>op===operator&&!h.installed?pins:null},
+    custody:{registrationAuthority:async op=>op===operator&&!h.installed?pins:null,
+      registrationReservation:async op=>op===operator&&!h.installed?
+        {...pins,state:h.mode,browserDigest,expires:h.expires}:null},
     authenticateOwner:async()=>({...h.subject}),
-    inventory:async()=>({...pins,state:h.mode,browserDigest,expires:h.expires}),
     async verifyInstallation(expected){
       return h.phone&&{...expected,expires:h.expires,...h.phone};
     },
@@ -525,11 +531,12 @@ test('private read-back confirms only the exact pristine enrollment and performs
     epoch:authorizationEpoch,operation:nonce()};
   const original=JSON.stringify(h.record);
   assert.ok(!original.includes(b.handle));
-  let rows=[JSON.stringify(custodyState),null,original],reads=0,writes=0;
+  const marker=JSON.stringify({state:'enrolled',binding:ownerRegistrationBinding(h.pins)});
+  let rows=[JSON.stringify(custodyState),null,original,marker],reads=0,writes=0;
   const custody=createPrivatePasskeyCustody({pins:{...pins,origin},
     authorizeCustodian:async(op,action)=>op===h.op&&action==='reconcile',verifyRelease:async()=>true,
     async command([op,...keys]){
-      if(op!=='MGET'||keys.length!==3){writes++;throw Error('unexpected');}
+      if(op!=='MGET'||keys.length!==4){writes++;throw Error('unexpected');}
       reads++;
       if(!rows)throw Error('lost reply');
       return rows;
@@ -546,10 +553,119 @@ test('private read-back confirms only the exact pristine enrollment and performs
     [valid,null,JSON.stringify({...h.record,enabled:false})],
     [valid,null,JSON.stringify({...h.record,account:77})],
     [JSON.stringify({...custodyState,phase:'retired'}),null,original],
+    [valid,null,original,null],[valid,null,original,'{}'],
     [valid,null,'bad'],[valid,null,null],[valid,'still armed',original],[valid],null,
   ]){
-    rows=altered;
+    rows=altered?.length===3?[...altered,marker]:altered;
     assert.equal(await custody.reconcileInitial(h.op,question),'unconfirmed');
   }
   assert.equal(writes,0);
 });
+
+test('absent custody is not proof of a new owner, and incomplete or stale inventory cannot arm',async()=>{
+  const op={},pins={...fixturePins(),origin},sessionId=nonce(),operationId=nonce();
+  let writes=0,issued=10000;
+  const cfg={pins,sessionId,authorizeCustodian:async candidate=>candidate===op,verifyRelease:async()=>true,
+    now:()=>issued,async command([action]){if(action==='GET')return null;writes++;return 1;}};
+  const request={expectedRevision:0,operationId};
+  assert.equal(await createPrivatePasskeyCustody(cfg).arm(op,request),null);
+  assert.equal(await createPrivatePasskeyCustody({...cfg,sessionId:undefined,
+    verifyOwnerInventory:inventoryFixture}).arm(op,request),null);
+  for(const wrong of [null,{state:'unknown'},{state:'already_enrolled'},{owner:'another-owner'},
+    {operationId:nonce()},{browserDigest:nonce()},{installation:nonce()},{account:43},
+    {origin:'https://wrong.invalid'},{release:'b'.repeat(40)},{demo:false},{permission:'SCOPE_TRADE'},
+    {issued:issued+1},{expires:issued},{expires:issued+120001},{issued:1.1},{issued:undefined}]){
+    const custody=createPrivatePasskeyCustody({...cfg,verifyOwnerInventory:async (candidate,target)=>{
+      assert.equal(candidate,op);
+      assert.equal(target.operationId,operationId);
+      assert.equal(target.browserDigest,sha(sessionId).toString('base64url'));
+      return wrong&&{...target,state:'verified_no_prior_enrollment',issued,expires:issued+30000,...wrong};
+    }});
+    assert.equal(await custody.arm(op,request),null);
+  }
+  assert.equal(writes,0);
+  assert.match(ownerRegistrationKey(pins.owner),/^tl-preview:\{owner-data-v1\}:passkey:owner:[0-9a-f]{64}$/);
+  assert.notEqual(ownerRegistrationKey(pins.owner),ownerRegistrationKey('different'));
+});
+
+test('one durable owner reservation across installations, accounts and browsers survives lost arm and retirement',
+  {skip:!redisServer,timeout:15000},()=>withRedis(async command=>{
+  const op={},request=(expectedRevision=0)=>({expectedRevision,operationId:nonce()});
+  function lane(pins,sessionId=nonce(),changes={}){
+    const config={pins:{...pins,origin},sessionId,command,verifyOwnerInventory:inventoryFixture,
+      authorizeCustodian:async candidate=>candidate===op,verifyRelease:async()=>true,...changes};
+    return {pins,sessionId,custody:createPrivatePasskeyCustody(config)};
+  }
+  const a=lane(fixturePins()),b=lane({...fixturePins(),account:43,release:'b'.repeat(40)});
+  const candidates=[a,b],attempts=[request(),request()];
+  const results=await Promise.all(candidates.map((candidate,i)=>candidate.custody.arm(op,attempts[i])));
+  assert.equal(results.filter(Boolean).length,1);
+  const index=results.findIndex(Boolean),winner=candidates[index],other=candidates[1-index];
+  const {pins,sessionId,custody}=winner,slot=ownerRegistrationKey(pins.owner);
+  const read=async()=>JSON.parse(await command(['GET',slot]));
+  const same=lane(pins,sessionId).custody;
+  assert.deepEqual(await same.arm(op,attempts[index]),{phase:'armed',revision:1,repeated:true});
+  assert.equal(await same.arm(op,request(1)),null);
+  assert.equal(await other.custody.registrationAuthority(op),null);
+  assert.equal(await lane(pins).custody.registrationAuthority(op),null);
+  const authority=await custody.registrationAuthority(op);
+  assert.ok(authority);
+  const assigned=await custody.registrationReservation(op);
+  assert.equal(assigned.browserDigest,sha(sessionId).toString('base64url'));
+  assert.deepEqual(await read(),{state:'initial_reserved',binding:ownerRegistrationBinding(authority),
+    browserDigest:assigned.browserDigest,expires:assigned.expires});
+  assert.equal(await command(['PTTL',slot]),-1);
+  async function enroll(browser){
+    const store=createPrivatePasskeyEnrollmentStore({...pins,sessionId:browser,command});
+    const f=createPrivatePasskeyRegistrar({store,authorizeOperator:async()=>authority});
+    const {a,b}=await pending({f,op});
+    return f.prove(op,{handle:b.handle,response:assertion(b.options,a.options.user.id)});
+  }
+  // Use a stale pinned authority at final CAS. Only the enrolled browser may commit.
+  assert.equal(await enroll(nonce()),false);
+  assert.equal((await read()).state,'initial_reserved');
+  assert.equal(await enroll(sessionId),true);
+  assert.deepEqual(await read(),{state:'enrolled',binding:ownerRegistrationBinding(authority)});
+  assert.equal(await other.custody.arm(op,request()),null);
+  assert.equal((await custody.retire(op,request(1))).phase,'retired');
+  assert.equal((await read()).state,'retired');
+  assert.equal(await command(['PTTL',slot]),-1);
+  assert.equal(await other.custody.arm(op,request()),null);
+
+  const stale=Date.now()-1000000,past=lane({...fixturePins(),owner:'stale-owner'},nonce(),{
+    now:()=>stale,verifyOwnerInventory:async (_,target)=>({...target,state:'verified_no_prior_enrollment',
+      issued:stale-10,expires:stale+10000}),
+  });
+  assert.equal(await past.custody.arm(op,request()),null,'Redis TIME overrides the stale application clock');
+  assert.equal(await command(['GET',ownerRegistrationKey(past.pins.owner)]),null);
+  const lostRequest=request(),lost=lane({...fixturePins(),owner:'lost-owner'},nonce(),{
+    async command(args){
+      const reply=await command(args);
+      if(args[0]==='EVAL')throw Error('synthetic lost arm acknowledgement');
+      return reply;
+    },
+  });
+  await assert.rejects(lost.custody.arm(op,lostRequest),/synthetic lost arm/);
+  assert.equal((await lane(lost.pins,lost.sessionId).custody.arm(op,lostRequest)).repeated,true);
+  assert.equal(await lane({...fixturePins(),owner:'lost-owner'}).custody.arm(op,request()),null);
+}));
+
+test('legacy enrollments remain readable without an owner marker and cannot be re-enrolled',
+  {skip:!redisServer,timeout:15000},()=>withRedis(async command=>{
+  const h=harness(),{a,b}=await pending(h);
+  assert.equal(await h.f.prove(h.op,{handle:b.handle,response:assertion(b.options,a.options.user.id)}),true);
+  const legacy='tl-preview:{owner-data-v1}:passkey:'+h.pins.installation+':enrollment';
+  assert.equal(await command(['SET',legacy,JSON.stringify(h.record),'NX']),'OK');
+  const runtime=createRedisOwnerPasskeyStore({...h.pins,origin:'https://fixture.upstash.io',
+    token:'synthetic-redis-test-token',fetcher:async(_,{body})=>Response.json({result:await command(JSON.parse(body))})});
+  assert.equal((await runtime.readOwner()).owner,h.pins.owner);
+  const configure=(pins,verifyOwnerInventory)=>createPrivatePasskeyCustody({
+    pins:{...pins,origin},command,sessionId:nonce(),authorizeCustodian:async op=>op===h.op,
+    verifyRelease:async()=>true,verifyOwnerInventory});
+  const request={expectedRevision:0,operationId:nonce()};
+  assert.equal(await configure(h.pins,inventoryFixture).arm(h.op,request),null);
+  const old=async (op,target)=>({...await inventoryFixture(op,target),state:'already_enrolled'});
+  assert.equal(await configure(fixturePins(),old).arm(h.op,request),null);
+  assert.equal(await command(['GET',ownerRegistrationKey(h.pins.owner)]),null);
+  assert.equal(await command(['GET',legacy]),JSON.stringify(h.record));
+}));

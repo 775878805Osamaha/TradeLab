@@ -39,6 +39,7 @@ export function createReadOnlyCTraderData({vaultKey,store,demoOnlyGateway,client
         until:now()+Number(out.expiresIn)*1000}});
     },
     inspectExistingSession:vault.inspectExisting,
+    verifiedAccessUntil:vault.verifiedAccessUntil,
     assertSessionActive:vault.active,
     revokeSession:vault.revoke,
     ...market,

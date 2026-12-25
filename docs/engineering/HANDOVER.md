@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+The private recovery adapter now handles EP39 readiness before its fresh challenge. Next verify independent installation evidence and an existing signed session reference in authenticated custody. Neither is established. Do not enable registration or OAuth. The latest closed Preview is dpl_AzDAZefBHDYRh9cDVkXbY2FQ5sYi. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass.

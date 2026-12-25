@@ -961,7 +961,8 @@
       "128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.",
       "P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated. Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed.",
       "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation.",
-      "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass."
+      "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass.",
+      "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -989,25 +990,24 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541841",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541878",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541844",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803542038"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803542038",
+      "docs/engineering/evidence/EP39-RESUME.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Use an authenticated operator to check an exclusive owner reservation, fresh installation evidence bound to the server nonce, and a private reference to the existing Demo VIEW lease. Do not request raw credentials. If no independent installation verifier exists, EP39 needs a client change for that guarantee. Do not build it. No OAuth, release, credential or ACL changes.",
+    "remaining": "The private recovery adapter now handles EP39 readiness before its fresh challenge. Next verify independent installation evidence and an existing signed session reference in authenticated custody. Neither is established. Do not enable registration or OAuth. The latest closed Preview is dpl_AzDAZefBHDYRh9cDVkXbY2FQ5sYi.",
     "checkpoint": {
-      "base": "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
-      "summary": "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED.",
-      "tests": "10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass.",
-      "next": "Use an authenticated operator to check an exclusive owner reservation, fresh installation evidence bound to the server nonce, and a private reference to the existing Demo VIEW lease. Do not request raw credentials. If no independent installation verifier exists, EP39 needs a client change for that guarantee. Do not build it. No OAuth, release, credential or ACL changes.",
-      "run": 51803536265,
-      "commit": "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
+      "base": "c239f6f290120c6cf8440ec8219f6523cc75156f",
+      "summary": "P06-25 · New restricted Preview probes passed. Private resume no longer expects the application challenge to exist before discovery. Public readiness remains closed.",
+      "tests": "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result.",
+      "next": "The private recovery adapter now handles EP39 readiness before its fresh challenge. Next verify independent installation evidence and an existing signed session reference in authenticated custody. Neither is established. Do not enable registration or OAuth. The latest closed Preview is dpl_AzDAZefBHDYRh9cDVkXbY2FQ5sYi.",
       "production_changed": false,
       "connection": "BLOCKED_PRE_OAUTH",
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
-      "browser_run": 51803536348,
       "registration_approval": "CONDITIONAL_ONLY",
       "owner_action": "Prior DEMO VIEW grant confirmed by owner. No new authorization.",
-      "preview": "dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1",
-      "proof_preview": "dpl_92TDjbSh345Bc4njbEeDj5JV7u8r"
+      "preview": "dpl_AzDAZefBHDYRh9cDVkXbY2FQ5sYi",
+      "proof_preview": "dpl_FmQRyzHCUhtVdSMks2xhk867ZuMt",
+      "restore_preview": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy"
     }
   },
   {

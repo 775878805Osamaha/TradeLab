@@ -21,7 +21,7 @@ function officialRedirect(value,clientId){
 }
 
 export function createOwnerConnectBrowser(
-  {location,history,navigator,PublicKeyCredential,fetcher,allowed,clientId}={},
+  {location,history,navigator,PublicKeyCredential,fetcher,allowed,clientId,resumeOnly=false}={},
 ){
   let challenge;
   try{
@@ -105,7 +105,14 @@ export function createOwnerConnectBrowser(
         response.id!==response.rawId||JSON.stringify(response).length>15000)return failure;
       const verified=await send('/verify',{challenge,response},signal);
       if(!verified||!await permit(stamp,signal))return failure;
-      const url=officialRedirect(verified,clientId);
+      let url;
+      if(resumeOnly===true){
+        const prefix=origin+'/tradelab-preview34/ctrader-return#data_ticket=';
+        if(!record(verified)||Object.keys(verified).length!==1||
+           typeof verified.location!=='string'||!verified.location.startsWith(prefix)||
+           !tokenRE.test(verified.location.slice(prefix.length)))return failure;
+        url=verified.location;
+      }else url=officialRedirect(verified,clientId);
       if(!url)return failure;
       finished=true;
       return {status:'verified',location:url};

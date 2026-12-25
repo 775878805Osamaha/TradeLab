@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+One owner-wide reservation and a browser digest guard first enrollment across installations. Recovery independently rechecks the device receipt and refuses fallback to OAuth. Two protected Redis credentials passed 16 explicit out-of-scope denials. Old credential revocation remains unproven. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 No new credentials. All 37 closed Preview source file IDs matched the relocated checkout. The temporary proof window closed. Identity token is Preview-only. The old same-name vault token metadata in Production was left untouched. Previous-token revocation remains unproved. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

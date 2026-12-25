@@ -49,10 +49,10 @@ export function createOwnerHandoff({store,encryptionKey,now=Date.now}){
   const key=Buffer.from(encryptionKey);
   function aad(id){return Buffer.from('ctrader-owner-app-handoff-v1\0'+id);}
   return {
-    async publish({credential,expiresUtcMs,appChallenge},signal){
-      const stamp=now(),expires=Math.min(expiresUtcMs,stamp+60000);
+    async publish({credential,expiresUtcMs,appChallenge,notAfter=expiresUtcMs},signal){
+      const stamp=now(),expires=Math.min(expiresUtcMs,notAfter,stamp+60000);
       if(typeof credential!=='string'||credential.length>256||!jwt.test(credential)||
-        !Number.isSafeInteger(expiresUtcMs)||expires<=stamp||typeof appChallenge!=='string'||
+        !Number.isSafeInteger(expiresUtcMs)||!Number.isSafeInteger(notAfter)||expires<=stamp||typeof appChallenge!=='string'||
         !token43.test(appChallenge))fail();
       signal?.throwIfAborted();
       const ticket=randomBytes(32).toString('base64url'),id=idHash(ticket);
@@ -119,6 +119,20 @@ export function createDurableOwnerDelivery({admission,handoff}){
         return target;
       }
       catch(e){await admission.revokeMobileSession(grant.credential);throw e;}
+    },
+    // Existing app credentials never enter the new-grant error cleanup:
+    // an uncertain ticket write cannot retire an incumbent lease.
+    async resumeExisting({credential,owner,account,appChallenge,notAfter},signal){
+      const confirmed=await admission.existingMobileAccess(credential,owner,account,signal);
+      if(!confirmed||!Number.isSafeInteger(notAfter))return null;
+      const until=Math.min(notAfter,confirmed.accessUntil);
+      const location=await handoff.publish({credential,expiresUtcMs:confirmed.expires,
+        appChallenge,notAfter:until},signal);
+      const current=await admission.activeMobileSession(credential,signal);
+      signal.throwIfAborted();
+      if(!current||current.owner!==owner||current.account!==account||
+         current.lease!==confirmed.lease||current.expires!==confirmed.expires)return null;
+      return {location,notAfter:until};
     },
     redeem:handoff.redeem,
   };

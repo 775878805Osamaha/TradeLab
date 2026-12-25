@@ -60,7 +60,7 @@ function providerLocation(out,clientId){
   return url.href;
 }
 
-export function createOwnerConnectTransport({proof,flow,clientId,isQualified,authorizeBrowser}={}){
+export function createOwnerConnectTransport({proof,flow,clientId,isQualified,authorizeBrowser,resumeOnly=false,now=Date.now}={}){
   if(typeof clientId!=='string'||!/^46509_[A-Za-z0-9_-]{1,120}$/.test(clientId)||
     typeof isQualified!=='function'||typeof authorizeBrowser!=='function'||
     typeof proof?.discardUnpublishedChallenge!=='function'||typeof proof?.ownerAvailable!=='function'||typeof proof?.begin!=='function'||typeof proof?.finish!=='function'||typeof flow?.issueFromPasskey!=='function')
@@ -114,6 +114,14 @@ export function createOwnerConnectTransport({proof,flow,clientId,isQualified,aut
       signal.throwIfAborted();
       const out=await flow.issueFromPasskey(verified,signal);
       signal.throwIfAborted();
+      if(resumeOnly===true){
+        const prefix=origin+'/tradelab-preview34/ctrader-return#data_ticket=';
+        if(typeof out?.location!=='string'||!out.location.startsWith(prefix)||
+           !good(out.location.slice(prefix.length))||!Number.isSafeInteger(out.notAfter)||
+           !await admit()||out.notAfter<=now())return reject();
+        signal.throwIfAborted();
+        return Response.json({location:out.location},{headers:{...common,'Set-Cookie':clear}});
+      }
       const location=providerLocation(out,clientId);
       // Issuing may await durable proof consumption. Do not deliver its
       // result if browser admission was withdrawn during that wait.

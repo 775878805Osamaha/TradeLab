@@ -601,3 +601,200 @@ test('a counter commit acknowledged after expiry cannot issue a proof',async()=>
   assert.equal(h.commits,1);
   assert.equal(await h.proof.finish(b.browser,signed(b.options.challenge)),null);
 });
+
+// End-to-end offline recovery. Fixture owner authority, provider and Redis
+// are local. Passkey signatures, mobile MAC, lease and handoff use real code.
+import {trustedAdmission} from '../vercel/trusted-admission.mjs';
+import {createProtectedResume,createOwnerSelfServiceCandidate} from '../vercel/owner-self-service-candidate.mjs';
+import {createOwnerConnectBrowser} from './owner-connect-browser.mjs';
+import {createReadLeaseVault} from './read-lease.mjs';
+import {createDurableOwnerAdmission} from './durable-owner-admission.mjs';
+import {createOwnerHandoff,createDurableOwnerDelivery} from './owner-data-handoff.mjs';
+import {createOwnerDataRedeem} from './owner-data-http.mjs';
+
+const randomId=()=>randomBytes(32).toString('base64url');
+const b64hash=text=>hash(text).toString('base64url');
+const client='46509_local';
+async function recoveryScenario(){
+  const h=harness(),now=()=>h.clock,epoch=randomId();
+  h.record.epoch=epoch;
+  const app=randomId(),cookie=randomId(),installation=randomId(),owner=h.record.owner,account=h.record.account;
+  const existing=new Map(),indices=new Map(),transfers=new Map();
+  let exchanges=0,revokes=0,refreshes=0,binds=0;
+  const vault=createReadLeaseVault({key:randomBytes(32),now,lifeMs:100000,
+    store:{read:async k=>existing.get(k)??null,compareAndSet:async(k,old,next)=>{
+      if((existing.get(k)??null)!==old)return false;existing.set(k,next);return true;
+    }},attest:async()=>({permissionScope:h.scope??'SCOPE_VIEW',
+      accounts:[{accountId:String(account),isLive:h.live??false}]}),
+    refresh:()=>{refreshes++;throw Error('no_refresh');}});
+  const market={
+    verifiedAccessUntil:vault.verifiedAccessUntil,assertSessionActive:vault.active,
+    revokeSession:()=>{revokes++;throw Error('no_revocation');},
+    exchangeAdmittedCode:async()=>{
+      if(++exchanges!==1)throw Error('no_second_exchange');
+      return vault.admit({accountId:String(account),grant:{access:randomId(),refresh:randomId(),until:180000}});
+    },
+  };
+  const admission=createDurableOwnerAdmission({origin:'https://offline.upstash.io',redisToken:'offline-test-token',
+    mobileKey:randomBytes(32),market,now,
+    authorizeCallback:async()=>({owner,account,code:'offline',scope:'accounts',expires:120000,
+      redirectUri:ownerPasskeyOrigin+'/auth/ctrader/preview34/callback'}),
+    fetcher:async (_,{body})=>{
+      const [op,k,a,b,c,v]=JSON.parse(body);
+      if(op==='GET')return Response.json({result:indices.get(k)??null});
+      if(op==='SET'&&!indices.has(k)){indices.set(k,a);return Response.json({result:'OK'});}
+      if(op==='EVAL'&&k.includes('PSETEX')&&a===2&&!indices.has(b)&&!indices.has(c)){
+        indices.set(b,v);indices.set(c,v);return Response.json({result:1});
+      }
+      throw Error('unexpected_write');
+    }});
+  // Seed the preexisting synthetic lease once, before the recovery operation.
+  const prior=await admission.completeOwnerGrant({},{}),original=[...indices];
+  const encrypted=[...existing];
+  const delivery=createDurableOwnerDelivery({admission,handoff:createOwnerHandoff({
+    encryptionKey:randomBytes(32),now,store:{async putOnce(k,v,ttl){
+      if(transfers.has(k))return false;
+      transfers.set(k,v);h.ttl=ttl;
+      if(h.drop)throw Error('lost_ack');
+      return true;
+    },read:async k=>transfers.get(k),consume:async(k,v)=>transfers.get(k)===v&&transfers.delete(k)}})});
+  const base={installation,owner,account,epoch,origin:ownerPasskeyOrigin,scope:'accounts',demo:true,
+    ownerVerified:true,installationVerified:true,accountVerified:true,passkeyUV:true,runtimeQualified:true,
+    inventory:'existing_attested',authorization:'approved_resume_once',credentialDigest:b64hash(prior.credential),
+    browserDigest:b64hash(cookie),appChallenge:null,approvalId:randomId(),issued:now(),expires:now()+30000};
+  let raw=JSON.stringify(base);
+  const authority={read:async()=>raw,loadExistingCredential:async()=>h.missing?null:prior.credential,
+    async verifyConnectionBinding(pins){
+      binds++;
+      return h.denied||h.withdraw&&binds>1?null:{...pins,expires:now()+19000,...h.receipt};
+    },
+    async compareAndSet(_id,before,after){
+      if(raw!==before)return false;
+      raw=after;
+      if(h.ambiguous&&JSON.parse(after).authorization==='resume_pending')throw Error('ack_lost');
+      return true;
+    }};
+  const guard=trustedAdmission({mode:'resume',installation,authority,now});
+  const {handle}=createProtectedResume({...guard,clientId:client,now,proof:h.proof,
+    recovery:{inspect:async(...args)=>!!await admission.existingMobileAccess(...args),resume:delivery.resumeExisting}});
+  const request=async(suffix,body,extra='')=>handle(new Request(connect+suffix,body?{method:'POST',
+    headers:{cookie:'__Host-tl-owner='+cookie+extra,origin:ownerPasskeyOrigin,'sec-fetch-site':'same-origin',
+      'content-type':'application/json'},body:JSON.stringify(body)}:{}));
+  function browser(){
+    const location={href:connect+'#challenge='+b64hash(app)};
+    let passkey='';
+    return createOwnerConnectBrowser({location,clientId:client,resumeOnly:true,allowed:()=>true,
+      history:{replaceState:(_a,_b,path)=>{location.href=ownerPasskeyOrigin+path;}},
+      PublicKeyCredential:{parseRequestOptionsFromJSON:x=>x},
+      navigator:{credentials:{get:async({publicKey})=>({toJSON:()=>signed(publicKey.challenge)})}},
+      fetcher:async(path,init)=>{
+        const res=await request(path.slice(new URL(connect).pathname.length),JSON.parse(init.body),passkey);
+        const session=res.headers.get('set-cookie');
+        if(session)passkey='; '+session.split(';')[0];
+        if(h.redirect&&path.endsWith('/verify')&&res.status===200)
+          return Response.json({location:h.redirect},{headers:res.headers});
+        return res;
+      }});
+  }
+  const redeem=createOwnerDataRedeem({enabled:true,delivery,authorizeSession:admission.activeMobileSession,now});
+  return Object.assign(h,{app,request,guard,prior,browser,read:()=>JSON.parse(raw),
+    replace:changes=>{raw=JSON.stringify({...base,...changes});},count:()=>binds,
+    verifyUnchanged(){
+      assert.deepEqual([...indices],original);assert.deepEqual([...existing],encrypted);
+      assert.deepEqual([exchanges,revokes,refreshes],[1,0,0]);
+    },
+    redeem:(ticket,verifier)=>redeem(new Request(ownerPasskeyOrigin+'/auth/ctrader/preview34/data-redeem',
+      {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ticket,verifier})})),
+  });
+}
+test('EP39 recovery uses an exact five-field discovery before PKCE, signed UV and an existing session only',async()=>{
+  const h=await recoveryScenario();
+  assert.deepEqual(await (await h.request('/readiness')).json(),{enabled:true,
+    protocol:'tradelab.ctrader.owner-connect.v1',scope:'accounts',ownerVerification:'passkey_uv_required',demoOnly:true});
+  assert.equal(h.read().appChallenge,null);
+  assert.equal(h.guard.reserveNewAuthorization,undefined);
+  const result=await h.browser().run();
+  assert.equal(result.status,'verified');
+  const target=new URL(result.location);
+  assert.equal(target.origin+target.pathname,ownerPasskeyOrigin+'/tradelab-preview34/ctrader-return');
+  assert.equal(target.search,'');
+  const ticket=new URLSearchParams(target.hash.slice(1)).get('data_ticket');
+  assert.equal(h.ttl,19000);assert.equal(h.count(),2);
+  assert.equal((await h.redeem(ticket,randomId())).status,404);
+  const receipt=await (await h.redeem(ticket,h.app)).json();
+  assert.deepEqual(Object.keys(receipt).sort(),['accountId','expiresUtcMs','permission','sessionToken']);
+  assert.equal(receipt.permission,'read_only');assert.equal(receipt.accountId,'42');
+  assert.ok(receipt.sessionToken===h.prior.credential);
+  assert.equal((await h.redeem(ticket,h.app)).status,404);
+  assert.equal((await h.request('/readiness')).status,404);
+  assert.equal(h.read().authorization,'resume_pending');
+  h.verifyUnchanged();
+});
+test('a missing session, stale inventory, modified proof, Live or Trade never starts recovery or OAuth',async()=>{
+  const h=await recoveryScenario();
+  for(const changes of [{inventory:'unknown'},{authorization:'approved_new_once'},
+    {expires:h.clock},{passkeyUV:false},{credentialDigest:randomId()},{installationVerified:false}]){
+    h.replace(changes);
+    assert.equal((await h.request('/readiness')).status,404);
+  }
+  h.replace({});
+  for(const [key,value] of [['scope','SCOPE_TRADE'],['live',true],['missing',true]]){
+    h[key]=value;assert.equal((await h.request('/readiness')).status,404);delete h[key];
+  }
+  for(const receipt of [{installation:randomId()},{approvalId:randomId()},{expires:h.clock},
+    {appChallenge:randomId()},{browserDigest:randomId()}]){
+    h.receipt=receipt;
+    assert.equal((await h.request('/options',{challenge:b64hash(h.app)})).status,404);
+    assert.equal(h.read().appChallenge,null);
+  }
+  h.verifyUnchanged();
+});
+test('independent device binding serializes competing challenges without a first-browser shortcut',async()=>{
+  const h=await recoveryScenario(),a=b64hash(h.app),b=randomId();
+  const options=challenge=>h.request('/options',{challenge});
+  h.denied=true;assert.equal((await options(a)).status,404);
+  h.denied=false;
+  const jobs=await Promise.all([options(a),options(b)]);
+  assert.deepEqual(jobs.map(r=>r.status).sort(),[200,404]);
+  const lost=h.read().appChallenge===a?b:a;
+  assert.equal((await options(lost)).status,404);
+  h.verifyUnchanged();
+});
+test('lost CAS or handoff replies cannot revoke the incumbent, retry or fall back to OAuth',async()=>{
+  for(const key of ['drop','ambiguous']){
+    const h=await recoveryScenario();h[key]=true;
+    assert.equal((await h.browser().run()).status,'unavailable');
+    assert.equal((await h.browser().run()).status,'unavailable');
+    assert.equal(h.read().authorization,'resume_pending');h.verifyUnchanged();
+  }
+});
+test('resume-only candidate refuses provider callback and data-start before loading a runtime',async()=>{
+  const h=await recoveryScenario(),serve=createOwnerSelfServiceCandidate({...h.guard,env:{}});
+  for(const suffix of ['callback?code=offline','data-start']){
+    let status;
+    await serve({url:'/auth/ctrader/preview34/'+suffix},{writeHead:x=>status=x,end(){}});
+    assert.equal(status,404);
+  }
+  assert.throws(()=>createOwnerSelfServiceCandidate({...h.guard,reserveNewAuthorization:()=>{}}));
+});
+
+test('recovery fails closed if independent binding is withdrawn or a pre-bound row lacks a receipt',async()=>{
+  for(const cold of [true,false]){
+    const h=await recoveryScenario();
+    if(cold){h.replace({appChallenge:b64hash(h.app)});h.denied=true;}
+    else h.withdraw=true;
+    assert.equal((await h.browser().run()).status,'unavailable');
+    assert.equal(h.read().authorization,'approved_resume_once');h.verifyUnchanged();
+  }
+});
+test('recovery browser rejects OAuth, foreign and contaminated return links after UV',async()=>{
+  const target='/tradelab-preview34/ctrader-return#data_ticket='+randomId();
+  const q=new URLSearchParams({client_id:client,product:'web',scope:'accounts',state:randomId(),
+    redirect_uri:ownerPasskeyOrigin+'/auth/ctrader/preview34/callback'});
+  for(const redirect of ['https://id.ctrader.com/my/settings/openapi/grantingaccess/?'+q,
+      'https://example.org'+target,ownerPasskeyOrigin+target+'&state=unsafe']){
+    const h=await recoveryScenario();h.redirect=redirect;
+    assert.equal((await h.browser().run()).status,'unavailable');
+    assert.equal(h.read().authorization,'resume_pending');h.verifyUnchanged();
+  }
+});

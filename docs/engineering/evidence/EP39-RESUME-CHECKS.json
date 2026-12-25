@@ -1,0 +1,92 @@
+{
+  "write": {
+    "deployment": "dpl_FmQRyzHCUhtVdSMks2xhk867ZuMt",
+    "checks": {
+      "window": true,
+      "key": true,
+      "once": true,
+      "acl_window": true,
+      "acl_once": true,
+      "acl_withinWindow": true,
+      "acl_identity0GET": true,
+      "acl_identity0SET": true,
+      "acl_identity1GET": true,
+      "acl_identity1SET": true,
+      "acl_identity2GET": true,
+      "acl_identity2SET": true,
+      "acl_identity3GET": true,
+      "acl_identity3SET": true,
+      "acl_vault0GET": true,
+      "acl_vault0SET": true,
+      "acl_vault1GET": true,
+      "acl_vault1SET": true,
+      "acl_vault2GET": true,
+      "acl_vault2SET": true,
+      "acl_vault3GET": true,
+      "acl_vault3SET": true,
+      "acl_bootstrapOnce": true,
+      "acl_bootstrapBrowser": true,
+      "acl_bootstrapInstall": true,
+      "acl_bootstrapEpoch": true,
+      "acl_bootstrapDeadline": true,
+      "acl_bootstrapRace": true,
+      "acl_bootstrapReplay": true,
+      "acl_bootstrapShort": true,
+      "acl_create": true,
+      "acl_duplicate": true,
+      "acl_browser": true,
+      "acl_phone": true,
+      "acl_race": true,
+      "acl_replay": true,
+      "acl_prepareLoss": true,
+      "acl_lostAck": true,
+      "acl_short": true,
+      "acl_marker": true,
+      "acl_keepTTL": true,
+      "acl_bootstrapExpired": true,
+      "acl_onTime": true,
+      "isolation": true,
+      "sealed": true,
+      "shortLived": true,
+      "receipt": true,
+      "noReplacement": true,
+      "onTime": true
+    },
+    "repeat": {
+      "complete": false,
+      "checks": {
+        "window": true,
+        "key": true,
+        "once": false
+      }
+    }
+  },
+  "restore": {
+    "deployment": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy",
+    "checks": {
+      "window": true,
+      "key": true,
+      "once": true,
+      "shortExpired": true,
+      "cipher": true,
+      "cold": true,
+      "wrongKey": true,
+      "otherAccount": true,
+      "trade": true,
+      "live": true,
+      "many": true,
+      "unavailable": true,
+      "expiredClock": true,
+      "readOnly": true,
+      "onTime": true
+    },
+    "repeat": {
+      "complete": false,
+      "checks": {
+        "window": true,
+        "key": true,
+        "once": false
+      }
+    }
+  }
+}

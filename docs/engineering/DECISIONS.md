@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+Use a separate approved_resume_once mode, authenticated private inventory and one CAS. No upgrade to approved_new_once. Keep multi-key custody atomic and out of both restricted Preview identities. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 Preserve identity admission and market authorization as separate decisions. Only a fresh signed installation proof or a qualified independent verifier can satisfy the device gate. No manual Domain Verification override. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

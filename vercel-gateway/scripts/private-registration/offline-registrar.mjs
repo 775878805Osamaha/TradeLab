@@ -20,21 +20,25 @@ const command=async args=>{
   return JSON.parse(stdout);
 };
 const nonce=()=>randomBytes(32).toString('base64url');
-const op={}, pins={origin:ownerPasskeyOrigin,owner:'offline',account:42,
+const sessionId=nonce(),appChallenge=nonce();
+const op={}, pins={origin:ownerPasskeyOrigin,owner:'offline-'+mode,account:42,
   demo:true,permission:'SCOPE_VIEW',release:'a'.repeat(40),installation:nonce()};
-const custody=createPrivatePasskeyCustody({pins,command,
+const custody=createPrivatePasskeyCustody({pins,command,sessionId,
+  verifyOwnerInventory:async (candidate,target)=>candidate===op?{...target,
+    state:'verified_no_prior_enrollment',issued:Date.now()-1000,expires:Date.now()+100000}:null,
   authorizeCustodian:async candidate=>candidate===op,verifyRelease:async config=>config.release===pins.release});
 const registrar=createPrivatePasskeyRegistrar({
-  store:createPrivatePasskeyEnrollmentStore({...pins,command}),
+  store:createPrivatePasskeyEnrollmentStore({...pins,sessionId,command}),
   authorizeOperator:candidate=>custody.registrationAuthority(candidate)});
 const request=expectedRevision=>({expectedRevision,operationId:nonce()});
 assert.ok(await custody.arm(op,request(0)));
 assert.equal(await registrar.begin({}),null);
 const authority=await custody.registrationAuthority(op);
-const sessionId=nonce(),appChallenge=nonce();
-const session={sessionId,appChallenge,...authority,operator:op,expires:Date.now()+120000,
+const reservation=await custody.registrationReservation(op);
+assert.equal(reservation?.state,'initial_reserved');
+const session={sessionId,appChallenge,...authority,operator:op,expires:reservation.expires,
   ownerVerified:true,installationVerified:true,demoVerified:true};
-const writeStore=createPrivatePasskeyEnrollmentStore({...pins,command});
+const writeStore=createPrivatePasskeyEnrollmentStore({...pins,sessionId,command});
 const handler=protectedRegistration({authority,sessionId,appChallenge,custody,
   store:{...writeStore,async installInitial(...args){
     const applied=await writeStore.installInitial(...args);

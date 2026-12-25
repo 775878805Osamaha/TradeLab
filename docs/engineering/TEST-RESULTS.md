@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

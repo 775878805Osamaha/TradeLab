@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+P06-25 · Preview ACL and cold synthetic restoration VERIFIED. Private admission PARTIALLY_VERIFIED with fixtures. Fixed-origin registration, Demo account and market data BLOCKED. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 0f080557 · Gateway fixtures and 25-second local reconnect VERIFIED. S20 owner attestation and Demo account BLOCKED. Live quotes, history and real revocation NOT_TESTED. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

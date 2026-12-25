@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+The deployed gateway deliberately has no trusted admission. EP39 supplies a PKCE verifier after readiness and lacks a signed installation challenge interface. Existing broker grant and signed mobile session availability remain unknown to the server. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 No independent signed S20 installation receipt or existing attested broker lease handle. The private operator inventory is a required service port. No release or OAuth request yet. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

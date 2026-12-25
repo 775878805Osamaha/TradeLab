@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+Keep P06-25 in pre-OAuth qualification. Resolve the missing S20 installation receipt and existing mobile session inventory before considering any fixed-origin rollout. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 Continue P06-25 from 0f080557 at independent proof collection. A virtual registration never satisfies the fixed-origin production gates. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

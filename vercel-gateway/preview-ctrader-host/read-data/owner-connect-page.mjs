@@ -14,13 +14,13 @@ const source=readFileSync(new URL('./owner-connect-browser.mjs',import.meta.url)
   .replace('export function createOwnerConnectBrowser','function createOwnerConnectBrowser');
 
 export function createProtectedOwnerConnect({
-    clientId,flow,proof,isQualified,authorizeBrowser,
+    clientId,flow,proof,isQualified,authorizeBrowser,resumeOnly=false,now=Date.now,
 }={}){
   // Never treat a record identifier or fixture client ID as deployed OAuth credentials.
   if(typeof clientId!=='string'||!/^46509_[A-Za-z0-9_-]{1,120}$/.test(clientId)||
     clientId==='46509_fixture'||typeof isQualified!=='function'||
     typeof authorizeBrowser!=='function')throw Error('owner_connect_not_qualified');
-  const transport=createOwnerConnectTransport({clientId,flow,proof,isQualified,authorizeBrowser});
+  const transport=createOwnerConnectTransport({clientId,flow,proof,isQualified,authorizeBrowser,resumeOnly,now});
   return Object.freeze({flow, async handle(req){
     if(!(req instanceof Request))return reject();
     if(req.url!==path)return transport(req);
@@ -36,14 +36,14 @@ export function createProtectedOwnerConnect({
       // The form collects a device passkey assertion, never a cTrader login.
       return new Response(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>TradeLab · cTrader</title>
-<main><h1>ربط cTrader</h1><p>تحقق من ملكية TradeLab بمفتاح المرور، ثم أكمل التفويض على موقع cTrader الرسمي. الحساب التجريبي للقراءة فقط.</p>
-<button id="continue" type="button" disabled>تحقق وتابع إلى cTrader</button>
+<main><h1>ربط cTrader</h1><p>${resumeOnly?'تحقق بمفتاح المرور للعودة إلى حسابك التجريبي بصلاحية القراءة فقط. لن يُطلب تفويض جديد.':'تحقق من ملكية TradeLab بمفتاح المرور، ثم أكمل التفويض على موقع cTrader الرسمي. الحساب التجريبي للقراءة فقط.'}</p>
+<button id="continue" type="button" disabled>${resumeOnly?'تحقق وعُد إلى TradeLab':'تحقق وتابع إلى cTrader'}</button>
 <p id="status" role="status"></p></main>
 <script nonce="${nonce}">${source}
 const button=document.getElementById('continue'), status=document.getElementById('status');
 const flow=createOwnerConnectBrowser({location,history,navigator,
   PublicKeyCredential:globalThis.PublicKeyCredential,fetcher:fetch.bind(globalThis),
-  clientId:${JSON.stringify(clientId)},allowed:()=>document.visibilityState==='visible'});
+  clientId:${JSON.stringify(clientId)},resumeOnly:${resumeOnly===true},allowed:()=>document.visibilityState==='visible'});
 if(!flow){status.textContent='تعذر بدء التحقق. افتح الربط مجددًا من TradeLab في متصفح يدعم مفاتيح المرور.';}
 else{
   button.disabled=false;

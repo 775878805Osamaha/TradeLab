@@ -17,12 +17,20 @@ jobs:
                   return None
           opener=u.build_opener(NoRedirect)
           prefix='/auth/ctrader/preview34/'
-          for path in [prefix+'owner-connect/readiness',prefix+'readiness','/.well-known/assetlinks.json']:
+          for path in [prefix+'owner-connect/readiness',prefix+'readiness','/.well-known/assetlinks.json','/v1/owner-read/quotes']:
               try:
                   r=opener.open(u.Request('https://tradelab-ctrader-preview-ro.vercel.app'+path,headers={'Accept':'application/json','Cache-Control':'no-cache'}),timeout=12)
               except e.HTTPError as error:
                   r=error
               print('OBSERVED',path,r.status)
+              if path=='/v1/owner-read/quotes':
+                  # Plain GET only. Never request an upgrade or attach any credential.
+                  r.close()
+                  continue
+              if path==prefix+'owner-connect/readiness' and r.status==503:
+                  obj=json.loads(r.read(4096))
+                  print('OWNER_CLOSED_SHAPE',obj==dict(enabled=False,protocol='tradelab.ctrader.owner-connect.v1',
+                      scope='accounts',ownerVerification='passkey_uv_required',demoOnly=True))
               if r.status==200:
                   data=json.loads(r.read(16384))
                   if isinstance(data,list):

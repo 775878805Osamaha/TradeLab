@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+HOLD. Protected readiness is disabled, quotes inactive and first registration unpublished. No Android or provider sign-off. Production remains unchanged. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. No public registration link. Existing EP39 has bounded stream retries and no active lease restoration on process restart. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

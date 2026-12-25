@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+Added exclusive first enrollment and a resume-only App Link path, including negative browser, approval race and acknowledgement loss tests. Kept dispatch disabled. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 Recorded CI completion at 0f080557, closed Preview inventory and remaining EP39 constraints. Documentation only. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

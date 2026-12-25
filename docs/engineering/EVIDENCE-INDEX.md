@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+P06-25 · Hosted scope, independent recovery, registration custody and exact browser return. [Sanitized checks](evidence/EP39-RESUME-CHECKS.json). [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 0f080557 · Ten workflow links, protected diagnostics and per-environment evidence. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

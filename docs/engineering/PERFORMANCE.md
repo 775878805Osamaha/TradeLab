@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-25 · P06-25 · Private session recovery
+
+Two separate Preview deployments exercised encrypted storage without process memory reuse. The 1600 ms synthetic lease expired while the longer record was readable. No phone or provider latency claim. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · CI checkpoint
 
 0f080557 · 25012 ms to code 1012 on GitHub Linux, 25023 ms locally. Two synthetic frames and 17 fixture reads per run. Code 1008 after revocation. No claim of 300-second continuity. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)

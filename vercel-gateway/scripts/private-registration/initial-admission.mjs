@@ -16,12 +16,12 @@ const opaque=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{43}$/.test(x);
 const matches=(a,b)=>Object.keys(a).every(k=>a[k]===b?.[k]);
 
 // Inputs come from trusted configuration and independent services, never
-// from a request body. inventory must hold a unique owner-wide reservation
+// from a request body. Private custody holds the owner-wide reservation
 // for the epoch until final atomic installation or authorized retirement.
 export function initialAdmission({authority,sessionId,leaseId,stageCommand,store,custody,
-  authenticateOwner,verifyInstallation,inventory,market,now=Date.now}){
+  authenticateOwner,verifyInstallation,market,now=Date.now}){
   const a=privatePasskeyAuthority(authority);
-  if(!a||!opaque(leaseId)||[authenticateOwner,verifyInstallation,inventory,
+  if(!a||!opaque(leaseId)||[authenticateOwner,verifyInstallation,custody?.registrationReservation,
       market?.inspectExistingSession,custody?.registrationAuthority,store?.installInitial]
       .some(f=>typeof f!=='function'))throw Error('initial_admission_config');
   Object.freeze(a);
@@ -33,9 +33,7 @@ export function initialAdmission({authority,sessionId,leaseId,stageCommand,store
     const subject=await authenticateOwner(request,signal);
     if(!subject?.operator||subject.sessionId!==sessionId||subject.origin!==origin||
        subject.owner!==a.owner||subject.intent!=='first_enrollment'||!fresh(subject.expires))return null;
-    const pins=await custody.registrationAuthority(subject.operator,signal);
-    if(!matches(a,pins))return null;
-    const reservation=await inventory(a.owner,signal);
+    const reservation=await custody.registrationReservation(subject.operator,signal);
     if(reservation?.state!=='initial_reserved'||!matches(a,reservation)||
        reservation.browserDigest!==browserDigest||!fresh(reservation.expires))return null;
     signal?.throwIfAborted();

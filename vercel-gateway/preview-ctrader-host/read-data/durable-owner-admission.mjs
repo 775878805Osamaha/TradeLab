@@ -91,6 +91,19 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
     // Recheck the authority after the market call; it may have been revoked.
     return (await session(token,signal))?.raw===current.raw?current.b:null;
   }
+  // Private recovery never looks up arbitrary identifiers or rotates a token.
+  // Recheck both exact indices after the broker read to fence a concurrent change.
+  async function existingMobileAccess(credential,owner,account,signal){
+    signal.throwIfAborted();
+    const entry=await session(credential,signal);
+    const b=entry?.b;
+    if(!b||b.owner!==owner||b.account!==account||b.index!==hash(credential)||
+       typeof market.verifiedAccessUntil!=='function')return null;
+    const accessUntil=await market.verifiedAccessUntil(b.lease,String(account),signal);
+    if(!positive(accessUntil)||(await session(credential,signal))?.raw!==entry.raw)return null;
+    signal.throwIfAborted();
+    return Math.min(accessUntil,b.expires)>now()?{lease:b.lease,expires:b.expires,accessUntil}:null;
+  }
   async function revokeBinding(b,raw,index,signal){
     if(await redis(['EVAL',revokeScript,2,ownerKey(b.owner,b.account),indexKey(index),raw],signal)!==1)
       return false;
@@ -99,6 +112,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
   }
   return {
     findOwnerBinding,
+    existingMobileAccess,
     activeMobileSession,
     async retireOwnerBinding(owner,account,signal){
       if(typeof owner!=='string'||!oid.test(owner)||!positive(account))return false;
@@ -204,7 +218,8 @@ export function composeDurableVercelOwnerData({enabled=false,market,expectedOrig
     retireOwnerBinding:admission.retireOwnerBinding,
     ...createOwnerMobileSessionHttp({active:admission.activeMobileSession,
       revoke:admission.revokeMobileSession,snapshot:admission.readMobileSnapshot,now:options.now}),
-    ...(delivery?{delivery, redeemRequest:createOwnerDataRedeem({enabled:true,delivery,
+    ...(delivery?{delivery,inspectExistingMobile:async(...args)=>!!await admission.existingMobileAccess(...args),
+      redeemRequest:createOwnerDataRedeem({enabled:true,delivery,
       authorizeSession:admission.activeMobileSession,now:options.now}),
       symbolsRequest:createOwnerDataSymbols({enabled:true,readSymbols:admission.readMobileSymbols})}:{})};
 }
@@ -224,8 +239,9 @@ export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,author
     consumeOwnerInvitation:invitations?.consume??browser?.consumeOwnerInvitation});
   const runtime=composeDurableVercelOwnerData({...options,enabled:true,handoffKey,
     authorizeCallback:flow.authorizeCallback,revalidateGrant:flow.revalidateGrant});
-  const {retireOwnerBinding,...applicationRuntime}=runtime;
-  const ownerConnectRequest=ownerConnectFactory===undefined?undefined:ownerConnectFactory(flow);
+  const {retireOwnerBinding,inspectExistingMobile,...applicationRuntime}=runtime;
+  const ownerConnectRequest=ownerConnectFactory===undefined?undefined:ownerConnectFactory(flow,
+    {inspect:inspectExistingMobile,resume:runtime.delivery.resumeExisting});
   if(ownerConnectFactory!==undefined&&typeof ownerConnectRequest!=='function')
     throw Error('owner_connect_handler_required');
   return {...applicationRuntime, issueOwnerRedirect:flow.issue,
