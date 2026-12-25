@@ -193,15 +193,21 @@ class WatchlistController extends ChangeNotifier {
         _restoreBlocked = true;
         return;
       }
-      if (!_restoreCollections(decoded.containsKey('collections') ? decoded['collections'] : const [],
-          decoded['activeCollection'], decoded['nextCollectionId'])) {
+      final complete = _restoreCollections(
+          decoded.containsKey('collections') ? decoded['collections'] : const [],
+          decoded['activeCollection'], decoded['nextCollectionId']);
+      // A v1 owner can still read valid Favorites on first open if newer
+      // collection metadata is broken. Once a complete snapshot was loaded,
+      // never mix its named lists with a partially valid later generation.
+      if (complete || _confirmed == null) {
+        _favorites
+          ..clear()
+          ..addAll((decoded['favorites'] as List).cast<String>());
+      }
+      if (!complete) {
         _restoreBlocked = true;
         return;
       }
-      // Publish only after all saved lists have passed validation.
-      _favorites
-        ..clear()
-        ..addAll((decoded['favorites'] as List).cast<String>());
       _confirmed = raw;
       _compactQuotes = decoded['compactQuotes'] == true;
       final marketField = PreviewMarketSort.values.firstWhere(

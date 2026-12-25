@@ -28,14 +28,27 @@ Future<WatchlistController> _open([Map<String, Object>? initial]) async {
 void main() {
   tearDown(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  test('malformed collection cannot replace Favorites with a partial restore', () async {
+  test('retain valid v1 favorites on first open and a complete snapshot on reload', () async {
     final watch = await _open({
       'favorites': ['BTCUSDT'],
       'collections': [{'id': 1, 'name': 'Test', 'symbols': ['BTCUSDT', 'BTCUSDT']}],
     });
     expect(watch.restoreBlocked, isTrue);
-    expect(watch.builtInFavorites, {'XAUUSD', 'EURUSD'});
+    expect(watch.builtInFavorites, {'BTCUSDT'});
     expect(watch.collections, isEmpty);
+    final malformed = await _storage.read(key: _key);
+    await _storage.write(key: _key, value: jsonEncode({
+      'version': 1, 'favorites': ['ETHUSDT'],
+      'collections': [{'id': 1, 'name': 'Saved', 'symbols': ['BTCUSDT']}],
+    }));
+    await watch.load();
+    expect(watch.restoreBlocked, isFalse);
+    await _storage.write(key: _key, value: malformed);
+    await watch.load();
+    expect(watch.restoreBlocked, isTrue);
+    expect(watch.builtInFavorites, {'ETHUSDT'});
+    expect(watch.collections.single.name, 'Saved');
+    expect(await _storage.read(key: _key), malformed);
   });
 
   test('v1 full memberships cannot overflow on toggle, explicit add or move', () async {
