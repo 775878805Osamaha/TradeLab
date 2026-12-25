@@ -395,11 +395,47 @@ const preview34Indicators = [
           'float prev = nz(value[1], close[1])\n'
           'value := bar_index < n ? na : prev + sc * sc * (close - prev)\n'
           'plot(value, "KAMA", color=color.orange)\n'),
+  Preview34Indicator(
+      'bbw', 'Bollinger Bands Width', 'عرض نطاقات بولينجر',
+      Preview34IndicatorCategory.volatility,
+      panelPlots: ['BBW'],
+      inputs: [
+        _length20,
+        Preview34IndicatorInput('Multiplier', 'المضاعف', 2.0, 10,
+            min: .1, integer: false),
+      ],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'k = input.float(2.0, "Multiplier", minval=0.1, maxval=10.0)\n'
+          'plot(ta.bbw(series=close, length=n, mult=k), "BBW", color=color.blue)\n'),
+  Preview34Indicator(
+      'stdev', 'Standard Deviation', 'الانحراف المعياري',
+      Preview34IndicatorCategory.volatility,
+      panelPlots: ['StdDev'], inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'plot(ta.stdev(close, n), "StdDev", color=color.blue)\n'),
+  Preview34Indicator(
+      'dev', 'Mean Absolute Deviation', 'متوسط الانحراف المطلق',
+      Preview34IndicatorCategory.volatility,
+      panelPlots: ['MAD'], inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'plot(ta.dev(close, n), "MAD", color=color.orange)\n'),
+  Preview34Indicator(
+      'linreg', 'Linear Regression', 'الانحدار الخطي',
+      Preview34IndicatorCategory.trend,
+      inputs: [Preview34IndicatorInput('Length', 'الفترة', 20, 250, min: 2)],
+      body: 'n = input.int(20, "Length", minval=2, maxval=250)\n'
+          'plot(ta.linreg(close, n, 0), "LinReg", color=color.blue)\n'),
+  Preview34Indicator(
+      'mom', 'Momentum', 'الزخم السعري',
+      Preview34IndicatorCategory.momentum,
+      panelPlots: ['MOM'], inputs: [_length14],
+      body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
+          'plot(ta.mom(close, n), "MOM", color=color.purple)\n'),
 ];
 
 const _pricedStudies = {
     'ema','sma','wma','hma','bb','rsi','macd','stoch-rsi','kc','kcw',
-    'dema','tema','kama','roc',
+    'dema','tema','kama','roc','bbw','stdev','dev','linreg','mom',
   };
 
 /// Apply library settings only to an unchanged owned script. A concurrent

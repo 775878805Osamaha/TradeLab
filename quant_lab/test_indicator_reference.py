@@ -44,7 +44,7 @@ class CatalogRoutingTests(unittest.TestCase):
             'flutter_app/lib/engineering_preview/preview34_indicator_library.dart')
         section = catalog.read_text().split('const _pricedStudies = {')[1].split('};')[0]
         studies = re.findall(r"'([a-z0-9-]+)'", section)
-        self.assertEqual(len(set(studies)), 14)
+        self.assertEqual(len(set(studies)), 19)
 
         def render(key, source, rows):
             engine = catalog_engine(key, source=source)

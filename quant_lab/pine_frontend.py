@@ -92,6 +92,11 @@ REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 # trailing options are handled by the same existing positional kernels.
 TA_NAMED_SIGNATURES = {
     "ta.change": (("source", "length"), 1),
+    "ta.bb": (("series", "length", "mult"), 3),
+    "ta.bbw": (("series", "length", "mult"), 3),
+    "ta.dmi": (("diLength", "adxSmoothing"), 2),
+    "ta.supertrend": (("factor", "atrPeriod"), 2),
+    "ta.tsi": (("source", "short_length", "long_length"), 3),
     "ta.kc": (("source", "length", "mult", "useTrueRange"), 3),
     "ta.kcw": (("source", "length", "mult", "useTrueRange"), 3),
     **{f"ta.{name}": (("source","length"),2)

@@ -144,7 +144,7 @@ extension PaperDeskPositionOps on PaperTradeService {
       final openedAt = (position['opened_at_ms'] ?? position['timestamp_ms']) as int;
       if (!deskPaperQuoteIsFresh(quote, symbol, now) ||
           quote.timestampMs < openedAt ||
-          now < (latest['updated_at'] as int) ||
+          quote.timestampMs < (latest['updated_at'] as int) ||
           (trailingQuoteAt != null && quote.timestampMs <= trailingQuoteAt) ||
           (previous.isNotEmpty &&
               quote.timestampMs <= (previous.single['quote_at'] as int))) {
@@ -303,7 +303,7 @@ extension PaperDeskPositionOps on PaperTradeService {
       _deskScope(current);
       final now = _nowMs();
       if (!deskPaperQuoteIsFresh(quote, symbol, now) ||
-          now < (ticket['updated_at'] as int)) {
+          quote.timestampMs < (ticket['updated_at'] as int)) {
         throw StateError('New qualified break-even quote required');
       }
       if (position == null ||

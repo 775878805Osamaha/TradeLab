@@ -125,6 +125,9 @@ void main() {
       feed.now += 1000;
       feed.bid = 104;
       feed.ask = 104.05;
+      // Response time and commit time are distinct. A later observation can
+      // beat this quote timestamp yet still predate the resulting position.
+      feed.offsets[btc.code] = -3;
       final second = await desk.reduceDeskPosition(
           ticketId: ticket, operationId: 'slice-b', quantity: .25);
       expect(second.closedPositionId, isNot(firstReceipt));
@@ -152,6 +155,22 @@ void main() {
       expect(stale.equity, isNull);
       expect(stale.drawdown, isNull);
       await expectLater(desk.checkDeskExit(ticket), throwsStateError);
+      feed.bid = 102;
+      feed.ask = 102.05;
+      await expectLater(
+          desk.reduceDeskPosition(
+              ticketId: ticket, operationId: 'slice-c', quantity: .1),
+          throwsStateError);
+      await expectLater(
+          desk.raiseDeskStopToBreakEven(ticketId: ticket, expectedStop: 98),
+          throwsStateError);
+      await expectLater(
+          desk.armDeskTrailingStop(
+              ticketId: ticket, expectedStop: 98, fraction: .01),
+          throwsStateError);
+      expect((await desk.deskHistory()).single.stopPrice, 98);
+      expect((await desk.deskAudit()).where((e) => e.event == 'partial_exit'),
+          hasLength(2));
       feed.bid = 99.95;
       feed.ask = 100;
       expect((await desk.reviewDesk(eth, plan)).decision.reason,

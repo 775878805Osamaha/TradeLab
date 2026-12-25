@@ -28,6 +28,24 @@ void main() {
     ema, strategy, private, rsi,
   ]), rsi.id, Preview34IndicatorAction.hide);
 
+  test('all current catalog and supported price bindings survive a template', () {
+    var checked = 0;
+    for (final study in preview34Indicators.where((s) => s.attachable)) {
+      for (final price in StudyPrice.values) {
+        if (study.pricedSource(price) == null) continue;
+        final script = study.bind({
+          for (final field in study.inputs) field.name: field.initial,
+        }, price: price);
+        final saved = Ep40IndicatorTemplate.capture('Study', PineWorkspaceSnapshot([script]), tall)!;
+        final loaded = Ep40IndicatorTemplate.decode(Ep40IndicatorTemplate.encode([saved])).single;
+        expect(loaded.studies.scripts.single.toJson(), script.toJson(),
+            reason: '${study.id} ${price.name}');
+        checked++;
+      }
+    }
+    expect(checked, greaterThanOrEqualTo(131));
+  });
+
   test('catalog settings round-trip without sources or private lanes', () {
     final saved = Ep40IndicatorTemplate.capture('الزخم', source, tall)!;
     final raw = Ep40IndicatorTemplate.encode([saved]);
@@ -72,6 +90,33 @@ void main() {
     expect(() => Ep40IndicatorTemplate.encode([
       for (var i = 0; i < 9; i++) Ep40IndicatorTemplate.capture('T$i', source, tall)!,
     ]), throwsFormatException);
+  });
+
+  testWidgets('an unreadable or concurrently changed template book survives', (t) async {
+    const key = Ep40IndicatorTemplate.storageKey;
+    const storage = FlutterSecureStorage();
+    const newer = '{"v":2,"items":[]}';
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    Future<void> open() async {
+      await t.pumpWidget(MaterialApp(home: Ep40IndicatorTemplates(
+        draft: PineWorkspaceSnapshot([ema]), height: tall,
+      )));
+      await t.pumpAndSettle();
+    }
+    await open();
+    await storage.write(key: key, value: newer);
+    await t.enterText(find.byKey(const Key('template-name')), 'Local');
+    await t.pump();
+    await t.tap(find.byKey(const Key('template-save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('template-save')), findsNothing);
+    expect(await storage.read(key: key), newer);
+    await t.pumpWidget(const SizedBox.shrink());
+    await open();
+    expect(find.byKey(const Key('template-save')), findsNothing);
+    expect(await storage.read(key: key), newer);
+    expect(t.takeException(), isNull);
   });
 
   for (final ar in [true, false]) {
@@ -120,7 +165,9 @@ void main() {
       await t.pump();
       await tap('template-save');
       expect(Ep40IndicatorTemplate.decode(await read()).single.name, name);
-      await t.pageBack();
+      // pageBack() looks up the English "Back" tooltip before falling
+      // through to a Cupertino button. Tap the localized Material control.
+      await t.tap(find.byType(BackButton));
       await t.pumpAndSettle();
       await tap('preview34-cancel-indicator-changes');
       expect(result, isNull);

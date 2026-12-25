@@ -250,7 +250,7 @@ void main() {
     final items = preview34Indicators.where((item)=>item.priceSelectable);
     expect(items.map((item) => item.id), unorderedEquals([
       'ema','sma','wma','hma','bb','rsi','macd','stoch-rsi','kc','kcw',
-      'roc','dema','tema','kama',
+      'roc','dema','tema','kama','bbw','stdev','dev','linreg','mom',
     ]));
     for(final item in items) {
       final inputs = {for(final spec in item.inputs) spec.name:spec.initial};
