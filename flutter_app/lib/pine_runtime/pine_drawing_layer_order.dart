@@ -18,6 +18,7 @@ abstract final class PineDrawingLayerOrder {
     List<T> revealed,
     Set<T> targets, {
     required bool toFront,
+    bool oneStep = false,
   }) {
     if (revealed.isEmpty || targets.isEmpty) return null;
     final slots = Set<T>.identity()..addAll(revealed);
@@ -36,12 +37,28 @@ abstract final class PineDrawingLayerOrder {
     if (matched != revealed.length) return null;
 
     final selected = Set<T>.identity()..addAll(targets);
-    final ordered = [
+    final ordered = oneStep ? List<T>.of(revealed) : [
       for (final drawing in revealed)
         if (selected.contains(drawing) != toFront) drawing,
       for (final drawing in revealed)
         if (selected.contains(drawing) == toFront) drawing,
     ];
+    if (oneStep) {
+      // Traverse from the destination edge. Each selected block crosses
+      // exactly one unselected neighbor, unless already at that edge.
+      final step = toFront ? 1 : -1;
+      for (var i = toFront ? ordered.length - 2 : 1;
+          i >= 0 && i < ordered.length;
+          i -= step) {
+        final neighbor = i + step;
+        if (selected.contains(ordered[i]) &&
+            !selected.contains(ordered[neighbor])) {
+          final moving = ordered[i];
+          ordered[i] = ordered[neighbor];
+          ordered[neighbor] = moving;
+        }
+      }
+    }
     if (!ordered.indexed.any(
       (entry) => !identical(entry.$2, revealed[entry.$1]),
     )) {

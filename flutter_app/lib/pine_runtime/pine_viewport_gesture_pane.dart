@@ -2580,9 +2580,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       List<PineWitnessTrend> revealed,
       Set<PineWitnessTrend> targets, {
       required bool toFront,
+      bool oneStep = false,
     }) {
       final reordered = PineDrawingLayerOrder.move(
-          observed, revealed, targets, toFront: toFront);
+          observed, revealed, targets, toFront: toFront, oneStep: oneStep);
       if (reordered == null) return false;
       final selected = _selectedDrawing;
       final selectedObject = selected == null ? null : observed[selected];
@@ -2610,7 +2611,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final lease = _visibleInspectorEpoch;
       final source = _axisTimes;
       final candidates = List<PineWitnessTrend>.unmodifiable(items());
-      if (candidates.length < 2) return;
+      if (candidates.isEmpty) return;
       final choice = await showPreviewPanel<_DrawingBatchChange>(
         context,
         previewLabel(context, 'إدارة الرسومات المحددة', 'Manage selected drawings'),
@@ -2629,10 +2630,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final current = Set<PineWitnessTrend>.identity()..addAll(observed);
       if (targets.isEmpty || targets.length != choice.targets.length ||
           targets.any((d) => !current.contains(d) || !_drawingRevealed(d))) return;
-      if (choice.property == _DrawingBatchProperty.stack) {
-        reorderLayers(observed, candidates, targets, toFront: choice.value);
+      if (choice.property == _DrawingBatchProperty.stack ||
+          choice.property == _DrawingBatchProperty.step) {
+        reorderLayers(observed, candidates, targets, toFront: choice.value,
+            oneStep: choice.property == _DrawingBatchProperty.step);
         return;
       }
+      final grouping = choice.property == _DrawingBatchProperty.group;
+      if (grouping && !PineWitnessTrend.validName(choice.group)) return;
       final duplicate = choice.property == _DrawingBatchProperty.duplicate;
       final delete = choice.property == _DrawingBatchProperty.delete;
       if (delete && !choice.value) return;
@@ -2641,7 +2646,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         return;
       }
       final changed = Set<PineWitnessTrend>.identity()
-        ..addAll(targets.where((d) => choice.property.valueOf(d) != choice.value));
+        ..addAll(targets.where((d) => grouping
+            ? d.groupName != choice.group
+            : choice.property.valueOf(d) != choice.value));
       if (changed.isEmpty) return;
       setState(() {
         _interruptInput(notify: false);
@@ -2678,8 +2685,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   _fencePlotTextUpdate(d.copyWith(hidden: choice.value)),
                 _DrawingBatchProperty.position =>
                   d.copyWith(positionLocked: choice.value),
+                _DrawingBatchProperty.group =>
+                  _fencePlotTextUpdate(d.copyWith(groupName: choice.group)),
                 _DrawingBatchProperty.duplicate ||
                   _DrawingBatchProperty.delete ||
+                  _DrawingBatchProperty.step ||
                   _DrawingBatchProperty.stack => d,
               }
             else d,
@@ -2710,16 +2720,41 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         apply: (drawing, action) async {
           if (!fresh() || _drawingEditStart != null || _pending != null ||
               !_drawingRevealed(drawing)) return false;
-          if (action == _DrawingObjectAction.front ||
+          final oneStep = action == _DrawingObjectAction.forward ||
+              action == _DrawingObjectAction.backward;
+          if (oneStep || action == _DrawingObjectAction.front ||
               action == _DrawingObjectAction.back) {
-            final toFront = action == _DrawingObjectAction.front;
+            final toFront = action == _DrawingObjectAction.front ||
+                action == _DrawingObjectAction.forward;
             if (!canMoveLayer(drawing, toFront)) return false;
             return reorderLayers(
                 _drawings, items(), Set<PineWitnessTrend>.identity()..add(drawing),
-                toFront: toFront);
+                toFront: toFront, oneStep: oneStep);
           }
           var index = _drawings.indexOf(drawing);
           if (index < 0) return false;
+          if (action == _DrawingObjectAction.rename) {
+            final observed = _drawings;
+            final lease = _visibleInspectorEpoch;
+            final source = _axisTimes;
+            final name = await _editObjectName(context, drawing.objectName);
+            if (name == null || !fresh() || !_tickerVisible ||
+                lease != _visibleInspectorEpoch || !identical(source, _axisTimes) ||
+                !identical(observed, _drawings) || _drawingEditStart != null ||
+                _pending != null || !_drawingRevealed(drawing) ||
+                name == drawing.objectName || !PineWitnessTrend.validName(name)) {
+              return false;
+            }
+            setState(() {
+              _interruptInput(notify: false);
+              _recordDrawingChange();
+              _drawings = [...observed]..[index] =
+                  _fencePlotTextUpdate(drawing.copyWith(objectName: name));
+            });
+            _drawingObjectsRevision.value++;
+            _refreshDrawingObjects();
+            return true;
+          }
           if (action == _DrawingObjectAction.select) {
             if (!_canSelectObject(drawing)) return false;
             setState(() {
@@ -5864,6 +5899,8 @@ final class PineWitnessTrend {
     this.positionLocked = false,
     this.fill = PineWitnessFill.original,
     this.note = '',
+    this.objectName = '',
+    this.groupName = '',
     this.hidden = false,
     this.channelMidline = true,
     this.channelExtendLeft = false,
@@ -5901,6 +5938,13 @@ final class PineWitnessTrend {
   final bool positionLocked;
   final PineWitnessFill fill;
   final String note;
+  // Local metadata only. A group is the exact, non-empty name within
+  // this symbol and interval. Neither value changes chart annotations.
+  final String objectName, groupName;
+  static const maxNameLength = 48;
+  static bool validName(String value) =>
+      value.trim() == value && value.length <= maxNameLength && validNote(value) &&
+      !RegExp(r'[\u061c\u200b\u200e\u200f\ufeff]').hasMatch(value);
   final bool hidden;
   final bool channelMidline, channelExtendLeft, channelExtendRight;
   final PineRegressionSource regressionSource;
@@ -5977,6 +6021,7 @@ final class PineWitnessTrend {
       gannMask == other.gannMask &&
       fibReverse == other.fibReverse && fibGuide == other.fibGuide && fibPrices == other.fibPrices &&
       fill == other.fill && note == other.note && hidden == other.hidden &&
+      objectName == other.objectName && groupName == other.groupName &&
       pattern == other.pattern;
 
   PineWitnessTrend copyWith({
@@ -5994,6 +6039,8 @@ final class PineWitnessTrend {
     bool? positionLocked,
     PineWitnessFill? fill,
     String? note,
+    String? objectName,
+    String? groupName,
     bool? hidden,
     bool? channelMidline,
     bool? channelExtendLeft,
@@ -6037,6 +6084,8 @@ final class PineWitnessTrend {
         positionLocked: positionLocked ?? this.positionLocked,
         fill: fill ?? this.fill,
         note: note ?? this.note,
+        objectName: objectName ?? this.objectName,
+        groupName: groupName ?? this.groupName,
         hidden: hidden ?? this.hidden,
         channelMidline: channelMidline ?? this.channelMidline,
         channelExtendLeft: channelExtendLeft ?? this.channelExtendLeft,

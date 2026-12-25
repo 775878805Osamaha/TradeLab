@@ -71,6 +71,8 @@ abstract final class PineDrawingShelfCodec {
             if (drawing.fill != PineWitnessFill.original)
               'fill': drawing.fill.name,
             if (drawing.note.isNotEmpty) 'note': drawing.note,
+            if (drawing.objectName.isNotEmpty) 'objectName': drawing.objectName,
+            if (drawing.groupName.isNotEmpty) 'groupName': drawing.groupName,
             if (drawing.hidden) 'hidden': true,
             if (!drawing.channelMidline) 'channelMidline': false,
             if (drawing.channelExtendLeft) 'channelExtendLeft': true,
@@ -148,6 +150,8 @@ abstract final class PineDrawingShelfCodec {
               .firstOrNull
           : PineWitnessFill.original;
       final note = e.containsKey('note') ? e['note'] : '';
+      final objectName = e.containsKey('objectName') ? e['objectName'] : '';
+      final groupName = e.containsKey('groupName') ? e['groupName'] : '';
       final hidden = e.containsKey('hidden') ? e['hidden'] : false;
       final midline =
           e.containsKey('channelMidline') ? e['channelMidline'] : true;
@@ -202,6 +206,8 @@ abstract final class PineDrawingShelfCodec {
                   upper != 2 ||
                   lower != 2)) ||
           note is! String ||
+          objectName is! String || !PineWitnessTrend.validName(objectName) ||
+          groupName is! String || !PineWitnessTrend.validName(groupName) ||
           hidden is! bool ||
           midline is! bool ||
           extendLeft is! bool ||
@@ -358,6 +364,8 @@ abstract final class PineDrawingShelfCodec {
         positionLocked: e['locked'] as bool,
         fill: fill,
         note: note,
+        objectName: objectName,
+        groupName: groupName,
         hidden: hidden,
         channelMidline: midline,
         channelExtendLeft: extendLeft,

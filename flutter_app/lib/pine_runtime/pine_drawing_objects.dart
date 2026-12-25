@@ -1,8 +1,58 @@
 part of 'pine_viewport_gesture_pane.dart';
 
 enum _DrawingObjectAction {
-  select, locate, visibility, positionLock, duplicate, delete, front, back
+  select, locate, visibility, positionLock, duplicate, delete, front, back,
+  forward, backward, rename
 }
+
+Future<String?> _editObjectName(BuildContext context, String initial,
+    {bool group = false}) {
+  String l(String ar, String en) => previewLabel(context, ar, en);
+  final title = group ? l('مجموعة الرسومات', 'Drawing group')
+      : l('تسمية الرسم', 'Rename drawing');
+  var name = initial;
+  return showPreviewPanel<String>(
+    context,
+    title,
+    StatefulBuilder(builder: (panel, change) {
+      final valid = PineWitnessTrend.validName(name);
+      return Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextFormField(
+            key: const Key('drawing-name-field'),
+            initialValue: initial,
+            enableIMEPersonalizedLearning: false,
+            autocorrect: false,
+            maxLength: PineWitnessTrend.maxNameLength,
+            onChanged: (value) => change(() => name = value.trim()),
+            decoration: InputDecoration(
+              labelText: group ? l('اسم المجموعة', 'Group name') : l('اسم الرسم', 'Drawing name'),
+              errorText: valid ? null : l('أدخل اسمًا قصيرًا في سطر واحد', 'Use a short, single-line name'),
+            ),
+          ),
+          Text(group ? l('اكتب اسم مجموعة موجودة للانضمام إليها، أو امسح الاسم لفك التجميع.',
+              'Use an existing name to join that group. Clear the field to ungroup.')
+              : l('امسح الاسم لاستعادة الاسم الافتراضي.', 'Clear the field to restore the default name.')),
+          PreviewAction(
+            key: const Key('drawing-name-apply'),
+            label: l('تطبيق', 'Apply'),
+            showLabel: true,
+            onPressed: !valid ? null : () {
+              if (ModalRoute.of(panel)?.isCurrent == true) Navigator.pop(panel, name);
+            },
+          ),
+        ]),
+      );
+    }),
+    fitContent: true,
+    waitForDismissal: true,
+  );
+}
+
+String _drawingSearchText(BuildContext context, PineWitnessTrend drawing) =>
+    '${_drawingObjectLabel(context, drawing.kind)} ${drawing.objectName} '
+    '${drawing.groupName} ${drawing.note}';
 
 String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
   String l(String ar, String en) => previewLabel(context, ar, en);
@@ -106,6 +156,7 @@ enum _DrawingObjectFilter { all, shown, hidden, locked }
 
 final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
   final _search = TextEditingController();
+  bool _byName = false;
   var _filter = _DrawingObjectFilter.all;
   static final _space = RegExp(r'\s+');
   static final _marks = RegExp(r'[ؐ-ؚـً-ٰٟ]');
@@ -131,8 +182,7 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
           final terms = query.isEmpty ? const <String>[] : query.split(_space);
           bool matchesSearch(PineWitnessTrend drawing) {
             if (terms.isEmpty) return true;
-            final text = _normalize(
-                '${_drawingObjectLabel(context, drawing.kind)} ${drawing.note}');
+            final text = _normalize(_drawingSearchText(context, drawing));
             return terms.every((term) => text.contains(term));
           }
           bool matchesStatus(PineWitnessTrend drawing) => switch (_filter) {
@@ -152,6 +202,15 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
             for (final (index, drawing) in drawings.indexed)
               if (matchesSearch(drawing) && matchesStatus(drawing)) (index, drawing),
           ];
+          // Sorting the panel must not change drawing or hit-test order.
+          if (_byName) {
+            String title(PineWitnessTrend d) => _normalize(d.objectName.isEmpty
+                ? _drawingObjectLabel(context, d.kind) : d.objectName);
+            matches.sort((a, b) {
+              final compared = title(a.$2).compareTo(title(b.$2));
+              return compared != 0 ? compared : a.$1.compareTo(b.$1);
+            });
+          }
           return Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 12),
             child: Column(
@@ -166,7 +225,7 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                     onSubmitted: (_) => FocusScope.of(context).unfocus(),
                     decoration: InputDecoration(
                       counterText: '',
-                      labelText: l('ابحث بالاسم أو الملاحظة', 'Search by name or note'),
+                      labelText: l('اسم أو مجموعة أو ملاحظة', 'Name, group or note'),
                       prefixIcon: Center(
                         widthFactor: 1,
                         heightFactor: 1,
@@ -201,6 +260,14 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                               setState(() => _filter = filter);
                             },
                           ),
+                        if (drawings.length > 1)
+                          PreviewAction(
+                            key: const Key('drawing-object-sort-name'),
+                            label: l('ترتيب أبجدي', 'Sort by name'),
+                            showLabel: true,
+                            selected: _byName,
+                            onPressed: () => setState(() => _byName = !_byName),
+                          ),
                       ],
                     ),
                     if (filtering)
@@ -228,13 +295,15 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
                       child: Text(l('لا توجد رسومات للشموع المعروضة',
                           'No drawings on revealed candles')),
                     ),
-                  if (drawings.length >= 2)
+                  if (drawings.length >= 2 || drawings.any((d) => d.groupName.isNotEmpty))
                     PreviewRow(
                       key: const Key('drawing-object-open-batch'),
-                      title: l('تحديد عدة رسومات', 'Select multiple drawings'),
+                      title: drawings.length == 1
+                          ? l('إدارة المجموعة', 'Manage group')
+                          : l('تحديد عدة رسومات', 'Select multiple drawings'),
                       subtitle: !filtering
-                          ? l('تعديل الظهور أو قفل الموضع دفعة واحدة',
-                              'Change visibility or position lock together')
+                          ? l('تجميع الرسومات أو تغيير طبقاتها وقفلها وإخفاؤها',
+                              'Group, reorder, lock or hide drawings together')
                           : l('يفتح قائمة مستقلة لكل الرسومات المعروضة',
                               'Opens a separate list of all revealed drawings'),
                       onTap: widget.openBatch,
@@ -256,7 +325,8 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
   Widget _row(BuildContext context, PineWitnessTrend drawing, int index) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
-    final label = '${_drawingObjectLabel(context, drawing.kind)} ${index + 1}';
+    final kind = '${_drawingObjectLabel(context, drawing.kind)} ${index + 1}';
+    final label = drawing.objectName.isEmpty ? kind : '${drawing.objectName} · $kind';
     final sourceStatus = widget.dataStatus(context, drawing);
     final status = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
     final selectable = widget.canSelect(drawing);
@@ -290,6 +360,9 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label,
               style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
+          if (drawing.groupName.isNotEmpty)
+            Text(l('المجموعة ${drawing.groupName}', 'Group ${drawing.groupName}'),
+                style: TextStyle(color: p.accent, fontSize: 12)),
           Text(
               drawing.positionLocked
                   ? '$status · ${l('الموضع مقفل', 'Position locked')}'
@@ -311,6 +384,8 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
               action('select', l('تحديد', 'Select'),
                   l('تحديد الرسم', 'Select on chart'),
                   _DrawingObjectAction.select, enabled: selectable),
+            action('rename', l('تسمية', 'Rename'),
+                l('تسمية الرسم', 'Rename drawing'), _DrawingObjectAction.rename),
             action(
                 'visibility',
                 drawing.hidden ? l('إظهار', 'Show') : l('إخفاء', 'Hide'),
@@ -330,6 +405,12 @@ final class _PineDrawingObjectsState extends State<_PineDrawingObjects> {
             action('back', l('إلى الخلف', 'To back'),
                 l('انقل الرسم إلى أسفل الطبقات', 'Send drawing to back'),
                 _DrawingObjectAction.back, enabled: widget.canMoveLayer(drawing, false)),
+            action('forward', l('طبقة للأمام', 'Forward one'),
+                l('تقديم الرسم طبقة واحدة', 'Bring drawing forward one layer'),
+                _DrawingObjectAction.forward, enabled: widget.canMoveLayer(drawing, true)),
+            action('backward', l('طبقة للخلف', 'Back one'),
+                l('تأخير الرسم طبقة واحدة', 'Send drawing back one layer'),
+                _DrawingObjectAction.backward, enabled: widget.canMoveLayer(drawing, false)),
             action('duplicate', l('نسخ', 'Duplicate'),
                 l('نسخ الرسم', 'Duplicate drawing'), _DrawingObjectAction.duplicate,
                 enabled: widget.canDuplicate()),
@@ -350,12 +431,14 @@ enum _DrawingBatchProperty {
   position,
   duplicate,
   delete,
+  group,
+  step,
   stack;
 
   bool valueOf(PineWitnessTrend drawing) => switch (this) {
     visibility => drawing.hidden,
     position => drawing.positionLocked,
-    duplicate || delete || stack => false,
+    duplicate || delete || group || step || stack => false,
   };
 }
 
@@ -363,6 +446,7 @@ typedef _DrawingBatchChange = ({
   List<PineWitnessTrend> targets,
   _DrawingBatchProperty property,
   bool value,
+  String group,
 });
 
 final class _DrawingBatchPanel extends StatefulWidget {
@@ -386,7 +470,7 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
     return [
       for (final (i, drawing) in widget.drawings.indexed)
         if (terms.every(_PineDrawingObjectsState._normalize(
-          '${_drawingObjectLabel(context, drawing.kind)} ${drawing.note}',
+          _drawingSearchText(context, drawing),
         ).contains))
           i,
     ];
@@ -438,20 +522,34 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
     return false;
   }
 
-  void _submit(bool value, {_DrawingBatchProperty? property}) {
+  Future<void> _editGroup() async {
+    if (_selected.isEmpty || ModalRoute.of(context)?.isCurrent != true) return;
+    final selection = Set<int>.of(_selected);
+    final names = {for (final i in selection) widget.drawings[i].groupName};
+    final group = await _editObjectName(context,
+        names.length == 1 ? names.single : '', group: true);
+    if (!mounted || group == null || _selected.length != selection.length ||
+        !_selected.containsAll(selection)) return;
+    _submit(true, property: _DrawingBatchProperty.group, group: group);
+  }
+
+  void _submit(bool value, {_DrawingBatchProperty? property, String group = ''}) {
     if (ModalRoute.of(context)?.isCurrent != true) return;
     final targets = List<PineWitnessTrend>.unmodifiable([
       for (final (i, drawing) in widget.drawings.indexed)
         if (_selected.contains(i)) drawing,
     ]);
     final operation = property ?? _property;
-    final allowed = operation == _DrawingBatchProperty.duplicate
-        ? value && targets.isNotEmpty && targets.length <= widget.copyCapacity
-        : operation == _DrawingBatchProperty.stack
-            ? _canMoveStack(value)
-            : targets.any((d) => operation.valueOf(d) != value);
+    final allowed = switch (operation) {
+      _DrawingBatchProperty.duplicate =>
+          value && targets.isNotEmpty && targets.length <= widget.copyCapacity,
+      _DrawingBatchProperty.step || _DrawingBatchProperty.stack => _canMoveStack(value),
+      _DrawingBatchProperty.group => PineWitnessTrend.validName(group) &&
+          targets.any((d) => d.groupName != group),
+      _ => targets.any((d) => operation.valueOf(d) != value),
+    };
     if (allowed) {
-      Navigator.pop(context, (targets: targets, property: operation, value: value));
+      Navigator.pop(context, (targets: targets, property: operation, value: value, group: group));
     }
   }
 
@@ -461,6 +559,12 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
     final p = PreviewPalette.of(context);
     final visibility = _property == _DrawingBatchProperty.visibility;
     final matches = _matches(context);
+    final groups = <String, List<int>>{};
+    for (final (index, drawing) in widget.drawings.indexed) {
+      if (drawing.groupName.isNotEmpty) {
+        (groups[drawing.groupName] ??= <int>[]).add(index);
+      }
+    }
     final filtering = _query.trim().isNotEmpty;
     final outside = _selected.where((i) => !matches.contains(i)).length;
     bool canChangeTo(bool value) =>
@@ -480,7 +584,7 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
           onChanged: (value) => setState(() => _query = value),
           decoration: InputDecoration(
             counterText: '',
-            labelText: l('ابحث بالاسم أو الملاحظة', 'Search by name or note'),
+            labelText: l('اسم أو مجموعة أو ملاحظة', 'Name, group or note'),
           ),
         ),
         if (filtering)
@@ -525,10 +629,27 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
             onPressed: _selected.isEmpty ? null : () => setState(_selected.clear),
           ),
         ]),
+        if (!filtering && groups.isNotEmpty) ...[
+          Text(l('اختر مجموعة لاستبدال التحديد الحالي',
+              'Select a group to replace the current selection'),
+              style: TextStyle(color: p.muted)),
+          for (final (index, entry) in groups.entries.indexed)
+            PreviewAction(
+              key: ValueKey('drawing-batch-group-$index'),
+              label: '${entry.key} · ${entry.value.length}',
+              showLabel: true,
+              selected: _selected.length == entry.value.length &&
+                  _selected.containsAll(entry.value),
+              onPressed: () => setState(() {
+                _selected..clear()..addAll(entry.value);
+              }),
+            ),
+        ],
         for (final i in matches)
           Builder(builder: (context) {
             final drawing = widget.drawings[i];
-            final label = '${_drawingObjectLabel(context, drawing.kind)} ${i + 1}';
+            final label = '${drawing.objectName.isEmpty
+                ? _drawingObjectLabel(context, drawing.kind) : drawing.objectName} ${i + 1}';
             final shown = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
             final locked = drawing.positionLocked ? l('مقفل', 'Locked') : l('غير مقفل', 'Unlocked');
             final checked = _selected.contains(i);
@@ -550,6 +671,12 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
           }),
         const SizedBox(height: 6),
         Wrap(spacing: 4, runSpacing: 4, children: [
+          PreviewAction(
+            key: const Key('drawing-batch-set-group'),
+            label: l('تعديل المجموعة', 'Set group'),
+            showLabel: true,
+            onPressed: _selected.isEmpty ? null : _editGroup,
+          ),
           PreviewAction(
             key: Key(visibility ? 'drawing-batch-hide' : 'drawing-batch-lock'),
             label: visibility ? l('إخفاء المحدد', 'Hide selected')
@@ -601,6 +728,16 @@ final class _DrawingBatchPanelState extends State<_DrawingBatchPanel> {
                 ? () => _submit(false, property: _DrawingBatchProperty.stack)
                 : null,
           ),
+          for (final front in [true, false])
+            PreviewAction(
+              key: Key(front ? 'drawing-batch-forward' : 'drawing-batch-backward'),
+              label: front ? l('طبقة للأمام', 'Forward one layer')
+                  : l('طبقة للخلف', 'Back one layer'),
+              showLabel: true,
+              onPressed: _canMoveStack(front)
+                  ? () => _submit(front, property: _DrawingBatchProperty.step)
+                  : null,
+            ),
         ]),
         if (_selected.length > widget.copyCapacity)
           Text(l('لا تكفي المساحة لنسخ كل الرسومات المحددة.',

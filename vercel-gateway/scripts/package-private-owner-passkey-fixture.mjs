@@ -10,7 +10,9 @@ const sources=Object.freeze([entry,'preview-ctrader-host/read-data/owner-passkey
   'preview-ctrader-host/read-data/owner-passkey-redis.mjs',
   'scripts/owner-connect-fixture.mjs',
   'preview-ctrader-host/read-data/owner-connect-transport.mjs']);
-const lockSha='bc18ba28f638b1ba31f5c6b7753c432bd9308b3096cfa70e5208ac958398da8f';
+// EP40 declares three already-locked ASN.1 dependencies directly. The SDK
+// file count, byte seal and runtime allowlist remain unchanged.
+const lockSha='28ed80b5ad86c66ebca7a5017e3bcc76f0b70e221065bcb6919b4a5354a84e8a';
 const assetSeal='8d1da22021ba7c6509455984da2bea40fc905d942ffa04b3667321243aac5986';
 const assetCount=742;
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');

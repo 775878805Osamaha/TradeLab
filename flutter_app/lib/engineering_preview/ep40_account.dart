@@ -44,7 +44,7 @@ class Ep40Account extends StatelessWidget {
               Text('#'+session.account.toString(),textDirection:TextDirection.ltr),
               _Market(key:ValueKey(session.generation),session:session,ar:ar),
             ],
-            if (phase == Ep40Phase.online || phase == Ep40Phase.revocationPending)
+            if (session.canDisconnect)
               OutlinedButton.icon(onPressed:session.disconnect,icon:const Icon(Icons.link_off),
                 label:Text(l('فصل جلسة هذا الجهاز','Disconnect this device'))),
           ]));

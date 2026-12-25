@@ -9,6 +9,7 @@ import {AsnSerializer,OctetString} from '@peculiar/asn1-schema';
 import {KeyDescription,RootOfTrust,AttestationPackageInfo,AttestationApplicationId,IntegerSet,
   AuthorizationList,id_ce_keyDescription} from '@peculiar/asn1-android';
 import {androidProof,checkAndroidExtension,ep40Signer,fixedOrigin} from './ep40-attestation.mjs';
+import {createEp40Enrollment} from './ep40-enrollment.mjs';
 import {ep40Device} from './ep40-device.mjs';
 import {identityPrefix} from '../../scripts/private-registration/identity-stages.mjs';
 const id=()=>randomBytes(32).toString('base64url');
@@ -69,7 +70,7 @@ test('synthetic X.509 fixture, P-256 possession and revocation gate. No hardware
 
 function fixture(){
   const records=new Map(), keyId=id(),verifier=id(),appChallenge=hash(verifier);
-  let time=Date.now(), fault=false;
+  let time=Date.now(), fault=false, pause;
   const now=()=>time;
   const pin={owner:'synthetic',account:42,installation:keyId,lease:id(),authorizationEpoch:id(),
     release:'b'.repeat(40),demo:true,permission:'SCOPE_VIEW',passkeyActive:true,passkeyUV:true,
@@ -92,7 +93,7 @@ function fixture(){
     },
     // This fixture tests the state machine, independent of the DER tests.
     async verifyDevice({proof}){return proof.keyId===keyId?keyId:null},
-    admission:{async current(){return {...pin}},async approved(row){
+    admission:{async current(){await pause?.();return {...pin}},async approved(row){
       return pin.pending?null:{...row,...pin};
     }}});
   async function post(path,fields){
@@ -108,7 +109,7 @@ function fixture(){
   }
   const prove=async(...args)=>post('proof',await prepare(...args));
   const begin=async()=>({handle:(await prove('pair')).handle,verifier});
-  return {post,prepare,prove,begin,pin,records,service,advance:x=>time+=x,fail:v=>fault=v};
+  return {post,prepare,prove,begin,pin,records,service,now,setPause:value=>pause=value,advance:x=>time+=x,fail:v=>fault=v};
 }
 test('pair, single exchange, cold resume, stale ticket invalidation and retryable disconnect',async()=>{
   const f=fixture(),data=await f.begin();
@@ -165,4 +166,56 @@ test('access cannot outlive owner, Demo VIEW, passkey, policy epoch or the mobil
   const g=fixture(),b=await g.post('exchange',await g.begin());
   g.advance(600000);
   await assert.rejects(g.service.authorize(b.sessionToken));
+});
+
+test('a disconnect while owner inventory is checked denies the already running read',async()=>{
+  const f=fixture(),session=await f.post('exchange',await f.begin());
+  const reached=Promise.withResolvers(),release=Promise.withResolvers();
+  f.setPause(async()=>{reached.resolve();await release.promise;});
+  const pending=f.service.authorize(session.sessionToken);
+  await reached.promise;
+  assert.deepEqual(await f.prove('disconnect',session.reference),{disconnected:true});
+  release.resolve();
+  await assert.rejects(pending,/device_unavailable/);
+});
+
+test('EP40 bridge begins the real registrar once for an authenticated, independently bound pair',async()=>{
+  const f=fixture(),{handle,verifier}=await f.begin();
+  const operator={},sessionId=id(),expires=f.now()+90000,leaseVersion=id();
+  const stages=new Map();
+  let accepted=false;
+  const ports={sessionId,authority:f.pin,
+    async authenticate(){
+      return {...f.pin,operator,sessionId,intent:'first_enrollment',installationVerified:true,
+        expires,pairDigest:hash(handle),appChallenge:hash(verifier),leaseVersion};
+    },
+    custody:{
+      async registrationAuthority(who){return who===operator?f.pin:null;},
+      async registrationReservation(who){
+        return who===operator?{...f.pin,state:'initial_reserved',browserDigest:hash(sessionId),expires}:null;
+      }},
+    async acceptBegin(){if(accepted)return false;accepted=true;return true;},
+    async stageCommand([op,key,value,mode,px,ttl]){
+      assert.ok(key.startsWith(identityPrefix+'stage:'));
+      assert.deepEqual([op,mode,px],['SET','NX','PX']);
+      assert.ok(Number(ttl)<=90000);
+      stages.set(key,value);
+      return 'OK';
+    },
+    store:{async installInitial(){throw Error('no_install_during_begin');}}};
+  const http=createEp40Enrollment({enabled:true,device:f.service,now:f.now,resolveOwner:async()=>ports});
+  const begin=pair=>http(new Request(fixedOrigin+'/auth/ctrader/ep40/enroll/begin',{method:'POST',
+    headers:{origin:fixedOrigin,'sec-fetch-site':'same-origin','content-type':'application/json',cookie:'fixture=1'},
+    body:JSON.stringify({pair,body:{}})}));
+  assert.equal((await begin(id())).status,404);
+  assert.equal(accepted,false);
+  const result=await begin(handle);
+  assert.equal(result.status,200);
+  const {options}=await result.json();
+  assert.equal(options.rp.id,new URL(fixedOrigin).hostname);
+  assert.equal(options.authenticatorSelection.userVerification,'required');
+  assert.equal((await begin(handle)).status,404);
+  assert.equal(stages.size,1);
+  for(const raw of stages.values())for(const value of [handle,verifier,sessionId,leaseVersion])
+    assert.ok(!raw.includes(value));
 });

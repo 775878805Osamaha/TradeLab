@@ -1,6 +1,7 @@
 // Unmounted EP40 composition. No environment lookup, listen(), provider
 // authorization, refresh, registration operator or Production routing.
 import {createCipheriv,createDecipheriv,createHash,randomBytes} from 'node:crypto';
+import {createEp40Enrollment,ep40EnrollmentRoute} from './ep40-enrollment.mjs';
 import {fixedOrigin} from './ep40-attestation.mjs';
 import {createEp40BalanceHttp,createEp40BalanceReader} from './ep40-market.mjs';
 import {createForegroundHttp} from './foreground-http.mjs';
@@ -40,12 +41,14 @@ function unseal(ticket,raw){
   return JSON.parse(Buffer.concat([d.update(bytes.subarray(28)),d.final()]).toString('utf8'));
 }
 
-export function createEp40Router({enabled=false,device,identityCommand,store,vaultKey,demoChannel,now=Date.now}={}){
+export function createEp40Router({enabled=false,device,identityCommand,store,vaultKey,demoChannel,now=Date.now,enrollment}={}){
   if(enabled===false)return Object.freeze({http:async()=>refused(),server:createForegroundVercelServer()});
   check(enabled===true&&demoChannel?.mode==='demo'&&Buffer.isBuffer(vaultKey)&&vaultKey.length===32&&
     [device?.http,device?.authorize,device?.authorizeTicket,identityCommand,store?.read,
      demoChannel.request,demoChannel.symbols,demoChannel.symbolDetails,demoChannel.history,
      demoChannel.subscribeWithLifecycle,demoChannel.ep40DemoTrader,now].every(f=>typeof f==='function'));
+  // Even a configured read router has no enrollment surface by default.
+  const enroll=createEp40Enrollment({enabled:enrollment?.enabled,resolveOwner:enrollment?.resolveOwner,device,now});
   const key=Buffer.from(vaultKey);
   function verified(a){
     check(typeof a?.owner==='string'&&/^[\w-]{1,100}$/.test(a.owner)&&positive(a.account)&&
@@ -181,6 +184,7 @@ export function createEp40Router({enabled=false,device,identityCommand,store,vau
     market:{stream:market.stream,assertSessionActive:active},expectedOrigin:fixedOrigin});
   async function http(req){
     try{
+      if(ep40EnrollmentRoute(req.url))return await enroll(req);
       if(req.headers.has('cookie')||req.headers.has('origin')||req.headers.has('content-encoding'))
         return refused();
       if(['challenge','proof','exchange'].some(path=>req.url===mobile+path))

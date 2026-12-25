@@ -47,7 +47,10 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
   int? _account;
   int? get account => _account;
   int get _now => _clock().millisecondsSinceEpoch;
-  int _until = 0;
+  int _until = 0, _refreshAt = 0;
+  bool _stored = false;
+  bool get canDisconnect => !_closed && _foreground &&
+      (_stored || _revoking) && _phase != Ep40Phase.busy;
   String? _token, _handle, _verifier, _keyId;
   bool _closed = false, _foreground = true, _locked = false;
   bool _attached = false, _revoking = false;
@@ -93,14 +96,16 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
     if (!_foreground || _locked || _revoking) return;
     if (_phase == Ep40Phase.browser) {
       unawaited(complete());
-    } else if (_phase == Ep40Phase.offline || (_phase == Ep40Phase.online && !readable)) {
+    } else if (_phase == Ep40Phase.offline || (_phase == Ep40Phase.online && (!readable || _now >= _refreshAt))) {
       unawaited(resume());
     }
   }
 
   Future<Map<String,dynamic>> _request(String path, {Map<String,Object?>? data,
     String? bearer, Map<String,String>? query, int limit = 4096}) async {
-    final req = http.Request(data == null ? 'GET' : 'POST', Uri.https(_host, path, query))
+    final abort = Completer<void>();
+    final req = http.AbortableRequest(data == null ? 'GET' : 'POST',
+        Uri.https(_host, path, query), abortTrigger: abort.future)
       ..followRedirects = false
       ..headers['Accept'] = 'application/json';
     if (bearer != null) req.headers['Authorization'] = 'Bearer $bearer';
@@ -108,12 +113,19 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
       req.headers['Content-Type'] = 'application/json';
       req.bodyBytes = utf8.encode(jsonEncode(data));
     }
-    final res = await _client.send(req).timeout(const Duration(seconds: 12));
-    final bytes = BytesBuilder(copy: false);
-    await for (final chunk in res.stream.timeout(const Duration(seconds: 6))) {
-      _check(bytes.length + chunk.length <= limit);
-      bytes.add(chunk);
+    // Bound the entire body, including a peer that keeps sending tiny chunks.
+    // Cancel the underlying transport as well as the caller's wait.
+    Never expire() {
+      if (!abort.isCompleted) abort.complete();
+      throw TimeoutException('Read deadline');
     }
+    final res = await _client.send(req)
+        .timeout(const Duration(seconds: 12), onTimeout: expire);
+    final bytes = await res.stream.fold<BytesBuilder>(BytesBuilder(), (out, chunk) {
+      _check(!_closed && out.length + chunk.length <= limit);
+      out.add(chunk);
+      return out;
+    }).timeout(const Duration(seconds: 6), onTimeout: expire);
     if (res.statusCode == 401 || res.statusCode == 403 || res.statusCode == 404) {
       throw const Ep40MarketDenied();
     }
@@ -139,7 +151,12 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
     _account = id;
     _generation++;
     _handle = _verifier = null;
-    _after(Duration(milliseconds: until - _now), resume);
+    _stored = true;
+    // A quote ticket needs 20s of remaining validity. Renew before entering
+    // that window. A short, non-extendible grant must never create a spin loop.
+    final remaining = until - _now;
+    _refreshAt = remaining >= 60000 ? until - 30000 : until;
+    _after(Duration(milliseconds: _refreshAt - _now), resume);
     _state(Ep40Phase.online);
   }
 
@@ -157,6 +174,7 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
     var submitted = false, safeRetry = false;
     try {
       final ref = await _device.invokeMethod<String>('load');
+      _stored = ref != null;
       if (op == 'resume' && ref == null) {
         _state(Ep40Phase.idle);
         return;
@@ -193,7 +211,7 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
       if (op == 'disconnect') {
         _check(result.length == 1 && result['disconnected'] == true &&
             await _device.invokeMethod<bool>('clear', {'expected':ref}) == true);
-        _revoking = false;
+        _stored = _revoking = false;
         _state(Ep40Phase.idle);
       } else if (op == 'pair') {
         _check(result.length == 1 && _foreground);

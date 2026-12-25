@@ -96,10 +96,15 @@ export function ep40Device({command,macKey,verifyDevice,admission,now=Date.now})
   // Only a trusted ticket store can supply this internal binding.
   async function authorizeTicket({installation,digest},signal){
     requireState(opaque(installation)&&opaque(digest));
-    const {row}=await read(tag('family',installation),signal);
+    const family=tag('family',installation);
+    const {row,raw}=await read(family,signal);
     requireState(row.bearer===digest&&row.keyId===installation&&row.until>now());
     const end=await active(row,signal);
-    requireState(end>=row.until&&row.until>now());
+    // A concurrent disconnect or resume may finish while independent
+    // inventory verification is in flight. Never publish the old grant.
+    const latest=await read(family,signal);
+    signal?.throwIfAborted();
+    requireState(latest.raw===raw&&end>=row.until&&row.until>now());
     return {owner:row.pin.owner,account:row.pin.account,lease:row.pin.lease,expires:row.until,
       scope:'SCOPE_VIEW',demo:true,installation:row.keyId};
   }

@@ -306,6 +306,7 @@ void main() {
     h.lostProof = 'disconnect';
     await s.disconnect();
     expect(s.phase, Ep40Phase.revocationPending);
+    expect(s.canDisconnect, isTrue);
     expect(h.clearCalls, 0);
     expect(s.readable, isFalse);
     final attempts = h.proofs.length;
@@ -357,6 +358,28 @@ void main() {
     expect(s.account, isNull);
     expect(h.reference, isNotNull);
     expect(h.clearCalls, 0);
+    expect(s.canDisconnect, isTrue);
+    await s.disconnect();
+    expect(h.clearCalls, 1);
+    expect(s.canDisconnect, isFalse);
+  });
+
+  test('return after early renewal threshold rotates only once', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    s.didChangeAppLifecycleState(AppLifecycleState.paused);
+    h.now += 61000;
+    final active = Completer<void>();
+    s.addListener(() {
+      if (s.readable && h.issued == 2 && !active.isCompleted) active.complete();
+    });
+    s.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    s.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await active.future.timeout(const Duration(seconds: 2));
+    expect(h.stores, hasLength(2));
+    expect(h.proofs, hasLength(2));
+    expect(h.launched, isEmpty);
   });
 
   testWidgets('bounded pre-proof backoff never retries a submitted mutation', (tester) async {
