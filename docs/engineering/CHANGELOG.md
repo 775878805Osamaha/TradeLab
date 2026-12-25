@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-25 · P06-25 · Hosted GET boundary
+
+P06-25 · Protected Preview dpl_EXB4KeuDMqfbAYpRBPDTf5Jw4bcV from 7b36451a. Replacement ACL identity enabled with GET only on tl-preview:ep39-b:demo-view-vault:* and no channels. Previous identity OFF, credential still registered. Sensitive replacement scoped to Preview only. Production deployment unchanged. Hosted Upstash get_scope_verified: one random null inside and three explicit NOPERM outside. Memory lease check true. Readiness 503 disabled, quotes 426 disabled, provider not checked. Prior 7b36451a CI 9 workflows successful including 51789485039 (217 passed, zero skipped, loopback Redis). No hosted write, script or OAuth evidence. Keep old identity disabled. Before enabling hosted persistence, qualify conditional writes and TTL on synthetic isolated keys only. Require separate write authorization. No EVAL or financial access. Operator authority, account proof and enrollment still blocked.
+
 ## 2026-12-25 · P06-25 · Restricted runtime candidate
 
 P06-25 candidate from 52bfc4ea. Explicit vault partition required. Preview B operator and GET diagnostic share restricted binding checks. Production candidate rejects mixed storage. Request-bound admission adapter requires operator-owned atomic inventory and browser binding. No issuer connected, default dispatch remains closed.

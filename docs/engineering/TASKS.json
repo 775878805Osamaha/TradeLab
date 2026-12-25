@@ -948,7 +948,8 @@
       "Vercel dialog also reported unchanged secrets. Reload and resource metadata confirmed rotation completion. Managed browser read zero keys. Public probe job 159664356682 matched baseline (owner 404, legacy disabled accounts, EP39 asset link match). No direct old-token rejection or new runtime Redis authentication proof. No OAuth.",
       "Five Production env-variable-rotated events at 19:30:05 UTC precede the live deployment by 25 seconds. No direct proof of rejection or runtime Redis use. Unchanged Preview-only vault variable. Protected Preview dpl_CPCaCd6H3vm8Q21JCceia48oQchW routes quotes to a separate closed Node server. Packaging adjusts relative imports for the gateway root. Preview health returned leaseMemoryCheck=true (synthetic AES-GCM reopen, revocation, simulated expiry, corrupt write refused), readiness 503 disabled and quotes GET 426 disabled. No real Redis restart, provider, WS 101, enrollment or device claim. Linux targeted Node 43 pass / 1 skipped, portfolio 14 pass / 2 skipped. Desk runtime requires CI dependencies. ",
       "c319b9cf five workflows successful. Gateway 208 passed, 5 skipped. Desk integration 100 passed, 3 skipped. New read-scope tests 9/9 locally. Protected dpl_FtLcb4BqB8kFSy43DjD3WTtRPTqT reported leaseMemoryCheck true and storage not_configured before staging Preview-only origin and storage mode. No restricted token present.",
-      "Linux gateway 212 passed, 5 Redis fixture skips, 0 failed. Public observation 51395262951 job 160106176163 owner 404, legacy disabled accounts, asset link matches. Protected dpl_FtLcb4BqB8kFSy43DjD3WTtRPTqT memory true, storage not_configured, readiness 503, quotes disabled 426. No broker or runtime Redis evidence."
+      "Linux gateway 212 passed, 5 Redis fixture skips, 0 failed. Public observation 51395262951 job 160106176163 owner 404, legacy disabled accounts, asset link matches. Protected dpl_FtLcb4BqB8kFSy43DjD3WTtRPTqT memory true, storage not_configured, readiness 503, quotes disabled 426. No broker or runtime Redis evidence.",
+      "Hosted Upstash get_scope_verified: one random null inside and three explicit NOPERM outside. Memory lease check true. Readiness 503 disabled, quotes 426 disabled, provider not checked. Prior 7b36451a CI 9 workflows successful including 51789485039 (217 passed, zero skipped, loopback Redis). No hosted write, script or OAuth evidence."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -965,12 +966,12 @@
       "docs/engineering/evidence/EP39-DEPLOYMENT-AUDIT.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Keep exposed Preview credential unused. Confirm ACL disabled privately and obtain separate replacement approval. Verify Preview-only binding and permitted null plus three explicit NOPERM results before write qualification. No OAuth, deployment or production changes.",
+    "remaining": "Keep old identity disabled. Before enabling hosted persistence, qualify conditional writes and TTL on synthetic isolated keys only. Require separate write authorization. No EVAL or financial access. Operator authority, account proof and enrollment still blocked.",
     "checkpoint": {
-      "base": "52bfc4ea2dd94324897d3b7d0629ea8140e1c2ab",
-      "summary": "P06-25 candidate from 52bfc4ea. Explicit vault partition required. Preview B operator and GET diagnostic share restricted binding checks. Production candidate rejects mixed storage. Request-bound admission adapter requires operator-owned atomic inventory and browser binding. No issuer connected, default dispatch remains closed.",
-      "tests": "Linux gateway 212 passed, 5 Redis fixture skips, 0 failed. Public observation 51395262951 job 160106176163 owner 404, legacy disabled accounts, asset link matches. Protected dpl_FtLcb4BqB8kFSy43DjD3WTtRPTqT memory true, storage not_configured, readiness 503, quotes disabled 426. No broker or runtime Redis evidence.",
-      "next": "Keep exposed Preview credential unused. Confirm ACL disabled privately and obtain separate replacement approval. Verify Preview-only binding and permitted null plus three explicit NOPERM results before write qualification. No OAuth, deployment or production changes.",
+      "base": "7b36451ac432a96a60bfe6b995e4b23624ab620e",
+      "summary": "P06-25 · Protected Preview dpl_EXB4KeuDMqfbAYpRBPDTf5Jw4bcV from 7b36451a. Replacement ACL identity enabled with GET only on tl-preview:ep39-b:demo-view-vault:* and no channels. Previous identity OFF, credential still registered. Sensitive replacement scoped to Preview only. Production deployment unchanged.",
+      "tests": "Hosted Upstash get_scope_verified: one random null inside and three explicit NOPERM outside. Memory lease check true. Readiness 503 disabled, quotes 426 disabled, provider not checked. Prior 7b36451a CI 9 workflows successful including 51789485039 (217 passed, zero skipped, loopback Redis). No hosted write, script or OAuth evidence.",
+      "next": "Keep old identity disabled. Before enabling hosted persistence, qualify conditional writes and TTL on synthetic isolated keys only. Require separate write authorization. No EVAL or financial access. Operator authority, account proof and enrollment still blocked.",
       "run": 51407525742,
       "commit": "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "production_changed": false,

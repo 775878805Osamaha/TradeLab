@@ -28,7 +28,7 @@ jobs:
           class NoRedirect(request.HTTPRedirectHandler):
               def redirect_request(self,*args):
                   return None
-          url='https://tradelab-ctrader-preview-ntu4svrpx-775878805osamaha.vercel.app/auth/ctrader/preview34/owner-connect/readiness'
+          url='https://tradelab-ctrader-preview-dhbtgpp0y-775878805osamaha.vercel.app/auth/ctrader/preview34/owner-connect/readiness'
           try:
               request.build_opener(NoRedirect).open(url,timeout=15)
           except error.HTTPError as r:
