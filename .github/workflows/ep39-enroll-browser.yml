@@ -35,4 +35,10 @@ jobs:
           python offline_roundtrip.py
           python ../../preview-ctrader-host/read-data/ep40_enrollment_browser.py
           # Run the seven gated Redis fixtures isolated from the provider.
-          (cd ../.. && node --test --test-name-pattern='two workers verify|isolated Redis fences|private custody pins|isolated Preview B restores|one durable owner reservation|legacy enrollments remain|two instances run Redis')
+          cd ../..
+          node --test --test-reporter=tap --test-name-pattern='two workers verify|isolated Redis fences|private custody pins|isolated Preview B restores|one durable owner reservation|legacy enrollments remain|two instances run Redis' \
+            preview-ctrader-host/read-data/owner-passkey-proof.test.mjs \
+            scripts/qualify-owner-redis.test.mjs scripts/owner-passkey-enroll.test.mjs \
+            | tee "$RUNNER_TEMP/owner-redis.tap"
+          grep -qx '# pass 7' "$RUNNER_TEMP/owner-redis.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/owner-redis.tap"
