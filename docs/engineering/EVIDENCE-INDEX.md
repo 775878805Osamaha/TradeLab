@@ -2,6 +2,8 @@
 
 ## 2026-12-25 · P06-25 · Identity stages
 
+128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.
+
 Protected dpl_DVvDxLCqf6eFGtxcLU9kdmqTJaV1 returned complete:true. All 16 random forbidden reads/writes denied explicitly across identity, vault and outside samples. Duplicate, concurrent consumption, browser and challenge mismatch, simulated lost acknowledgement following real commit, replay and marker expiry passed. Linux 215 passed, 5 skips. Closed dpl_FEfum9sFcYvU5oAYpnhhRW2qxfCq health GET scoped, owner 503, quotes 426. Production observation 160134008217 owner 404, legacy disabled, EP39 association matches.
 
 ## 2026-12-25 · P06-25 · Hosted conditional writes

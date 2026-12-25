@@ -2,6 +2,8 @@
 
 ## 2026-12-25 · P06-25 · Identity stages
 
+128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.
+
 EP39 b80486f9 self-service constructs its verifier only AFTER enabled readiness (preview34_ctrader.dart 663–723). A new browser challenge alone cannot prove the installed app. Require independent operator evidence of the signed installation and Demo SCOPE_VIEW before first enrollment. Otherwise add pre-readiness installation proof API with a server nonce and verifiable package/signature binding in a future approved client. No grant inventory proof, OAuth, release, or real registration. Keep fixed origin closed.
 
 ## 2026-12-25 · P06-25 · Hosted conditional writes

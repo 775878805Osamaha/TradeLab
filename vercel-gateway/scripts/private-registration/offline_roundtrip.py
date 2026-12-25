@@ -10,7 +10,8 @@ from time import sleep
 from playwright.sync_api import sync_playwright
 
 here = Path(__file__).resolve().parent
-server = Path(os.environ["TRADELAB_REDIS_FIXTURE_BINARY"]).resolve()
+# Preserve argv[0] for Debian's multicall redis-server symlink.
+server = Path(os.environ["TRADELAB_REDIS_FIXTURE_BINARY"]).absolute()
 origin = 'https://tradelab-ctrader-preview-ro.vercel.app'
 
 
