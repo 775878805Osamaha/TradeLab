@@ -29,6 +29,19 @@ void _check(bool ok) {
 
 enum Ep40Phase { idle, busy, browser, online, offline, recovery, revocationPending }
 
+/// An immutable slice tied to one owner grant. The cursor is a UTC upper
+/// bound, never a stored credential. Only the session can construct it.
+final class Ep40History {
+  const Ep40History._(this._owner, this._stamp, this._symbol, this._period,
+      this._first, this._next, this.rows, this.gaps);
+  final Object _owner;
+  final int _stamp, _symbol, _first, gaps;
+  final String _period;
+  final int? _next;
+  final List<Ep40Candle> rows;
+  bool get canLoadEarlier => _next != null && rows.length < 512;
+}
+
 /// Only a rotating reference reaches Android storage. The mobile bearer and
 /// verifier stay process-local. Never retry an ambiguous mutation.
 class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
@@ -42,6 +55,7 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
   final DateTime Function() _clock;
   Ep40Phase _phase = Ep40Phase.idle;
   Ep40Phase get phase => _phase;
+  final Object _historyOwner = Object();
   int _generation = 0;
   int get generation => _generation;
   int? _account;
@@ -166,7 +180,9 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _operate(String op, [int attempt = 0]) async {
     if (_locked || _closed || !_foreground || (_revoking && op != 'disconnect') ||
-        _handle != null || (op == 'pair' && _phase != Ep40Phase.idle)) return;
+        _handle != null || (op == 'pair' && _phase != Ep40Phase.idle)) {
+      return;
+    }
     _locked = true;
     _revoking = op == 'disconnect';
     _retire();
@@ -306,13 +322,23 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
         expires:DateTime.fromMillisecondsSinceEpoch(end,isUtc:true));
   }
 
-  Future<List<Ep40Candle>> history(int symbol,String period) async {
+  Future<List<Ep40Candle>> history(int symbol, String period) async =>
+      (await historyPage(symbol, period)).rows;
+
+  Future<Ep40History> historyPage(int symbol, String period, {Ep40History? earlierThan}) async {
     final stamp = generation;
+    final priorPage = earlierThan;
+    _check(ep40PeriodMinutes.containsKey(period) && symbol > 0 &&
+        (priorPage == null || (identical(priorPage._owner, _historyOwner) &&
+        priorPage._stamp == stamp && priorPage._symbol == symbol &&
+        priorPage._period == period && priorPage.canLoadEarlier)));
     final width = ep40PeriodMinutes[period]! * 60000;
     final cap = await ticket(symbol);
-    final last = (_now ~/ width - 1) * width;
-    final first = last - min(89*86400000,511*width);
-    _check(stamp == generation && readable);
+    final latestClosed = (_now ~/ width - 1) * width;
+    final last = priorPage?._next ?? latestClosed;
+    final first = priorPage?._first ?? last - min(89*86400000,511*width);
+    _check(stamp == generation && readable && first > 0 && last >= first &&
+        (priorPage == null || priorPage.rows.last.timestamp <= latestClosed));
     final r = await _data('history',ticket:cap.ticket,limit:65536,query:{
       'symbol':'$symbol','period':period,'from':'$first','to':'$last'});
     _check(stamp == generation && _now < cap.expires.millisecondsSinceEpoch &&
@@ -331,6 +357,7 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
         final prior = result.last.timestamp;
         _check(t>prior);
         if(t-prior>width) {
+          _check(index < gaps.length);
           final gap = gaps[index++];
           _check(gap is Map && gap.length==2 && gap['after']==prior && gap['before']==t);
         }
@@ -346,7 +373,17 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
       (r['status']=='continue' && next is int && next>=first && next<last && next==result.first.timestamp-1) ||
       (r['status']=='range_lower_edge_reached' && next==null)));
 
-    return List.unmodifiable(result);
+    // Never interpolate a closure or erase a discontinuity between pages.
+    // Analytics checks the grid again for its own selected window.
+    var gapCount = gaps.length;
+    if (priorPage != null) {
+      final delta = priorPage.rows.first.timestamp - result.last.timestamp;
+      _check(delta >= width && result.length + priorPage.rows.length <= 512);
+      gapCount += priorPage.gaps + (delta > width ? 1 : 0);
+      result.addAll(priorPage.rows);
+    }
+    return Ep40History._(_historyOwner, stamp, symbol, period, first,
+        next as int?, List.unmodifiable(result), gapCount);
   }
 
   @override

@@ -26,7 +26,13 @@ http.Response _json(Object body, [int code = 200]) => http.Response(
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
+Map<String, int> _candle(int time) => {
+  'timestamp': time, 'open': 10, 'high': 12, 'low': 9, 'close': 11, 'volume': 12,
+};
+
 class _Harness {
+  http.Response Function(Uri)? page;
+  int ticketCount = 0;
   String? reference;
   bool verified = true, acceptStore = true, retiring = false;
   bool pending = false, denyRead = false, disconnected = true;
@@ -162,8 +168,9 @@ class _Harness {
       case '$_read/symbols':
         return _json({'symbols': [{'id': 2, 'name': 'SYNTHETIC'}]});
       case '$_read/ticket':
-        return _json({'ticket': _sample(70), 'symbol': 2, 'expiresUtcMs': now + 45000});
+        return _json({'ticket': _sample(70 + ticketCount++), 'symbol': 2, 'expiresUtcMs': now + 45000});
       case '$_read/history':
+        if (page != null) return page!(url);
         final last = int.parse(url.queryParameters['to']!);
         return _json({
           'status': 'range_lower_edge_reached',
@@ -257,6 +264,90 @@ void main() {
     h.now += 90000;
     expect(second.readable, isFalse);
     await expectLater(second.balance(), throwsA(isA<Ep40MarketDenied>()));
+  });
+
+  test('older history uses the exact cursor, a fresh ticket and a frozen range', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    const width = 180000;
+    final end = h.now - width;
+    final start = end - 511 * width;
+    final received = <int>[];
+    h.page = (url) {
+      final to = int.parse(url.queryParameters['to']!);
+      received.add(to);
+      final isFirst = to == end;
+      final t = isFirst ? end : end - width;
+      return _json({
+        'status': 'continue', 'nextTo': t - 1, 'uncertainGaps': [],
+        'candles': [_candle(t)],
+      });
+    };
+    final a = await s.historyPage(2, 'M3');
+    final b = await s.historyPage(2, 'M3', earlierThan: a);
+    expect(a.rows.length, 1);
+    expect(b.rows.map((c) => c.timestamp), [end - width, end]);
+    expect(b.gaps, 0);
+    expect(b.canLoadEarlier, isTrue);
+    expect(received, [end, end - 1]);
+    expect(h.urls.last.queryParameters['from'], start.toString());
+    expect(h.paths.where((p) => p == '$_read/ticket'), hasLength(2));
+    expect(h.auths.last, 'Bearer ${_sample(71)}');
+    expect(() => b.rows.clear(), throwsUnsupportedError);
+    h.page = (_) => _json({
+      'status': 'range_lower_edge_reached', 'nextTo': null,
+      'candles': [_candle(start), _candle(start + 2 * width)],
+      'uncertainGaps': [{'after': start, 'before': start + 2 * width}],
+    });
+    final c = await s.historyPage(2, 'M3', earlierThan: b);
+    expect(c.gaps, 2); // One inside the response, one between pages.
+    expect(c.canLoadEarlier, isFalse);
+    await expectLater(s.historyPage(2, 'M3', earlierThan: c), throwsFormatException);
+    expect(h.ticketCount, 3);
+  });
+
+  test('wrong symbol, interval, session or grant fails before issuing a ticket', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    final t = h.now - 180000;
+    h.page = (_) => _json({
+      'status': 'continue', 'nextTo': t - 1, 'uncertainGaps': [],
+      'candles': [_candle(t)],
+    });
+    final a = await s.historyPage(2, 'M3');
+    await expectLater(s.historyPage(3, 'M3', earlierThan: a), throwsFormatException);
+    await expectLater(s.historyPage(2, 'M1', earlierThan: a), throwsFormatException);
+    final other = h.open();
+    await other.start();
+    await expectLater(other.historyPage(2, 'M3', earlierThan: a), throwsFormatException);
+    await s.resume();
+    await expectLater(s.historyPage(2, 'M3', earlierThan: a), throwsFormatException);
+    expect(h.ticketCount, 1);
+  });
+
+  test('overlap, off-grid row, undeclared gap and invalid continuation cannot mutate history', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    const width = 180000;
+    final t = h.now - width;
+    h.page = (_) => _json({
+      'status': 'continue', 'nextTo': t - 1, 'uncertainGaps': [],
+      'candles': [_candle(t)],
+    });
+    final a = await s.historyPage(2, 'M3');
+    for (final times in [[t], [t - 1], [t - 3*width, t - width], [t - width]]) {
+      h.page = (_) => _json({
+        'status': 'continue',
+        'nextTo': times.first - (times.length == 1 && times.first == t - width ? 2 : 1),
+        'uncertainGaps': [], 'candles': times.map(_candle).toList(),
+      });
+      await expectLater(s.historyPage(2, 'M3', earlierThan: a), throwsFormatException);
+      expect(a.rows.single.timestamp, t);
+      expect(s.readable, isTrue);
+    }
   });
 
   test('link failure and rejected native CAS prevent a usable session', () async {

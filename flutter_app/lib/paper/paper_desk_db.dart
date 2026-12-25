@@ -105,7 +105,15 @@ Future<Map<String, Object?>?> _ticket(DatabaseExecutor db, String id) async =>
 
 Future<({bool halted, int revision})> _deskState(DatabaseExecutor db) async {
   final row = (await db.query('desk_paper_state', where: 'id = 1')).single;
-  return (halted: row['halted'] == 1, revision: row['revision'] as int);
+  final halted = row['halted'];
+  final revision = row['revision'];
+  if (halted is! int ||
+      (halted != 0 && halted != 1) ||
+      revision is! int ||
+      revision < 0) {
+    throw StateError('Invalid local paper risk state');
+  }
+  return (halted: halted == 1, revision: revision);
 }
 
 Future<void> _deskEvent(
@@ -142,6 +150,15 @@ void _deskScope(bool Function() current) {
 }
 
 extension _SqlitePaperDesk on SqlitePaperJournalStore {
+  // Read before the first asynchronous quote request. A separate Desk window
+  // can change the book or toggle the global stop while that request waits.
+  Future<int> _deskRevision(bool Function() current) async {
+    _deskScope(current);
+    final revision = (await _deskState(await _database)).revision;
+    _deskScope(current);
+    return revision;
+  }
+
   Future<bool> _deskHalted(bool Function() current) async {
     _deskScope(current);
     return (await _deskState(await _database)).halted;
@@ -215,6 +232,7 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
       TradeSymbol symbol,
       DeskPaperObservation? observation,
       Map<String, MarketQuote> marks,
+      int expectedRevision,
       int Function() clock,
       bool Function() current) async {
     final db = await _database;
@@ -229,9 +247,11 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
       final now = clock();
       final reason = state.halted
           ? DeskPaperReason.halted
-          : observation == null || observation.symbol.code != symbol.code
-              ? DeskPaperReason.unavailable
-              : await _riskWithVerifiedMarks(txn, observation, ledger, marks, now);
+          : state.revision != expectedRevision
+              ? DeskPaperReason.portfolioChanged
+              : observation == null || observation.symbol.code != symbol.code
+                  ? DeskPaperReason.unavailable
+                  : await _riskWithVerifiedMarks(txn, observation, ledger, marks, now);
       final accepted = reason == DeskPaperReason.admitted;
       final row = <String, Object?>{
         'id': id,
@@ -393,8 +413,9 @@ extension _SqlitePaperDesk on SqlitePaperJournalStore {
         throw StateError('Stale market');
       final manual = position['kind'] == LedgerKind.closedTrade.name;
       if (!manual &&
-          quote.timestampMs < ((position['opened_at_ms'] ?? position['timestamp_ms']) as int)) {
-        throw StateError('Exit quote predates position');
+          (quote.timestampMs < ((position['opened_at_ms'] ?? position['timestamp_ms']) as int) ||
+              quote.timestampMs < (row['updated_at'] as int))) {
+        throw StateError('Exit quote predates current position');
       }
       final reason = manual
           ? DeskPaperReason.manualClose

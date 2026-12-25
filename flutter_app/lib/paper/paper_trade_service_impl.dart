@@ -55,12 +55,14 @@ class PreparedPaperQuote {
     this.receivedAtMs,
     this._generation,
     this._issuer,
+    this._deskRevision,
   );
   final MarketQuote quote;
   final String accountKey;
   final int receivedAtMs;
   final int _generation;
   final PaperTradeService _issuer;
+  final int? _deskRevision;
   bool _used = false;
 }
 
@@ -113,6 +115,12 @@ class PaperTradeService {
     }
     final scope = journal.accountKey;
     final generation = journal.accountGeneration;
+    final desk = journal.deskStore;
+    final revision = desk == null
+        ? null
+        : await desk._deskRevision(() =>
+            contextCurrent?.call() != false &&
+            journal.hasAccountScope(scope, generation));
     final quote = await quotes.fetch(symbol);
     _assertCurrent();
     final now = _nowMs();
@@ -124,7 +132,7 @@ class PaperTradeService {
       );
     }
     quote.assertFresh(nowMs: now);
-    return PreparedPaperQuote._(quote, scope, now, generation, this);
+    return PreparedPaperQuote._(quote, scope, now, generation, this, revision);
   }
 
   void _verify(PreparedPaperQuote prepared, TradeSymbol symbol) {
@@ -174,7 +182,7 @@ class PaperTradeService {
     }
     bool current() => contextCurrent?.call() != false &&
         journal.hasAccountScope(prepared.accountKey, prepared._generation);
-    await store._openManualWithQuote(record, current, () {
+    await store._openManualWithQuote(record, prepared._deskRevision!, current, () {
       final now = _nowMs();
       if (now < prepared.receivedAtMs || now - prepared.receivedAtMs > 60000) {
         throw StateError('The paper quote expired before the write');
@@ -214,7 +222,8 @@ class PaperTradeService {
     final results = await Future.wait(markets.map((symbol) async {
       if (supplied?.symbol == symbol.code) return supplied;
       try {
-        return await quotes.fetch(symbol);
+        final quote = await quotes.fetch(symbol);
+        return quote.symbol == symbol.code ? quote : null;
       } on Object {
         return null; // No artificial or cached substitute when a source fails.
       }
@@ -228,14 +237,16 @@ class PaperTradeService {
   Future<PaperPortfolioSnapshot> paperPortfolio() async {
     final current = _captureDeskScope();
     final store = _requireDesk(current);
+    final revision = await store._deskRevision(current);
     final marks = await _deskMarks(store, current);
-    return store._readPaperPortfolio(marks, _nowMs, current);
+    return store._readPaperPortfolio(marks, revision, _nowMs, current);
   }
 
   Future<DeskPreparedTrade> reviewDesk(
       TradeSymbol symbol, DeskPaperPlan plan) async {
     final current = _captureDeskScope();
     final store = _requireDesk(current);
+    final revision = await store._deskRevision(current);
     DeskPaperObservation? observation;
     if (symbol.source == TradeSource.binance &&
         deskPaperSymbols.contains(symbol.code)) {
@@ -249,7 +260,8 @@ class PaperTradeService {
     }
     final result = await store._reviewDeskTicket(
         _newDeskId(), symbol, observation,
-        await _deskMarks(store, current, supplied: observation?.quote), _nowMs, current);
+        await _deskMarks(store, current, supplied: observation?.quote),
+        revision, _nowMs, current);
     return DeskPreparedTrade._(
         result.decision, this, observation, result.revision, current);
   }

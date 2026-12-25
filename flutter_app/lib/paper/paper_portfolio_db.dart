@@ -24,11 +24,17 @@ extension _PaperPortfolioDb on SqlitePaperJournalStore {
 
   Future<PaperPortfolioSnapshot> _readPaperPortfolio(
       Map<String, MarketQuote> marks,
+      int expectedRevision,
       int Function() clock,
       bool Function() current) async {
     final db = await _database;
     return db.transaction((txn) async {
       _deskScope(current);
+      if ((await _deskState(txn)).revision != expectedRevision) {
+        // Abort before the high-water observation. The next explicit refresh
+        // must obtain its own prices for the new holdings.
+        throw StateError('Paper portfolio changed during valuation');
+      }
       final rows = await _readLedger(txn, deskPaperAccount,
           limit: deskPaperMaxLedgerRows + 1);
       _deskScope(current);
@@ -59,12 +65,16 @@ Future<PaperPortfolioSnapshot> _markVerifiedPortfolio(DatabaseExecutor db,
       !report.closingBalance.isFinite) {
     throw StateError('Invalid realized portfolio');
   }
-  // Same transaction as the ledger. Never infer missing levels from marks.
-  // Keep this display-only query off the order admission path.
+  // The ledger keeps its original entry time after a partial reduction. Use
+  // the durable ticket's update time too, including on the first reopen.
+  // Stop/target levels remain display-only and never determine admission.
   final tickets = <int, Map<String,Object?>>{};
-  if (includeProtection && entries.any((p)=>p.kind == LedgerKind.openTrade)) {
+  if (entries.any((p)=>p.kind == LedgerKind.openTrade)) {
     final records = await db.query('desk_paper_tickets',
-        columns:['position_id','symbol','stop','target','trailing_fraction'],
+        columns: [
+          'position_id', 'symbol', 'updated_at',
+          if (includeProtection) ...['stop', 'target', 'trailing_fraction'],
+        ],
         where:'state = ? AND position_id IS NOT NULL',
         whereArgs:[DeskPaperState.opened.name], limit:deskPaperMaxLedgerRows+1);
     if (records.length > deskPaperMaxLedgerRows) throw StateError('Ticket capacity');
@@ -78,6 +88,7 @@ Future<PaperPortfolioSnapshot> _markVerifiedPortfolio(DatabaseExecutor db,
   var exposure = 0.0;
   for (final pos in entries.where((p) => p.kind == LedgerKind.openTrade)) {
     final code = pos.symbol!;
+    final ticket = tickets[pos.id];
     final quote = marks[code];
     final symbol = tradeSymbols
         .where((s) => s.source == TradeSource.binance && s.code == code)
@@ -86,6 +97,9 @@ Future<PaperPortfolioSnapshot> _markVerifiedPortfolio(DatabaseExecutor db,
     if (quote != null &&
         symbol != null &&
         quote.timestampMs >= (pos.openedAtMs ?? pos.timestampMs) &&
+        (ticket == null ||
+            (ticket['symbol'] == code &&
+                quote.timestampMs >= (ticket['updated_at'] as int))) &&
         deskPaperQuoteIsFresh(quote, symbol, now)) {
       final candidate = quote.executionPrice(buy: pos.side == PaperSide.sell);
       final amount = pos.quantity!;
@@ -102,7 +116,6 @@ Future<PaperPortfolioSnapshot> _markVerifiedPortfolio(DatabaseExecutor db,
       }
     }
     if (mark == null) missing.add(code);
-    final ticket = tickets[pos.id];
     double? level(String key) {
       if (ticket == null || ticket['symbol'] != code) return null;
       final v = ticket[key];

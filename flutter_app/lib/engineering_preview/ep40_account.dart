@@ -41,7 +41,7 @@ class Ep40Account extends StatelessWidget {
             if (phase == Ep40Phase.offline || phase == Ep40Phase.recovery)
               OutlinedButton(onPressed:session.resume,child:Text(l('فحص الجلسة المحفوظة','Check saved session'))),
             if (session.readable) ...[
-              Text('#'+session.account.toString(),textDirection:TextDirection.ltr),
+              Text('#${session.account}',textDirection:TextDirection.ltr),
               _Market(key:ValueKey(session.generation),session:session,ar:ar),
             ],
             if (session.canDisconnect)
@@ -65,7 +65,9 @@ class _MarketState extends State<_Market> {
   Map<int,String> catalog = const {};
   int? symbol;
   String period = 'M3';
-  List<Ep40Candle> history = const [];
+  Ep40History? page;
+  List<Ep40Candle> get history => page?.rows ?? const [];
+  bool paging = false, pageFailed = false;
   int epoch=0;
   bool failed=false, loading=false;
   String l(String a,String e)=>widget.ar?a:e;
@@ -81,7 +83,8 @@ class _MarketState extends State<_Market> {
     setState((){
       loading=true;
       failed=false;
-      if(!keep) history=const [];
+      paging = pageFailed = false;
+      if(!keep) page=null;
     });
     try {
       if(catalog.isEmpty) {
@@ -92,12 +95,31 @@ class _MarketState extends State<_Market> {
           symbol=names.keys.first;
         });
       }
-      final bars=await widget.session.history(symbol!,period);
-      if(mounted && rev==epoch) setState(()=>history=bars);
+      final bars=await widget.session.historyPage(symbol!,period);
+      if(mounted && rev==epoch) setState(()=>page=bars);
     } on Object {
       if(mounted && rev==epoch) setState(()=>failed=true);
     } finally {
       if(mounted && rev==epoch) setState(()=>loading=false);
+    }
+  }
+
+  Future<void> loadEarlier() async {
+    final cursor = page;
+    if (loading || paging || cursor == null || !cursor.canLoadEarlier) return;
+    final rev = ++epoch;
+    setState(() {
+      paging = true;
+      pageFailed = false;
+    });
+    try {
+      final extended = await widget.session.historyPage(symbol!, period,
+          earlierThan: cursor);
+      if (mounted && rev == epoch) setState(() => page = extended);
+    } on Object {
+      if (mounted && rev == epoch) setState(() => pageFailed = true);
+    } finally {
+      if (mounted && rev == epoch) setState(() => paging = false);
     }
   }
 
@@ -148,6 +170,18 @@ class _MarketState extends State<_Market> {
           active:widget.session.readable,arabic:widget.ar,history:history,
           onAuthorizationLost:widget.session.onAuthorizationLost,
           onHistoryNeeded:(){if(mounted && !loading)unawaited(load(keep:true));}),
+        if (page != null) ...[
+          Text(l('شموع مغلقة · ${history.length}', 'Closed candles · ${history.length}')),
+          if (page!.gaps > 0)
+            Text(l('فجوات زمنية غير مؤكدة · ${page!.gaps}', 'Unverified time gaps · ${page!.gaps}')),
+          if (paging) const LinearProgressIndicator(),
+          if (page!.canLoadEarlier)
+            TextButton.icon(onPressed: loading || paging ? null : loadEarlier,
+              icon: const Icon(Icons.history),
+              label: Text(pageFailed
+                  ? l('تعذر جلب الشموع السابقة. أعد المحاولة', 'Earlier candles unavailable. Retry')
+                  : l('تحميل شموع أقدم', 'Load earlier candles'))),
+        ],
         if(history.isNotEmpty) Ep40Analytics(key:ValueKey('$id/$period'),
           history:history,period:period,arabic:widget.ar),
       ],

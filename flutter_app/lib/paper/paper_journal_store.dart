@@ -119,7 +119,7 @@ class SqlitePaperJournalStore implements PaperJournalStore {
     await (await _database).insert('ledger_entries', _ledgerWire(entry));
   }
 
-  Future<void> _openManualWithQuote(LedgerEntry entry,
+  Future<void> _openManualWithQuote(LedgerEntry entry, int expectedRevision,
       bool Function() current, void Function() assertFresh) async {
     entry.validate();
     if (entry.kind != LedgerKind.openTrade) throw StateError('Invalid manual paper entry');
@@ -128,6 +128,9 @@ class SqlitePaperJournalStore implements PaperJournalStore {
       _deskScope(current);
       final state = await _deskState(txn);
       if (state.halted) throw const PaperEmergencyStop();
+      if (state.revision != expectedRevision) {
+        throw StateError('Paper review expired after a portfolio or stop change');
+      }
       _deskScope(current);
       assertFresh();
       await txn.insert('ledger_entries', _ledgerWire(entry));
