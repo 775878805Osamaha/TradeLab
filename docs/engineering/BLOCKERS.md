@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-25 · P06-25 · Installation decision and split Preview
+
+No remote nonce-signature channel, owner-wide inventory service, signed session reference or fixed-host runtime configuration. Legacy revocation and the origin of the extra Production variable remain unverified. The new-grant challenge precedes EP39 verifier creation. [Decision and evidence](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Verified virtual return
 
 Closed the Chromium CSP test failure. Fixed readiness and quotes still lack routing. No trusted installation receipt, confirmed old signed mobile session or provider credential. No phone enrollment link. [Evidence](evidence/EP39-RESUME.md)

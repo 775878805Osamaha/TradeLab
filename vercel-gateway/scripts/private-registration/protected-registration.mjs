@@ -1,9 +1,10 @@
 // Private, unmounted Fetch adapter. A trusted host supplies the installation
 // pins and authenticates its own browser session on every authority check.
-import {createHash} from 'node:crypto';
+import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {ownerPasskeyOrigin as origin} from '../../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
 import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from '../owner-passkey-enroll.mjs';
 
+import {registrationPin} from './registration-pin.mjs';
 import {identityStages} from './identity-stages.mjs';
 const opaque=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{43}$/.test(x);
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
@@ -40,11 +41,16 @@ export function protectedRegistration({authority,sessionId,appChallenge,stageCom
   // server sessions can select a stage. Final custody remains an atomic port.
   const stages=stageCommand===undefined?store:identityStages({
     installation:expected.installation,sessionId,appChallenge,command:stageCommand,now});
-  const binding=createHash('sha256').update(JSON.stringify([sessionId,appChallenge,expected])).digest('hex');
+  const scope=createHash('sha256').update(JSON.stringify([sessionId,appChallenge,expected])).digest('hex');
   // A new request can shorten the ceremony. Session renewal must never extend it.
   // Keep the deadline private to this request, including its second authority check.
   function forRequest(){
-    let deadline=Infinity;
+    const pin=registrationPin(scope);
+    let deadline=Infinity,binding=scope;
+    // The stage store sees neither the opaque server session nor its derived
+    // binding. Authenticate the complete stage, including handle and expiry.
+    const mac=(id,stage)=>createHmac('sha256',Buffer.from(binding,'hex'))
+      .update('private-stage-v1\0'+id+'\0'+JSON.stringify(stage)).digest();
     const boundStore={
       async save(lane,id,row,ttl,signal){
         const expires=Math.min(deadline,row.expires),left=Math.min(ttl,expires-now());
@@ -53,11 +59,15 @@ export function protectedRegistration({authority,sessionId,appChallenge,stageCom
         if(expires<=now())return false;
         const {a,...stage}=row;
         if(!matches(a))return false;
-        return await stages.save(lane,id,{...stage,binding,expires},Math.min(left,expires-now()),signal)===true&&now()<expires;
+        const data={...stage,expires};
+        return await stages.save(lane,id,{...data,tag:mac(id,data).toString('hex')},
+          Math.min(left,expires-now()),signal)===true&&now()<expires;
       },
       async take(lane,id,signal){
-        const row=await stages.take(lane,id,signal);
-        if(row?.binding!==binding||!Number.isSafeInteger(row.expires))return null;
+        const saved=await stages.take(lane,id,signal);
+        if(typeof saved?.tag!=='string'||!/^[a-f0-9]{64}$/.test(saved.tag))return null;
+        const {tag,...row}=saved;
+        if(!Number.isSafeInteger(row.expires)||!timingSafeEqual(mac(id,row),Buffer.from(tag,'hex')))return null;
         deadline=Math.min(deadline,row.expires);
         return {...row,a:expected,expires:deadline};
       },
@@ -74,6 +84,10 @@ export function protectedRegistration({authority,sessionId,appChallenge,stageCom
          session.ownerVerified!==true||session.installationVerified!==true||session.demoVerified!==true||
          !Number.isSafeInteger(session.expires)||session.expires<=now()||session.expires-now()>120000||
          !session.operator)return null;
+      if(stageCommand!==undefined){
+        binding=pin(session.leaseVersion);
+        if(!binding)return null;
+      }
       deadline=Math.min(deadline,session.expires);
       const actual=await custody.registrationAuthority(session.operator,signal);
       return matches(actual)&&deadline>now()?actual:null;

@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-25 · P06-25 · Installation decision and split Preview
+
+Resume P06-25 with the client specification and trusted operator inventory. No equivalent EP39 device receipt was found. Require an independently authenticated owner-wide register, a private reference to the signed mobile credential and a bound Demo VIEW lease. Review the client change before any build. Resolve Production metadata and old credential revocation independently without changes. No phone step, OAuth, ACL or Production action now. A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build. [Decision and evidence](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Verified virtual return
 
 Resume at P06-25, code 8bee5306. Browser CSP retest passed. All ten workflows successful. 50 skips in the main Quant group. Do not re-provision credentials or retest storage by default. First establish a trusted signed receipt for this installation, an authenticated owner inventory and a private handle to the existing signed mobile session with a single attested Demo VIEW lease. None is available. EP39 cannot issue a server-nonce installation signature. If no independent verifier exists, obtain approval for a client update before building. OAuth and fixed-host exposure remain separate decisions. [Evidence](evidence/EP39-RESUME.md)

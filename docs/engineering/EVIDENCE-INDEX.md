@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-25 · P06-25 · Installation decision and split Preview
+
+[Build and client specification](evidence/EP39-INSTALLATION-DECISION.md) · [Preview results](evidence/EP39-WINDOW.json) · [Public Chan audit](../../quant_lab/SMART_SCENARIOS.md) · [Decision and evidence](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Verified virtual return
 
 [Gateway and Redis](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829673836) · [browser return](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829673841) · [fixed route observation](https://github.com/775878805Osamaha/TradeLab/actions/runs/51827380544). [Evidence](evidence/EP39-RESUME.md)

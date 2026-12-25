@@ -1,0 +1,44 @@
+{
+  "baseline": "14bc646ad30970b637c673c5f58735bfac54b53c",
+  "environment": "protected Preview",
+  "mode": "synthetic Demo only, no provider traffic",
+  "probe": {
+    "deployment": "dpl_Em5M4ySLVgYTuXZQyAAagDEKPG1p",
+    "host": "tradelab-ctrader-preview-131z45ehv-775878805osamaha.vercel.app",
+    "http": 200,
+    "status": "synthetic_only",
+    "checks": {
+      "shortWindow": true,
+      "once": true,
+      "offlineInventory": true,
+      "unrelatedAccount": true,
+      "safeDeadline": true,
+      "cappedStages": true,
+      "sameDemoDifferentLeaseRejected": true,
+      "sameLeaseReopened": true,
+      "noSecondClaim": true,
+      "noLateWrites": true
+    }
+  },
+  "closed": {
+    "deployment": "dpl_8d8L1pjQPVWvgynD3oPKz6vHbMqj",
+    "host": "tradelab-ctrader-preview-7upubog49-775878805osamaha.vercel.app",
+    "matchedSourceFiles": 37,
+    "readiness": 503,
+    "disabledPayload": {
+      "enabled": false,
+      "protocol": "tradelab.ctrader.owner-connect.v1",
+      "scope": "accounts",
+      "ownerVerification": "passkey_uv_required",
+      "demoOnly": true
+    },
+    "quotesGET": 426,
+    "quotes": {
+      "transport": "websocket",
+      "enabled": false,
+      "provider": "not_checked"
+    },
+    "registrationBeginGET": 404
+  },
+  "unchangedProduction": "dpl_EDsmmnud2tK1NpRhXPNuSDchU7h3"
+}

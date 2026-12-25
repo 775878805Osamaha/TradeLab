@@ -14,6 +14,7 @@ import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from './owner-pas
 import {createPrivatePasskeyEnrollmentStore,ownerRegistrationBinding,ownerRegistrationKey} from './owner-passkey-enroll-store.mjs';
 import {createPrivatePasskeyCustody} from './owner-passkey-custody.mjs';
 import {initialAdmission} from './private-registration/initial-admission.mjs';
+import {previewRegistrationPorts} from './private-registration/preview-runtime.mjs';
 import {createReadLeaseVault} from '../preview-ctrader-host/read-data/read-lease.mjs';
 import {createOwnerPasskeyProof} from '../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
 import {createRedisOwnerPasskeyStore} from '../preview-ctrader-host/read-data/owner-passkey-redis.mjs';
@@ -408,7 +409,8 @@ test('a registration delayed by 119 seconds leaves one second to prove possessio
 
 // Offline fixtures. No installation/owner verifier is mounted in the gateway.
 async function privateScenario(){
-  const pins=fixturePins(),sessionId=nonce(),appChallenge=nonce(),operator={};
+  const pins={...fixturePins(),release:'b80486f9cf147aefc411a05a4ff90e6ac213d627'};
+  const sessionId=nonce(),appChallenge=nonce(),operator={};
   const browserDigest=sha(sessionId).toString('base64url'),db=new Map();
   const h={clock:10000,attempts:0,installed:false,mode:'initial_reserved',leasePresent:true,
     subject:{origin,owner:pins.owner,sessionId,operator,intent:'first_enrollment',expires:75000},
@@ -439,7 +441,7 @@ async function privateScenario(){
     async verifyInstallation(expected){
       return h.phone&&{...expected,expires:h.expires,...h.phone};
     },
-    market:{inspectExistingSession:lease.inspectExisting},
+    market:{verifiedAccessWindow:lease.verifiedAccessWindow},
     store:{async installInitial({expires}){
       h.attempts++;
       if(h.installed||expires<=now())return false;
@@ -459,7 +461,7 @@ async function privateScenario(){
     if(res.status===200)return res.json();
     assert.equal(res.status,403);assert.deepEqual(await res.json(),{error:'unavailable'});return null;
   }
-  return Object.assign(h,{post,ticket,ports,pins,sessionId,appChallenge,leaseId});
+  return Object.assign(h,{post,ticket,ports,pins,sessionId,appChallenge,leaseId,db});
 }
 
 test('private bootstrap consumes one epoch and caps every stage and commit at the earliest deadline',async()=>{
@@ -468,7 +470,7 @@ test('private bootstrap consumes one epoch and caps every stage and commit at th
   assert.equal(await h.post('begin',{}, {...h.ticket,nonce:nonce()}),null);
   const starts=await Promise.all([h.post('begin'),h.post('begin')]);
   const a=starts.find(Boolean);assert.ok(a&&starts.includes(null));
-  assert.equal(a.options.timeout,65000);
+  assert.equal(a.options.timeout,60000);
   h.clock+=20000;
   h.subject.expires=110000;
   h.phone.expires=36000;
@@ -669,3 +671,96 @@ test('legacy enrollments remain readable without an owner marker and cannot be r
   assert.equal(await command(['GET',ownerRegistrationKey(h.pins.owner)]),null);
   assert.equal(await command(['GET',legacy]),JSON.stringify(h.record));
 }));
+
+test('a different attested lease generation cannot finish the same ceremony, even within one request',async()=>{
+  for(const swappedAt of [2,3,4,5]){
+    const h=await privateScenario(),market=h.ports.market,verify=market.verifiedAccessWindow;
+    let checks=0;
+    const different=nonce();
+    market.verifiedAccessWindow=async(...args)=>{
+      const current=await verify(...args);
+      return ++checks>=swappedAt?{...current,version:different}:current;
+    };
+    const a=await h.post('begin');
+    const b=await h.post('register',{handle:a.handle,response:registration(a.options)});
+    if(swappedAt<=3)assert.equal(b,null);
+    else assert.equal(await h.post('prove',{handle:b.handle,response:assertion(b.options,a.options.user.id)}),null);
+    assert.equal(h.attempts,0);
+  }
+});
+
+test('safe access deadline precedes the owner deadline and blocks a still-valid WebAuthn response',async()=>{
+  const h=await privateScenario(),a=await h.post('begin');
+  h.clock=70000;
+  assert.ok(h.clock<h.subject.expires);
+  assert.equal(await h.post('register',{handle:a.handle,response:registration(a.options)}),null);
+  assert.equal(h.attempts,0);
+});
+
+test('private admission rejects a custody release different from the verified product',async()=>{
+  const h=await privateScenario();
+  assert.throws(()=>initialAdmission({...h.ports,authority:{...h.pins,release:'f'.repeat(40)}}),
+    /initial_admission_config/);
+});
+
+test('a modified identity row cannot change even a still-valid expiry or counter',async()=>{
+  for(const phase of ['register','prove']){
+    const h=await privateScenario(),a=await h.post('begin');
+    const confirm={handle:a.handle,response:registration(a.options)};
+    const b=phase==='prove'?await h.post('register',confirm):null;
+    const [k,raw]=[...h.db.entries()].find(([k,v])=>k.includes(':stage:')&&v!=='used');
+    const row=JSON.parse(raw);
+    assert.equal(row.kind,phase);
+    assert.ok(!('binding' in row));
+    if(b)row.credential.counter=1;
+    else row.expires-=1;
+    h.db.set(k,JSON.stringify(row));
+    const body=b?{handle:b.handle,response:assertion(b.options,a.options.user.id)}:confirm;
+    assert.equal(await h.post(phase,body),null);
+    assert.equal(h.attempts,0);
+  }
+});
+
+test('full private ceremony uses a fresh split Preview reader per request and never sends grant fields to identity', async()=>{
+  const h=await privateScenario(),e={VERCEL_ENV:'preview',VERCEL_PROJECT_ID:'prj_5IwFEeLP9unCEBYWaKXcFvaGfbgm',
+    TL_EP39_PREVIEW_B_STORAGE:'shared-restricted',TL_EP39_PREVIEW_B_REDIS_URL:'https://fixture.upstash.io',
+    TL_EP39_PREVIEW_B_REDIS_TOKEN:nonce(),TL_EP39_PREVIEW_B_IDENTITY_TOKEN:nonce(),
+    TL_EP39_PREVIEW_B_VAULT_KEY_B64:randomBytes(32).toString('base64')};
+  const grant={access:nonce(),refresh:nonce(),until:120000};
+  let blob,reads=0,requests=0;
+  const attest=async access=>{
+    assert.equal(access,grant.access);
+    return {permissionScope:'SCOPE_VIEW',accounts:[{accountId:String(h.pins.account),isLive:false}]};
+  };
+  const {sessionId}=await createReadLeaseVault({key:Buffer.from(e.TL_EP39_PREVIEW_B_VAULT_KEY_B64,'base64'),
+    now:h.ports.now,attest,store:{compareAndSet:async(_,old,value)=>{
+      assert.equal(old,null);blob=value;return true;
+    }}}).admit({accountId:String(h.pins.account),grant});
+  const stage=h.ports.stageCommand;
+  const fetcher=async(_,{headers,body})=>{
+    const cmd=JSON.parse(body);
+    if(headers.Authorization==='Bearer '+e.TL_EP39_PREVIEW_B_REDIS_TOKEN){
+      assert.deepEqual(cmd,['GET','tl-preview:ep39-b:demo-view-vault:'+sessionId]);
+      reads++;
+      return Response.json({result:blob});
+    }
+    assert.ok(headers.Authorization==='Bearer '+e.TL_EP39_PREVIEW_B_IDENTITY_TOKEN);
+    assert.ok(cmd[1].startsWith('tl-preview:ep39-b:identity:'));
+    for(const v of [sessionId,blob,grant.access,grant.refresh,h.sessionId])assert.ok(!body.includes(v));
+    requests++;
+    return Response.json({result:await stage(cmd)});
+  };
+  const bind=()=>Object.assign(h.ports,{leaseId:sessionId},
+    previewRegistrationPorts(e,{attest,fetcher,now:h.ports.now}));
+  bind();
+  const a=await h.post('begin');
+  assert.equal(a.options.timeout,50000);
+  bind();
+  const b=await h.post('register',{handle:a.handle,response:registration(a.options)});
+  bind();
+  assert.ok(await h.post('prove',{handle:b.handle,response:assertion(b.options,a.options.user.id)}));
+  assert.equal(h.attempts,1);
+  assert.equal(h.committedUntil,60000);
+  assert.equal(reads,10);
+  assert.equal(requests,7);
+});

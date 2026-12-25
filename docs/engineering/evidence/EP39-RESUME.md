@@ -56,3 +56,7 @@ The [corrected code](https://github.com/775878805Osamaha/TradeLab/commit/8bee530
 There is no authorized live path at this checkpoint. A new session requires separate consent. Do not use the owner recovery key, Redis access or the app signer as installation proof. Follow the [client boundary](EP39-DEPLOYMENT-AUDIT.md#client-contract-and-acceptance) for balance, forming candles and restart. No active mobile credential survives process restart on this build.
 
 All five pull-request checks also succeeded on 8bee5306, including [Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829678732), [chart](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829678742), [Android payload](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829678679), [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829678725) and [Quant](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829678675/job/160235443556). Quant's main group skipped 50 of 2142. Exclude the two canceled Quant and Flutter runs at 418cf37f.
+
+## Final feasibility follow-up
+
+[Deployment chronology and remaining security checks](EP39-FEASIBILITY.md) distinguish rotation metadata from provider invalidation. The extra Production name was added after the active deployment. Keep its identity unresolved and the owner pathway closed. The [client source and build audit](EP39-INSTALLATION-DECISION.md) supersedes any inference that the bounded foreground retry code is active in EP39.

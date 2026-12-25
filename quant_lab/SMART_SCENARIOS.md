@@ -21,9 +21,11 @@ the first bar for display statistics. No lookahead override.
 2. Reuse closed_intelligence.confluence on up to 200 admitted bars per frame.
    Require complete context and expanded volume for aligned status. Keep
    disagreement, warmup and stale evidence distinct.
-3. The Apache-2.0 Chan excerpt computes each prefix independently in Node.
-   Publish pivots at observation time, never on the pivot timestamp. Use
-   confirmed pens and segments. See chan/NOTICE. No Meme Radar dependency.
+3. The Apache-2.0 Chan excerpt now updates the last merged range and its
+   provisional neighbour incrementally in Node. Recompute segment and center
+   structure when a pen is confirmed. Publish at observation time, never on the
+   pivot timestamp. The optional audit independently reconstructs each prefix
+   with the original snapshot function. See chan/NOTICE.
 4. Anchor the existing Pine VWAP kernel on a close leaving a previously known
    center from inside, otherwise on a prior 14-bar range break. Expose the source.
 5. RVOL uses 20 preceding bars. The standalone slot callback requires a trusted
@@ -43,6 +45,32 @@ the first bar for display statistics. No lookahead override.
    using fixed horizons. These are conditional subsets, not new broker runs.
    Positive direction counts are gross. Deduct an illustrative 10 basis points
    per round trip. Drawdown is additive on sampled returns, not account equity.
+
+## Standalone structural audit without private Pine
+
+Use a new output directory outside Git for the public capture. With an admitted
+CSV and manifest already present, only the second command is needed.
+
+    python quant_lab/binance_public.py BTCUSDT 3m 2025-12-01T00:00:00Z 2025-12-04T00:00:00Z --output /tmp/spot-3m
+    python quant_lab/scenario_structure_audit.py /tmp/spot-3m/klines.csv /tmp/spot-3m/manifest.json
+
+The offline audit admits 150–2,048 consecutive BTCUSDT Spot candles starting
+on a UTC quarter hour. Aggregate complete 15m buckets only. Compare every Chan
+observation with the full-prefix implementation, then restart twice on shorter
+inputs and require identical scenario histories, including warmup slots.
+Freeze the feature digest before labelling plans. Each plan is grouped by
+whether it followed, opposed or lacked a confirmed segment at publication.
+Keep incomplete outcomes pending and retain any ambiguous intrabar events.
+This path has no one-minute flow, strategy fills or account return estimate.
+
+The public Binance Spot connector returned 1,440 candles for the same three
+development days. The 12-column millisecond CSV with LF endings had SHA-256
+`35f08cfdb26c40d9a757947200f3fb76af7cdbcc4df2d1a3081ff0d2b0284fea`.
+All 1,440 incremental Chan observations matched the pre-change output and
+the reference. Replaying 720 and 1,436 candles reproduced every scenario slot
+through each cutoff. An active center was visible on 1,003 bars. All 212
+anchors used range breaks. None met the center breakout rule. The 2,612
+overlapping reference plans included 17 pending outcomes.
 
 ## Evidence and limits
 

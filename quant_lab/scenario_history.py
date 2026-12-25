@@ -58,15 +58,17 @@ def read_days(folder, symbol, minutes, dates):
 def aggregate(bars, n):
     for i in range(0, len(bars) - n + 1, n):
         s = bars[i : i + n]
-        yield Bar(
-            s[0].time,
-            s[-1].time_close,
+        ohlcv = (
             s[0].open,
             max(x.high for x in s),
             min(x.low for x in s),
             s[-1].close,
             sum(x.volume for x in s),
         )
+        if isinstance(s[0], MarketBar):
+            yield MarketBar(s[0].time, *ohlcv, s[-1].close_time)
+        else:
+            yield Bar(s[0].time, s[-1].time_close, *ohlcv)
 
 
 def dataset(bars, frame):

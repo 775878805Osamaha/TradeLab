@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Installation decision and split Preview
+
+Prioritize the signed pairing and protected restart contract. Keep account verification separate from enrollment. An absent reference cannot justify OAuth. Keep Chan research isolated. [Decision and evidence](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Verified virtual return
 
 Continue from the installation and existing-session evidence gate. If unavailable, separate client release approval from any server enrollment or OAuth approval. No further ACL grants required for the proven scope. [Evidence](evidence/EP39-RESUME.md)

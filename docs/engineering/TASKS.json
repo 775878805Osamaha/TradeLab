@@ -513,7 +513,8 @@
       "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
       "Arabic and English offline workflows reopened.",
       "Scout stale slot blocked and signed native receipt migration and bilingual rendering exercised.",
-      "Forward witness conflicts and pinned-report read recovery passed."
+      "Forward witness conflicts and pinned-report read recovery passed.",
+      "16/16 scenario tests, no skips. 1,440 BTCUSDT Spot 3m Chan observations matched the prefix oracle. Restart prefixes 720 and 1,436 matched. 2,612 overlapping plans, 17 pending. Public development window only. No holdout, execution or profitability inference."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -529,7 +530,8 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+      "quant_lab/SMART_SCENARIOS.md"
     ],
     "acceptance": "full configuration roundtrip",
     "remaining": "Complete configuration roundtrip and interrupted durable append.",
@@ -537,7 +539,8 @@
       "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
       "summary": "Forward witness conflicts and pinned-report read recovery passed.",
       "tests": "51075924009 · 86 passed",
-      "next": "Complete configuration roundtrip and interrupted durable append."
+      "next": "Complete configuration roundtrip and interrupted durable append.",
+      "chan_observations": "16/16 scenario tests, no skips. 1,440 BTCUSDT Spot 3m Chan observations matched the prefix oracle. Restart prefixes 720 and 1,436 matched. 2,612 overlapping plans, 17 pending. Public development window only. No holdout, execution or profitability inference."
     }
   },
   {
@@ -968,7 +971,8 @@
       "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result.",
       "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI.",
       "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV.",
-      "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED."
+      "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED.",
+      "17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -997,27 +1001,36 @@
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541878",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541844",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803542038",
-      "docs/engineering/evidence/EP39-RESUME.md"
+      "docs/engineering/evidence/EP39-RESUME.md",
+      "docs/engineering/evidence/EP39-FEASIBILITY.md",
+      "docs/engineering/evidence/EP39-INSTALLATION-DECISION.md",
+      "docs/engineering/evidence/EP39-WINDOW.json"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Resume at P06-25, code 8bee5306. Browser CSP retest passed. Do not re-provision credentials or retest storage by default. First establish a trusted signed receipt for this installation, an authenticated owner inventory and a private handle to the existing signed mobile session with a single attested Demo VIEW lease. None is available. EP39 cannot issue a server-nonce installation signature. If no independent verifier exists, obtain approval for a client update before building. OAuth and fixed-host exposure remain separate decisions.",
+    "remaining": "Resume P06-25 with the client specification and trusted operator inventory. No equivalent EP39 device receipt was found. Require an independently authenticated owner-wide register, a private reference to the signed mobile credential and a bound Demo VIEW lease. Review the client change before any build. Resolve Production metadata and old credential revocation independently without changes. No phone step, OAuth, ACL or Production action now.",
     "checkpoint": {
-      "base": "8bee5306121bef3ac797ccab773a011c0a82e742",
-      "summary": "8bee5306 resolved the browser test failure. Protected Preview storage and no-refresh margin verified with synthetic sessions. Real connection BLOCKED_PRE_OAUTH.",
-      "tests": "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED.",
-      "next": "Resume at P06-25, code 8bee5306. Browser CSP retest passed. Do not re-provision credentials or retest storage by default. First establish a trusted signed receipt for this installation, an authenticated owner inventory and a private handle to the existing signed mobile session with a single attested Demo VIEW lease. None is available. EP39 cannot issue a server-nonce installation signature. If no independent verifier exists, obtain approval for a client update before building. OAuth and fixed-host exposure remain separate decisions.",
+      "base": "14bc646ad30970b637c673c5f58735bfac54b53c",
+      "summary": "A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build.",
+      "tests": "17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test.",
+      "next": "Resume P06-25 with the client specification and trusted operator inventory. No equivalent EP39 device receipt was found. Require an independently authenticated owner-wide register, a private reference to the signed mobile credential and a bound Demo VIEW lease. Review the client change before any build. Resolve Production metadata and old credential revocation independently without changes. No phone step, OAuth, ACL or Production action now.",
       "production_changed": false,
       "connection": "BLOCKED_PRE_OAUTH",
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
       "registration_approval": "CONDITIONAL_ONLY",
       "owner_action": "No enrollment or provider interaction at this gate. Do not send secrets.",
-      "preview": "dpl_4HUyskK3yWKbmqygosxSHe3AW1aE",
-      "proof_preview": "dpl_FmQRyzHCUhtVdSMks2xhk867ZuMt",
-      "restore_preview": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy",
-      "commit": "8bee5306121bef3ac797ccab773a011c0a82e742",
-      "run": 51829673836,
-      "browser_run": 51829673841,
-      "boundary_preview": "dpl_HzV2wQbDkQAHX82t41Pz6nEgS39F"
+      "preview": "dpl_8d8L1pjQPVWvgynD3oPKz6vHbMqj",
+      "previous_verification": {
+        "commit": "8bee5306121bef3ac797ccab773a011c0a82e742",
+        "run": 51829673836,
+        "browser_run": 51829673841,
+        "proof_preview": "dpl_FmQRyzHCUhtVdSMks2xhk867ZuMt",
+        "restore_preview": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy",
+        "boundary_preview": "dpl_HzV2wQbDkQAHX82t41Pz6nEgS39F"
+      },
+      "proof_preview": "dpl_Em5M4ySLVgYTuXZQyAAagDEKPG1p",
+      "installation": "NO_REMOTE_PROOF_CHANNEL",
+      "session": "UNKNOWN_NO_TRUSTED_REFERENCE",
+      "quotes": "COMPILE_FLAG_ABSENT"
     }
   },
   {

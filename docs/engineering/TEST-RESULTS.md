@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-25 · P06-25 · Installation decision and split Preview
+
+17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test. 16/16 scenario tests, no skips. 1,440 BTCUSDT Spot 3m Chan observations matched the prefix oracle. Restart prefixes 720 and 1,436 matched. 2,612 overlapping plans, 17 pending. Public development window only. No holdout, execution or profitability inference. [Decision and evidence](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Verified virtual return
 
 8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED. [Evidence](evidence/EP39-RESUME.md)

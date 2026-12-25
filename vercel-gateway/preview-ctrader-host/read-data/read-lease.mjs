@@ -1,4 +1,4 @@
-import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
+import {createHash,createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
 const idOk=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{43}$/.test(s);
 const nonce=()=>randomBytes(32).toString('base64url');
 const failure=code=>{throw new Error(code)};
@@ -117,7 +117,7 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
     failure('retry_session_read');
   }
   // Private operator only. Never refresh, return credentials or issue OAuth.
-  async function inspect(id,accountId,signal){
+  async function inspect(id,accountId,signal,storedOnly=false){
     if(!idOk(id)||!rawAccount(accountId))return 'unknown';
     try{
       signal?.throwIfAborted();
@@ -129,10 +129,15 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
          !Number.isSafeInteger(row.ends)||row.ends<=now())return 'unknown';
       if(!Number.isSafeInteger(row.until)||!token(row.access)||!token(row.refresh))return 'unknown';
       if(row.until<=now())return 'expired_refresh_unverified';
+      if(storedOnly)return row.until-now()<=refreshEarlyMs?'renewal_margin':'present_unverified';
       await verify(row,accountId);
       if(await store.read(id,signal)!==blob||row.ends<=now()||row.until<=now())return 'unknown';
       signal?.throwIfAborted();
-      return {accessUntil:Math.min(row.until-(existingAccessOnly?refreshEarlyMs:0),row.ends)};
+      // Commit to one authenticated lease generation, even if an account is
+      // rebound with the same expiry. Only a nested digest goes into a stage.
+      return {accessUntil:Math.min(row.until-(existingAccessOnly?refreshEarlyMs:0),row.ends),
+        expires:Math.min(row.until-Math.max(refreshEarlyMs,60000),row.ends),
+        version:createHash('sha256').update('registration-v1\0'+id+'\0'+blob).digest('base64url')};
     }catch{return 'unknown';}
   }
   async function inspectExisting(id,accountId,signal){
@@ -143,7 +148,14 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
     const result=await inspect(id,accountId,signal);
     return result?.accessUntil>now()?result.accessUntil:null;
   }
-  return {admit,use,active,revoke,inspectExisting,verifiedAccessUntil};
+  async function verifiedAccessWindow(id,accountId,signal){
+    const row=await inspect(id,accountId,signal);
+    return row?.expires>now()?Object.freeze({version:row.version,expires:row.expires}):null;
+  }
+  // A trusted reference can be inventoried without contacting cTrader.
+  // Missing means only this reference. It can never authorize enrollment.
+  const inspectStored=(id,accountId,signal)=>inspect(id,accountId,signal,true);
+  return {admit,use,active,revoke,inspectExisting,verifiedAccessUntil,verifiedAccessWindow,inspectStored};
 }
 
 const casLua="local v=redis.call('GET',KEYS[1]); if ARGV[1]=='absent' then if v then return 0 end elseif v~=ARGV[2] then return 0 end; redis.call('SET',KEYS[1],ARGV[3],'PX',ARGV[4]); return 1";

@@ -1,12 +1,15 @@
+from collections import Counter
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from math import sin
+from random import Random
 import unittest
 from unittest.mock import patch
 
 from market_data import Dataset, MarketBar
-from smart_scenarios import plan, relative_volume, scan
-from scenario_study import resolve, score
+from smart_scenarios import plan, relative_volume, scan, structure
+from scenario_structure_audit import audit_history, observations
+from scenario_study import resolve, score, structure_outcomes
 
 
 def fixture(n, interval=3):
@@ -49,6 +52,76 @@ class ScenarioTests(unittest.TestCase):
         for i, row in enumerate(old):
             if row and row["chan"]["fractal"]:
                 self.assertLessEqual(row["chan"]["fractal"]["confirmedAt"], i)
+
+    def test_incremental_chan_inclusions_and_confirmed_centers(self):
+        # Integer ranges produce ties, nested candles and same-side replacements.
+        rng, price, bars = Random(2026), 1000, []
+        for bar in fixture(740).bars:
+            price += rng.randint(-6, 6)
+            bars.append(replace(
+                bar, open=price, close=price,
+                high=price + rng.randint(1, 6), low=price - rng.randint(1, 6),
+            ))
+        states = structure(bars, audit=True)
+        self.assertEqual(len(states), len(bars))
+        self.assertEqual({row["segment"] for row in states}, {None, "up", "down"})
+        self.assertTrue(any(row["center"] for row in states))
+        self.assertEqual(states[:633], structure(bars[:633]))
+        for i, state in enumerate(states):
+            if state["fractal"]:
+                self.assertLessEqual(state["fractal"]["confirmedAt"], i)
+
+    def test_streaming_initial_inclusions_and_audit_cap(self):
+        bars = [replace(b, open=99, close=99, high=100, low=98) for b in self.a]
+        bars[1] = replace(bars[1], close=98)
+        states = structure(bars, audit=True)
+        self.assertFalse(any(r["fractal"] for r in states))
+        with self.assertRaisesRegex(ValueError, "2048"):
+            structure(fixture(2049).bars, audit=True)
+
+    def test_partial_higher_bucket_has_no_future_input(self):
+        prefix = observations(replace(self.d, bars=self.a[:147]))
+        altered = replace(
+            self.d, bars=self.a[:147] + tuple(replace(b, high=9999) for b in self.a[147:])
+        )
+        self.assertEqual(prefix, observations(altered)[:147])
+        with self.assertRaisesRegex(ValueError, "quarter hour"):
+            observations(replace(self.d, bars=self.a[1:]))
+        with self.assertRaises(ValueError):
+            observations(replace(self.d, receipt=dict(self.d.receipt, symbol="ETHUSDT")))
+        with self.assertRaisesRegex(ValueError, "grid"):
+            observations(replace(self.d, bars=self.a[:50] + self.a[51:]))
+
+    def test_history_partitions_all_plans_and_retains_pending(self):
+        sample = replace(self.d, receipt=dict(self.d.receipt, sha256="1" * 64))
+        result = audit_history(sample)
+        self.assertEqual(result["source_sha256"], "1" * 64)
+        self.assertEqual(result["restarted_scenario_prefixes"], (90, 176))
+        self.assertEqual(result["chan_reference_matches"], 180)
+        self.assertEqual(
+            sum(result["by_confirmed_segment"].values(), Counter()), result["scenario_outcomes"]
+        )
+        self.assertGreater(result["scenario_outcomes"]["pending"], 0)
+        with self.assertRaises(ValueError):
+            audit_history(fixture(149))
+
+    def test_labels_use_only_publication_time_segment(self):
+        rows = [None] * len(self.a)
+        row = rows[-1] = dict(
+            as_of=self.cutoff.isoformat(), breakout=None,
+            chan={"segment": "down", "fractal": {"confirmedAt": 179}},
+            long=plan("long", 100, 1, 97), short=None,
+        )
+        for segment, expected in (("down", "opposed"), ("up", "aligned"), (None, "unconfirmed")):
+            row["chan"]["segment"] = segment
+            labels = structure_outcomes(self.d, rows)
+            self.assertEqual(labels["by_confirmed_segment"][expected], {"pending": 1})
+        row["chan"]["fractal"]["confirmedAt"] = 180
+        with self.assertRaisesRegex(ValueError, "invalid Chan"):
+            structure_outcomes(self.d, rows)
+        row["as_of"] = self.a[-2].close_time.isoformat()
+        with self.assertRaisesRegex(ValueError, "misaligned"):
+            structure_outcomes(self.d, rows)
 
     def test_gap_duplicate_invalid(self):
         for bars in (

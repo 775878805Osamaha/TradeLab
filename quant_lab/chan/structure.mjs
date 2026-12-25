@@ -45,8 +45,7 @@ function validClosed(candles, start = 0) {
 function mergeInclusions(candles) {
   return mergeIndexed(validClosed(candles).bars);
 }
-function mergeIndexed(bars) {
-  const out = [];
+function mergeIndexed(bars, out = [], firstClose = bars[0]?.close) {
   for (const bar of bars) {
     const fresh = { high: bar.high, low: bar.low, highPoint: point(bar, bar.high), lowPoint: point(bar, bar.low), startIndex: bar.index, endIndex: bar.index, direction: "up" };
     const prev = out[out.length - 1];
@@ -57,7 +56,7 @@ function mergeIndexed(bars) {
     let direction = prev.direction;
     if (out.length > 1) direction = prev.high > out[out.length - 2].high ? "up" : "down";
     else if (!contains(prev, fresh)) direction = fresh.high > prev.high ? "up" : "down";
-    else direction = bar.close >= bars[0].close ? "up" : "down";
+    else direction = bar.close >= firstClose ? "up" : "down";
     if (contains(prev, fresh)) {
       const up = direction === "up";
       const takeHigh = up ? fresh.high >= prev.high : fresh.high <= prev.high;
@@ -78,9 +77,9 @@ function mergeIndexed(bars) {
   }
   return out;
 }
-function findFractals(merged) {
+function findFractals(merged, start = 1) {
   const out = [];
-  for (let i = 1; i < merged.length - 1; i++) {
+  for (let i = start; i < merged.length - 1; i++) {
     const [a, b, c] = [merged[i - 1], merged[i], merged[i + 1]];
     const top = b.high > a.high && b.high > c.high && b.low > a.low && b.low > c.low;
     const bottom = b.high < a.high && b.high < c.high && b.low < a.low && b.low < c.low;
@@ -309,4 +308,68 @@ export function snapshot(bars) {
     segment: segments.at(-1)?.direction ?? null,
     center: center?.status === "active" ? [center.low, center.high] : null
   };
+}
+
+
+// TradeLab incremental reader. Only the last merged bar can change during
+// inclusion. The pivot immediately before it is evaluated provisionally so
+// no future replacement can mutate a previously emitted observation.
+export function* observeClosed(candles) {
+  let last = null, accepted = null, candidate = null;
+  let latest = null, structure = {pen: null, segment: null, center: null};
+  const merged = [], pens = [];
+  let index = 0, priorTime = -Infinity, firstClose;
+  for (const candle of candles) {
+    const {bars} = validClosed([candle]);
+    const bar = bars[0];
+    if (!bar || bar.time <= priorTime) throw Error("expected ordered closed bars");
+    bar.index = index++;
+    priorTime = bar.time;
+    firstClose ??= bar.close;
+    const length = merged.length;
+    mergeIndexed([bar], merged, firstClose);
+    if (merged.length > length && candidate) {
+      // The previous right neighbour can no longer be amended.
+      latest = candidate.fractal;
+      if (accepted && candidate.accepted.type !== accepted.type) last = accepted;
+      accepted = candidate.accepted;
+      if (candidate.pen) {
+        pens.push(candidate.pen);
+        structure = candidate.structure;
+      }
+      candidate = null;
+    }
+    const f = merged.length < 3 ? null : findFractals(merged, merged.length - 2)[0];
+    if (f) {
+      let pen = null, next = accepted, output = structure;
+      if (!accepted) {
+        next = f;
+      } else if (f.type === accepted.type) {
+        if (f.type === "top" ? f.price >= accepted.price : f.price <= accepted.price) next = f;
+      } else if (canFormPen(accepted, f)) {
+        // The newly accepted pivot confirms the PREVIOUS pen, never the
+        // developing one. The two fixed pivots suffice to rebuild that pen.
+        if (last) {
+          pen = buildPens([last, accepted, f], "new")[0];
+          const segments = buildSegments([...pens, pen]).filter(s => s.confirmed);
+          const center = buildCenters(segments).centers.at(-1);
+          output = {
+            pen: pen.direction,
+            segment: segments.at(-1)?.direction ?? null,
+            center: center?.status === "active" ? [center.low, center.high] : null,
+          };
+        }
+        next = f;
+      }
+      candidate = {fractal: f, accepted: next, pen, structure: output};
+    } else candidate = null;
+    const current = candidate?.structure ?? structure;
+    const fractal = candidate?.fractal ?? latest;
+    yield {
+      fractal: fractal ? {...fractal} : null,
+      pen: current.pen,
+      segment: current.segment,
+      center: current.center ? [...current.center] : null,
+    };
+  }
 }

@@ -32,10 +32,15 @@ def validate(data):
         end = b.close_time
 
 
-def structure(bars):
+def structure(bars, *, audit=False):
     payload = [[b.time.timestamp(), b.open, b.high, b.low, b.close, b.volume] for b in bars]
+    command = ["node", str(Path(__file__).with_name("chan") / "prefix.mjs")]
+    if audit:
+        if len(payload) > 2048:
+            raise ValueError("full-prefix audit limited to 2048 bars")
+        command.append("--audit")
     r = run(
-        ["node", str(Path(__file__).with_name("chan") / "prefix.mjs")],
+        command,
         input=json.dumps(payload, allow_nan=False),
         text=True,
         capture_output=True,
@@ -87,7 +92,7 @@ def plan(side, level, atr, opposite):
     )
 
 
-def scan(data, higher, *, as_of, minutes=None, buys=None):
+def scan(data, higher, *, as_of, minutes=None, buys=None, audit=False):
     def admitted(ds):
         visible = replace(ds, bars=tuple(x for x in ds.bars if x.close_time <= as_of))
         validate(visible)
@@ -117,7 +122,7 @@ def scan(data, higher, *, as_of, minutes=None, buys=None):
     result, volatility = [], []
     j = 0
     anchor = prev = None
-    for i, (b, chan) in enumerate(zip(bars, structure(bars), strict=True)):
+    for i, (b, chan) in enumerate(zip(bars, structure(bars, audit=audit), strict=True)):
         while j < len(higher.bars) and higher.bars[j].close_time <= b.close_time:
             j += 1
         plus, minus, adx = dmi.update(b.high, b.low, b.close, 14, 14)

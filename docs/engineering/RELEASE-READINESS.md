@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-25 · P06-25 · Installation decision and split Preview
+
+BLOCKED_PRE_OAUTH. Registration-only permission remains conditional. No owner onboarding link, broker connection, client build or Production activation. A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build. [Decision and evidence](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Verified virtual return
 
 HOLD. Browser test passed with a virtual authenticator. Conditional enrollment prerequisites remain unmet. No production publication, OAuth, paid resources or APK. [Evidence](evidence/EP39-RESUME.md)

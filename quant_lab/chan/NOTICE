@@ -5,5 +5,6 @@ Copyright 2026 DeFi狙击手
 讨论社群       https://t.me/jujishou9527
 
 Source https://github.com/nhovongoc0-max/trend-workbench/blob/02d40905d3a2eb5a71f59ec05c72e6a58f57ba19/work/chan-market/lib/chan.ts
-TradeLab extracts only the structural functions and adds prefix-only JSON transport.
+TradeLab extracts the structural functions and adds incremental closed-bar observation,
+prefix-only JSON transport and a full-prefix consistency check.
 No radar, audio, desktop code or model weights are included.

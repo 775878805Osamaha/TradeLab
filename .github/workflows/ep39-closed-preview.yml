@@ -8,6 +8,8 @@ on:
       - 'vercel-gateway/scripts/private-registration/**'
       - 'vercel-gateway/scripts/ep39-foreground-window.mjs'
       - 'vercel-gateway/scripts/preview-resume-proof.mjs'
+      - 'vercel-gateway/scripts/preview-runtime-proof.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/broker-data.mjs'
       - 'vercel-gateway/preview-ctrader-host/read-data/read-lease*.mjs'
       - 'vercel-gateway/preview-ctrader-host/read-data/owner-connect-*.mjs'
       - 'vercel-gateway/preview-ctrader-host/vercel/trusted-admission.mjs'
@@ -41,6 +43,8 @@ jobs:
               def redirect_request(self,*args):
                   return None
           for host in [
+              'tradelab-ctrader-preview-131z45ehv-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-7upubog49-775878805osamaha.vercel.app',
               'tradelab-ctrader-preview-4degp3fpw-775878805osamaha.vercel.app',
               'tradelab-ctrader-preview-loeuz5i1x-775878805osamaha.vercel.app',
               'tradelab-ctrader-preview-mfh43cn1z-775878805osamaha.vercel.app',

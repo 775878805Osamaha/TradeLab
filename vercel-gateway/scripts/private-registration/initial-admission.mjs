@@ -21,8 +21,8 @@ const matches=(a,b)=>Object.keys(a).every(k=>a[k]===b?.[k]);
 export function initialAdmission({authority,sessionId,leaseId,stageCommand,store,custody,
   authenticateOwner,verifyInstallation,market,now=Date.now}){
   const a=privatePasskeyAuthority(authority);
-  if(!a||!opaque(leaseId)||[authenticateOwner,verifyInstallation,custody?.registrationReservation,
-      market?.inspectExistingSession,custody?.registrationAuthority,store?.installInitial]
+  if(a?.release!==build.source||!opaque(leaseId)||[authenticateOwner,verifyInstallation,custody?.registrationReservation,
+      market?.verifiedAccessWindow,custody?.registrationAuthority,store?.installInitial]
       .some(f=>typeof f!=='function'))throw Error('initial_admission_config');
   Object.freeze(a);
   const browserDigest=createHash('sha256').update(sessionId,'ascii').digest('base64url');
@@ -63,11 +63,14 @@ export function initialAdmission({authority,sessionId,leaseId,stageCommand,store
           const receipt=await verifyInstallation(expected,signal);
           if(!matches(expected,receipt)||!fresh(receipt.expires))return null;
           signal?.throwIfAborted();
-          const until=Math.min(expires,subject.expires,receipt.expires);
-          if(!fresh(until)||await market.inspectExistingSession(leaseId,String(a.account),signal)
-              !=='access_attested_refresh_unverified'||!fresh(until))return null;
+          const limit=Math.min(expires,subject.expires,receipt.expires);
+          if(!fresh(limit))return null;
+          const window=await market.verifiedAccessWindow(leaseId,String(a.account),signal);
+          if(!opaque(window?.version)||!Number.isSafeInteger(window.expires))return null;
+          const until=Math.min(limit,window.expires);
+          if(!fresh(until))return null;
           signal?.throwIfAborted();
-          return {...a,sessionId,appChallenge,operator:subject.operator,expires:until,
+          return {...a,sessionId,appChallenge,operator:subject.operator,expires:until,leaseVersion:window.version,
             ownerVerified:true,installationVerified:true,demoVerified:true};
         },
       });

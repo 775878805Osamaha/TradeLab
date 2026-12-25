@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Installation decision and split Preview
+
+P06-25 BLOCKED. Owner HTTP snapshot and closed history are conditional. The continuous quote flag was absent at build. No balance or active session restoration. P06-14 remains research-only with incremental Chan observations. [Decision and evidence](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Verified virtual return
 
 P06-25 · Preview GET/SET, synthetic lease and virtual browser path VERIFIED within test scope. Android return NOT_TESTED. Live provider, chart, reconnect and disconnect BLOCKED. [Evidence](evidence/EP39-RESUME.md)

@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Installation decision and split Preview
+
+Do not redeploy Production with the unresolved TL_EP39_PREVIEW_B_REDIS_TOKEN entry. Its addition followed the active deployment. Rotation events do not prove former default or ACL credentials rejected. No secret, key, ACL or environment change. Temporary identity rows now bind the handle, full contents, session and exact lease generation. [Decision and evidence](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Verified virtual return
 
 An actual offline Chromium navigation under the unchanged CSP returned only the fixed fragment ticket after virtual UV. The test rejected the wrong app verifier and a second redemption. External installation and broker proofs remain unavailable. No legacy credential rotation claim. [Evidence](evidence/EP39-RESUME.md)

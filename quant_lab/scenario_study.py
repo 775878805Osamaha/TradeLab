@@ -115,22 +115,45 @@ def paired_exits(rows, bars, fills, cost_bps):
     )
 
 
-def compare(data, rows, fills, cost_bps=10):
+def structure_outcomes(data, rows):
+    """Group overlapping reference plans by the segment visible at publication."""
     bars = data.bars
     if len(rows) != len(bars) or any(
-        r and r["as_of"] != b.close_time.isoformat() for r, b in zip(rows, bars)
+        row is not None and row["as_of"] != b.close_time.isoformat()
+        for row, b in zip(rows, bars)
     ):
         raise ValueError("misaligned scenarios")
+    groups = {k: Counter() for k in ("aligned", "opposed", "unconfirmed")}
+    totals = Counter()
+    for i, row in enumerate(rows):
+        if row is None:
+            continue
+        chan = row["chan"]
+        segment = chan["segment"]
+        if segment not in ("up", "down", None) or (
+            chan["fractal"] and chan["fractal"]["confirmedAt"] > i
+        ):
+            raise ValueError("invalid Chan observation")
+        for key, same in (("long", "up"), ("short", "down")):
+            if not row[key]:
+                continue
+            category = "unconfirmed" if segment is None else "aligned" if segment == same else "opposed"
+            label = resolve(row[key], bars[i + 1 : i + 13])
+            totals[label] += 1
+            groups[category][label] += 1
+    return dict(
+        scenario_outcomes=totals,
+        by_confirmed_segment=groups,
+        anchors=Counter(r["anchor_kind"] for r in rows if r and r["breakout"]),
+    )
+
+
+def compare(data, rows, fills, cost_bps=10):
+    bars = data.bars
+    outcomes = structure_outcomes(data, rows)
     signals = [
         (i, 1 if side == "buy" else -1) for i, action, side, *_ in fills if action == "entry"
     ]
-    labels = Counter(
-        resolve(row[key], bars[i + 1 : i + 13])
-        for i, row in enumerate(rows)
-        if row
-        for key in ("long", "short")
-        if row[key]
-    )
     groups = {}
     for i, sign in signals:
         if rows[i] is None:
@@ -144,8 +167,7 @@ def compare(data, rows, fills, cost_bps=10):
         bars=len(bars),
         ahv10_entries=len(signals),
         paired_exits=paired_exits(rows, bars, fills, cost_bps),
-        scenario_outcomes=labels,
-        anchors=Counter(r["anchor_kind"] for r in rows if r and r["breakout"]),
+        **outcomes,
         cost_bps=cost_bps,
         horizons={
             h: score(bars, groups.get("original", []), h, cost_bps) for h in (3, 5, 10, 12, 20)
