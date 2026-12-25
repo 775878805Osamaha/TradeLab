@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-25 · P06-25 · Ambiguous registration response
+
+P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Private enrollment gate
 
 P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated. Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed. [Evidence](evidence/EP39-BOOTSTRAP.md)

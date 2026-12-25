@@ -80,3 +80,14 @@ An immediate second invocation returned complete false and once false. A one-sho
 ## Next
 
 Verify an independent, nonce-bound S20 installation receipt, authenticated owner-wide custody reservation and the pinned existing DEMO VIEW lease via private operator channels. EP39 has no pre-readiness installation proof API. Without an independent route, a future approved app change is required. No new OAuth, fixed-origin release, recovery replacement or APK is authorized by this result.
+
+## Ambiguous acknowledgment and foreground limits
+
+P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege.
+
+e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation.
+
+- A SHA-256 receipt is bound to the original private proof handle, enrollment body and canonical operator authority. Only the authenticated private operator can inspect the matching revision-one result. The browser still sees an unconfirmed outcome on transport loss. An old receipt cannot resurrect a retired key. Missing or ambiguous evidence never implies no prior enrollment. No raw handle or receipt is returned by the diagnostic.
+- Reproduction uses an offline virtual authenticator with loopback Redis, first with an ordinary response, then with a dropped response after the atomic install. Each ceremony uses a different synthetic installation. A fresh assertion must verify and permanent retirement must still fence reuse.
+- EP39 source b80486f9, preview34_chart_screen.dart and preview_ctrader_foreground.dart. The initial 45-second ticket plus three renewals 5 seconds before expiry give approximately 165 seconds of continuous coverage under ideal conditions. With 60-second tickets that would be 225 seconds. These estimates omit client request latency. Three socket retries use 0.5, 1 and 2 seconds. A code 1008 ends retries. Vercel function duration alone does not renew application tickets. The 300-second requirement cannot be inferred from an upgrade.
+- Run node scripts/ep39-foreground-window.mjs from vercel-gateway for a 25-second local WebSocket with no provider credentials. The test uses the actual server and ticket ports on 127.0.0.1 with a synthetic source. It does not exercise the Android client or prove market access.

@@ -15,7 +15,7 @@ server = Path(os.environ["TRADELAB_REDIS_FIXTURE_BINARY"]).absolute()
 origin = 'https://tradelab-ctrader-preview-ro.vercel.app'
 
 
-def exercise(node):
+def exercise(node, mode):
     def call(step, body=None):
         print(json.dumps(dict(step=step, body=body)), file=node.stdin, flush=True)
         return json.loads(node.stdout.readline())
@@ -38,7 +38,7 @@ def exercise(node):
             register:data=>rpc('register',data), prove:data=>rpc('prove',data)});
         """)
         page.wait_for_function('!!window.ui')
-        for step, expected in [('create', 'proof_required'), ('prove', 'verified')]:
+        for step, expected in [('create', 'proof_required'), ('prove', 'unconfirmed' if mode == 'loss' else 'verified')]:
             page.evaluate("""step=>{
               window.result='';
               document.querySelector('button').onclick=async()=>window.result=await ui[step]();
@@ -73,14 +73,16 @@ with TemporaryDirectory() as directory:
                         break
                 sleep(.02)
             assert redis.poll() is None
-            with Popen(['node', here/'offline-registrar.mjs', server.with_name('redis-cli'), port],
-                       env={'PATH': os.environ['PATH'], 'REDISCLI_AUTH': password},
-                       stdin=PIPE, stdout=PIPE, text=True) as node:
-                try:
-                    exercise(node)
-                finally:
-                    node.stdin.close()
-                assert node.wait(timeout=5) == 0
+            for mode in ('normal', 'loss'):
+                with Popen(['node', here/'offline-registrar.mjs', server.with_name('redis-cli'), port, mode],
+                           env={'PATH': os.environ['PATH'], 'REDISCLI_AUTH': password},
+                           stdin=PIPE, stdout=PIPE, text=True) as node:
+                    try:
+                        exercise(node, mode)
+                    finally:
+                        node.stdin.close()
+                    assert node.wait(timeout=5) == 0
         finally:
             redis.terminate()
 print('Virtual enrollment, runtime verification, replay denial and permanent retirement PASS')
+print('Lost installation acknowledgement, read-only reconciliation and retirement PASS')

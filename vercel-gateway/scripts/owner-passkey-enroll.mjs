@@ -23,6 +23,19 @@ export function privatePasskeyAuthority(value){
   const {owner,account,installation,authorizationEpoch,release}=value;
   return {owner,account,installation,authorizationEpoch,release,demo:true,permission:'SCOPE_VIEW'};
 }
+// Private reconciliation fingerprint, never an authorization capability.
+// The proof handle is not persisted. Only a pristine revision-one record
+// under the same authority can be reconciled after a lost acknowledgement.
+export function initialReceipt(authority,handle,record){
+  const a=privatePasskeyAuthority(authority);
+  if(!a||!opaque(handle)||record?.revision!==1||!opaque(record.epoch)||
+     record.owner!==a.owner||record.account!==a.account||record.enabled!==true||
+     record.demo!==true||record.permission!=='SCOPE_VIEW'||
+     !canonical(record.credential?.id,1024)||!canonical(record.credential.publicKey,2731)||
+     !opaque(record.credential.userHandle)||!counter(record.credential.counter))return null;
+  return createHash('sha256').update(JSON.stringify(
+    ['tradelab.private.initial.v1',a,handle,record])).digest('hex');
+}
 const same=(a,b)=>a&&b&&['owner','account','installation','authorizationEpoch','release'].every(k=>a[k]===b[k]);
 function validResponse(value,kind,id,user){
   const r=value?.response;
@@ -127,6 +140,9 @@ export function createPrivatePasskeyRegistrar({store,authorizeOperator,now=Date.
          !same(a,await authority(operator,signal))||!live(row))return null;
       const record={enabled:true,owner:a.owner,account:a.account,demo:true,permission:'SCOPE_VIEW',
         epoch:nonce(),revision:1,credential:{...c,counter:next}};
+      const receipt=initialReceipt(a,handle,record);
+      if(!receipt)return null;
+      record.initialReceipt=receipt;
       signal?.throwIfAborted();
       return (await store.installInitial({authority:a,record,expires:row.expires},signal))===true;
     },

@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Ambiguous registration response
+
+Loopback reconnect PARTIALLY_VERIFIED with synthetic frames. Broker stream, handset WebAuthn and restart remain untested. Read-back does not authorize recovery. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Private enrollment gate
 
 Identity and vault isolation VERIFIED on sampled keys. Private bootstrap PARTIALLY_VERIFIED. Fixed owner discovery BLOCKED. Android device state, live quotes, reconnect and secure demo disconnect NOT_TESTED. [Evidence](evidence/EP39-BOOTSTRAP.md)

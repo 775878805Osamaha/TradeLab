@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-25 · P06-25 · Ambiguous registration response
+
+Added private receipt reconciliation, two offline browser scenarios, a real-time loopback socket check and scoped CI triggers. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Private enrollment gate
 
 P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated. Rechecked deadline and browser binding, delayed proof, single-account scope, lost replies, duplicate requests and revocation. [Evidence](evidence/EP39-BOOTSTRAP.md)

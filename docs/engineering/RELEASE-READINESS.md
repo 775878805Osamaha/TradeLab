@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-25 · P06-25 · Ambiguous registration response
+
+No promotion. Keep registration closed. Obtain independent owner inventory, nonce-bound signed S20 installation evidence and a private session reference for a single attested Demo VIEW account. No enabled discovery, OAuth, production, privileged Redis or APK work. Reconcile an ambiguous commit before any recovery decision. S20 and broker are untested. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Private enrollment gate
 
 BLOCKED before registration and data access. Verify an independent, nonce-bound S20 installation receipt, authenticated owner-wide custody reservation and the pinned existing DEMO VIEW lease via private operator channels. EP39 has no pre-readiness installation proof API. Without an independent route, a future approved app change is required. No new OAuth, fixed-origin release, recovery replacement or APK is authorized by this result. [Evidence](evidence/EP39-BOOTSTRAP.md)

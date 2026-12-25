@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Ambiguous registration response
+
+P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. Read-back requires separate operator authorization and a verified release. It rejects a changed revision, changed credential, missing authority context or retirement. No proof handles in Redis. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Private enrollment gate
 
 Identity rows omit the raw browser session and owner pins. Replay marker lasts through the full allowed proof window. Reject iframe assertions and delayed counter acknowledgements. No changes to production, ACL grants, vault or recovery keys. Old credential rejection still unproved. [Evidence](evidence/EP39-BOOTSTRAP.md)

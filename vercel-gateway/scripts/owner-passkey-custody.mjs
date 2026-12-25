@@ -2,7 +2,7 @@
 // operator authorization. Cannot re-arm an installation after retirement.
 import {randomBytes} from 'node:crypto';
 import {ownerPasskeyOrigin} from '../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
-import {privatePasskeyAuthority} from './owner-passkey-enroll.mjs';
+import {initialReceipt,privatePasskeyAuthority} from './owner-passkey-enroll.mjs';
 
 const ttl=120_000;
 const schema=1;
@@ -66,6 +66,9 @@ export function createPrivatePasskeyCustody({pins,command,authorizeCustodian,ver
     signal?.throwIfAborted();
     const raw=await command(['GET',custodyKey],signal);
     signal?.throwIfAborted();
+    return parseCustody(raw);
+  }
+  function parseCustody(raw){
     if(raw===null)return {raw:null,row:null};
     if(typeof raw!=='string'||raw.length>1600)throw Error('invalid_private_passkey_custody_state');
     const row=JSON.parse(raw);
@@ -74,6 +77,16 @@ export function createPrivatePasskeyCustody({pins,command,authorizeCustodian,ver
        !validRev(row.revision)||row.revision<1||!['armed','retired'].includes(row.phase)||
        !b64(row.epoch)||!b64(row.operation))throw Error('invalid_private_passkey_custody_state');
     return {raw,row};
+  }
+  // One atomic snapshot for authority, tombstones and the enrollment.
+  // Uses only the existing private operator port. Never call with Preview ACLs.
+  async function snapshot(signal){
+    signal?.throwIfAborted();
+    const rows=await command(['MGET',custodyKey,authorityKey,key],signal);
+    signal?.throwIfAborted();
+    if(!Array.isArray(rows)||rows.length!==3)throw Error('invalid_private_passkey_snapshot');
+    const [raw,current,enrolled]=rows;
+    return {row:parseCustody(raw).row,current,enrolled};
   }
   const receipt=(row,repeated)=>Object.freeze({phase:row.phase,revision:row.revision,repeated});
   async function update(action,operator,{expectedRevision,operationId}={},signal){
@@ -99,14 +112,27 @@ export function createPrivatePasskeyCustody({pins,command,authorizeCustodian,ver
   return Object.freeze({
     arm:(operator,request,signal)=>update('arm',operator,request,signal),
     retire:(operator,request,signal)=>update('retire',operator,request,signal),
+    // Read-only diagnosis of one uncertain initial installation. A result
+    // cannot act as WebAuthn proof, re-arm the device or grant market access.
+    async reconcileInitial(operator,{authorizationEpoch,handle}={},signal){
+      const unknown='unconfirmed';
+      try{
+        if(!b64(authorizationEpoch)||!b64(handle)||!await eligible(operator,'reconcile',signal)||
+           !await qualified(signal))return unknown;
+        const {row,current,enrolled}=await snapshot(signal);
+        if(row?.phase!=='armed'||row.epoch!==authorizationEpoch||current!==null||
+           typeof enrolled!=='string'||enrolled.length>6000)return unknown;
+        const {initialReceipt:digest,...record}=JSON.parse(enrolled);
+        if(typeof digest!=='string'||digest!==initialReceipt(authority(row.epoch),handle,record))
+          return unknown;
+        return 'confirmed_initial_commit';
+      }catch{return unknown;}
+    },
     async registrationAuthority(operator,signal){
       if(!await eligible(operator,'enroll',signal)||!await qualified(signal))return null;
-      const {row}=await read(signal);
+      const {row,current,enrolled}=await snapshot(signal);
       if(row?.phase!=='armed')return null;
       const expected=authority(row.epoch);
-      // Check both keys in a single snapshot, including pre-upgrade enrollments.
-      const [current,enrolled]=await command(['MGET',authorityKey,key],signal);
-      signal?.throwIfAborted();
       return enrolled===null&&JSON.stringify(expected)===current?expected:null;
     },
   });

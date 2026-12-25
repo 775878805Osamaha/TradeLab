@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · Ambiguous registration response
+
+Do not retry the final installation on an uncertain response. Atomically inspect custody, enrollment and consumed authority with the existing operator snapshot. Keep all operator commands out of the GET/SET Preview roles. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Private enrollment gate
 
 Use a private nonce before readiness, independent from the later PKCE verifier. Preserve atomic custody and server time. Refuse multiple accounts and duplicate account entries. Unknown ownership, stale evidence or lost acknowledgement never authorize retry or replacement. [Evidence](evidence/EP39-BOOTSTRAP.md)

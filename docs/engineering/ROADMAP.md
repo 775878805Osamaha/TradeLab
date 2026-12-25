@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Ambiguous registration response
+
+Preserve the protected branch. Validate control-plane evidence before first enrollment. EP39 foreground auto-renewal is bounded, test a full device session separately. [Evidence](evidence/EP39-BOOTSTRAP.md)
+
 ## 2026-12-25 · P06-25 · Private enrollment gate
 
 Qualify independent evidence and an owner-wide inventory before mounting registration. Keep the existing Phase 06 scenario work and every data gate intact. [Evidence](evidence/EP39-BOOTSTRAP.md)

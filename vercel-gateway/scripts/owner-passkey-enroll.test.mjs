@@ -515,3 +515,41 @@ test('revocation before proof or lost final acknowledgement cannot restart enrol
     assert.equal(h.attempts,loss?1:0);
   }
 });
+
+test('private read-back confirms only the exact pristine enrollment and performs no write',async()=>{
+  const h=harness(),{a,b}=await pending(h);
+  assert.equal(await h.f.prove(h.op,{handle:b.handle,response:assertion(b.options,a.options.user.id)}),true);
+  const {authorizationEpoch,...pins}=h.pins,question={handle:b.handle,authorizationEpoch};
+  const custodyState={schema:1,pins:{origin,owner:pins.owner,account:pins.account,release:pins.release,
+    installation:pins.installation,demo:true,permission:'SCOPE_VIEW'},revision:1,phase:'armed',
+    epoch:authorizationEpoch,operation:nonce()};
+  const original=JSON.stringify(h.record);
+  assert.ok(!original.includes(b.handle));
+  let rows=[JSON.stringify(custodyState),null,original],reads=0,writes=0;
+  const custody=createPrivatePasskeyCustody({pins:{...pins,origin},
+    authorizeCustodian:async(op,action)=>op===h.op&&action==='reconcile',verifyRelease:async()=>true,
+    async command([op,...keys]){
+      if(op!=='MGET'||keys.length!==3){writes++;throw Error('unexpected');}
+      reads++;
+      if(!rows)throw Error('lost reply');
+      return rows;
+    }});
+  assert.equal(await custody.reconcileInitial({},question),'unconfirmed');
+  assert.equal(reads,0);
+  assert.equal(await custody.reconcileInitial(h.op,question),'confirmed_initial_commit');
+  assert.equal(await custody.reconcileInitial(h.op,{...question,handle:nonce()}),'unconfirmed');
+  assert.equal(await custody.reconcileInitial(h.op,{...question,authorizationEpoch:nonce()}),'unconfirmed');
+  const [valid]=rows;
+  for(const altered of [
+    [valid,null,JSON.stringify({...h.record,epoch:nonce()})],
+    [valid,null,JSON.stringify({...h.record,revision:2})],
+    [valid,null,JSON.stringify({...h.record,enabled:false})],
+    [valid,null,JSON.stringify({...h.record,account:77})],
+    [JSON.stringify({...custodyState,phase:'retired'}),null,original],
+    [valid,null,'bad'],[valid,null,null],[valid,'still armed',original],[valid],null,
+  ]){
+    rows=altered;
+    assert.equal(await custody.reconcileInitial(h.op,question),'unconfirmed');
+  }
+  assert.equal(writes,0);
+});

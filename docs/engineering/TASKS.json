@@ -919,7 +919,8 @@
       "vercel-gateway/scripts/preview-b-recipient.sh",
       "vercel-gateway/scripts/private-registration/initial-admission.mjs",
       "vercel-gateway/scripts/private-registration/bootstrap-challenge.mjs",
-      "vercel-gateway/scripts/private-registration/bootstrap-challenge.test.mjs"
+      "vercel-gateway/scripts/private-registration/bootstrap-challenge.test.mjs",
+      "vercel-gateway/scripts/ep39-foreground-window.mjs"
     ],
     "commits": [
       "18d5ec0b27d740600055abac71e2ac0228784e36",
@@ -931,7 +932,8 @@
       "33251e51cb2c4a9f18a473df03bce37695a28956",
       "36f9197d313e4d5abdec6f1caa1256a6836489df",
       "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
-      "d3fd3ff6510e350f16d7729bebb947e960d50118"
+      "d3fd3ff6510e350f16d7729bebb947e960d50118",
+      "e29f50e27c658f53f2ee8cd454c76fe0d091fe75"
     ],
     "required": [
       "protected preview and S20"
@@ -956,7 +958,8 @@
       "Synthetic Vercel writer dpl_BobvBAgz31DgfdFzqcaVv7yW5mpR and independent reader dpl_9mdrZepV6hGCzge7zQ8UbnPEY29m passed. Three external NX EX denials, NX overwrite prevented, one IFEQ winner, distinct IVs, no literal grant in sampled ciphertext, wrong key and tamper refused without overwrite, one ambiguous refresh fenced, expiry, cold restore, revoke and replay denial. Linux 213 pass, 5 skips. Closed dpl_2qvkgDtcuwLcZtdnj7ZM35BXCdv6 excludes operator proof, GET scope verified, owner 503, quotes 426.",
       "Protected dpl_DVvDxLCqf6eFGtxcLU9kdmqTJaV1 returned complete:true. All 16 random forbidden reads/writes denied explicitly across identity, vault and outside samples. Duplicate, concurrent consumption, browser and challenge mismatch, simulated lost acknowledgement following real commit, replay and marker expiry passed. Linux 215 passed, 5 skips. Closed dpl_FEfum9sFcYvU5oAYpnhhRW2qxfCq health GET scoped, owner 503, quotes 426. Production observation 160134008217 owner 404, legacy disabled, EP39 association matches.",
       "128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.",
-      "P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated. Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed."
+      "P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated. Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed.",
+      "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -972,21 +975,23 @@
       "docs/engineering/evidence/EP39-ENROLLMENT-ONLY.md",
       "docs/engineering/evidence/EP39-DEPLOYMENT-AUDIT.md",
       "docs/engineering/evidence/EP39-BOOTSTRAP.md",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51798254447"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51798254447",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Verify an independent, nonce-bound S20 installation receipt, authenticated owner-wide custody reservation and the pinned existing DEMO VIEW lease via private operator channels. EP39 has no pre-readiness installation proof API. Without an independent route, a future approved app change is required. No new OAuth, fixed-origin release, recovery replacement or APK is authorized by this result.",
+    "remaining": "Keep registration closed. Obtain independent owner inventory, nonce-bound signed S20 installation evidence and a private session reference for a single attested Demo VIEW account. No enabled discovery, OAuth, production, privileged Redis or APK work. Reconcile an ambiguous commit before any recovery decision. S20 and broker are untested.",
     "checkpoint": {
-      "base": "8354c43106304441c1ed35892e2ad82376d68fa0",
-      "summary": "P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated.",
-      "tests": "Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed.",
-      "next": "Verify an independent, nonce-bound S20 installation receipt, authenticated owner-wide custody reservation and the pinned existing DEMO VIEW lease via private operator channels. EP39 has no pre-readiness installation proof API. Without an independent route, a future approved app change is required. No new OAuth, fixed-origin release, recovery replacement or APK is authorized by this result.",
-      "run": 51407525742,
-      "commit": "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
+      "base": "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
+      "summary": "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege.",
+      "tests": "e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation.",
+      "next": "Keep registration closed. Obtain independent owner inventory, nonce-bound signed S20 installation evidence and a private session reference for a single attested Demo VIEW account. No enabled discovery, OAuth, production, privileged Redis or APK work. Reconcile an ambiguous commit before any recovery decision. S20 and broker are untested.",
+      "run": 51802909491,
+      "commit": "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
       "production_changed": false,
       "connection": "BLOCKED_PRE_OAUTH",
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
-      "browser_run": 51798254447,
+      "browser_run": 51802909391,
       "registration_approval": "CONDITIONAL_ONLY",
       "owner_action": "Prior DEMO VIEW grant confirmed by owner. No new authorization.",
       "preview": "dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1",

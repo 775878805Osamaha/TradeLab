@@ -2,13 +2,20 @@ name: EP39 protected routing tests
 on:
   push:
     branches: [integration/ai-quant-lab]
-    paths: ['vercel-gateway/ep39-preview/**', '.github/workflows/ep39-closed-preview.yml']
+    paths:
+      - 'vercel-gateway/ep39-preview/**'
+      - 'vercel-gateway/scripts/owner-passkey-*.mjs'
+      - 'vercel-gateway/scripts/private-registration/**'
+      - 'vercel-gateway/scripts/ep39-foreground-window.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/owner-passkey-*.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/foreground-*.mjs'
+      - '.github/workflows/ep39-closed-preview.yml'
 permissions:
   contents: read
 jobs:
   routes:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -61,3 +68,6 @@ jobs:
           node --test --test-reporter=tap | tee "$RUNNER_TEMP/ep39.tap"
           grep -qx '# skipped 0' "$RUNNER_TEMP/ep39.tap"
           grep -qx '# fail 0' "$RUNNER_TEMP/ep39.tap"
+      - name: Timed 25-second reconnect and revocation using only loopback fixtures
+        working-directory: vercel-gateway
+        run: node scripts/ep39-foreground-window.mjs
