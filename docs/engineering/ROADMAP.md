@@ -1,5 +1,12 @@
 # ROADMAP
 
+## Smart scenarios · 2026-12-25 · offline research
+
+[Implementation, nine stages and reproducible checks](../../quant_lab/SMART_SCENARIOS.md).
+Local research complete for BTCUSDT 3m, 1–3 December 2025. Keep product activation
+and trading disabled. Require independent validation before any promotion.
+Existing identity and release gates remain unchanged.
+
 ## 2026-12-25 · P06-25 · Identity stages
 
 128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.
