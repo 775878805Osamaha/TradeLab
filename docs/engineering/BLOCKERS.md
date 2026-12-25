@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+Existing first-enrollment cannot reuse an old attestation after a disconnect. Keep pending and interrupted devices out of initial enrollment. The independent EP40 owner authority, qualified trust material, existing Demo VIEW lease and physical upgrade are unproven. See [identity](../research/ep40-identity.md).
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 AHV10 source recovered and matched in two private archives. The 2025 BTC spot year reconciled at both prior minute digests. No protected holdout was opened. The remaining phone and Demo VIEW checks are independent of the historical study.

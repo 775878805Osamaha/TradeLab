@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+The annual public UTC grid and eight intervention controls passed. No annual performance claim at this checkpoint. The first template run exposed an English-only tooltip dependency in a test. The harness was corrected in f94027d.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 At 5d6ccc6 both previously failing Flutter cases passed. Gateway fixture lock matches the unchanged SDK inventory. The authenticated mobile route and physical acceptance remain open. BTC public year input reconciliation succeeded independently of strategy results.

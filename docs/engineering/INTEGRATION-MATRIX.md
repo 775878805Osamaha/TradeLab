@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+Flutter routes now include Spot page scanning, grouped drawing controls, a dual-interval chart, visible-horizon studies in the chart assistant, read-only market snapshots in Quant Lab and AHV10 study receipts. Account pagination requests one short capability per page. No S20 acceptance claimed.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 EP40 private device verification and enrollment are conditional source paths. Drawing metadata round-trips in a widget memory store. Spot price thresholds use confirmed closes on the selected foreground chart. The scanner is page-local. [Chart evidence](../research/ep40-chart.md)

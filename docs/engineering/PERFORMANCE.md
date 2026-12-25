@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+948d805 measured 1200 synthetic movement and 420 price transform cases. Host batches of 512 transforms took 32/152/281 µs at p50/p95/p99. A 326 logical pixel plot had 0 focal drift in two scripted pointer cases. No device frame times or competitor latency were captured.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 Mobile session response bodies now have a six-second total budget. Early renewal targets 30 seconds before expiry on grants of at least 60 seconds. These limits are not benchmarks. The Android frame-time comparison is open.

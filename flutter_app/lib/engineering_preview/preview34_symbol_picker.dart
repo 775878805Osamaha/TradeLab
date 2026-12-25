@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/preview_spot_catalog.dart' show PreviewSpotCatalog;
 import '../data/tradelab_data.dart';
 import 'preview34_glyph.dart';
 import 'preview34_market_table.dart';
@@ -7,6 +8,23 @@ import 'preview34_ui.dart';
 
 final _symbolSeparators = RegExp(r'[\s/._-]+');
 final _querySeparators = RegExp(r'[\s:/. _-]+');
+
+/// Reuse the public market snapshot, including provider display precision.
+/// Before discovery, the chart retains the two bundled public markets.
+/// A supplied catalog is authoritative; missing pairs must not reappear.
+List<TradeSymbol> previewChartSpotCatalog(List<TradeSymbol> values) {
+  if (values.isEmpty) {
+    return tradeSymbols.where((s) => s.admittedPublicSpotFeed).toList(growable: false);
+  }
+  final seen = <String>{};
+  if (values.length > PreviewSpotCatalog.maxSpotRows ||
+      values.any((s) => !s.admittedPublicSpotFeed ||
+          (!s.spotCatalogAdmitted && !tradeSymbols.contains(s)) ||
+          !seen.add(s.code))) {
+    return const [];
+  }
+  return List.unmodifiable(values);
+}
 
 String _compactTicker(String value) =>
     value.toLowerCase().trim().replaceAll(_symbolSeparators, '');
@@ -29,6 +47,7 @@ List<TradeSymbol> previewFindSymbols(
   InstrumentKind? category,
   List<TradeSymbol> extra = const [],
   bool showLocalBroker = true,
+  bool showLocalSpot = true,
 }) {
   final query = raw.toLowerCase().trim();
   final split = query.split(':');
@@ -45,7 +64,8 @@ List<TradeSymbol> previewFindSymbols(
   // the known local labels while keeping identically named other venues distinct.
   final catalog = <(TradeSource, String), TradeSymbol>{};
   for (final symbol in [
-    ...tradeSymbols.where((symbol) => showLocalBroker || symbol.source != TradeSource.ctrader),
+    ...tradeSymbols.where((symbol) =>
+        symbol.source == TradeSource.ctrader ? showLocalBroker : showLocalSpot),
     ...extra,
   ]) {
     catalog.putIfAbsent((
@@ -91,6 +111,7 @@ bool _sameMarket(TradeSymbol? current, TradeSymbol result) =>
 Future<TradeSymbol?> showPreviewSymbolPicker(
   BuildContext context, {
   Future<List<TradeSymbol>>? brokerIndices,
+  List<TradeSymbol> spotCatalog = const [],
   bool authoritativeBrokerCatalog = false,
   TradeSymbol? currentSymbol,
 }) => Navigator.of(context).push<TradeSymbol>(
@@ -101,6 +122,7 @@ Future<TradeSymbol?> showPreviewSymbolPicker(
     pageBuilder: (_, __, ___) =>
         Preview34SymbolPicker(
           brokerIndices: brokerIndices,
+          spotCatalog: spotCatalog,
           currentSymbol: currentSymbol,
           authoritativeBrokerCatalog: authoritativeBrokerCatalog,
         ),
@@ -111,10 +133,12 @@ class Preview34SymbolPicker extends StatefulWidget {
   const Preview34SymbolPicker({
     super.key,
     this.brokerIndices,
+    this.spotCatalog = const [],
     this.authoritativeBrokerCatalog = false,
     this.currentSymbol,
   });
   final Future<List<TradeSymbol>>? brokerIndices;
+  final List<TradeSymbol> spotCatalog;
   final bool authoritativeBrokerCatalog;
   final TradeSymbol? currentSymbol;
   @override
@@ -131,6 +155,13 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   int _catalogGeneration = 0;
   bool _catalogPending = false;
   bool _catalogUnavailable = false;
+  late List<TradeSymbol> _spot = previewChartSpotCatalog(widget.spotCatalog);
+
+  List<TradeSymbol> _matches(String raw) => previewFindSymbols(
+    raw, category: _category, extra: [..._spot, ..._extra],
+    showLocalBroker: !widget.authoritativeBrokerCatalog,
+    showLocalSpot: false,
+  );
 
   @override
   void initState() {
@@ -141,6 +172,9 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   @override
   void didUpdateWidget(covariant Preview34SymbolPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.spotCatalog, widget.spotCatalog)) {
+      _spot = previewChartSpotCatalog(widget.spotCatalog);
+    }
     if (!identical(oldWidget.brokerIndices, widget.brokerIndices)) {
       _extra = const [];
       if (_category == InstrumentKind.equityIndex ||
@@ -161,7 +195,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
       final symbols = await source;
       if (!mounted || generation != _catalogGeneration) return;
       setState(() {
-        _extra = List.unmodifiable(symbols);
+        _extra = List.unmodifiable(symbols.where((s) => s.source == TradeSource.ctrader));
         _catalogPending = false;
       });
     } catch (_) {
@@ -184,10 +218,10 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
     // Do not pick on a blank or provider-only search, even if the category
     // or catalog currently contains just one symbol.
     if (raw.split(':').last.replaceAll(_symbolSeparators, '').isEmpty) return;
-    final choices = previewFindSymbols(
-      raw, category: _category, extra: _extra,
-      showLocalBroker: !widget.authoritativeBrokerCatalog,
-    );
+    // An outstanding provider catalog may still contain the same ticker.
+    // Tapping the specific row or specifying its venue remains available.
+    if (_catalogPending && !raw.contains(':')) return;
+    final choices = _matches(raw);
     // An exact catalog code must not be blocked by prefix suggestions, but
     // never resolve a collision between venues or between normalized codes.
     final enteredCode = raw.split(':').last.trim().toLowerCase();
@@ -275,12 +309,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final choices = previewFindSymbols(
-      _query,
-      category: _category,
-      extra: _extra,
-      showLocalBroker: !widget.authoritativeBrokerCatalog,
-    ).toList();
+    final choices = _matches(_query).toList();
     // Prefer the active admitted instrument only for the empty search. Do
     // not synthesize a catalog entry or override exact typed-match ranking.
     if (_query.trim().isEmpty) {

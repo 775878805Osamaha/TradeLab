@@ -720,6 +720,7 @@ class _Preview34ShellState extends State<Preview34Shell>
               child: Preview34ChartScreen(
                 active: _tab == 1,
                 symbols: _symbol,
+                spotCatalog: _browseCatalog,
                 loadMarket: widget.marketLoader,
                 researchWorkspace: _research,
                 quantLauncher: _quantLauncher,

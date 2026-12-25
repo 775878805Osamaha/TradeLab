@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+[Chart and comparisons](../research/ep40-chart.md) · [Research sources](../research/ep40-sources.md) · [Paper controls](../research/ep40-paper.md) · [AHV10](../research/ep40-history.md) · [Device and browser](../research/ep40-identity.md).
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 [Source CI at 5d6ccc6](https://github.com/775878805Osamaha/TradeLab/actions/runs/51862253166) · [Owner contract](../research/ep40-identity.md) · [Chart comparison](../research/ep40-chart.md) · [Year input verifier](../../quant_lab/history_engine/ep40_public_year.py). The earlier EP40-SYSTEMS snapshot remains tied to 0d0e9f7.

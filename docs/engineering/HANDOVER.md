@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+Use main_preview40.dart only with the opt-in source overlay. Continue the private owner boundary and physical qualification separately. Chart, paper and research work do not depend on live cTrader. Do not substitute an experimental sizing assumption for the original study.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 Continue with the unmounted owner ports, signed device inventory, verified Demo lease, case-specific trust checks and browser test. Confirm updated chart and history gates before changing their status. Preserve EP39, its data and signer. No build, deployment, OAuth or live orders.

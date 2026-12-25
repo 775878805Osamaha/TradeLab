@@ -114,6 +114,7 @@ class Preview34ChartScreen extends StatefulWidget {
     super.key,
     required this.active,
     required this.symbols,
+    this.spotCatalog = const [],
     required this.onAccount,
     required this.onImmersive,
     this.loadMarket,
@@ -140,6 +141,7 @@ class Preview34ChartScreen extends StatefulWidget {
   final PreviewQuantWorkspace? researchWorkspace;
   final PreviewQuantNativeLauncher? quantLauncher;
   final ValueNotifier<TradeSymbol?> symbols;
+  final List<TradeSymbol> spotCatalog;
   final VoidCallback onAccount;
   final ValueChanged<bool> onImmersive;
 
@@ -1848,16 +1850,31 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       result = await showPreviewSymbolPicker(
         context,
         currentSymbol: openingSymbol,
+        spotCatalog: widget.spotCatalog,
         brokerIndices: broker?.supportedMarkets(),
         authoritativeBrokerCatalog: broker?.hasAuthoritativeBrokerCatalog == true,
       );
     } finally {
       _symbolsMenuBusy = false;
     }
-    if (!_current(openingContext) || result == null ||
+    if (!mounted || !_current(openingContext) || result == null ||
         _marketSelectionEpoch != openingIntent ||
         !identical(_symbol, openingSymbol) ||
         ModalRoute.of(context)?.isCurrent != true) return;
+    if (result.source == TradeSource.binance) {
+      // Market discovery can publish a newer snapshot while this route is
+      // open. Revalidate the same Spot identity without another request.
+      final code = result.code;
+      final current = previewChartSpotCatalog(widget.spotCatalog)
+          .where((s) => s.code == code).firstOrNull;
+      if (current == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: Text(previewLabel(context, 'تغيّرت قائمة الأسواق. أعد البحث.',
+              'The market catalog changed. Search again.'))));
+        return;
+      }
+      result = current;
+    }
     final brokerDiscovered = result.kind == InstrumentKind.equityIndex ||
         result.kind == InstrumentKind.brokerMarket ||
         (result.source == TradeSource.ctrader && broker?.hasAuthoritativeBrokerCatalog == true);
@@ -1870,7 +1887,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     // Preserve a loaded or actively loading chart on reselect. An
     // unpopulated/failed chart can still retry the same exact symbol.
     if (result.source == _symbol.source && result.code == _symbol.code &&
-        (_fixture != null || _loading)) return;
+        (_fixture != null || _loading)) {
+      final selected = result;
+      if (!_loading && selected.spotCatalogAdmitted && !identical(selected, _symbol)) {
+        setState(() => _symbol = selected);
+      }
+      return;
+    }
     await _selectSymbol(result);
   }
 

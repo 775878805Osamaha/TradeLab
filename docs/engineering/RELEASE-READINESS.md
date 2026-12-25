@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+No APK, signing operation, deployment, trading or new OAuth. The intended upgrade from 592001 to 592002 still requires package identity, signer and retained-data comparisons on the same device. All checks in this checkpoint are off device.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 Source qualification at 5d6ccc6 passed. Release remains blocked on real installation evidence, in-place update and data preservation, authorization inventory, account checks and supervised phone traces. No APK, signing, hosted change or OAuth performed.

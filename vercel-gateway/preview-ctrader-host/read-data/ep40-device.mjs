@@ -50,7 +50,11 @@ export function ep40Device({command,macKey,verifyDevice,admission,now=Date.now})
     requireState(authority&&a.installation===pair.keyId&&a.appChallenge===pair.appChallenge&&
       a.pairDigest===pair.pairDigest&&a.ownerVerified===true&&a.passkeyUV===true&&
       a.demoVerified===true&&a.inventoryVerified===true&&opaque(a.lease)&&live(a));
-    return {...authority,lease:a.lease};
+    // A qualified EP40 authority also pins its exact credential generation
+    // and verified lease. active() rechecks all persisted fields on every use.
+    if(a.admissionBinding!==undefined)requireState(opaque(a.admissionBinding));
+    return {...authority,lease:a.lease,...a.admissionBinding===undefined?{}:
+      {admissionBinding:a.admissionBinding}};
   }
   // This trusted function is used by the private authenticated browser host.
   // No authority, registration URL or key can be supplied by the app.

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+2bbcfd3 through f94027d added linked intervals, local alert checks, market snapshots, closed-prefix studies, study templates, five Pine indicators, guarded paper marks, bounded owner history and duplicate-pair refusal. The enrollment browser suite passed on ed6971a.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 5d6ccc6 added searchable drawing names, groups and layer movement. Owner enrollment now has an opt-in bilingual browser bridge. 8daf4a6 introduces a private trust adapter, ticket claims, bounded reads and independent year reconciliation. The public Spot scanner and close alerts are being qualified separately.

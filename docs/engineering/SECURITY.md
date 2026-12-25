@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+A native installation state check authenticates an existing record before distinguishing confirmed disconnect from incomplete first proof. Tombstones refuse both re-pair and a delayed initial store. No clearing of keys or OAuth grants. Client and host activation remain separate.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 Private verifier at 8daf4a6 requires operator-approved anchors, current Google status and a strict OpenSSL path. No automatic provider access. Legacy factory expiration, strict extensions and the private runtime remain unverified. No relaxation of trust policy. The public route is closed.

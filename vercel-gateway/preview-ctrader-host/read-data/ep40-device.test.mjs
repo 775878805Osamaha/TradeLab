@@ -66,6 +66,16 @@ test('synthetic X.509 fixture, P-256 possession and revocation gate. No hardware
   await assert.rejects(check()({...input,operation:'disconnect'}));
   await assert.rejects(check()({...input,appChallenge:id()}));
   await assert.rejects(check()({...input,proof:{...input.proof,chain:chain.concat(chain)}}));
+  // A new signature proves possession. It cannot change the one-time
+  // attestation challenge embedded in this installation's certificate.
+  const fresh=id();
+  const signed=operation=>({...input,operation,challenge:fresh,proof:{...input.proof,
+    signature:sign('sha256',Buffer.from(['tradelab.ep40.device.v1',fixedOrigin,operation,
+      fresh,appChallenge].join('\n')),readFileSync(join(dir,'leaf.key'))).toString('base64url')}});
+  assert.equal(await check()(signed('resume')),keyId);
+  assert.equal(await check()(signed('disconnect')),keyId);
+  await assert.rejects(check()({...signed('pair'),initialChallenge:fresh}));
+  await assert.rejects(check()(signed('pair')));
 });
 
 function fixture(){
@@ -138,6 +148,17 @@ test('pair, single exchange, cold resume, stale ticket invalidation and retryabl
   assert.deepEqual(await f.prove('disconnect',b.reference),{disconnected:true});
   await assert.rejects(f.service.authorize(b.sessionToken));
   assert.equal(await f.prove('resume',b.reference),null);
+});
+test('even a synthetic second approval cannot overwrite a revoked installation family',async()=>{
+  const f=fixture(),grant=await f.post('exchange',await f.begin());
+  assert.deepEqual(await f.prove('disconnect',grant.reference),{disconnected:true});
+  const family=[...f.records.keys()].find(key=>key.includes(':family:'));
+  const revoked=f.records.get(family);
+  assert.equal(await f.post('exchange',await f.begin()),null);
+  assert.equal(f.records.get(family),revoked);
+  await assert.rejects(f.service.authorize(grant.sessionToken));
+  assert.equal(await f.prove('resume',grant.reference),null);
+  assert.deepEqual(await f.prove('disconnect',grant.reference),{disconnected:true});
 });
 test('expiry, nonce replay, operation swapping, altered storage and URL injection fail closed',async()=>{
   const f=fixture(),q=await f.prepare('pair');

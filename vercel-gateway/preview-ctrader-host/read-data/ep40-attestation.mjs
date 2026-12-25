@@ -6,7 +6,8 @@ import {AttestationApplicationId, KeyDescription, id_ce_keyDescription} from '@p
 
 export const fixedOrigin='https://tradelab-ctrader-preview-ro.vercel.app';
 export const ep40Signer='7cbca427e30f209d05bd20d1b1ffa5ab475c2fcf6866596eb440e2110a9d4468';
-const pkg='com.tradelab.integratedpreview.ctrader';
+export const ep40Package='com.tradelab.integratedpreview.ctrader';
+export const ep40Version=592002;
 const requireProof=ok=>{if(!ok)throw Error('unverified_installation')};
 const bytes=x=>x instanceof ArrayBuffer?Buffer.from(x):Buffer.from(x.buffer,x.byteOffset,x.byteLength);
 const decode=(value,max)=>{
@@ -30,8 +31,8 @@ export function checkAndroidExtension(raw,nonce){
     sw.attestationApplicationId&&hw.attestationApplicationId===undefined);
   const app=AsnParser.parse(bytes(sw.attestationApplicationId),AttestationApplicationId);
   requireProof(app.packageInfos.length===1&&app.signatureDigests.length===1&&
-    bytes(app.packageInfos[0].packageName).equals(Buffer.from(pkg))&&
-    app.packageInfos[0].version===592002&&bytes(app.signatureDigests[0]).toString('hex')===ep40Signer);
+    bytes(app.packageInfos[0].packageName).equals(Buffer.from(ep40Package))&&
+    app.packageInfos[0].version===ep40Version&&bytes(app.signatureDigests[0]).toString('hex')===ep40Signer);
   return true;
 }
 

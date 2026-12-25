@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+Continue the independent owner access-window checks, replay evidence and typed numerical comparison in parallel. Collect time-aligned S20 reference images and gestures only when a real test is possible. Require a distinct release decision before any APK.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 Next in parallel are confirmed chart insights, screen-level scanner/alerts, an independent time-series comparison and private account verification. Real Android acceptance depends on separate authorization for a future build and a physical device.

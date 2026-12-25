@@ -1,0 +1,132 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_symbol_picker.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+
+const btc = TradeSymbol('BTCUSDT', 'BTC / USDT',
+    InstrumentKind.crypto, TradeSource.binance, spotCatalogAdmitted: true,
+    spotPriceDigits: 2, spotQuantityDigits: 5);
+const pair = TradeSymbol('TESTUSDT', 'TEST / USDT',
+    InstrumentKind.crypto, TradeSource.binance, spotCatalogAdmitted: true,
+    spotPriceDigits: 7, spotQuantityDigits: 3);
+const broker = TradeSymbol('TESTUSDT', 'Test counterparty',
+    InstrumentKind.brokerMarket, TradeSource.ctrader);
+
+Future<void> _search(WidgetTester t, String query) async {
+  await t.enterText(find.byType(TextField), query);
+  await t.testTextInput.receiveAction(TextInputAction.search);
+  await t.pumpAndSettle();
+}
+
+void main() {
+  test('public discovery is authoritative, unique and bounded', () {
+    expect(previewChartSpotCatalog([]).map((s) => s.code), ['BTCUSDT', 'ETHUSDT']);
+    expect(previewChartSpotCatalog([pair]).single, same(pair));
+    expect(previewChartSpotCatalog([pair, pair]), isEmpty);
+    expect(previewChartSpotCatalog([pair, broker]), isEmpty);
+    expect(previewChartSpotCatalog(const [
+      TradeSymbol('TESTUSDT', 'unavailable', InstrumentKind.crypto, TradeSource.binance),
+    ]), isEmpty);
+    expect(previewChartSpotCatalog(List.generate(1201, (i) => TradeSymbol(
+        'A${i}USDT', 'unused', InstrumentKind.crypto, TradeSource.binance,
+        spotCatalogAdmitted: true))), isEmpty);
+  });
+
+  testWidgets('pending provider and cross-venue collisions cannot auto-select a ticker',
+      (t) async {
+    final delayed = Completer<List<TradeSymbol>>();
+    TradeSymbol? selected;
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (context) =>
+        TextButton(onPressed: () async {
+          selected = await showPreviewSymbolPicker(context,
+              spotCatalog: const [pair], brokerIndices: delayed.future,
+              authoritativeBrokerCatalog: true);
+        }, child: const Text('Open'))))));
+    await t.tap(find.text('Open'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-pick-BTCUSDT')), findsNothing);
+    await _search(t, 'test/usdt');
+    expect(selected, isNull);
+    delayed.complete(const [broker, btc]); // Spot identities cannot come from a broker.
+    await t.pumpAndSettle();
+    await _search(t, 'TESTUSDT');
+    expect(selected, isNull);
+    expect(find.byKey(const Key('preview34-pick-binance-TESTUSDT')), findsOneWidget);
+    expect(find.byKey(const Key('preview34-pick-ctrader-TESTUSDT')), findsOneWidget);
+    await _search(t, 'BINANCE:BTCUSDT');
+    expect(selected, isNull);
+    await _search(t, 'BINANCE:TEST/USDT');
+    expect(selected, same(pair));
+  });
+
+  for (final ar in [false, true]) {
+    testWidgets('chart selects admitted public pairs and rejects retired rows ar=$ar', (t) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      final catalog = ValueNotifier<List<TradeSymbol>>(const [btc, pair]);
+      addTearDown(symbols.dispose);
+      addTearDown(catalog.dispose);
+      final loads = <TradeSymbol>[];
+      await t.pumpWidget(MaterialApp(
+        locale: Locale(ar ? 'ar' : 'en'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(ar ? Brightness.dark : Brightness.light),
+        home: Scaffold(body: ValueListenableBuilder<List<TradeSymbol>>(
+          valueListenable: catalog,
+          builder: (_, rows, child) => Preview34ChartScreen(
+            active: true, symbols: symbols, spotCatalog: rows,
+            onImmersive: (_) {}, onAccount: () => fail('unexpected broker request'),
+            loadMarket: (symbol, _) async {
+              loads.add(symbol);
+              return PreviewFixture('Test', 'BINANCE:${symbol.code}', '5', [
+                for (var i = 0; i < 24; i++)
+                  PineChartCandle(const TradeCandle(100, 110, 90, 99, sourceVolume: 1),
+                    1735689600000 + i * 300000, 1735689600000 + (i + 1) * 300000),
+              ], const [], null);
+            },
+          ),
+        )),
+      ));
+      await t.pumpAndSettle();
+      Future<void> open() async {
+        await t.tap(find.byKey(const Key('preview34-symbol')));
+        await t.pumpAndSettle();
+      }
+      expect(loads.single.code, 'BTCUSDT');
+      await open();
+      catalog.value = const [btc];
+      await t.pump();
+      await _search(t, 'BINANCE:TEST/USDT');
+      expect(loads, hasLength(1));
+      expect(find.text(ar ? 'تغيّرت قائمة الأسواق. أعد البحث.' :
+          'The market catalog changed. Search again.'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      catalog.value = const [btc, pair];
+      await t.pump();
+      await open();
+      await _search(t, 'binance:test-usdt');
+      expect(loads, hasLength(2));
+      expect(loads.last, same(pair));
+      expect(loads.last.spotPriceDigits, 7);
+      await open();
+      final row = find.byKey(const Key('preview34-pick-TESTUSDT'));
+      expect(find.descendant(of: row,
+          matching: find.byKey(const Key('preview34-symbol-current-marker'))), findsOneWidget);
+      await t.tap(row);
+      await t.pumpAndSettle();
+      expect(loads, hasLength(2), reason: 'Reselecting must keep the current chart');
+      expect(t.takeException(), isNull);
+    });
+  }
+}

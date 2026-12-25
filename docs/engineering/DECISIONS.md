@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+Keep the default original study separate from the equity sizing diagnostic. A failed or retired installation cannot start a new first enrollment. Preserve the last confirmed chart page if an older page fails. Detect a stale paper mark before writing a peak.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 Keep the private attestation adapter closed until approved roots, a fresh Google status document, the verifier runtime and S20 compatibility are independently checked. Separate original source defaults from native GOLD account sizing sensitivity. Do not promote the latter as an approved BTC broker configuration.

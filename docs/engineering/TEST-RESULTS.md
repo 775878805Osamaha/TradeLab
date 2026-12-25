@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-26 · EP40 · parallel source and validation
+
+[acb362e](https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337) passed 107 Flutter tests with one optional public probe skipped, 29 server cases, seven host/protocol checks and 18 research cases. [ed6971a](https://github.com/775878805Osamaha/TradeLab/actions/runs/51863191289) passed 4 browser journeys and 7 isolated Redis cases. [3ccfd83](https://github.com/775878805Osamaha/TradeLab/actions/runs/51864694568) passed contracts and failed template navigation in the Arabic test harness. Follow-up [f94027d](https://github.com/775878805Osamaha/TradeLab/actions/runs/51865115811). Counts from overlapping runs are not summed.
+
 ## 2026-12-26 · EP40 · source and evidence checkpoint
 
 [5d6ccc6](https://github.com/775878805Osamaha/TradeLab/actions/runs/51862253166) passed 27 Flutter cases, seven Android protocol/overlay checks, 21 EP40 server cases and 18 independent engine cases. [Wider gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51862253175/job/160339719055) passed 263 and skipped seven. Suites overlap. Device and provider checks are absent. Earlier CI failures at f19ed0b6 are superseded for the repaired paths.

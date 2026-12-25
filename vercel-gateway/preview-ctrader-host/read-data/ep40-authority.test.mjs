@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
+import {createEp40Authority} from './ep40-authority.mjs';
+import {ep40Package,ep40Signer,ep40Version,fixedOrigin as origin} from './ep40-attestation.mjs';
+import {ep40Device} from './ep40-device.mjs';
+import {createEp40Enrollment} from './ep40-enrollment.mjs';
+import {identityPrefix} from '../../scripts/private-registration/identity-stages.mjs';
+
+const id=()=>randomBytes(32).toString('base64url');
+const hash=data=>createHash('sha256').update(data).digest();
+const digest=data=>hash(data).toString('base64url');
+const base=origin+'/auth/ctrader/ep40/';
+
+// Minimal in-memory authenticator, no network or device. Production's real
+// registration and authentication checks verify this generated P-256 key.
+function authenticator(){
+  const key=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+  const jwk=key.publicKey.export({format:'jwk'});
+  const raw=randomBytes(32),credential=raw.toString('base64url');
+  const prefix={type:'public-key',id:credential,rawId:credential,clientExtensionResults:{}};
+  const cose=Buffer.concat([Buffer.from('a5010203262001215820','hex'),Buffer.from(jwk.x,'base64url'),
+    Buffer.from('225820','hex'),Buffer.from(jwk.y,'base64url')]);
+  const auth=flags=>Buffer.concat([hash(new URL(origin).hostname),Buffer.from([flags,0,0,0,0])]);
+  const client=(type,challenge,site)=>Buffer.from(JSON.stringify({type,challenge,origin:site,crossOrigin:false}));
+  return {
+    register(options){
+      const data=Buffer.concat([auth(0x45),Buffer.alloc(16),Buffer.from([0,raw.length]),raw,cose]);
+      const object=Buffer.concat([Buffer.from('a363666d74646e6f6e656761747453746d74a068617574684461746158','hex'),
+        Buffer.from([data.length]),data]);
+      return {...prefix,response:{attestationObject:object.toString('base64url'),
+        clientDataJSON:client('webauthn.create',options.challenge,origin).toString('base64url')}};
+    },
+    prove(options,userHandle,{site=origin,challenge=options.challenge,flags=5}={}){
+      const body=client('webauthn.get',challenge,site),data=auth(flags);
+      return {...prefix,response:{userHandle,clientDataJSON:body.toString('base64url'),
+        authenticatorData:data.toString('base64url'),
+        signature:sign('sha256',Buffer.concat([data,hash(body)]),key.privateKey).toString('base64url')}};
+    }};
+}
+
+async function scenario(){
+  let time=Date.now();
+  const now=()=>time;
+  const pin={installation:id(),authorizationEpoch:id(),owner:'synthetic',account:42,
+    permission:'SCOPE_VIEW',demo:true,release:'c'.repeat(40)};
+  const state={begun:false,credential:null,writes:0,leaseVersion:id(),inventory:true};
+  const lease=id(),sessionId=id(),operator={},verifier=id(),appChallenge=digest(verifier);
+  const macKey=randomBytes(32),records=new Map();
+  const expires=now()+110000,issued=now()-1000;
+  const release={origin,signer:ep40Signer,versionCode:ep40Version,packageName:ep40Package,
+    source:pin.release,approved:true,issued,expires:now()+3600000};
+  const owner={owner:pin.owner,sessionId,operator,verified:true,intent:'first_enrollment',
+    origin,issued,expires};
+  const installation={...pin,...release,browserDigest:digest(sessionId),appChallenge,
+    verified:true,expires};
+  const inventory={...pin,lease,issued,expires:now()+3600000};
+  async function command([op,key,value,flag,condition,ttl]){
+    assert.ok(key.startsWith(identityPrefix));
+    if(op==='GET')return records.get(key)??null;
+    assert.equal(op,'SET');
+    if(flag==='NX'){
+      if(records.has(key))return null;
+      assert.equal(condition,'PX');
+      assert.ok(+ttl>0&&+ttl<=86400000);
+    }else{
+      assert.deepEqual([flag,ttl],['IFEQ','KEEPTTL']);
+      if(records.get(key)!==condition)return null;
+    }
+    records.set(key,value);
+    return 'OK';
+  }
+  const config={enabled:true,authority:pin,lease,sessionId,receiptKeyBytes:randomBytes(32),now,
+    stageCommand:command,verifyRelease:async()=>({...release}),
+    authenticateOwner:async metadata=>metadata.headers.get('cookie')==='synthetic=owner'?{...owner}:null,
+    verifyInstallation:async who=>who===operator?{...installation}:null,
+    verifyInventory:async()=>({state:state.credential?'enrolled':'initial_reserved',
+      verified:state.inventory,leaseVersion:state.leaseVersion,passkeyEpoch:state.credential?.epoch,...inventory}),
+    claimBegin:async row=>{
+      if(state.begun||row.pairDigest!==installation.pairDigest)return false;
+      state.begun=true;
+      return true;
+    },
+    market:{async verifiedAccessWindow(saved,account){
+      assert.deepEqual([saved,account],[lease,'42']);
+      state.beforeRead?.();
+      return {version:state.leaseVersion,expires:release.expires};
+    }},
+    custody:{
+      registrationAuthority:async who=>who===operator&&!state.credential?pin:null,
+      registrationReservation:async who=>who===operator&&!state.credential?
+        {...pin,state:'initial_reserved',browserDigest:digest(sessionId),expires}:null},
+    store:{async installInitial({record}){
+      if(state.credential)return false;
+      state.credential=structuredClone(record);
+      state.writes++;
+      return true;
+    }},
+    ownerStore:{async readOwner(){
+      const c=state.credential;
+      return c?{...c,credential:{...c.credential,publicKey:Buffer.from(c.credential.publicKey,'base64url')}}:null;
+    }}};
+  // Rebuild the full private adapter on every call. No local approval cache
+  // or fixture proof object can bridge the registration and mobile exchange.
+  function cold(){
+    const {admission,enrollment}=createEp40Authority(config);
+    const device=ep40Device({admission,command,macKey,now,verifyDevice:async()=>pin.installation});
+    return {device,post:createEp40Enrollment({...enrollment,device,now})};
+  }
+  async function mobile(path,data){
+    const reply=await cold().device.http(new Request(base+path,{method:'POST',
+      headers:{'content-type':'application/json'},body:JSON.stringify(data)}));
+    return reply.ok?reply.json():null;
+  }
+  const pair={operation:'pair',appChallenge};
+  const {challenge}=await mobile('challenge',pair);
+  const {handle}=await mobile('proof',{...pair,challenge,
+    proof:{keyId:pin.installation,chain:[],signature:'synthetic'}});
+  installation.initialChallenge=challenge;
+  installation.pairDigest=digest(handle);
+
+  async function post(step,body={}){
+    const response=await cold().post(new Request(base+'enroll/'+step,{method:'POST',
+      headers:{cookie:'synthetic=owner',origin,'sec-fetch-site':'same-origin','content-type':'application/json'},
+      body:JSON.stringify({pair:handle,body})}));
+    return response.ok?response.json():null;
+  }
+  async function enroll(options={}){
+    const auth=authenticator();
+    const a=await post('begin');
+    assert.ok(a);
+    const b=await post('register',{handle:a.handle,response:auth.register(a.options)});
+    assert.ok(b);
+    return post('prove',{handle:b.handle,response:auth.prove(b.options,a.options.user.id,options)});
+  }
+  return {config,pin,release,owner,installation,inventory,state,records,post,cold,enroll,handle,verifier,
+    exchange:()=>mobile('exchange',{handle,verifier}),advance:ms=>time+=ms};
+}
+
+test('private EP40 authority is opt-in and rejects EP39, missing or substituted evidence',async()=>{
+  assert.equal(createEp40Authority(),null);
+  assert.throws(()=>createEp40Authority({enabled:true}));
+  const f=await scenario();
+  assert.throws(()=>createEp40Authority({...f.config,authority:{...f.pin,
+    release:'b80486f9cf147aefc411a05a4ff90e6ac213d627'}}));
+  assert.throws(()=>createEp40Authority({...f.config,verifyInstallation:undefined}));
+  for(const [object,field,value] of [[f.release,'approved',false],[f.release,'versionCode',592001],
+      [f.release,'source','d'.repeat(40)],[f.release,'signer','invalid'],[f.release,'packageName','wrong'],
+      [f.owner,'owner','another'],[f.owner,'sessionId',id()],[f.owner,'origin','https://wrong.invalid'],
+      [f.owner,'issued',f.owner.issued+1001],[f.installation,'browserDigest',id()],
+      [f.installation,'pairDigest',id()],[f.installation,'appChallenge',id()],[f.inventory,'lease',id()],
+      [f.inventory,'permission','SCOPE_TRADE'],[f.state,'inventory',false]]){
+    const prior=object[field];
+    object[field]=value;
+    assert.equal(await f.post('begin'),null,field);
+    object[field]=prior;
+  }
+  assert.equal(f.state.begun,false);
+  assert.deepEqual(await f.exchange(),{status:'pending'});
+  assert.equal(f.state.writes,0);
+});
+
+test('actual registrar binds origin, challenge and UV before any private approval',async()=>{
+  for(const override of [{site:'https://wrong.invalid'},{challenge:id()},{flags:1}]){
+    const f=await scenario();
+    assert.equal(await f.enroll(override),null);
+    assert.equal(f.state.writes,0);
+    assert.deepEqual(await f.exchange(),{status:'pending'});
+    assert.equal(await f.post('begin'),null);
+  }
+});
+
+test('cold EP40 exchange pins the verified lease and credential, with no reusable browser grant',async()=>{
+  const f=await scenario();
+  assert.deepEqual(await f.exchange(),{status:'pending'});
+  assert.equal(await f.enroll(),true);
+  assert.equal(f.state.writes,1);
+  const key=identityPrefix+'ep40:approval:'+digest(f.handle);
+  const receipt=f.records.get(key);
+  assert.ok(receipt);
+  for(const field of [f.handle,f.verifier,f.config.lease,f.config.sessionId,f.pin.owner,
+    f.pin.installation,f.state.credential.credential.id])assert.ok(!receipt.includes(field));
+  f.records.set(key,receipt.replace(/"[^"]+"/,JSON.stringify(id())));
+  assert.equal(await f.exchange(),null);
+  f.records.set(key,receipt);
+  const grant=await f.exchange();
+  assert.equal(grant.accountId,42);
+  assert.equal(await f.exchange(),null);
+  const verify=()=>f.cold().device.authorize(grant.sessionToken);
+  assert.equal((await verify()).scope,'SCOPE_VIEW');
+  const record=f.state.credential;
+  for(const [obj,k,bad] of [[record,'epoch',id()],[record.credential,'id',id()],
+      [f.state,'leaseVersion',id()],[f.state,'inventory',false],[f.release,'approved',false]]){
+    const prior=obj[k];
+    obj[k]=bad;
+    await assert.rejects(verify());
+    obj[k]=prior;
+  }
+  assert.equal((await verify()).account,42);
+  f.state.beforeRead=()=>{record.enabled=false;};
+  await assert.rejects(verify());
+  assert.equal(await f.post('begin'),null);
+});
+
+test('approval expires independently of a still-live pair, and rejects clock regression',async()=>{
+  const f=await scenario();
+  assert.equal(await f.enroll(),true);
+  f.advance(-1000);
+  assert.equal(await f.exchange(),null);
+  f.advance(111001);
+  assert.equal(await f.exchange(),null);
+  assert.equal(f.state.writes,1);
+});
