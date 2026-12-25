@@ -90,6 +90,29 @@ void main() {
     }
   });
 
+  test('five-second depth window is inclusive at import and never inferred for events', () {
+    final doc = jsonEncode(_sample(query:'btc_depth', rows:[_depth()]));
+    // The book event is already 50 ms old at receipt.
+    expect(Ep40MarketCapture.parse(doc, nowMs:_now+4950).withinDepthWindowAtImport, isTrue);
+    expect(Ep40MarketCapture.parse(doc, nowMs:_now+4951).withinDepthWindowAtImport, isFalse);
+    expect(_parse(_sample(query:'events', source:_eventSource,
+        rows:[_event()])).withinDepthWindowAtImport, isNull);
+  });
+
+  test('source, identity, timestamp and ledger conflicts remain distinguishable', () {
+    void check(Map<String,Object?> data, Ep40CaptureFault reason) {
+      expect(() => _parse(data),
+          throwsA(isA<Ep40CaptureError>().having((e) => e.fault, 'fault', reason)));
+    }
+    check(_sample(source:'$_source?other=1'),Ep40CaptureFault.source);
+    check(_sample(rows:[_perp,_perp]),Ep40CaptureFault.identity);
+    check({..._sample(),'live_qualified':true},Ep40CaptureFault.scope);
+    check(_sample(query:'btc_depth',rows:[{..._depth(),'spread':'2E-24'}]),Ep40CaptureFault.book);
+    check(_sample(query:'btc_depth',rows:[{..._depth(),'event_ms':_now+1}]),Ep40CaptureFault.timing);
+    check(_sample(query:'events',source:_eventSource,
+        rows:[{..._event(),'updated':'2023-02-30T00:00:00Z'}]),Ep40CaptureFault.timing);
+  });
+
   test('depth rejects crossed, unordered, future, changed instrument and altered spread', () {
     for (final row in [
       {..._depth(), 'bids':[['0.5', '3']]},
@@ -155,12 +178,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('BTC'),findsNothing);
       expect(find.text('ETH'),findsOneWidget);
-      input='{}';
+      input=jsonEncode(_sample(source:'$_source?other=1'));
       await press('intelligence-paste');
       expect(byKey('intelligence-invalid'),findsOneWidget);
+      expect(find.text(language=='ar'?'المصدر أو الأداة لا يطابقان نوع اللقطة.':
+          'Source or instrument conflicts with the snapshot type.'),findsOneWidget);
       expect(find.text('ETH'),findsNothing);
       input=jsonEncode(_sample(query:'btc_depth',rows:[_depth()]));
       await press('intelligence-paste');
+      expect(byKey('intelligence-stale'),findsOneWidget);
+      expect(byKey('intelligence-in-window'),findsNothing);
       await press('intelligence-asks');
       expect(find.text('0.7'),findsOneWidget);
       await press('intelligence-clear');

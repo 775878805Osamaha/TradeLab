@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
 import 'preview34_execution_audit.dart';
+import 'ep40_structure_view.dart';
 import 'preview34_model_evidence.dart';
 import 'preview34_indicator_studies.dart';
 import 'preview34_ui.dart';
@@ -47,7 +48,7 @@ class ChartResearch extends StatelessWidget {
 // at an unchanged timestamp. A later update cannot revive an earlier read.
 class _EvidenceWindow {
   _EvidenceWindow(List<PineChartCandle> bars, List<Preview34Study> studies)
-      : rows = [for (final b in bars.skip(math.max(0, bars.length - 100)))
+      : rows = [for (final b in bars.skip(math.max(0, bars.length - 256)))
           (b.openUtcMs, b.closeUtcMs, b.confirmed, b.candle.open, b.candle.high,
             b.candle.low, b.candle.close, b.candle.sourceVolume),
           for (final study in studies)
@@ -472,6 +473,9 @@ class _ResearchState extends State<_ResearchSession> {
         Wrap(spacing: 8,children: [for (final topic in ideas.keys)
           ActionChip(key: ValueKey('ask-$topic'),label: Text(topic),
             onPressed: busy ? null : ()=>submit(topic))]),
+        if (snapshot.step==180000 && snapshot.symbol.startsWith('BINANCE:'))
+          Ep40StructureView(bars:snapshot.bars.length<=256?snapshot.bars:
+              snapshot.bars.sublist(snapshot.bars.length-256)),
         if (!snapshot.replay)
           TextButton.icon(key:const Key('ask-study'),icon:const Icon(Icons.history),
             label:Text(t('تفسير دراسة يناير 2025','Explain the January 2025 study')),

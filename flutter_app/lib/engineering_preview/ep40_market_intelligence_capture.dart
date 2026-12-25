@@ -4,9 +4,19 @@ import 'dart:convert';
 /// describes provider bytes that are absent from this file. Never authenticate
 /// a provider, infer live freshness or grant execution from this projection.
 final class Ep40MarketCapture {
-  const Ep40MarketCapture._(this.query, this.received, this.sourceHash, this.rows);
+  const Ep40MarketCapture._(this.query, this.received, this.sourceHash, this.rows, this.checkedAtMs);
   final String query;
   final DateTime received;
+  final int checkedAtMs;
+
+  // Mirrors public_intelligence.depth_is_fresh at the import instant only.
+  // The viewer never promotes a snapshot to a live feed.
+  bool? get withinDepthWindowAtImport {
+    final first = rows.first;
+    if (first is! Ep40Depth) return null;
+    return checkedAtMs - first.eventTime.millisecondsSinceEpoch <= 5000;
+  }
+
   final String sourceHash;
   final List<Ep40MarketObservation> rows;
   static const maxBytes = 2000000;
@@ -27,15 +37,16 @@ final class Ep40MarketCapture {
     final expected = prediction ? 'prediction_contract' : 'perpetual';
     final received = _stamp(doc['received_ms'], nowMs);
     final hash = _text(doc['sha256'], 64);
-    if (doc['product'] != expected || doc['use'] != 'offline_research_only' ||
-        doc['live_qualified'] != false || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) {
-      _reject();
+    if (doc['use'] != 'offline_research_only' || doc['live_qualified'] != false) {
+      _reject(Ep40CaptureFault.scope);
     }
+    if (doc['product'] != expected) _reject(Ep40CaptureFault.source);
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(hash)) _reject();
     final seen = <String>{};
     final rows = <Ep40MarketObservation>[];
     switch (query) {
       case 'events':
-        if (doc['source'] != _events) _reject();
+        if (doc['source'] != _events) _reject(Ep40CaptureFault.source);
         final tokens = <String>{};
         for (final raw in _list(doc['rows'], 5)) {
           final item = _map(raw, const {
@@ -43,18 +54,14 @@ final class Ep40MarketCapture {
             'closed', 'volume', 'liquidity', 'outcomes',
           });
           final id = _id(item['market_id'], 25);
-          if (!seen.add(id) || item['closed'] != false) _reject();
+          if (!seen.add(id) || item['closed'] != false) _reject(Ep40CaptureFault.identity);
           final updated = _text(item['updated'], 48);
-          final parsed = DateTime.tryParse(updated);
-          if (parsed == null || !parsed.isUtc || parsed.millisecondsSinceEpoch <= 0 ||
-              parsed.millisecondsSinceEpoch > received) {
-            _reject();
-          }
+          final parsed = _updated(updated, received);
           final outcomes = <({String label, String price, String token})>[];
           for (final value in _list(item['outcomes'], 64, min: 2)) {
             final row = _map(value, const {'token', 'label', 'contract_price'});
             final token = _id(row['token'], 80);
-            if (!tokens.add(token)) _reject();
+            if (!tokens.add(token)) _reject(Ep40CaptureFault.identity);
             outcomes.add((
               label: _text(row['label'], 256),
               price: _amount(row['contract_price'], capped: true).raw,
@@ -69,13 +76,13 @@ final class Ep40MarketCapture {
           ));
         }
       case 'perpetuals':
-        if (doc['source'] != _info) _reject();
+        if (doc['source'] != _info) _reject(Ep40CaptureFault.source);
         for (final raw in _list(doc['rows'], 4096)) {
           final row = _map(raw, const {
             'asset', 'mark', 'funding', 'open_interest', 'day_notional',
           });
           final symbol = _text(row['asset'], 40);
-          if (!seen.add(symbol)) _reject();
+          if (!seen.add(symbol)) _reject(Ep40CaptureFault.identity);
           rows.add(Ep40Perpetual._(
             symbol, _amount(row['mark'], positive: true).raw,
             _amount(row['funding'], signed: true).raw,
@@ -90,12 +97,14 @@ final class Ep40MarketCapture {
         final instrument = prediction ? _id(row['instrument'], 80) : 'BTC';
         if (row['instrument'] != instrument ||
             doc['source'] != (prediction ? '$_book$instrument' : _info)) {
-          _reject();
+          _reject(Ep40CaptureFault.source);
         }
         final spread = _amount(row['spread'], positive: true);
         final bids = _side(row['bids'], bid: true, prediction: prediction);
         final asks = _side(row['asks'], bid: false, prediction: prediction);
-        if (asks.first.units - bids.first.units != spread.units) _reject();
+        if (asks.first.units - bids.first.units != spread.units) {
+          _reject(Ep40CaptureFault.book);
+        }
         rows.add(Ep40Depth._(
           instrument, _utc(_stamp(row['event_ms'], received)),
           spread.raw, bids, asks,
@@ -103,7 +112,7 @@ final class Ep40MarketCapture {
       default:
         _reject();
     }
-    return Ep40MarketCapture._(query, _utc(received), hash, List.unmodifiable(rows));
+    return Ep40MarketCapture._(query, _utc(received), hash, List.unmodifiable(rows), nowMs);
   }
 }
 
@@ -135,18 +144,46 @@ final class Ep40Depth extends Ep40MarketObservation {
   final List<Ep40DepthLevel> bids, asks;
 }
 
-Never _reject() => throw const FormatException('Invalid public snapshot');
+enum Ep40CaptureFault { malformed, timing, source, scope, identity, book, limit }
+
+final class Ep40CaptureError extends FormatException {
+  const Ep40CaptureError(this.fault) : super('Invalid public snapshot');
+  final Ep40CaptureFault fault;
+}
+
+Never _reject([Ep40CaptureFault fault = Ep40CaptureFault.malformed]) =>
+    throw Ep40CaptureError(fault);
+
+DateTime _updated(String value, int ceiling) {
+  // DateTime.tryParse otherwise normalizes overflowing days and hours.
+  final parts = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[T ](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d'
+      r'(?:\.\d{1,9})?(?:Z|[-+](?:[01]\d|2[0-3]):[0-5]\d)$').firstMatch(value);
+  final parsed = DateTime.tryParse(value);
+  if (parts == null || parsed == null || !parsed.isUtc ||
+      parsed.millisecondsSinceEpoch <= 0 || parsed.millisecondsSinceEpoch > ceiling) {
+    _reject(Ep40CaptureFault.timing);
+  }
+  final month = int.parse(parts[2]!);
+  final day = int.parse(parts[3]!);
+  final date = DateTime.utc(int.parse(parts[1]!), month, day);
+  if (date.month != month || date.day != day) _reject(Ep40CaptureFault.timing);
+  return parsed;
+}
 
 DateTime _utc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 
 int _stamp(Object? raw, int ceiling) {
-  if (raw is! int || raw <= 0 || raw > ceiling || raw > 253402300799999) _reject();
+  if (raw is! int || raw <= 0 || raw > ceiling || raw > 253402300799999) {
+    _reject(Ep40CaptureFault.timing);
+  }
   return raw;
 }
 
 Map<String, dynamic> _map(Object? value, Set<String> keys) {
   if (value is! Map<String, dynamic> || value.length != keys.length ||
-      !keys.every(value.containsKey)) _reject();
+      !keys.every(value.containsKey)) {
+    _reject();
+  }
   return value;
 }
 
@@ -159,7 +196,9 @@ final _unsafe = RegExp(r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u206
 
 String _text(Object? raw, int length) {
   if (raw is! String || raw.isEmpty || raw.length > length ||
-      raw != raw.trim() || _unsafe.hasMatch(raw)) _reject();
+      raw != raw.trim() || _unsafe.hasMatch(raw)) {
+    _reject();
+  }
   return raw;
 }
 
@@ -203,7 +242,7 @@ List<Ep40DepthLevel> _side(Object? raw, {required bool bid, required bool predic
     final size = _amount(pair[1], positive: true);
     if (out.isNotEmpty &&
         (bid ? price.units >= out.last.units : price.units <= out.last.units)) {
-      _reject();
+      _reject(Ep40CaptureFault.book);
     }
     out.add((price: price.raw, size: size.raw, units: price.units));
   }
@@ -211,8 +250,11 @@ List<Ep40DepthLevel> _side(Object? raw, {required bool bid, required bool predic
 }
 
 Object? _decode(String input) {
-  if (input.isEmpty || input.length > Ep40MarketCapture.maxBytes ||
-      utf8.encode(input).length > Ep40MarketCapture.maxBytes) _reject();
+  if (input.isEmpty) _reject();
+  if (input.length > Ep40MarketCapture.maxBytes ||
+      utf8.encode(input).length > Ep40MarketCapture.maxBytes) {
+    _reject(Ep40CaptureFault.limit);
+  }
   // JSON decoders overwrite duplicate names. Count object members before
   // decoding, ignoring quoted separators and escapes, then compare totals.
   var depth = 0, members = 0;

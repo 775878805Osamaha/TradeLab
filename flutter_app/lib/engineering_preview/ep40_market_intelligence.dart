@@ -22,7 +22,8 @@ class Ep40MarketIntelligence extends StatefulWidget {
 
 class _Ep40MarketIntelligenceState extends State<Ep40MarketIntelligence> {
   Ep40MarketCapture? _capture;
-  bool _loading = false, _failed = false, _bids = true;
+  bool _loading = false, _bids = true;
+  Ep40CaptureFault? _failure;
   final _filter = TextEditingController();
 
   bool get _active => mounted && ModalRoute.of(context)?.isCurrent == true &&
@@ -31,7 +32,7 @@ class _Ep40MarketIntelligenceState extends State<Ep40MarketIntelligence> {
   void _reset() {
     _filter.clear();
     _capture = null;
-    _failed = false;
+    _failure = null;
     _bids = true;
   }
 
@@ -43,13 +44,20 @@ class _Ep40MarketIntelligenceState extends State<Ep40MarketIntelligence> {
       _loading = true;
     });
     Ep40MarketCapture? result;
+    var fault = Ep40CaptureFault.malformed;
     try {
       final raw = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-      if (!_active || raw == null || raw.length > Ep40MarketCapture.maxBytes) return;
+      if (!_active || raw == null) return;
+      if (raw.length > Ep40MarketCapture.maxBytes) {
+        fault = Ep40CaptureFault.limit;
+        return;
+      }
       final input = (raw, DateTime.now().millisecondsSinceEpoch);
       result = raw.length > 8192
           ? await compute(_decodeSnapshot, input)
           : _decodeSnapshot(input);
+    } on Ep40CaptureError catch (error) {
+      fault = error.fault;
     } on Object {
       // No provider text or platform errors in diagnostics.
       result = null;
@@ -59,7 +67,7 @@ class _Ep40MarketIntelligenceState extends State<Ep40MarketIntelligence> {
         setState(() {
           _loading = false;
           _capture = valid ? result : null;
-          _failed = valid && result == null;
+          _failure = valid && result == null ? fault : null;
         });
       }
     }
@@ -72,6 +80,23 @@ class _Ep40MarketIntelligenceState extends State<Ep40MarketIntelligence> {
   }
 
   String l(String ar, String en) => previewLabel(context, ar, en);
+
+  String _reason(Ep40CaptureFault fault) => switch (fault) {
+    Ep40CaptureFault.timing => l('وقت غير صالح أو تاريخ لاحق للاستلام أو الاستيراد.',
+        'Invalid timestamp or event after receipt or import.'),
+    Ep40CaptureFault.source => l('المصدر أو الأداة لا يطابقان نوع اللقطة.',
+        'Source or instrument conflicts with the snapshot type.'),
+    Ep40CaptureFault.scope => l('يقبل المختبر بيانات البحث المحفوظة فقط.',
+        'Only offline research data is accepted.'),
+    Ep40CaptureFault.identity => l('معرّف مكرر أو سوق توقعات مغلق.',
+        'Duplicate identity or closed prediction market.'),
+    Ep40CaptureFault.book => l('ترتيب المستويات أو الفارق يتعارض مع دفتر الأوامر.',
+        'Levels or spread conflict with the order book.'),
+    Ep40CaptureFault.limit => l('حجم اللقطة يتجاوز مليوني بايت.',
+        'Snapshot exceeds 2,000,000 bytes.'),
+    Ep40CaptureFault.malformed => l('تعذّر قبول اللقطة. تحقق من صيغة البيانات.',
+        'Snapshot rejected. Check the data format.'),
+  };
 
   Widget _metric(String title, String value) => Padding(
     padding: const EdgeInsets.only(top: 8),
@@ -228,9 +253,8 @@ class _Ep40MarketIntelligenceState extends State<Ep40MarketIntelligence> {
                     label: Text(l('لصق لقطة وفحصها', 'Paste and check snapshot')),
                   ),
                   if (_loading) const LinearProgressIndicator(),
-                  if (_failed) Semantics(liveRegion: true, child: Text(
-                    l('تعذّر قبول اللقطة. تحقق من البيانات والمصدر والتوقيت.',
-                      'Snapshot rejected. Check the data, source and timestamps.'),
+                  if (_failure case final fault?) Semantics(liveRegion: true, child: Text(
+                    _reason(fault),
                     key: const Key('intelligence-invalid'),
                     style: TextStyle(color: Theme.of(context).colorScheme.error),
                   )),
@@ -252,6 +276,16 @@ class _Ep40MarketIntelligenceState extends State<Ep40MarketIntelligence> {
                     'Historical snapshot. Source and reported digest are unverified.'),
                 ),
                 WorkbenchUtcStamp(data.received.toIso8601String()),
+                if (data.withinDepthWindowAtImport case final within?)
+                  Text(
+                    within
+                        ? l('كان عمر الدفتر خمس ثوانٍ أو أقل عند الاستيراد. العرض تاريخي.',
+                            'Book age at import was at most five seconds. Historical view only.')
+                        : l('الدفتر قديم. تجاوز عمره خمس ثوانٍ عند الاستيراد.',
+                            'Stale book. It was over five seconds old at import.'),
+                    key: Key(within ? 'intelligence-in-window' : 'intelligence-stale'),
+                    style: TextStyle(color: within ? palette.muted : Theme.of(context).colorScheme.error),
+                  ),
                 ExpansionTile(
                   title: Text(l('بصمة المصدر المرفقة', 'Reported source digest')),
                   tilePadding: EdgeInsets.zero,
