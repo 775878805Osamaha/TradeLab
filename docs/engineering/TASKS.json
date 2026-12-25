@@ -933,7 +933,8 @@
       "36f9197d313e4d5abdec6f1caa1256a6836489df",
       "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
       "d3fd3ff6510e350f16d7729bebb947e960d50118",
-      "e29f50e27c658f53f2ee8cd454c76fe0d091fe75"
+      "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
+      "0f0805570a9b2e9028b4e62e7e10a1508134efb8"
     ],
     "required": [
       "protected preview and S20"
@@ -959,7 +960,8 @@
       "Protected dpl_DVvDxLCqf6eFGtxcLU9kdmqTJaV1 returned complete:true. All 16 random forbidden reads/writes denied explicitly across identity, vault and outside samples. Duplicate, concurrent consumption, browser and challenge mismatch, simulated lost acknowledgement following real commit, replay and marker expiry passed. Linux 215 passed, 5 skips. Closed dpl_FEfum9sFcYvU5oAYpnhhRW2qxfCq health GET scoped, owner 503, quotes 426. Production observation 160134008217 owner 404, legacy disabled, EP39 association matches.",
       "128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.",
       "P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated. Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed.",
-      "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation."
+      "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation.",
+      "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -977,21 +979,31 @@
       "docs/engineering/evidence/EP39-BOOTSTRAP.md",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51798254447",
       "https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491",
-      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391"
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536348",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536271",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536265",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536257",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536409",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541872",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541841",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541878",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541844",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803542038"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Keep registration closed. Obtain independent owner inventory, nonce-bound signed S20 installation evidence and a private session reference for a single attested Demo VIEW account. No enabled discovery, OAuth, production, privileged Redis or APK work. Reconcile an ambiguous commit before any recovery decision. S20 and broker are untested.",
+    "remaining": "Use an authenticated operator to check an exclusive owner reservation, fresh installation evidence bound to the server nonce, and a private reference to the existing Demo VIEW lease. Do not request raw credentials. If no independent installation verifier exists, EP39 needs a client change for that guarantee. Do not build it. No OAuth, release, credential or ACL changes.",
     "checkpoint": {
-      "base": "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
-      "summary": "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege.",
-      "tests": "e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation.",
-      "next": "Keep registration closed. Obtain independent owner inventory, nonce-bound signed S20 installation evidence and a private session reference for a single attested Demo VIEW account. No enabled discovery, OAuth, production, privileged Redis or APK work. Reconcile an ambiguous commit before any recovery decision. S20 and broker are untested.",
-      "run": 51802909491,
-      "commit": "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
+      "base": "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
+      "summary": "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED.",
+      "tests": "10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass.",
+      "next": "Use an authenticated operator to check an exclusive owner reservation, fresh installation evidence bound to the server nonce, and a private reference to the existing Demo VIEW lease. Do not request raw credentials. If no independent installation verifier exists, EP39 needs a client change for that guarantee. Do not build it. No OAuth, release, credential or ACL changes.",
+      "run": 51803536265,
+      "commit": "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
       "production_changed": false,
       "connection": "BLOCKED_PRE_OAUTH",
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
-      "browser_run": 51802909391,
+      "browser_run": 51803536348,
       "registration_approval": "CONDITIONAL_ONLY",
       "owner_action": "Prior DEMO VIEW grant confirmed by owner. No new authorization.",
       "preview": "dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1",

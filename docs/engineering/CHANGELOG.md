@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-25 · P06-25 · CI checkpoint
+
+Recorded CI completion at 0f080557, closed Preview inventory and remaining EP39 constraints. Documentation only. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)
+
 ## 2026-12-25 · P06-25 · Ambiguous registration response
 
 Added private receipt reconciliation, two offline browser scenarios, a real-time loopback socket check and scoped CI triggers. [Evidence](evidence/EP39-BOOTSTRAP.md)

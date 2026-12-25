@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-25 · P06-25 · CI checkpoint
+
+0f080557 · 25012 ms to code 1012 on GitHub Linux, 25023 ms locally. Two synthetic frames and 17 fixture reads per run. Code 1008 after revocation. No claim of 300-second continuity. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)
+
 ## 2026-12-25 · P06-25 · Ambiguous registration response
 
 Default foreground lifetime exercised on Linux without timer acceleration. 25023 ms to close, 500 ms backoff, two synthetic frames across two connections. 17 fixture ticket reads including final denial. No hosted volume extrapolation. [Evidence](evidence/EP39-BOOTSTRAP.md)

@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · CI checkpoint
+
+No new credentials. All 37 closed Preview source file IDs matched the relocated checkout. The temporary proof window closed. Identity token is Preview-only. The old same-name vault token metadata in Production was left untouched. Previous-token revocation remains unproved. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)
+
 ## 2026-12-25 · P06-25 · Ambiguous registration response
 
 P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. Read-back requires separate operator authorization and a verified release. It rejects a changed revision, changed credential, missing authority context or retirement. No proof handles in Redis. [Evidence](evidence/EP39-BOOTSTRAP.md)

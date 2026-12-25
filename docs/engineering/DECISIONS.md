@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · CI checkpoint
+
+Preserve identity admission and market authorization as separate decisions. Only a fresh signed installation proof or a qualified independent verifier can satisfy the device gate. No manual Domain Verification override. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)
+
 ## 2026-12-25 · P06-25 · Ambiguous registration response
 
 Do not retry the final installation on an uncertain response. Atomically inspect custody, enrollment and consumed authority with the existing operator snapshot. Keep all operator commands out of the GET/SET Preview roles. [Evidence](evidence/EP39-BOOTSTRAP.md)

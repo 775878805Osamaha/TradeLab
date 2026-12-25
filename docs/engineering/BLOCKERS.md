@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-25 · P06-25 · CI checkpoint
+
+No independent signed S20 installation receipt or existing attested broker lease handle. The private operator inventory is a required service port. No release or OAuth request yet. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)
+
 ## 2026-12-25 · P06-25 · Ambiguous registration response
 
 A fresh installation ID cannot prove first use. A missing, changed, retired or unverifiable registration remains unconfirmed. Keep registration closed. Obtain independent owner inventory, nonce-bound signed S20 installation evidence and a private session reference for a single attested Demo VIEW account. No enabled discovery, OAuth, production, privileged Redis or APK work. Reconcile an ambiguous commit before any recovery decision. S20 and broker are untested. [Evidence](evidence/EP39-BOOTSTRAP.md)

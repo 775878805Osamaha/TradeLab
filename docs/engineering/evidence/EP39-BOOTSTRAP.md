@@ -91,3 +91,27 @@ e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/518
 - Reproduction uses an offline virtual authenticator with loopback Redis, first with an ordinary response, then with a dropped response after the atomic install. Each ceremony uses a different synthetic installation. A fresh assertion must verify and permanent retirement must still fence reuse.
 - EP39 source b80486f9, preview34_chart_screen.dart and preview_ctrader_foreground.dart. The initial 45-second ticket plus three renewals 5 seconds before expiry give approximately 165 seconds of continuous coverage under ideal conditions. With 60-second tickets that would be 225 seconds. These estimates omit client request latency. Three socket retries use 0.5, 1 and 2 seconds. A code 1008 ends retries. Vercel function duration alone does not renew application tickets. The 300-second requirement cannot be inferred from an upgrade.
 - Run node scripts/ep39-foreground-window.mjs from vercel-gateway for a 25-second local WebSocket with no provider credentials. The test uses the actual server and ticket ports on 127.0.0.1 with a synthetic source. It does not exercise the Android client or prove market access.
+
+## CI at 0f080557
+
+[Verified source](https://github.com/775878805Osamaha/TradeLab/commit/0f0805570a9b2e9028b4e62e7e10a1508134efb8). All ten observed workflows reached success. No APK was requested. Earlier superseded range and Quant runs at e29f50e2 were cancelled and are excluded.
+
+| Workflow | Result |
+|---|---|
+| [Offline EP39 passkey browser tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536348) | success |
+| [Verify Phase 05 EP38 journeys (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536271) | success |
+| [EP39 protected routing tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536265) | success |
+| [Verify Phase 05C product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536257) | success |
+| [Verify Phase 05B product routes (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536409) | success |
+| [Verify TradeLab Android Quant native payload (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541872) | success |
+| [Quant Lab Python tests (no APK)](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541841) | success |
+| [Verify cTrader gateway for Flutter](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541878) | success |
+| [TradeLab chart rendered evidence](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541844) | success |
+| [Verify TradeLab Flutter Range History](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803542038) | success |
+
+- [Gateway job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536265/job/160152053846) had 228 passed, 0 failed, 0 skipped after Redis setup. Its 12 targeted route tests overlap the full suite. All seven SSO checks redirected to the provider. Local and lighter CI variants had 223 passed and 5 skipped. Do not add these totals.
+- [Browser job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536348/job/160152054064) passed five UI checks and two virtual browser scenarios including permanent retirement and lost acknowledgement after Redis commit. This is offline Chromium and local Redis.
+- Timed loopback on CI closed after 25012 ms with code 1012 and reconnected. Synthetic revocation closed the next socket with code 1008. The Flutter owner entry check passed on Linux. The Quant unit group reported 2142 including 50 skipped. Skips are excluded from passes.
+- Closed Preview manifest matched 37 of 37 source identifiers after import relocation. The temporary proof matched 39 of 40, with the sole expected difference being the time-limited health adapter. Follow-up refused execution after expiry. Production remains dpl_EDsmmnud2tK1NpRhXPNuSDchU7h3. No production credential was read, moved or replaced.
+- Read-only reference review compared EP38 owner branch c60de86b and EP39 build bc943af7. EP39 workflow checks out b80486f9 and sets owner data and self-service. No Flutter diff between these EP39 sources. No merge or rebuild.
+- Verified project variable names without decrypting. The dedicated identity credential is Preview-only. A same-named vault transport variable remains in Production. No inference about its value or status. No general Marketplace token in Preview. The original production CALLBACK, MOBILE, HANDOFF and VAULT owner key names were not present. Preview B backup 02 and keys unchanged.

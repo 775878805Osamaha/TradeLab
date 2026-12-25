@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · CI checkpoint
+
+0f080557 · Gateway fixtures and 25-second local reconnect VERIFIED. S20 owner attestation and Demo account BLOCKED. Live quotes, history and real revocation NOT_TESTED. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)
+
 ## 2026-12-25 · P06-25 · Ambiguous registration response
 
 Loopback reconnect PARTIALLY_VERIFIED with synthetic frames. Broker stream, handset WebAuthn and restart remain untested. Read-back does not authorize recovery. [Evidence](evidence/EP39-BOOTSTRAP.md)

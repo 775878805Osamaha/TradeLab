@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-25 · P06-25 · CI checkpoint
+
+0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. No public registration link. Existing EP39 has bounded stream retries and no active lease restoration on process restart. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)
+
 ## 2026-12-25 · P06-25 · Ambiguous registration response
 
 No promotion. Keep registration closed. Obtain independent owner inventory, nonce-bound signed S20 installation evidence and a private session reference for a single attested Demo VIEW account. No enabled discovery, OAuth, production, privileged Redis or APK work. Reconcile an ambiguous commit before any recovery decision. S20 and broker are untested. [Evidence](evidence/EP39-BOOTSTRAP.md)

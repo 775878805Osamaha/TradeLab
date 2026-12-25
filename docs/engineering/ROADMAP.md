@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · CI checkpoint
+
+Continue P06-25 from 0f080557 at independent proof collection. A virtual registration never satisfies the fixed-origin production gates. [Evidence](evidence/EP39-BOOTSTRAP.md#ci-at-0f080557)
+
 ## 2026-12-25 · P06-25 · Ambiguous registration response
 
 Preserve the protected branch. Validate control-plane evidence before first enrollment. EP39 foreground auto-renewal is bounded, test a full device session separately. [Evidence](evidence/EP39-BOOTSTRAP.md)
