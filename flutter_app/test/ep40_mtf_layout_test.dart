@@ -126,23 +126,56 @@ void main() {
       expect(key('mtf-higher-cursor'), findsOneWidget);
       expect(t.getCenter(key('mtf-base-cursor')).dx,
           closeTo(t.getCenter(key('mtf-higher-cursor')).dx, .01));
-      await tap('mtf-previous');
-      expect(key('mtf-higher-cursor'), findsNothing);
-      expect(find.textContaining(ar ? 'لا إغلاق متزامن' : 'No matching close'), findsOneWidget);
-      await tap('mtf-higher-chart');
-      expect(key('mtf-base-cursor'), findsOneWidget);
-      expect(key('mtf-higher-cursor'), findsOneWidget);
       PineWorkspaceCandlePainter painter(String id) {
         final paint = find.descendant(of: key(id), matching: find.byWidgetPredicate((w) =>
             w is CustomPaint && w.painter is PineWorkspaceCandlePainter));
         return t.widget<CustomPaint>(paint).painter! as PineWorkspaceCandlePainter;
       }
+      final initialBase = painter('mtf-base-chart');
+      final initialUpper = painter('mtf-higher-chart');
+      await tap('mtf-previous');
+      expect(key('mtf-higher-cursor'), findsNothing);
+      expect(find.textContaining(ar ? 'لا إغلاق متزامن' : 'No matching close'), findsOneWidget);
+      // A cursor-only change should not recompute either price domain or
+      // invalidate the candle layers when the upper readout becomes empty.
+      expect(painter('mtf-base-chart').shouldRepaint(initialBase), isFalse);
+      expect(painter('mtf-higher-chart').shouldRepaint(initialUpper), isFalse);
+      await tap('mtf-higher-chart');
+      expect(key('mtf-base-cursor'), findsOneWidget);
+      expect(key('mtf-higher-cursor'), findsOneWidget);
       final before = painter('mtf-base-chart').viewport.scrollBars;
       await t.drag(key('mtf-higher-chart'), const Offset(90, 0));
       await t.pumpAndSettle();
       expect(painter('mtf-base-chart').viewport.scrollBars, greaterThan(before));
+      expect(painter('mtf-base-chart').shouldRepaint(initialBase), isTrue);
+      Future<void> spread(Offset direction) async {
+        final center = t.getCenter(key('mtf-base-chart'));
+        final a = await t.startGesture(center - direction * 32, pointer: 21);
+        final b = await t.startGesture(center + direction * 32, pointer: 22);
+        for (final delta in [18.0, 16.0, 8.0]) {
+          await a.moveBy(direction * -delta);
+          await b.moveBy(direction * delta);
+          await t.pump();
+        }
+        await b.up();
+        await a.up();
+        await t.pumpAndSettle();
+      }
+      final lower = painter('mtf-base-chart').viewport;
+      final upper = painter('mtf-higher-chart').viewport;
+      await spread(const Offset(0, 1));
+      expect(painter('mtf-base-chart').viewport, lower);
+      expect(painter('mtf-higher-chart').viewport, upper);
+      await spread(const Offset(1, 0));
+      final lowerZoom = painter('mtf-base-chart').viewport.barWidth / lower.barWidth;
+      final upperZoom = painter('mtf-higher-chart').viewport.barWidth / upper.barWidth;
+      expect(lowerZoom, greaterThan(1));
+      expect(lowerZoom, closeTo(upperZoom, 1e-9));
       await tap('mtf-frame-30');
       await tap('mtf-toggle');
+      final split = painter('mtf-higher-chart');
+      await tap('mtf-previous');
+      expect(painter('mtf-higher-chart').shouldRepaint(split), isFalse);
       await tap('mtf-save');
       expect(calls, 1, reason: 'No second network subscription or shadow chart fetch');
       await t.pumpWidget(const SizedBox.shrink());

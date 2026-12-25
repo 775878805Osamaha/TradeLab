@@ -244,7 +244,10 @@ class ChartPriceScaleMemo {
     }
     if (identical(candles, _candles) && same && _key == key && _result != null) {
       final cached = _result!;
-      return cached.height == height ? cached : cached.withHeight(height);
+      // Keep the current projection as well as the domain. A split/rotation
+      // followed by cursor motion must not allocate a new scale each frame.
+      if (cached.height != height) _result = cached.withHeight(height);
+      return _result!;
     }
     final next=ChartPriceScale.visible(candles,viewport,width,height,
       topMarginPercent:topMarginPercent,bottomMarginPercent:bottomMarginPercent,

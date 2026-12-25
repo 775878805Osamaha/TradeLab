@@ -180,3 +180,21 @@ class TestStudyPresentation(unittest.TestCase):
                          dict(open_pnl='NaN'), dict(fills=-1)):
             with self.assertRaises(AcceptanceError):
                 snapshot(self.market, fixed=self.result | mutation)
+
+
+class TestCounterfactual(unittest.TestCase):
+    def test_change_is_local_and_later_trace_must_diverge(self):
+        import ahv10_spot_causality as probes
+        bars = tuple(study.Bar(i, i + 1, 2, 3, 1, 2, 7) for i in range(6))
+        mutated = probes._shock(bars, 4)
+        self.assertEqual(mutated[:4], bars[:4])
+        self.assertEqual(mutated[5], bars[5])
+        self.assertEqual((bars[4].high, mutated[4].high), (3, 6))
+        stable = {'prefixes': {4: 'a', 5: 'b'}}
+        future_leak = {'prefixes': {4: 'x', 5: 'c'}}
+        with patch.object(probes, '_replay', return_value=stable):
+            with self.assertRaisesRegex(AcceptanceError, 'did not reach'):
+                probes._check('', bars, bars, study.FIXED, 4)
+        with patch.object(probes, '_replay', side_effect=[stable, future_leak]):
+            with self.assertRaisesRegex(AcceptanceError, 'changed a previous close'):
+                probes._check('', bars, bars, study.FIXED, 4)

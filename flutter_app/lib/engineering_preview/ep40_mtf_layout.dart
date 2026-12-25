@@ -9,6 +9,7 @@ import '../chart/chart_viewport.dart';
 import '../data/secure_record_queue.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_viewport_gesture_pane.dart' show PineWitnessHorizontalScale;
 import '../pine_runtime/pine_workspace_chart.dart';
 import 'preview34_chart_style_memory.dart';
 import 'preview34_closed_candles.dart';
@@ -131,6 +132,9 @@ final class Ep40MtfLayout extends StatefulWidget {
 class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
   static const _storage = FlutterSecureStorage();
   final _available = <int, Ep40MtfSeries>{};
+  final _baseScale = ChartPriceScaleMemo(), _higherScale = ChartPriceScaleMemo();
+  final _basePinch = PineWitnessHorizontalScale(), _higherPinch = PineWitnessHorizontalScale();
+  bool? _gestureOwner;
   bool _columns = false, _ready = false, _saving = false, _retired = false;
   bool _storageOk = true;
   String? _seen;
@@ -213,7 +217,7 @@ class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
     } on Object {
       _storageOk = false;
     }
-    if (!_owns) return;
+    if (!mounted || !_owns) return;
     setState(() => _saving = false);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
       _storageOk ? previewLabel(context, 'حُفظ التخطيط', 'Layout saved') :
@@ -242,21 +246,28 @@ class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
         ? previewLabel(context, 'لا إغلاق متزامن', 'No matching close')
         : 'O ${candle.open}  H ${candle.high}  L ${candle.low}  C ${candle.close}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('$frame · $values', key: Key('mtf-$id-values'),
-          textDirection: TextDirection.ltr, maxLines: 2, overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, color: colors.ink)),
+      // Changing the cursor must not resize the price plot when a matching
+      // close appears. Long numeric labels remain reachable on narrow panes.
+      SingleChildScrollView(scrollDirection: Axis.horizontal,
+        child: Text('$frame · $values', key: Key('mtf-$id-values'),
+            textDirection: TextDirection.ltr, maxLines: 1,
+            strutStyle: const StrutStyle(fontSize: 12, height: 1.6, forceStrutHeight: true),
+            style: TextStyle(fontSize: 12, color: colors.ink))),
       Expanded(child: LayoutBuilder(builder: (context, bounds) {
         final width = bounds.maxWidth;
         if (width <= 0 || bounds.maxHeight <= 0) return const SizedBox.shrink();
         final view = series.viewport(higher, width, _first, _span);
-        final scale = ChartPriceScale.visible(candles, view, width, bounds.maxHeight);
+        final memo = higher ? _higherScale : _baseScale;
+        final scale = memo.valuesFor(candles, view, width, bounds.maxHeight);
+        final pinch = higher ? _higherPinch : _basePinch;
         final cursor = selected == null ? null : view.chartX(
             index: selected, candleCount: rows.length, plotWidth: width);
         void inspect(double x) {
-          if (!_owns || !identical(series, _series)) return;
+          if (!_owns || !identical(series, _series) || _gestureOwner != null) return;
           final hit = view.indexAt(x: x, plotWidth: width, candleCount: rows.length);
           if (hit == null) return;
-          setState(() => _index = higher ? (hit + 1) * series.ratio - 1 : hit);
+          final next = higher ? (hit + 1) * series.ratio - 1 : hit;
+          if (_index != next) setState(() => _index = next);
         }
         return GestureDetector(
           key: Key('mtf-$id-chart'),
@@ -265,28 +276,48 @@ class _Ep40MtfLayoutState extends State<Ep40MtfLayout> {
           onLongPressStart: (d) => inspect(d.localPosition.dx),
           onLongPressMoveUpdate: (d) => inspect(d.localPosition.dx),
           onScaleStart: (d) {
+            if (!_owns || _gestureOwner != null) return;
+            _gestureOwner = higher;
+            pinch.rebase();
+            pinch.update(d.pointerCount);
             _start = _first;
             _startSpan = _span;
             _focus = d.localFocalPoint.dx / width;
           },
           onScaleUpdate: (d) {
-            if (!_owns || !identical(series, _series) ||
-                !d.scale.isFinite || d.scale <= 0) return;
+            if (!_owns || !identical(series, _series) || _gestureOwner != higher ||
+                !d.localFocalPoint.dx.isFinite) {
+              return;
+            }
+            final zoom = pinch.update(d.pointerCount, trackpadScale: d.horizontalScale);
             final gap = (series.ratio - 1) / 2;
             final anchor = _start + _focus * (_startSpan + 2 * gap);
+            final span = _bounded((_startSpan + 2 * gap) / zoom - 2 * gap);
+            final first = (anchor - (d.localFocalPoint.dx / width) * (span + 2 * gap))
+                .clamp(0, series.base.length - span).toDouble();
+            if ((span - _span).abs() < 1e-9 && (first - _first).abs() < 1e-9) return;
             setState(() {
-              _span = _bounded((_startSpan + 2 * gap) / d.scale - 2 * gap);
-              _first = (anchor - (d.localFocalPoint.dx / width) * (_span + 2 * gap))
-                  .clamp(0, series.base.length - _span).toDouble();
+              _span = span;
+              _first = first;
             });
           },
-          child: Stack(fit: StackFit.expand, children: [
-            CustomPaint(painter: PineWorkspaceCandlePainter(candles, view, scale,
-                const Color(0xff089981), const Color(0xfff23645))),
-            if (cursor != null && cursor >= 0 && cursor < width)
-              Positioned(left: cursor, width: 1, top: 0, bottom: 0,
-                  child: ColoredBox(key: Key('mtf-$id-cursor'), color: colors.accent)),
-          ]),
+          onScaleEnd: (_) {
+            if (_gestureOwner == higher) _gestureOwner = null;
+          },
+          child: Listener(
+            onPointerDown: (e) => pinch.track(e.pointer, e.localPosition.dx),
+            onPointerMove: (e) => pinch.track(e.pointer, e.localPosition.dx),
+            onPointerUp: (e) => pinch.release(e.pointer),
+            onPointerCancel: (e) => pinch.release(e.pointer),
+            child: Stack(fit: StackFit.expand, children: [
+              RepaintBoundary(child: CustomPaint(
+                painter: PineWorkspaceCandlePainter(candles, view, scale,
+                    const Color(0xff089981), const Color(0xfff23645)))),
+              if (cursor != null && cursor >= 0 && cursor < width)
+                Positioned(left: cursor, width: 1, top: 0, bottom: 0,
+                    child: ColoredBox(key: Key('mtf-$id-cursor'), color: colors.accent)),
+            ]),
+          ),
         );
       })),
     ]);
