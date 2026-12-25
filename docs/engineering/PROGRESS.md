@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+No deployment delta. Browser harness fix only. 418cf37f server passed CI and Preview checks. Real device not verified. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 Closed Preview denies recovery at the renewal threshold. Deployment sources matched 37 of 37. No live account connection. [Evidence](evidence/EP39-RESUME.md)

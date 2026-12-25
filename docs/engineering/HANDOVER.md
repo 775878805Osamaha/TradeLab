@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+Retest the offline return journey with Chromium's navigation event under the original CSP. Keep operator admission closed pending independent phone and account receipts. Preserve both Preview identities and all existing grants. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 Closed Preview dpl_4HUyskK3yWKbmqygosxSHe3AW1aE matches 37 source files. Confirm an external, nonce-bound installation receipt and a private reference to the previously signed Demo mobile session. If these cannot be obtained, preserve the block and seek separate approval for client changes or any OAuth. Never use the recovery key for app authentication. [Evidence](evidence/EP39-RESUME.md)

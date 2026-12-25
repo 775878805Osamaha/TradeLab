@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+418cf37f loopback quote reconnect after 25011 ms and one resumed frame, then policy closure 1008. No broker measurement. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 Hosted boundary check passed before and during the 60 s margin. Prior 63891482 synthetic reconnect at 25018 ms involved no broker. No performance inference for Samsung. [Evidence](evidence/EP39-RESUME.md)

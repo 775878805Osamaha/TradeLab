@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+Keep the browser security policy intact and verify navigation without injecting page predicates. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 Decline a resumed market read during the existing 60-second refresh margin instead of rotating a credential. Preserve normal renewal behavior for the separately authorized runtime. [Evidence](evidence/EP39-RESUME.md)

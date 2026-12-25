@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+[Gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829368687) · [first browser run](https://github.com/775878805Osamaha/TradeLab/actions/runs/51829368826). [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 63891482 · [route observation](https://github.com/775878805Osamaha/TradeLab/actions/runs/51827380544), [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51827380538) and [WebAuthn](https://github.com/775878805Osamaha/TradeLab/actions/runs/51827380549). [Evidence](evidence/EP39-RESUME.md)

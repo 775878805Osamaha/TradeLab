@@ -1,6 +1,7 @@
 """Offline WebAuthn to real registrar to ephemeral Redis. No public route."""
 import json
 import os
+import re
 import secrets
 import socket
 from pathlib import Path
@@ -51,12 +52,17 @@ def exercise_resume(ctx, page, call):
 
     page.route('**/*', serve)
     page.goto(start + '#challenge=' + init['challenge'])
-    page.wait_for_function('location.hash === "" && document.querySelector("#continue")?.disabled === false', timeout=8000)
+    # Never evaluate a string predicate under the production nonce CSP.
+    # Observe real navigation and parse the fragment outside the page.
+    page.locator('#continue:enabled').wait_for(timeout=8000)
+    if page.url != start:
+        raise RuntimeError('owner challenge not cleared')
     page.click('#continue')
-    page.wait_for_function('location.pathname === "/tradelab-preview34/ctrader-return"', timeout=10000)
+    page.wait_for_url(lambda url: url.split('#')[0] == end, timeout=10000)
     assert paths == ['', '/options', '/verify', 'return'], paths
-    assert page.evaluate('location.search === "" && /^#data_ticket=[a-zA-Z0-9_-]{43}$/.test(location.hash)')
-    assert call('resume-accept', page.evaluate('location.hash.split("=")[1]')) is True
+    ticket = re.fullmatch(re.escape(end) + r'#data_ticket=([a-zA-Z0-9_-]{43})', page.url)
+    if not ticket or call('resume-accept', ticket.group(1)) is not True:
+        raise RuntimeError('handoff unavailable')
 
 
 def exercise(node, mode):

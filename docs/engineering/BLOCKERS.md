@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+Offline browser assertion hit CSP. Device identity and provider inventory remain separate blockers after the test correction. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 Recovery cannot refresh or create a grant. The private signed mobile credential and independently verified owner and device receipts are absent. A provider grant shown in cTrader ID cannot reconstruct these. [Evidence](evidence/EP39-RESUME.md)

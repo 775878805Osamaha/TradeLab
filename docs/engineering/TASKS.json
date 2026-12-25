@@ -935,7 +935,8 @@
       "d3fd3ff6510e350f16d7729bebb947e960d50118",
       "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
       "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
-      "63891482a88acbefa4ed8c3ce433e2bc7e2651ce"
+      "63891482a88acbefa4ed8c3ce433e2bc7e2651ce",
+      "418cf37f3a1b2a6a40f1041542017a3fcee1916f"
     ],
     "required": [
       "protected preview and S20"
@@ -964,7 +965,8 @@
       "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation.",
       "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass.",
       "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result.",
-      "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI."
+      "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI.",
+      "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -996,12 +998,12 @@
       "docs/engineering/evidence/EP39-RESUME.md"
     ],
     "acceptance": "protected preview and S20",
-    "remaining": "Closed Preview dpl_4HUyskK3yWKbmqygosxSHe3AW1aE matches 37 source files. Confirm an external, nonce-bound installation receipt and a private reference to the previously signed Demo mobile session. If these cannot be obtained, preserve the block and seek separate approval for client changes or any OAuth. Never use the recovery key for app authentication.",
+    "remaining": "Retest the offline return journey with Chromium's navigation event under the original CSP. Keep operator admission closed pending independent phone and account receipts. Preserve both Preview identities and all existing grants.",
     "checkpoint": {
-      "base": "63891482a88acbefa4ed8c3ce433e2bc7e2651ce",
-      "summary": "Closed Preview denies recovery at the renewal threshold. Deployment sources matched 37 of 37. No live account connection.",
-      "tests": "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI.",
-      "next": "Closed Preview dpl_4HUyskK3yWKbmqygosxSHe3AW1aE matches 37 source files. Confirm an external, nonce-bound installation receipt and a private reference to the previously signed Demo mobile session. If these cannot be obtained, preserve the block and seek separate approval for client changes or any OAuth. Never use the recovery key for app authentication.",
+      "base": "418cf37f3a1b2a6a40f1041542017a3fcee1916f",
+      "summary": "No deployment delta. Browser harness fix only. 418cf37f server passed CI and Preview checks. Real device not verified.",
+      "tests": "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV.",
+      "next": "Retest the offline return journey with Chromium's navigation event under the original CSP. Keep operator admission closed pending independent phone and account receipts. Preserve both Preview identities and all existing grants.",
       "production_changed": false,
       "connection": "BLOCKED_PRE_OAUTH",
       "passkey": "NOT_REGISTERED_OWNER_REPORT",
@@ -1010,9 +1012,9 @@
       "preview": "dpl_4HUyskK3yWKbmqygosxSHe3AW1aE",
       "proof_preview": "dpl_FmQRyzHCUhtVdSMks2xhk867ZuMt",
       "restore_preview": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy",
-      "commit": "63891482a88acbefa4ed8c3ce433e2bc7e2651ce",
-      "run": 51827380538,
-      "browser_run": 51827380549,
+      "commit": "418cf37f3a1b2a6a40f1041542017a3fcee1916f",
+      "run": 51829368687,
+      "browser_run": 51829368826,
       "boundary_preview": "dpl_HzV2wQbDkQAHX82t41Pz6nEgS39F"
     }
   },

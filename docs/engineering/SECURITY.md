@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+Preserve the nonce-only script policy and prohibit unsafe-eval. The offline test watches browser navigation and validates the exact fragment outside the page. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 Resume-only access now forbids code exchange, lease admission and refresh reservation. Near expiry two concurrent readers and the active session check stopped without changing the encrypted row. No ACL or key changes. [Evidence](evidence/EP39-RESUME.md)

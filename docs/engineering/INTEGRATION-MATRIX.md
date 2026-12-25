@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+P06-25 · Synthetic browser return pending rerun. Provider and physical App Link remain untested. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 Restricted Preview storage VERIFIED for synthetic recovery and expiry. Fixed readiness and plain quote GET both 404. Asset Links target verified remotely, installed Android routing untested. [Evidence](evidence/EP39-RESUME.md)

@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Browser navigation under CSP
+
+Keep the offline browser return and S20 verification as distinct acceptance criteria. [Evidence](evidence/EP39-RESUME.md)
+
 ## 2026-12-25 · P06-25 · Resume expiry guard
 
 P06-25 stays at private proof. Require operator, S20 and independent Demo VIEW evidence before enrollment. Existing and new grant flows remain mutually exclusive. [Evidence](evidence/EP39-RESUME.md)
