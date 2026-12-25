@@ -87,6 +87,11 @@ public final class Ep40Device implements Ep40Protocol.Backend {
     }
 
     @Override
+    public boolean hasSigningKey() throws Exception {
+        return store.containsAlias(SIGN);
+    }
+
+    @Override
     public Ep40Protocol.Identity identity(byte[] initialChallenge) throws Exception {
         if (!store.containsAlias(SIGN)) {
             // A missing signing alias with any former session evidence is

@@ -34,6 +34,7 @@ class _Harness {
   http.Response Function(Uri)? page;
   int ticketCount = 0;
   String? reference;
+  String installation = 'fresh';
   bool verified = true, acceptStore = true, retiring = false;
   bool pending = false, denyRead = false, disconnected = true;
   int failures = 0, issued = 0, clearCalls = 0;
@@ -61,6 +62,7 @@ class _Harness {
         verified && call.method == 'verified' && call.arguments == _host);
     messenger.setMockMethodCallHandler(_device, (call) async {
       if (call.method == 'load') return reference;
+      if (call.method == 'installation') return installation;
       if (call.method == 'retiring') return retiring;
       final input = Map<Object?, Object?>.from(call.arguments as Map);
       switch (call.method) {
@@ -82,6 +84,7 @@ class _Harness {
           clearCalls++;
           if (!retiring || reference == null || reference != input['expected']) return false;
           retiring = false;
+          installation = 'disconnected';
           reference = null;
           return true;
         default:
@@ -420,7 +423,15 @@ void main() {
     expect(h.clearCalls, 1);
     expect(h.reference, isNull);
     expect(h.retiring, isFalse);
-    expect(cold.phase, Ep40Phase.idle);
+    expect(cold.phase, Ep40Phase.disconnected);
+    final afterDisconnect = h.paths.length;
+    h.close(cold);
+    final reopened = h.open();
+    await reopened.start();
+    await reopened.pair();
+    expect(reopened.phase, Ep40Phase.disconnected);
+    expect(h.paths.length, afterDisconnect);
+    expect(h.launched, isEmpty);
     expect(cold.account, isNull);
   });
 
@@ -436,7 +447,22 @@ void main() {
     h.balance!.complete(_json({'balance': '1.23'}));
     await expectLater(result, throwsA(isA<Ep40MarketDenied>()));
     expect(s.readable, isFalse);
-    expect(s.phase, Ep40Phase.idle);
+    expect(s.phase, Ep40Phase.disconnected);
+  });
+
+  test('an orphan signing key or ambiguous native state never starts new enrollment', () async {
+    for (final state in ['incomplete', 'disconnected', 'bound', 'unknown']) {
+      final s = h.open();
+      h.installation = state;
+      await s.pair();
+      await s.resume();
+      expect(s.phase, state == 'incomplete' ? Ep40Phase.incomplete :
+          state == 'disconnected' ? Ep40Phase.disconnected : Ep40Phase.recovery);
+      expect(s.readable, isFalse);
+      expect(h.paths, isEmpty);
+      expect(h.launched, isEmpty);
+      h.close(s);
+    }
   });
 
   test('a rejected bearer retires the active view and retains the recovery handle', () async {

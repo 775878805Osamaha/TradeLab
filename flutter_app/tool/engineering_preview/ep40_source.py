@@ -25,7 +25,7 @@ WORKER = """    private val ep40Worker = Executors.newSingleThreadExecutor()
 CHANNEL = """
         MethodChannel(engine.dartExecutor.binaryMessenger, "tradelab.ep40.device")
             .setMethodCallHandler { call, reply ->
-                if (call.method !in setOf("proof", "store", "load", "retire", "retiring", "clear")) {
+                if (call.method !in setOf("proof", "store", "load", "retire", "retiring", "clear", "installation")) {
                     reply.notImplemented()
                     return@setMethodCallHandler
                 }

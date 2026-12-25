@@ -8,6 +8,7 @@ The optional `ep40_source.stage(root, out)` runs the existing source qualificati
 
 | Operation | Arguments | Result |
 |---|---|---|
+| installation | none | Reports fresh, incomplete, bound or disconnected after record validation. No key material or device ID is returned. |
 | proof | operation (pair, resume or disconnect), challenge, appChallenge | keyId (SPKI SHA-256), signature (DER ECDSA) and chain (leaf-first DER certificates) |
 | load | none | Current reference or null |
 | store | expected (nullable), reference | True on an authenticated compare-and-swap with a fresh reference |
@@ -24,6 +25,8 @@ https://tradelab-ctrader-preview-ro.vercel.app
 <challenge>
 <appChallenge>
 ```
+
+A sealed disconnect record rejects delayed initial stores, new pair proofs and automatic enrollment. An existing signing alias without a record also blocks new pair proofs. Both cases require separate owner reconciliation. There is no key replacement or implicit account reauthorization.
 
 First pairing passes the decoded server challenge into Android Key Attestation once. A retry must preserve that original challenge association on the server or enter an explicit recovery flow. Existing keys never acquire a fresh attestation merely by signing another nonce. The caller must validate server approval before storing or clearing a reference. A lost acknowledgement requires server reconciliation. An unreadable record or key fails closed. AES-GCM authenticates the stored reference against the installation key ID, package, origin and schema. Server-side one-time use and revocation are still required to reject old file snapshots.
 

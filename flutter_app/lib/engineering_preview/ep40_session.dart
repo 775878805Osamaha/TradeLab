@@ -27,7 +27,7 @@ void _check(bool ok) {
   if (!ok) throw const FormatException('Unavailable');
 }
 
-enum Ep40Phase { idle, busy, browser, online, offline, recovery, revocationPending }
+enum Ep40Phase { idle, disconnected, incomplete, busy, browser, online, offline, recovery, revocationPending }
 
 /// An immutable slice tied to one owner grant. The cursor is a UTC upper
 /// bound, never a stored credential. Only the session can construct it.
@@ -191,9 +191,20 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final ref = await _device.invokeMethod<String>('load');
       _stored = ref != null;
-      if (op == 'resume' && ref == null) {
-        _state(Ep40Phase.idle);
-        return;
+      if (ref == null && op != 'disconnect') {
+        final installation = await _device.invokeMethod<String>('installation');
+        if (installation != 'fresh') {
+          _state(switch (installation) {
+            'disconnected' => Ep40Phase.disconnected,
+            'incomplete' => Ep40Phase.incomplete,
+            _ => Ep40Phase.recovery,
+          });
+          return;
+        }
+        if (op == 'resume') {
+          _state(Ep40Phase.idle);
+          return;
+        }
       }
       _check((op == 'pair') == (ref == null));
       if (ref != null) {
@@ -228,7 +239,7 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
         _check(result.length == 1 && result['disconnected'] == true &&
             await _device.invokeMethod<bool>('clear', {'expected':ref}) == true);
         _stored = _revoking = false;
-        _state(Ep40Phase.idle);
+        _state(Ep40Phase.disconnected);
       } else if (op == 'pair') {
         _check(result.length == 1 && _foreground);
         _handle = _opaque(result['handle']);

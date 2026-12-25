@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../pine_runtime/pine_workspace.dart';
+import 'ep40_indicator_templates.dart';
 import 'preview34_indicator_controls.dart';
 import 'preview34_indicator_library.dart';
 import 'preview34_ui.dart';
@@ -79,7 +80,15 @@ class _Preview34ActiveIndicatorsState extends State<Preview34ActiveIndicators> {
             ],
           ),
         ),
-        _title(_l('المؤشرات على الشارت', 'Indicators on chart')),
+        Row(children: [
+          Expanded(child: _title(_l('المؤشرات على الشارت', 'Indicators on chart'))),
+          IconButton(
+            key: const Key('ep40-indicator-templates'),
+            tooltip: _l('قوالب المؤشرات', 'Indicator templates'),
+            onPressed: _templates,
+            icon: const Icon(Icons.bookmarks_outlined),
+          ),
+        ]),
         if (indicators.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -139,6 +148,33 @@ class _Preview34ActiveIndicatorsState extends State<Preview34ActiveIndicators> {
   }
 
   bool _editing = false;
+
+  Future<void> _templates() async {
+    if (_editing) return;
+    final before = _draft;
+    final height = _height;
+    _editing = true;
+    try {
+      final result = await Navigator.of(context).push<Ep40IndicatorTemplate>(
+        MaterialPageRoute(builder: (_) => Ep40IndicatorTemplates(
+          draft: before, height: height,
+        )),
+      );
+      if (!mounted || result == null || !identical(_draft, before) ||
+          _height != height || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final next = result.apply(before);
+      if (next != null) {
+        setState(() {
+          _draft = next;
+          _height = result.height;
+        });
+      }
+    } finally {
+      _editing = false;
+    }
+  }
 
   Future<void> _edit(
     Preview34Indicator definition,

@@ -26,6 +26,7 @@ final class Ep40Protocol {
     // The Android adapter is the only runtime implementation. A null challenge
     // means existing key only. Keystore failures must never regenerate a key.
     interface Backend {
+        boolean hasSigningKey() throws Exception;
         byte[] read() throws Exception;
         void write(byte[] sealed) throws Exception;
         Identity identity(byte[] initialChallenge) throws Exception;
@@ -80,6 +81,7 @@ final class Ep40Protocol {
         String app = opaque(map.get("appChallenge"));
         require(!challenge.equals(app));
         require(pair == (load(local) == null));
+        if (pair) require("fresh".equals(installation(local)));
         if (op.equals("resume")) require(!retiring(local));
         Identity id = local.identity(pair ? Base64.getUrlDecoder().decode(challenge) : null);
         require(id.chain.length >= 2 && id.chain.length <= 8);
@@ -119,6 +121,13 @@ final class Ep40Protocol {
         return state(local, false);
     }
 
+    // A key cannot acquire a second attestation challenge. Treat an interrupted
+    // first proof separately from an authenticated disconnect or an active grant.
+    private static String installation(Backend local) throws Exception {
+        if (local.read() == null) return local.hasSigningKey() ? "incomplete" : "fresh";
+        return load(local) == null ? "disconnected" : "bound";
+    }
+
     private static boolean retiring(Backend local) throws Exception {
         return state(local, true) != null;
     }
@@ -151,6 +160,8 @@ final class Ep40Protocol {
         String expected = !clear && !pending && map.get("expected") == null ? null : opaque(map.get("expected"));
         String next = clear ? null : pending ? expected : opaque(map.get("reference"));
         if (!Objects.equals(load(local), expected)) return false;
+        // An old exchange callback must not resurrect a disconnected grant.
+        if (expected == null && local.read() != null) return false;
         if (retiring(local)) return pending || (clear && persist(local, expected, null, false));
         if (clear) return false;
         require(pending || !Objects.equals(expected, next));
@@ -185,6 +196,7 @@ final class Ep40Protocol {
     static synchronized Object invoke(Backend local, String method, Object args) throws Exception {
         switch (method) {
             case "proof": return proof(local, args);
+            case "installation": require(args == null); return installation(local);
             case "load": require(args == null); return load(local);
             case "retiring": require(args == null); return retiring(local);
             case "retire":

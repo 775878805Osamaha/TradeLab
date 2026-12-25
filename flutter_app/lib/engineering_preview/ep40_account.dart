@@ -17,6 +17,10 @@ class Ep40Account extends StatelessWidget {
         final phase = session.phase;
         final label = switch(phase) {
           Ep40Phase.idle => l('ربط حساب تجريبي','Connect Demo account'),
+          Ep40Phase.disconnected => l('تم فصل هذا الجهاز. يلزم تحقق المالك قبل ربطه من جديد.',
+              'Device disconnected. Owner verification is required before pairing again.'),
+          Ep40Phase.incomplete => l('لم يكتمل ربط الجهاز. يلزم التحقق من المحاولة السابقة مع المالك.',
+              'Pairing incomplete. The owner must verify the previous attempt.'),
           Ep40Phase.busy => l('جارٍ التحقق من الجهاز…','Checking your device…'),
           Ep40Phase.browser => l('أكمل التحقق بمفتاح المرور ثم ارجع هنا.','Finish passkey verification and return here.'),
           Ep40Phase.online => l('حساب تجريبي','Demo account'),
@@ -38,7 +42,8 @@ class Ep40Account extends StatelessWidget {
                 label:Text(l('التحقق وربط الحساب','Verify and connect'))),
             if (phase == Ep40Phase.browser)
               FilledButton(onPressed:session.complete,child:Text(l('إكمال التحقق','Complete verification'))),
-            if (phase == Ep40Phase.offline || phase == Ep40Phase.recovery)
+            if (phase == Ep40Phase.offline || phase == Ep40Phase.recovery ||
+                phase == Ep40Phase.incomplete || phase == Ep40Phase.disconnected)
               OutlinedButton(onPressed:session.resume,child:Text(l('فحص الجلسة المحفوظة','Check saved session'))),
             if (session.readable) ...[
               Text('#${session.account}',textDirection:TextDirection.ltr),

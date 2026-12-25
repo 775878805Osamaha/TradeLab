@@ -150,6 +150,7 @@ public final class Probe implements Ep40Protocol.Backend {
     SecretKey aes;
     boolean abandon;
 
+    public boolean hasSigningKey() { return id != null; }
     public byte[] read() { return blob; }
     public void write(byte[] value) { if (!abandon) blob = value; }
     public Ep40Protocol.Identity identity(byte[] nonce) throws Exception {
@@ -211,6 +212,8 @@ public final class Probe implements Ep40Protocol.Backend {
         rejected(() -> proof("resume", n, app));
         rejected(() -> call("proof", Map.of("operation","pair","challenge",n,"appChallenge",app,"data",n)));
         check(id == null);
+        check("fresh".equals(call("installation", null)));
+        rejected(() -> call("installation", "extra"));
         for (String op : List.of("pair","resume","disconnect")) {
             Map<?,?> result = proof(op, n, app);
             check(Arrays.equals(dec(n),firstNonce));
@@ -222,6 +225,8 @@ public final class Probe implements Ep40Protocol.Backend {
             check(valid(op,n,app,sig));
             check(!valid(op + "x",n,app,sig) && !valid(op,app,n,sig));
             if (op.equals("pair")) {
+                check("incomplete".equals(call("installation", null)));
+                rejected(() -> proof("pair", sample(4), sample(5)));
                 rejected(() -> proof("resume", sample(4), sample(5)));
                 check(save(null, sample(3)));
             }
@@ -273,6 +278,7 @@ public final class Probe implements Ep40Protocol.Backend {
         check(!(boolean)call("clear",Map.of("expected",b)));
         check((boolean)call("retire",Map.of("expected",b)));
         check((boolean)call("retiring",null));
+        check("bound".equals(call("installation", null)));
         check((boolean)call("retire",Map.of("expected",b)));
         rejected(() -> proof("resume", sample(4),sample(5)));
         check(!save(b, sample(8)));
@@ -281,7 +287,12 @@ public final class Probe implements Ep40Protocol.Backend {
         check(blob.length == 29 && readHandle() == null && aes == cold.aes && id == cold.id);
         check(!(boolean)call("clear",Map.of("expected",b)));
         rejected(() -> proof("disconnect", sample(4), sample(5)));
-        check(save(null,sample(7)));
+        check("disconnected".equals(call("installation", null)));
+        rejected(() -> proof("pair", sample(7), sample(8)));
+        check(!save(null,sample(7)));
+        check(readHandle() == null);
+        blob[blob.length-1] ^= 1;
+        rejected(() -> call("installation", null));
     }
     void race() throws Exception {
         proof("pair",sample(1),sample(2));
