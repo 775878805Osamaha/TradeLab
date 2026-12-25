@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-25 · P06-25 · Identity stages
+
+Synthetic TTLs: negative SET NX EX 5s, challenge 30s, expiry witness 1.8s and run marker 300s. Short-lived operator probe excluded from stable bundle.
+
 ## 2026-12-25 · P06-25 · Hosted conditional writes
 
 Proof TTLs 1.5s for expiry, 5s for external NX probes, up to 180s for synthetic leases and 300s for a run marker. No sustained load or quote latency measurement.

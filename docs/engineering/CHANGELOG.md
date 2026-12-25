@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-25 · P06-25 · Identity stages
+
+P06-25 · Isolated Preview identity stages. Dedicated sensitive Preview variable TL_EP39_PREVIEW_B_IDENTITY_TOKEN. Upstash Free ACL GET and SET only on tl-preview:ep39-b:identity:*. Existing vault ACL unchanged. Bind each stage to installation, browser session and independent app challenge. SET NX PX creates a stage, IFEQ KEEPTTL replaces it with a used marker once.
+
 ## 2026-12-25 · P06-25 · Hosted conditional writes
 
 P06-25 · Upstash Free ACL verified before and after. GET became GET + SET only, same tl-preview:ep39-b:demo-view-vault:* boundary, no channels. Preview B uses NX/IFEQ with PX, no Lua fallback. Production unchanged.

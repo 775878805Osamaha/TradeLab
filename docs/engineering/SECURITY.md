@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Identity stages
+
+P06-25 · Isolated Preview identity stages. Dedicated sensitive Preview variable TL_EP39_PREVIEW_B_IDENTITY_TOKEN. Upstash Free ACL GET and SET only on tl-preview:ep39-b:identity:*. Existing vault ACL unchanged. Bind each stage to installation, browser session and independent app challenge. SET NX PX creates a stage, IFEQ KEEPTTL replaces it with a used marker once. Both secrets are available to the same trusted Preview process. Redis ACL isolation does not provide process isolation. Single-key challenge consumption cannot replace server-time custody checks and atomic multi-key registration. No EVAL, DEL, TIME, EXISTS or PSETEX granted.
+
 ## 2026-12-25 · P06-25 · Hosted conditional writes
 
 P06-25 · Upstash Free ACL verified before and after. GET became GET + SET only, same tl-preview:ep39-b:demo-view-vault:* boundary, no channels. Preview B uses NX/IFEQ with PX, no Lua fallback. Production unchanged. Next qualify a separate owner identity authority and installation binding. Keep financial access blocked until independent Demo SCOPE_VIEW and fixed origin UV. Current registration custody uses separate keys and multi-key Lua with TIME, GET, SET and DEL. No such privileges granted. OAuth recovery unknown. No activation or production changes.

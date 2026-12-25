@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · Identity stages
+
+Separate authentication of the browser owner from authority to read financial data. No dependency on a new OAuth grant to store a disposable challenge. Keep final enrollment and recovery blocked pending independent pins and custody. Never promote a synthetic challenge into installation proof.
+
 ## 2026-12-25 · P06-25 · Hosted conditional writes
 
 Never simulate a provider CAS with separate GET/SET. Old Redis fixtures must fail closed on unsupported IFEQ. Do not use the vault ACL to serve registration or handoff.

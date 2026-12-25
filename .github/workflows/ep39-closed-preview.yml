@@ -29,6 +29,8 @@ jobs:
               def redirect_request(self,*args):
                   return None
           for host in [
+              'tradelab-ctrader-preview-bybj5j1vy-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-r9ugyv0on-775878805osamaha.vercel.app',
               'tradelab-ctrader-preview-2bvvjqnn6-775878805osamaha.vercel.app',
               'tradelab-ctrader-preview-nlhbgrpev-775878805osamaha.vercel.app',
               'tradelab-ctrader-preview-6xm9qqy5d-775878805osamaha.vercel.app',

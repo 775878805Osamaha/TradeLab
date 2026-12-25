@@ -26,11 +26,11 @@ const cose=Buffer.concat([Buffer.from('a5010203262001215820','hex'),Buffer.from(
 function clientData(type,challenge,origin, crossOrigin){
   return Buffer.from(JSON.stringify({type,challenge,origin,crossOrigin}));
 }
-function authenticator(flags,count){
-  const bytes=Buffer.alloc(37);sha(rpID).copy(bytes);bytes[32]=flags;bytes.writeUInt32BE(count,33);return bytes;
+function authenticator(flags,count,domain=rpID){
+  const bytes=Buffer.alloc(37);sha(domain).copy(bytes);bytes[32]=flags;bytes.writeUInt32BE(count,33);return bytes;
 }
-function registration(options,{site=origin,flags=0x45}={}){
-  const ad=Buffer.concat([authenticator(flags,0),Buffer.alloc(16),Buffer.from([0,rawId.length]),rawId,cose]);
+function registration(options,{site=origin,flags=0x45,domain=rpID}={}){
+  const ad=Buffer.concat([authenticator(flags,0,domain),Buffer.alloc(16),Buffer.from([0,rawId.length]),rawId,cose]);
   const att=Buffer.concat([Buffer.from('a363666d74646e6f6e656761747453746d74a068617574684461746158','hex'),
     Buffer.from([ad.length]),ad]);
   return {type:'public-key',id,rawId:id,clientExtensionResults:{},
@@ -89,6 +89,9 @@ test('registration plus a separately signed UV assertion installs only once',asy
 });
 test('wrong origin, missing user verification, cross-origin and expired stages fail closed',async()=>{
   const h=harness(),reg=await h.f.begin(h.op);
+  const wrong=await h.f.begin(h.op);
+  assert.equal(await h.f.register(h.op,{handle:wrong.handle,
+    response:registration(wrong.options,{domain:'wrong.invalid'})}),null);
   assert.equal(await h.f.register(h.op,{handle:reg.handle,
     response:registration(reg.options,{site:'https://else.invalid'})}),null);
   assert.equal(await h.f.register(h.op,{handle:reg.handle,response:registration(reg.options)}),null);

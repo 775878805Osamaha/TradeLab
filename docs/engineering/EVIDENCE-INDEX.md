@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-25 · P06-25 · Identity stages
+
+Protected dpl_DVvDxLCqf6eFGtxcLU9kdmqTJaV1 returned complete:true. All 16 random forbidden reads/writes denied explicitly across identity, vault and outside samples. Duplicate, concurrent consumption, browser and challenge mismatch, simulated lost acknowledgement following real commit, replay and marker expiry passed. Linux 215 passed, 5 skips. Closed dpl_FEfum9sFcYvU5oAYpnhhRW2qxfCq health GET scoped, owner 503, quotes 426. Production observation 160134008217 owner 404, legacy disabled, EP39 association matches.
+
 ## 2026-12-25 · P06-25 · Hosted conditional writes
 
 Synthetic Vercel writer dpl_BobvBAgz31DgfdFzqcaVv7yW5mpR and independent reader dpl_9mdrZepV6hGCzge7zQ8UbnPEY29m passed. Three external NX EX denials, NX overwrite prevented, one IFEQ winner, distinct IVs, no literal grant in sampled ciphertext, wrong key and tamper refused without overwrite, one ambiguous refresh fenced, expiry, cold restore, revoke and replay denial. Linux 213 pass, 5 skips. Closed dpl_2qvkgDtcuwLcZtdnj7ZM35BXCdv6 excludes operator proof, GET scope verified, owner 503, quotes 426.

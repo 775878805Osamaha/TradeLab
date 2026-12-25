@@ -30,10 +30,10 @@ const request=expectedRevision=>({expectedRevision,operationId:nonce()});
 assert.ok(await custody.arm(op,request(0)));
 assert.equal(await registrar.begin({}),null);
 const authority=await custody.registrationAuthority(op);
-const sessionId=nonce();
-const session={sessionId,...authority,operator:op,expires:Date.now()+120000,
+const sessionId=nonce(),appChallenge=nonce();
+const session={sessionId,appChallenge,...authority,operator:op,expires:Date.now()+120000,
   ownerVerified:true,installationVerified:true,demoVerified:true};
-const handler=protectedRegistration({authority,sessionId,custody,
+const handler=protectedRegistration({authority,sessionId,appChallenge,custody,
   store:createPrivatePasskeyEnrollmentStore({...pins,command}),authenticate:async()=>({...session})});
 function send(step,body={},extra={}){
   return handler(new Request(ownerPasskeyOrigin+'/auth/ctrader/preview34/private-registration/'+step,
@@ -41,7 +41,7 @@ function send(step,body={},extra={}){
       'content-type':'application/json',...extra},body:JSON.stringify(body)}));
 }
 for(const [key,value] of Object.entries({ownerVerified:false,installationVerified:false,
-  demoVerified:false,sessionId:nonce(),account:43,installation:nonce(),authorizationEpoch:nonce(),operator:{},
+  demoVerified:false,appChallenge:nonce(),sessionId:nonce(),account:43,installation:nonce(),authorizationEpoch:nonce(),operator:{},
   permission:'SCOPE_TRADE',expires:Date.now()-1})){
   const saved=session[key];
   session[key]=value;

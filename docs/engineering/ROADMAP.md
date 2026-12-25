@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Identity stages
+
+EP39 b80486f9 self-service constructs its verifier only AFTER enabled readiness (preview34_ctrader.dart 663–723). A new browser challenge alone cannot prove the installed app. Require independent operator evidence of the signed installation and Demo SCOPE_VIEW before first enrollment. Otherwise add pre-readiness installation proof API with a server nonce and verifiable package/signature binding in a future approved client. No grant inventory proof, OAuth, release, or real registration. Keep fixed origin closed.
+
 ## 2026-12-25 · P06-25 · Hosted conditional writes
 
 Next qualify a separate owner identity authority and installation binding. Keep financial access blocked until independent Demo SCOPE_VIEW and fixed origin UV. Current registration custody uses separate keys and multi-key Lua with TIME, GET, SET and DEL. No such privileges granted. OAuth recovery unknown. No activation or production changes.

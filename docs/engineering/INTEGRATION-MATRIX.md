@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Identity stages
+
+Preview Redis command isolation VERIFIED for sampled boundaries. EP39 source supports catalog, snapshot, closed candles, chart history, foreground quotes and disconnect. Max three automatic ticket renewals. Device acceptance BLOCKED.
+
 ## 2026-12-25 · P06-25 · Hosted conditional writes
 
 Vault boundary hosted VERIFIED. Registration, installation, owner and Demo admission BLOCKED. Protected quotes disabled, symbols, bid/ask, candles, chart and disconnect NOT_TESTED on device.

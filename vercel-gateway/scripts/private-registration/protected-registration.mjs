@@ -3,6 +3,8 @@
 import {ownerPasskeyOrigin as origin} from '../../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
 import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from '../owner-passkey-enroll.mjs';
 
+import {identityStages} from './identity-stages.mjs';
+const opaque=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{43}$/.test(x);
 const headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
   'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"};
 const deny=()=>Response.json({error:'unavailable'},{status:403,headers});
@@ -27,15 +29,27 @@ async function input(request){
   }finally{reader.releaseLock();}
 }
 
-export function protectedRegistration({authority,sessionId,store,custody,authenticate,now=Date.now}){
+export function protectedRegistration({authority,sessionId,appChallenge,stageCommand,store,custody,authenticate,now=Date.now}){
   const expected=privatePasskeyAuthority(authority);
-  if(!expected||typeof sessionId!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(sessionId)||
+  if(!expected||!opaque(sessionId)||!opaque(appChallenge)||typeof store?.installInitial!=='function'||
      typeof authenticate!=='function'||typeof custody?.registrationAuthority!=='function')
     throw Error('missing_registration_authority');
   const matches=value=>Object.keys(expected).every(k=>value?.[k]===expected[k]);
-  const registrar=createPrivatePasskeyRegistrar({store,now,async authorizeOperator(request,signal){
+  // The browser cannot choose the verifier digest. Only independently pinned
+  // server sessions can select a stage. Final custody remains an atomic port.
+  const stages=stageCommand===undefined?store:identityStages({
+    installation:expected.installation,sessionId,appChallenge,command:stageCommand,now});
+  const boundStore={
+    save:(lane,id,row,ttl,signal)=>stages.save(lane,id,{...row,sessionId,appChallenge},ttl,signal),
+    async take(lane,id,signal){
+      const row=await stages.take(lane,id,signal);
+      return row?.sessionId===sessionId&&row.appChallenge===appChallenge?row:null;
+    },
+    installInitial:(value,signal)=>store.installInitial(value,signal),
+  };
+  const registrar=createPrivatePasskeyRegistrar({store:boundStore,now,async authorizeOperator(request,signal){
     const session=await authenticate(request,signal);
-    if(!matches(session)||session.sessionId!==sessionId||session.ownerVerified!==true||session.installationVerified!==true||
+    if(!matches(session)||session.sessionId!==sessionId||session.appChallenge!==appChallenge||session.ownerVerified!==true||session.installationVerified!==true||
        session.demoVerified!==true||!Number.isSafeInteger(session.expires)||
        session.expires<=now()||session.expires-now()>120000||!session.operator)return null;
     const actual=await custody.registrationAuthority(session.operator,signal);
