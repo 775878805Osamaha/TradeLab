@@ -15,6 +15,7 @@ class _QuantWhaleInspectorState extends State<QuantWhaleInspector> {
   final _input = TextEditingController();
   final _pin = TextEditingController();
   QuantWhaleEvidence? evidence;
+  int _inspectedMs = 0;
   bool open = false;
   bool invalid = false;
   void _clear() {
@@ -37,6 +38,7 @@ class _QuantWhaleInspectorState extends State<QuantWhaleInspector> {
       _input.clear();
       setState(() {
         evidence = verified;
+        _inspectedMs = DateTime.now().millisecondsSinceEpoch;
         invalid = false;
       });
       widget.onEvidence?.call(verified);
@@ -60,6 +62,9 @@ class _QuantWhaleInspectorState extends State<QuantWhaleInspector> {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final result = evidence;
+    String utc(int ms) => ms <= 8640000000000000
+        ? DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String()
+        : '$ms ms UTC';
     Widget exactShare(String title, BigInt amount, BigInt supply) =>
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title),
@@ -143,6 +148,25 @@ class _QuantWhaleInspectorState extends State<QuantWhaleInspector> {
               Text(l(
                   '${result.cluster} · ${result.source} · الخانة ${result.slot}',
                   '${result.cluster} · ${result.source} · Slot ${result.slot}')),
+              Text(l('وقت التقييم UTC', 'Evaluation time UTC')),
+              WorkbenchUtcStamp(utc(result.evaluatedMs)),
+              Text(l(
+                  'عمر أقدم لقطة وقت التقييم ${result.oldestAgeAtEvaluationMs} من ${result.maxAgeMs} مللي ثانية.',
+                  'Oldest capture at evaluation ${result.oldestAgeAtEvaluationMs} of ${result.maxAgeMs} ms.')),
+              Text(
+                switch (result.ageAtInspection(_inspectedMs)) {
+                  WhaleInspectionAge.evaluationAhead => l(
+                      'وقت التقييم يتجاوز ساعة الجهاز عند الفحص. راجع توقيت المصدر.',
+                      'Evaluation was ahead of the device clock at inspection. Check the source time.'),
+                  WhaleInspectionAge.historical => l(
+                      'لقطة تاريخية تجاوزت مهلة الصلاحية عند الفحص.',
+                      'Historical capture outside its age window at inspection.'),
+                  WhaleInspectionAge.withinWindow => l(
+                      'ضمن المهلة عند الفحص فقط. لا يوجد تحديث مباشر.',
+                      'Within the age window at inspection only. No live updates.'),
+                },
+                key: const Key('quant-whale-age'),
+              ),
               Text(l(
                   'الحسابات المرصودة: ${result.rows} من حد 20 · المنازل العشرية: ${result.decimals}',
                   'Observed accounts: ${result.rows} of cap 20 · Decimals: ${result.decimals}')),

@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+enum WhaleInspectionAge { evaluationAhead, historical, withinWindow }
+
 /// Address-free projection of locally pinned WHALE capture evidence.
 final class QuantWhaleEvidence {
   QuantWhaleEvidence._(
@@ -17,7 +19,12 @@ final class QuantWhaleEvidence {
       this.unaccounted,
       this.groupStatus,
       this.missingRows,
-      this.largestGroup, this.mintDigest, this.capture);
+      this.largestGroup,
+      this.mintDigest,
+      this.capture,
+      this.largestPin,
+      this.accountsPin,
+      this.oldestReceivedMs);
   final String mintDigest;
   final String cluster, source, groupStatus;
   final int slot, decimals, rows;
@@ -26,6 +33,22 @@ final class QuantWhaleEvidence {
   final BigInt? largestGroup;
   // Mint pin, receipt time, evaluation cutoff and maximum age.
   final (String, int, int, int) capture;
+  final String largestPin;
+  final String? accountsPin;
+  final int oldestReceivedMs;
+  int get evaluatedMs => capture.$3;
+  int get maxAgeMs => capture.$4;
+  int get oldestAgeAtEvaluationMs => evaluatedMs - oldestReceivedMs;
+
+  /// Compare the entire sample with the device clock at inspection. A valid
+  /// historical projection remains useful even after its age window closes.
+  WhaleInspectionAge ageAtInspection(int inspectedMs) {
+    if (inspectedMs < evaluatedMs) return WhaleInspectionAge.evaluationAhead;
+    return inspectedMs - oldestReceivedMs > maxAgeMs
+        ? WhaleInspectionAge.historical
+        : WhaleInspectionAge.withinWindow;
+  }
+
   static const maxBytes = 16 * 1024;
   static final _hash = RegExp(r'^[0-9a-f]{64}$');
   static final _source = RegExp(r'^[a-z][a-z0-9_-]{0,63}$');
@@ -203,11 +226,14 @@ final class QuantWhaleEvidence {
     final evaluated = _uint(evidence['evaluation_ms']);
     final maxAge = _uint(evidence['max_age_ms'], 86400000);
     final mintPin = _fingerprint(evidence['mint_capture_sha256']);
-    _fingerprint(evidence['largest_capture_sha256']);
+    final largestPin = _fingerprint(evidence['largest_capture_sha256']);
+    if (largestPin == mintPin) _invalid();
+    var oldestReceivedMs = evaluated;
     void fresh(Object? value) {
       final seen = _uint(value);
       if (maxAge == 0 || evaluated < seen || evaluated - seen > maxAge)
         _invalid();
+      if (seen < oldestReceivedMs) oldestReceivedMs = seen;
     }
 
     fresh(evidence['mint_received_at_ms']);
@@ -266,6 +292,7 @@ final class QuantWhaleEvidence {
         }.contains(groupStatus)) _invalid();
     int? missing;
     BigInt? largestGroup;
+    String? accountsPin;
     if (groupStatus == 'not_supplied') {
       if (!const {
         'capture_sha256',
@@ -278,7 +305,8 @@ final class QuantWhaleEvidence {
         'largest_observed_authority_group'
       }.every((k) => groups[k] == null)) _invalid();
     } else {
-      _fingerprint(groups['capture_sha256']);
+      accountsPin = _fingerprint(groups['capture_sha256']);
+      if (accountsPin == mintPin || accountsPin == largestPin) _invalid();
       fresh(groups['received_at_ms']);
       final requested =
           _uint(groups['prefix_rows_requested'], rows < 10 ? rows : 10);
@@ -343,6 +371,7 @@ final class QuantWhaleEvidence {
     }
     return QuantWhaleEvidence._(cluster, source, slot, decimals, rows, supply,
         rankTotal, largest, unaccounted, groupStatus, missing, largestGroup, sha256.convert(utf8.encode(mint)).toString(),
-        (mintPin, _uint(evidence['mint_received_at_ms']), evaluated, maxAge));
+        (mintPin, _uint(evidence['mint_received_at_ms']), evaluated, maxAge),
+        largestPin, accountsPin, oldestReceivedMs);
   }
 }

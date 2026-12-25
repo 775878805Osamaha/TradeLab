@@ -13,6 +13,8 @@ import 'preview_monthly_risk.dart';
 import 'preview34_ui.dart';
 import 'preview34_deep_replay.dart';
 
+part 'ep40_report_comparison.dart';
+
 enum PreviewDeepPeriod {
   oneMonth(1, 'شهر', '1 month'),
   threeMonths(3, '3 أشهر', '3 months'),
@@ -506,6 +508,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   PreviewDeepCancellation? _mount;
   PreviewDeepDriver? _mountedDriver;
   PreviewDeepReceipt? _receipt, _savedReceipt;
+  PreviewDeepReportAccess? _runReports;
   bool _reportBusy = false;
   String? _reportNotice;
 
@@ -532,6 +535,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   Future<void> _saveReport(PreviewDeepReportAccess access,
       PreviewDeepReceipt receipt) async {
     if (!_reportCurrent(access) || _reportBusy ||
+        !identical(_runReports, access) ||
         !identical(_receipt, receipt) || _state != _Run.complete ||
         receipt.broker == null || receipt.marketProvenance?.valid != true) return;
     setState(() { _reportBusy = true; _reportNotice = null; });
@@ -563,6 +567,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
       if (saved.broker == null || saved.marketProvenance?.valid != true) {
         throw const FormatException('Saved report is missing its result binding');
       }
+      final current = _state == _Run.complete && identical(access, _runReports)
+          ? _receipt : null;
+      final coverage = _driver?.coverage;
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (page) {
           String l(String ar, String en) => previewLabel(page, ar, en);
@@ -592,6 +599,11 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                   ),
                   PreviewRow(title: l('الشموع المعالجة', 'Candles processed'),
                     subtitle: '${saved.processed}'),
+                  if (current != null && coverage != null &&
+                      identical(current, _receipt) && _state == _Run.complete)
+                    _ReportComparisonTile(
+                      result: comparePreviewDeepReports(coverage, saved, current),
+                    ),
                   ..._simulationResultWidgets(page, saved.broker!),
                   _closedTradesRow(page, saved),
                 ],
@@ -733,6 +745,13 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   @override
   void didUpdateWidget(covariant PreviewDeepBacktest oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // A replacement report capability can identify a different Pine revision
+    // even when the archive driver itself is unchanged.
+    if (!identical(oldWidget.reportAccess, widget.reportAccess)) {
+      _runReports = null;
+      _savedReceipt = null;
+      _reportNotice = null;
+    }
     if (!identical(oldWidget.driver, widget.driver) ||
         !identical(oldWidget.discoverDriver, widget.discoverDriver)) {
       _resetPreflight();
@@ -847,6 +866,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     _processed = _target = 0;
     _observedProgress = false;
     _receipt = _savedReceipt = null;
+    _runReports = null;
     _reportNotice = null;
   }
 
@@ -913,6 +933,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     setState(() {
       _state = _Run.running;
       _receipt = _savedReceipt = null;
+      _runReports = widget.reportAccess;
       _reportNotice = null;
       _cancellation = cancellation;
       _processed = 0;
@@ -1412,7 +1433,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         onTap: () => showPreviewDeepMarketProvenance(context, provenance),
                       ),
                     if (receipt?.broker case final broker?) ...[
-                      if (widget.reportAccess case final reports?)
+                      if (widget.reportAccess case final reports?
+                          when identical(reports, _runReports))
                         PreviewRow(
                           key: const Key('deep-save-report'),
                           title: identical(_savedReceipt, receipt)

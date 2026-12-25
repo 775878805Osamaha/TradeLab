@@ -404,9 +404,25 @@ class _TradeTicketInspectorState extends State<_TradeTicketInspector> {
 /// Diagnostic join only. A common capture is not proof of developer identity.
 enum ChainReviewStatus { mismatch, veto, incomplete }
 
-ChainReviewStatus compareChainEvidence(QuantRugEvidence rug, QuantWhaleEvidence whale) {
-  if (rug.cluster != whale.cluster || rug.source != whale.source ||
-      sha256.convert(utf8.encode(rug.mint)).toString() != whale.mintDigest || rug.slot != whale.slot || rug.capture != whale.capture) {
+ChainReviewStatus compareChainEvidence(
+    QuantRugEvidence rug, QuantWhaleEvidence whale) {
+  // The common mint alone cannot identify getTokenLargestAccounts or the
+  // optional getMultipleAccounts prefix. Mirror the CLI provenance checks.
+  final context = switch (whale.groupStatus) {
+    'not_supplied' => 'observed_same_slot_largest_token_accounts',
+    'withheld_missing_requested_accounts' => 'partial_missing_requested_accounts',
+    'observed_ranked_prefix' => 'observed_ranked_prefix_account_authorities',
+    _ => null,
+  };
+  if (context == null ||
+      rug.contextStatus != context ||
+      rug.largestPin != whale.largestPin ||
+      rug.accountsPin != whale.accountsPin ||
+      rug.cluster != whale.cluster ||
+      rug.source != whale.source ||
+      sha256.convert(utf8.encode(rug.mint)).toString() != whale.mintDigest ||
+      rug.slot != whale.slot ||
+      rug.capture != whale.capture) {
     return ChainReviewStatus.mismatch;
   }
   if (rug.mintAuthority.state == RugAuthorityState.observedPresent ||
@@ -438,8 +454,8 @@ class _ChainReviewState extends State<_ChainReview> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Text(switch (compareChainEvidence(r, w)) {
             ChainReviewStatus.mismatch => l(
-              'لا يمكن ربط الدليلين. تختلف هوية اللقطة أو فترة التقييم.',
-              'Cannot link evidence. Capture identity or evaluation window differs.'),
+              'تعذّر ربط الدليلين. راجع بصمات اللقطات وتغطية الحسابات وفترة التقييم. يبقى التنفيذ محظورًا.',
+              'Cannot link evidence. Check capture fingerprints, account coverage and evaluation window. Execution blocked.'),
             ChainReviewStatus.veto => l(
               'حظر المخاطر · رُصدت صلاحية سك أو تجميد في اللقطة المشتركة. لا إذن للتنفيذ.',
               'Risk veto · Mint or freeze authority observed at the shared snapshot. No execution.'),

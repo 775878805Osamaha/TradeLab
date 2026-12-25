@@ -245,6 +245,8 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     }
     final snapshot = widget.snapshot;
     String quantity(BigInt value) => BinanceTradeFootprint.quantityLabel(value);
+    final bandWidth = snapshot.tickUnits * _model.ticksPerLevel;
+    var area = footprintValueArea(profile, bandWidth: bandWidth);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -263,107 +265,147 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
         final end =
             DateTime.fromMillisecondsSinceEpoch(profile.endUtcMs, isUtc: true)
                 .toIso8601String();
-        return FractionallySizedBox(
-          heightFactor: .78,
-          child: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                      l('بروفايل الحجم لنطاق ثابت',
-                          'Fixed-range Volume Profile'),
-                      key: const Key('footprint-profile-title'),
-                      style: TextStyle(
-                          color: palette.ink,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700)),
-                  Text(
-                      'BINANCE:${snapshot.symbol} · ${profile.trades} '
-                      '${l('صفقة', 'prints')}',
-                      textDirection: TextDirection.ltr),
-                  Text('$start\n$end',
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(color: palette.muted, fontSize: 12)),
-                  Text(
-                      l('شراء ${quantity(profile.buy)} · بيع ${quantity(profile.sell)}',
-                          'Buy ${quantity(profile.buy)} · Sell ${quantity(profile.sell)}'),
-                      key: const Key('footprint-profile-totals')),
-                  Text(
-                    l('صافي حجم النطاق  \u2066${quantity(net)}\u2069',
-                        'Range volume delta  ${quantity(net)}'),
-                    key: const Key('footprint-profile-delta'),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                    '${l('نقطة التحكم', 'POC')}: ${snapshot.formatPrice(profile.pointOfControl.priceFloor)}'
-                    ' · ${quantity(maximum)}',
-                    key: const Key('footprint-profile-poc-summary'),
-                    style: TextStyle(color: palette.accent, fontWeight: FontWeight.w600),
-                  ),
-                  Text(
-                      l('الكميات الفعلية للأصل · لا تقدير من الشموع',
-                          'Actual base-asset volume · no candle estimates'),
-                      style: TextStyle(color: palette.muted, fontSize: 12)),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: profile.levels.length,
-                      itemBuilder: (context, index) {
-                        final level = profile.levels[index];
-                        final low = snapshot.formatPrice(level.priceFloor);
-                        final high = snapshot.formatPrice(level.priceCeiling);
-                        final poc = level == profile.pointOfControl;
-                        return Padding(
-                          key: Key(
-                              'footprint-profile-level-${level.priceFloor}'),
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                  '${low == high ? low : '$low–$high'}'
-                                  '${poc ? ' · POC' : ''}',
-                                  textDirection: TextDirection.ltr,
-                                  style: TextStyle(
-                                      color: palette.ink,
-                                      fontWeight:
-                                          poc ? FontWeight.w700 : null)),
-                              LayoutBuilder(builder: (context, constraints) {
-                                return Row(
-                                  textDirection: TextDirection.ltr,
-                                  children: [
-                                    SizedBox(
-                                        width: constraints.maxWidth *
-                                            width(level.sell),
-                                        height: 7,
-                                        child: const ColoredBox(
-                                            color: Color(0xfff23645))),
-                                    SizedBox(
-                                        width: constraints.maxWidth *
-                                            width(level.buy),
-                                        height: 7,
-                                        child: const ColoredBox(
-                                            color: Color(0xff089981))),
-                                  ],
-                                );
-                              }),
-                              Text(
-                                  l('شراء ${quantity(level.buy)} · بيع ${quantity(level.sell)}',
-                                      'Buy ${quantity(level.buy)} · Sell ${quantity(level.sell)}'),
-                                  style: TextStyle(
-                                      color: palette.muted, fontSize: 12)),
-                            ],
+        return StatefulBuilder(builder: (context, update) {
+          final bps = (area.included * BigInt.from(10000) ~/ area.total).toInt();
+          final share = '${bps ~/ 100}.${(bps % 100).toString().padLeft(2, '0')}%';
+          return FractionallySizedBox(
+            heightFactor: .86,
+            child: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: ListView.builder(
+                  key: const Key('footprint-profile-scroll'),
+                  itemCount: profile.levels.length + 1,
+                  itemBuilder: (context, item) {
+                    if (item == 0) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                              l('بروفايل الحجم لنطاق ثابت',
+                                  'Fixed-range Volume Profile'),
+                              key: const Key('footprint-profile-title'),
+                              style: TextStyle(
+                                  color: palette.ink,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700)),
+                          Text(
+                              'BINANCE:${snapshot.symbol} · ${profile.trades} '
+                              '${l('صفقة', 'prints')}',
+                              textDirection: TextDirection.ltr),
+                          Text('$start\n$end',
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(color: palette.muted, fontSize: 12)),
+                          Text(
+                              l('شراء ${quantity(profile.buy)} · بيع ${quantity(profile.sell)}',
+                                  'Buy ${quantity(profile.buy)} · Sell ${quantity(profile.sell)}'),
+                              key: const Key('footprint-profile-totals')),
+                          Text(
+                            l('صافي حجم النطاق  \u2066${quantity(net)}\u2069',
+                                'Range volume delta  ${quantity(net)}'),
+                            key: const Key('footprint-profile-delta'),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+                          Text(
+                            '${l('نقطة التحكم', 'POC')}: ${snapshot.formatPrice(profile.pointOfControl.priceFloor)}'
+                            ' · ${quantity(maximum)}',
+                            key: const Key('footprint-profile-poc-summary'),
+                            style: TextStyle(color: palette.accent, fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                              l('الكميات الفعلية للأصل · لا تقدير من الشموع',
+                                  'Actual base-asset volume · no candle estimates'),
+                              style: TextStyle(color: palette.muted, fontSize: 12)),
+                          Row(children: [
+                            Expanded(child: Text(l('منطقة القيمة المستهدفة', 'Value area target'))),
+                            DropdownButton<int>(
+                              key: const Key('footprint-area-target'),
+                              value: area.percent,
+                              items: [
+                                for (final pct in [50, 68, 70, 80, 90, 100])
+                                  DropdownMenuItem<int>(value: pct,
+                                      child: Text('$pct%', textDirection: TextDirection.ltr)),
+                              ],
+                              onChanged: (pct) {
+                                if (pct != null) {
+                                  update(() => area = footprintValueArea(profile,
+                                      bandWidth: bandWidth, percent: pct));
+                                }
+                              },
+                            ),
+                          ]),
+                          Text('VAH  ${snapshot.formatPrice(area.high)}    VAL  ${snapshot.formatPrice(area.low)}',
+                              key: const Key('footprint-area-edges'),
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(color: palette.accent, fontWeight: FontWeight.w600)),
+                          Text(l('حصة الحجم الفعلية · $share', 'Actual volume share · $share'),
+                              key: const Key('footprint-area-share')),
+                          Text(l('تُحتسب نقطة التحكم دائمًا، ويتوقف التوسّع قبل تجاوز النسبة.',
+                              'The POC is always included. Expansion stops before exceeding the target.'),
+                              style: TextStyle(color: palette.muted, fontSize: 12)),
+                          const Divider(),
+                        ],
+                      );
+                    }
+                    final index = item - 1;
+                    final level = profile.levels[index];
+                    final low = snapshot.formatPrice(level.priceFloor);
+                    final high = snapshot.formatPrice(level.priceCeiling);
+                    final poc = level == profile.pointOfControl;
+                    final mark = level.priceCeiling == area.high &&
+                            level.priceFloor == area.low ? ' · VAH / VAL'
+                        : level.priceCeiling == area.high ? ' · VAH'
+                        : level.priceFloor == area.low ? ' · VAL'
+                        : level.priceFloor > area.low && level.priceCeiling < area.high
+                            ? ' · VA' : '';
+                    return Padding(
+                      key: Key(
+                          'footprint-profile-level-${level.priceFloor}'),
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                              '${low == high ? low : '$low–$high'}'
+                              '${poc ? ' · POC' : ''}$mark',
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(
+                                  color: palette.ink,
+                                  fontWeight:
+                                      poc ? FontWeight.w700 : null)),
+                          LayoutBuilder(builder: (context, constraints) {
+                            return Row(
+                              textDirection: TextDirection.ltr,
+                              children: [
+                                SizedBox(
+                                    width: constraints.maxWidth *
+                                        width(level.sell),
+                                    height: 7,
+                                    child: const ColoredBox(
+                                        color: Color(0xfff23645))),
+                                SizedBox(
+                                    width: constraints.maxWidth *
+                                        width(level.buy),
+                                    height: 7,
+                                    child: const ColoredBox(
+                                        color: Color(0xff089981))),
+                              ],
+                            );
+                          }),
+                          Text(
+                              l('شراء ${quantity(level.buy)} · بيع ${quantity(level.sell)}',
+                                  'Buy ${quantity(level.buy)} · Sell ${quantity(level.sell)}'),
+                              style: TextStyle(
+                                  color: palette.muted, fontSize: 12)),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
-          ),
-        );
+          );
+        });
       },
     );
   }

@@ -183,6 +183,17 @@ class TestStudyPresentation(unittest.TestCase):
 
 
 class TestCounterfactual(unittest.TestCase):
+    def test_profiles_can_be_requalified_separately_after_engine_change(self):
+        import ahv10_spot_causality as probes
+        with self.assertRaisesRegex(AcceptanceError, 'unsupported'):
+            probes.check('absent', 'btc', 'eth', profile='unverified')
+        with patch.object(probes, 'original', return_value='x'), \
+             patch.object(probes, '_read', return_value=[]), \
+             patch.object(probes, '_check', return_value={}) as check:
+            probes.check('absent', 'btc', 'eth', profile=study.FIXED)
+            self.assertEqual([args.args[3] for args in check.call_args_list], [study.FIXED] * 2)
+
+
     def test_change_is_local_and_later_trace_must_diverge(self):
         import ahv10_spot_causality as probes
         bars = tuple(study.Bar(i, i + 1, 2, 3, 1, 2, 7) for i in range(6))

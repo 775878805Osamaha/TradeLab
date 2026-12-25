@@ -19,12 +19,17 @@ final class QuantRugEvidence {
     this.mintAuthority,
     this.freezeAuthority,
     this.capture,
+    this.largestPin,
+    this.accountsPin,
+    this.contextStatus,
   );
   final String mint, cluster, source, mintStatus;
   final int slot;
   final RugAuthorityObservation mintAuthority, freezeAuthority;
   // Mint pin, receipt time, evaluation cutoff and maximum age.
   final (String, int, int, int) capture;
+  // A mint-only audit cannot identify a particular ranked-account sample.
+  final String? largestPin, accountsPin, contextStatus;
   static const maxBytes = 16 * 1024;
   static final _hash = RegExp(r'^[0-9a-f]{64}$');
   static final _source = RegExp(r'^[a-z][a-z0-9_-]{0,63}$');
@@ -256,6 +261,7 @@ final class QuantRugEvidence {
         evidence['finding'] != finding) _invalid();
 
     final context = evidence['observational_context'];
+    String? largestPin, accountsPin, contextStatus;
     if (context != null) {
       final contextRow = _object(context, {
         'status',
@@ -267,7 +273,8 @@ final class QuantRugEvidence {
           contextRow['use'] != 'record_only_not_developer_evidence') {
         _invalid();
       }
-      _fingerprint(contextRow['largest_capture_sha256']);
+      largestPin = _fingerprint(contextRow['largest_capture_sha256']);
+      if (largestPin == mintPin) _invalid();
       final accountPin = contextRow['accounts_capture_sha256'];
       if (accountPin == null) {
         if (contextRow['status'] !=
@@ -275,7 +282,8 @@ final class QuantRugEvidence {
           _invalid();
         }
       } else {
-        _fingerprint(accountPin);
+        accountsPin = _fingerprint(accountPin);
+        if (accountsPin == mintPin || accountsPin == largestPin) _invalid();
         if (!const {
           'partial_missing_requested_accounts',
           'observed_ranked_prefix_account_authorities'
@@ -283,6 +291,7 @@ final class QuantRugEvidence {
           _invalid();
         }
       }
+      contextStatus = contextRow['status'] as String;
     }
 
     final roles = outer['roles'];
@@ -332,6 +341,9 @@ final class QuantRugEvidence {
       mintAuthority,
       freezeAuthority,
       (mintPin, captured, evaluated, maxAge),
+      largestPin,
+      accountsPin,
+      contextStatus,
     );
   }
 }

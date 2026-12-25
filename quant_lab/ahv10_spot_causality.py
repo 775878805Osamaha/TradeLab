@@ -33,7 +33,9 @@ def _check(source, btc, eth, profile, cutoff):
                 profile=profile, independent_perturbations=2)
 
 
-def check(source_path, btc_path, eth_path):
+def check(source_path, btc_path, eth_path, *, profile=None):
+    require(profile in (None, FIXED, EQUITY), 'unsupported control profile')
+    chosen = (profile,) if profile else (FIXED, EQUITY)
     source = original(source_path)
     btc = _read(btc_path, CHART_SHA)
     eth = _read(eth_path, PEER_SHA, peer=True)
@@ -41,7 +43,7 @@ def check(source_path, btc_path, eth_path):
     # fixture. Alter one candle inside a forming hour and the first of a new one.
     windows = ((14 * 480, 189), (195 * 480, 200))
     checks = [_check(source, btc[i:i+240], eth[i:i+240], setting, n)
-              for i, n in windows for setting in (FIXED, EQUITY)]
+              for i, n in windows for setting in chosen]
     return {'scope': 'counterfactual_controls_only', 'source_sha256': PIN['source'],
             'holdout_read': False, 'checks': checks}
 
@@ -51,5 +53,6 @@ if __name__ == '__main__':
     parser.add_argument('source')
     parser.add_argument('btc')
     parser.add_argument('eth')
+    parser.add_argument('--profile', choices=(FIXED, EQUITY))
     args = parser.parse_args()
-    print(json.dumps(check(args.source, args.btc, args.eth), sort_keys=True))
+    print(json.dumps(check(args.source, args.btc, args.eth, profile=args.profile), sort_keys=True))

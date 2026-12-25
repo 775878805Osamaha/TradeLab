@@ -23,6 +23,12 @@
 
 للتحقق المحلي من البصمة والأرقام شغّل `python3 quant_lab/ep40_price_reference.py`. يشمل [اختبار الانحدار](quant_lab/test_ep40_macd_reference.py) التهيئة والاستعادة ورفض الحالة القديمة. لا يُستنتج من هذه العينة تطابق التغذيات الأخرى أو مخرجات الأوامر أو الخطوط والألوان أو زمن اللمس أو عائد AHV10.
 
+### منطقة القيمة داخل بروفايل الحجم
+
+يحسب عرض النطاق الثابت في Footprint حدود VAH وVAL من كميات الصفقات الفردية بوحدات صحيحة، ويعرض الحصة التي تحققت عند اختيار 50 أو 68 أو 70 أو 80 أو 90 أو 100 في المئة. نتبع [قاعدة TradingView المعلنة](https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/) ببدء الحساب من صف نقطة التحكم، واختيار الأكبر من الجانبين ثم الأقرب عند التعادل ثم الأعلى، والتوقف قبل تجاوز الهدف. تبقى نقطة التحكم حتى إذا تجاوزت الهدف منفردة. تُعرض الحصة مقطوعة إلى منزلتين.
+
+يستخدم التطبيق نطاقات سعرية ثابتة وحسمًا محليًا لتعادل نقطتي تحكم باختيار السعر الأدنى. تحديد جهة المنفذ من صفقات Binance يختلف عن تقدير الصعود والهبوط بشموع أصغر. يختبر المرجع الكثيف المحلي ترتيب الصفوف والفجوات فقط. تتطلب المطابقة عينة متطابقة في السوق والفترة وتوزيع الأسعار ووحدة الحجم مع تصدير مرجعي ولقطتين متزامنتين على الجهاز.
+
 ### السجل السابق
 
 No estimated percentages. An implementation or synthetic result does not certify TradingView or Android parity. Compare the same vendor, symbol, timeframe, timezone/session, candle set, theme/density and input trace. Capture originals privately; record SHA-256 and comparison settings without publishing customer data.

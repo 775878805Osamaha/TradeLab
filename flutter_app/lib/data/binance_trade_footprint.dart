@@ -94,6 +94,79 @@ typedef FootprintVolumeProfile = ({
   FootprintLevel pointOfControl,
 });
 
+/// Volume-based value area. TPO counts time blocks and has different
+/// termination semantics. The profile here contains only witnessed prints.
+/// https://www.tradingview.com/support/solutions/43000502040-volume-profile-indicators-basic-concepts/
+typedef FootprintValueArea = ({
+  int low, int high, int percent, BigInt included, BigInt total,
+});
+
+FootprintValueArea footprintValueArea(FootprintVolumeProfile profile,
+    {required int bandWidth, int percent = 70}) {
+  RangeError.checkValueInInterval(percent, 1, 100, 'percent');
+  if (bandWidth < 1 || bandWidth > 9007199254740991 || profile.levels.isEmpty) {
+    throw const FormatException('Invalid value-area grid');
+  }
+  final rows = profile.levels;
+  BigInt volume(int i) => rows[i].buy + rows[i].sell;
+  var buy = BigInt.zero, sell = BigInt.zero;
+  var middle = 0;
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
+    if (row.priceFloor < 0 || row.priceCeiling > 9007199254740991 ||
+        row.priceFloor % bandWidth != 0 || row.priceCeiling < row.priceFloor ||
+        row.priceCeiling - row.priceFloor >= bandWidth ||
+        (i > 0 && row.priceFloor >= rows[i - 1].priceFloor) ||
+        row.buy.isNegative || row.sell.isNegative || volume(i) <= BigInt.zero) {
+      throw const FormatException('Invalid value-area band');
+    }
+    buy += row.buy;
+    sell += row.sell;
+    // Use the same lower-price tie break as the admitted volume profile.
+    if (volume(i) >= volume(middle)) middle = i;
+  }
+  if (profile.pointOfControl != rows[middle] || buy != profile.buy || sell != profile.sell) {
+    throw const FormatException('Inconsistent value-area totals');
+  }
+  final total = buy + sell;
+  final target = total * BigInt.from(percent);
+  final scale = BigInt.from(100);
+  var included = volume(middle);
+  var top = middle, bottom = middle;
+  final center = rows[middle].priceFloor;
+  while (included * scale < target && (top > 0 || bottom + 1 < rows.length)) {
+    final above = top - 1, below = bottom + 1;
+    bool useHigh;
+    if (above < 0 || below == rows.length) {
+      useHigh = above >= 0;
+    } else {
+      final high = rows[above].priceFloor, low = rows[below].priceFloor;
+      final higherNeighbor = high - rows[top].priceFloor == bandWidth;
+      final lowerNeighbor = rows[bottom].priceFloor - low == bandWidth;
+      // Missing price bands within this witnessed range have zero prints.
+      // Jump to the next occupied row in the same order as a dense grid.
+      // In a two-sided empty gap distance ties visit the upper row first.
+      if (higherNeighbor != lowerNeighbor) {
+        useHigh = higherNeighbor;
+      } else if (higherNeighbor && volume(above) != volume(below)) {
+        useHigh = volume(above) > volume(below);
+      } else {
+        useHigh = high - center <= center - low;
+      }
+    }
+    final next = included + volume(useHigh ? above : below);
+    if (next * scale > target) break;
+    included = next;
+    if (useHigh) {
+      top = above;
+    } else {
+      bottom = below;
+    }
+  }
+  return (low: rows[bottom].priceFloor, high: rows[top].priceCeiling,
+      included: included, total: total, percent: percent);
+}
+
 enum FootprintPrintSide { all, buy, sell }
 
 /// Subset of a verified price-band receipt. Binance Spot buyer-maker means
