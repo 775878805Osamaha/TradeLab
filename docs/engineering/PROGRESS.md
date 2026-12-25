@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+Verified the old user is disabled, the two active restricted scopes remain separate and the main gateway CI suite passed. No broker authorization or Android execution. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build. Connected restricted Preview stage and vault ports privately, including lease continuity and authenticated expiring stages. 16/16 scenario tests, no skips. 1,440 BTCUSDT Spot 3m Chan observations matched the prefix oracle. Restart prefixes 720 and 1,436 matched. 2,612 overlapping plans, 17 pending. Public development window only. No holdout, execution or profitability inference. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

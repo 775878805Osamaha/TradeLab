@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+Code 2ec728e6 remains BLOCKED_PRE_OAUTH. No link, build or deployment approval follows from the synthetic results. Preserve the signing lineage, existing grant and recovery material. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 BLOCKED_PRE_OAUTH. Registration-only permission remains conditional. No owner onboarding link, broker connection, client build or Production activation. A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

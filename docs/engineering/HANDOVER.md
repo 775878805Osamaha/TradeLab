@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+Resume from code 2ec728e6. Do not repeat Redis or browser qualification. First review the no-build client pairing specification, obtain independent owner-wide inventory and locate an authorized session reference. Phone, broker and Production remain blocked. The old Preview ACL principal still exists and is off with one verifier. The default rotation remains partially verified. Do not re-enable, rotate or delete anything. Do not redeploy Production with the unresolved Preview-named variable. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 Resume P06-25 with the client specification and trusted operator inventory. No equivalent EP39 device receipt was found. Require an independently authenticated owner-wide register, a private reference to the signed mobile credential and a bound Demo VIEW lease. Review the client change before any build. Resolve Production metadata and old credential revocation independently without changes. No phone step, OAuth, ACL or Production action now. A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

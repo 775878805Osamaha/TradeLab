@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+Review protected pre-discovery pairing against the qualified application, then plan private account verification and loss recovery. Keep the installed version intact. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 Prioritize the signed pairing and protected restart contract. Keep account verification separate from enrollment. An absent reference cannot justify OAuth. Keep Chan research isolated. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

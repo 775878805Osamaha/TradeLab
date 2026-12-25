@@ -540,7 +540,8 @@
       "summary": "Forward witness conflicts and pinned-report read recovery passed.",
       "tests": "51075924009 · 86 passed",
       "next": "Complete configuration roundtrip and interrupted durable append.",
-      "chan_observations": "16/16 scenario tests, no skips. 1,440 BTCUSDT Spot 3m Chan observations matched the prefix oracle. Restart prefixes 720 and 1,436 matched. 2,612 overlapping plans, 17 pending. Public development window only. No holdout, execution or profitability inference."
+      "chan_observations": "16/16 scenario tests, no skips. 1,440 BTCUSDT Spot 3m Chan observations matched the prefix oracle. Restart prefixes 720 and 1,436 matched. 2,612 overlapping plans, 17 pending. Public development window only. No holdout, execution or profitability inference.",
+      "chan_benchmark": "2ec728e6 Linux median 28.31 ms vs 327.43 ms for the pre-change independent prefix rebuild. 8,192 additional synthetic states deep-equal."
     }
   },
   {
@@ -972,7 +973,8 @@
       "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI.",
       "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV.",
       "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED.",
-      "17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test."
+      "17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test.",
+      "2ec728e6 · Gateway 249 passed with isolated Redis, zero skips. Fourteen SSO redirects. Five virtual browser checks and offline journeys passed. Main Quant group 2,097 passed and 50 skipped, including 16 successful scenario tests. Historical Flutter group 47 passed, 2 skipped. No device or broker."
     ],
     "evidence": [
       "INTEGRATION-MATRIX.md",
@@ -1004,14 +1006,17 @@
       "docs/engineering/evidence/EP39-RESUME.md",
       "docs/engineering/evidence/EP39-FEASIBILITY.md",
       "docs/engineering/evidence/EP39-INSTALLATION-DECISION.md",
-      "docs/engineering/evidence/EP39-WINDOW.json"
+      "docs/engineering/evidence/EP39-WINDOW.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199743",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199618",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838205523"
     ],
     "acceptance": "protected preview and S20",
     "remaining": "Resume P06-25 with the client specification and trusted operator inventory. No equivalent EP39 device receipt was found. Require an independently authenticated owner-wide register, a private reference to the signed mobile credential and a bound Demo VIEW lease. Review the client change before any build. Resolve Production metadata and old credential revocation independently without changes. No phone step, OAuth, ACL or Production action now.",
     "checkpoint": {
       "base": "14bc646ad30970b637c673c5f58735bfac54b53c",
       "summary": "A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build.",
-      "tests": "17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test.",
+      "tests": "Gateway 249 passed with isolated Redis, zero skips. Fourteen SSO redirects. Five virtual browser checks and offline journeys passed. Main Quant group 2,097 passed and 50 skipped, including 16 successful scenario tests. Historical Flutter group 47 passed, 2 skipped. No device or broker.",
       "next": "Resume P06-25 with the client specification and trusted operator inventory. No equivalent EP39 device receipt was found. Require an independently authenticated owner-wide register, a private reference to the signed mobile credential and a bound Demo VIEW lease. Review the client change before any build. Resolve Production metadata and old credential revocation independently without changes. No phone step, OAuth, ACL or Production action now.",
       "production_changed": false,
       "connection": "BLOCKED_PRE_OAUTH",
@@ -1030,7 +1035,18 @@
       "proof_preview": "dpl_Em5M4ySLVgYTuXZQyAAagDEKPG1p",
       "installation": "NO_REMOTE_PROOF_CHANNEL",
       "session": "UNKNOWN_NO_TRUSTED_REFERENCE",
-      "quotes": "COMPILE_FLAG_ABSENT"
+      "quotes": "COMPILE_FLAG_ABSENT",
+      "commit": "2ec728e6efdc014f97e2d441af193878e6e42c0c",
+      "run": 51838199743,
+      "browser_run": 51838199618,
+      "legacy_acl": "OFF_ONE_VERIFIER_NO_REPLAY",
+      "default_rotation": "PARTIALLY_VERIFIED",
+      "extra_production_binding": "ORIGIN_AND_VALIDITY_UNKNOWN",
+      "workflows": {
+        "push_success": 8,
+        "pull_request_success": 5,
+        "skips_count_as_success": false
+      }
     }
   },
   {

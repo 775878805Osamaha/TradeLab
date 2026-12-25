@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+[Gateway CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199743) · [Virtual browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199618) · [Provider follow-up](evidence/EP39-FEASIBILITY.md#provider-follow-up-after-2ec728e6) · [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 [Build and client specification](evidence/EP39-INSTALLATION-DECISION.md) · [Preview results](evidence/EP39-WINDOW.json) · [Public Chan audit](../../quant_lab/SMART_SCENARIOS.md) · [Decision and evidence](evidence/EP39-FEASIBILITY.md)

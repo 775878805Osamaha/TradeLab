@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+Recorded 2ec728e6 regression evidence, verified the old Preview user status via provider metadata and measured the incremental reader against 14bc646a. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 Added a private split Preview adapter, lease inventory without broker access, window pinning and stage integrity. Corrected the quote conclusion using actual build inputs. Added an incremental Chan reader and offline prefix audit. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

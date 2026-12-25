@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+The previous Preview identity is confirmed off. Evidence of default credential invalidation, a trusted session handle, a signed device proof and an operator service are still missing. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 No remote nonce-signature channel, owner-wide inventory service, signed session reference or fixed-host runtime configuration. Legacy revocation and the origin of the extra Production variable remain unverified. The new-grant challenge precedes EP39 verifier creation. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+The old Preview ACL principal still exists and is off with one verifier. The default rotation remains partially verified. Do not re-enable, rotate or delete anything. Do not redeploy Production with the unresolved Preview-named variable. The provider panel omitted the disabled user. Read-only ACL enumeration and targeted state inspection confirmed its status without using the old token. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 Do not redeploy Production with the unresolved TL_EP39_PREVIEW_B_REDIS_TOKEN entry. Its addition followed the active deployment. Rotation events do not prove former default or ACL credentials rejected. No secret, key, ACL or environment change. Temporary identity rows now bind the handle, full contents, session and exact lease generation. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+Linux Chan reader, 1,440 public 3m bars, median of five warm runs, 327.43 ms before and 28.31 ms after. All states matched. Loopback foreground reconnect 25,015 ms. No phone timing. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 A split-port fixture exercised ten lease reads and seven identity requests from begin through proof, excluding bootstrap issuance and custody. No throughput claim. Incremental Chan was checked on 1,440 historical bars. No Android latency measured. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

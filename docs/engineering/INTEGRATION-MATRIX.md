@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+Free store shows Production attachment. Provider ACL lists distinct GET/SET identities. Private admission, existing grant recovery and installed app attestation still BLOCKED. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 P06-25 BLOCKED. Owner HTTP snapshot and closed history are conditional. The continuous quote flag was absent at build. No balance or active session restoration. P06-14 remains research-only with incremental Chan observations. [Decision and evidence](evidence/EP39-FEASIBILITY.md)

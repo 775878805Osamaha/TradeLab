@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-25 · P06-25 · Provider and CI evidence
+
+Preserve the disabled principal. Treat the integration rotation and ACL status as separate evidence. Retain C as the minimum complete solution under present guarantees. [Verified scope](evidence/EP39-FEASIBILITY.md)
+
 ## 2026-12-25 · P06-25 · Installation decision and split Preview
 
 A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build. Preserve mixed_storage rejection and the four separate Production roles. Never reuse the recovery key or a browser passkey as app attestation. [Decision and evidence](evidence/EP39-FEASIBILITY.md)
