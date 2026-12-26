@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
 import {createEp40Authority} from './ep40-authority.mjs';
 import {ep40Package,ep40Signer,ep40Version,fixedOrigin as origin} from './ep40-attestation.mjs';
+import {createEp40PrivateHost} from './ep40-router.mjs';
+import {createReadLeaseVault} from './read-lease.mjs';
 import {ep40Device} from './ep40-device.mjs';
 import {createEp40Enrollment} from './ep40-enrollment.mjs';
 import {identityPrefix} from '../../scripts/private-registration/identity-stages.mjs';
@@ -39,13 +41,40 @@ function authenticator(){
     }};
 }
 
-async function scenario(){
+async function scenario({composed=false}={}){
   let time=Date.now();
   const now=()=>time;
   const pin={installation:id(),authorizationEpoch:id(),owner:'synthetic',account:42,
     permission:'SCOPE_VIEW',demo:true,release:'c'.repeat(40)};
   const state={begun:false,credential:null,writes:0,leaseVersion:id(),inventory:true};
-  const lease=id(),sessionId=id(),operator={},verifier=id(),appChallenge=digest(verifier);
+  const sessionId=id(),operator={},verifier=id(),appChallenge=digest(verifier);
+  const vaultKey=randomBytes(32),vaultRows=new Map();
+  const vaultStore={read:async key=>vaultRows.get(key)??null};
+  const demoChannel={mode:'demo',scope:0,reads:0,
+    async request(type,{accessToken}){
+      assert.equal(type,2149);
+      assert.equal(accessToken,'synthetic');
+      return {permissionScope:this.scope,ctidTraderAccount:[{ctidTraderAccountId:42,isLive:false}]};
+    },
+    async ep40DemoTrader(account,access){
+      assert.equal(account,42);
+      assert.equal(access,'synthetic');
+      this.reads++;
+      return {balance:87654,moneyDigits:2,depositAssetId:2};
+    },
+    async symbols(){return [{symbolId:7,symbolName:'DEMO'}];},
+    async symbolDetails(){throw Error('unused');},
+    async history(){throw Error('unused');},
+    async subscribeWithLifecycle(){throw Error('unused');}};
+  let lease=id();
+  if(composed){
+    const real=createReadLeaseVault({key:vaultKey,now,
+      store:{...vaultStore,compareAndSet:async(key,_old,row)=>{vaultRows.set(key,row);return true;}},
+      attest:async()=>({permissionScope:0,accounts:[{accountId:'42',isLive:false}]})});
+    ({sessionId:lease}=await real.admit({accountId:'42',grant:{
+      access:'synthetic',refresh:'unused',until:now()+3600000}}));
+    state.leaseVersion=(await real.verifiedAccessWindow(lease,'42',new AbortController().signal)).version;
+  }
   const macKey=randomBytes(32),records=new Map();
   const expires=now()+110000,issued=now()-1000;
   const release={origin,signer:ep40Signer,versionCode:ep40Version,packageName:ep40Package,
@@ -119,7 +148,14 @@ async function scenario(){
     }}};
   // Rebuild the full private adapter on every call. No local approval cache
   // or fixture proof object can bridge the registration and mobile exchange.
+  const host={enabled:true,registration:true,owner:config,macKey,identityCommand:command,
+    store:vaultStore,vaultKey,demoChannel,now,
+    verifier:{expires:now()+300000,verifyDevice:async()=>pin.installation}};
   function cold(){
+    if(composed){
+      const router=createEp40PrivateHost(host);
+      return {device:router,post:router.http};
+    }
     const {admission,enrollment}=createEp40Authority(config);
     const device=ep40Device({admission,command,macKey,now,verifyDevice:async()=>pin.installation});
     return {device,post:createEp40Enrollment({...enrollment,device,now})};
@@ -150,7 +186,7 @@ async function scenario(){
     assert.ok(b);
     return post('prove',{handle:b.handle,response:auth.prove(b.options,a.options.user.id,options)});
   }
-  return {config,pin,release,owner,installation,inventory,state,records,post,cold,enroll,handle,verifier,
+  return {config,pin,release,owner,installation,inventory,state,records,post,cold,enroll,handle,verifier,host,
     exchange:()=>mobile('exchange',{handle,verifier}),advance:ms=>time+=ms};
 }
 
@@ -257,4 +293,58 @@ test('ambiguous credential commit and absent approval never re-arm or grant acce
     assert.equal(f.state.writes,1);
     assert.ok(![...f.records.keys()].some(k=>k.includes(':family:')));
   }
+});
+
+test('unmounted private host defaults off, isolates key roles and gates first enrollment separately',async()=>{
+  const off=createEp40PrivateHost();
+  assert.equal((await off.http(new Request(base+'challenge'))).status,404);
+  assert.throws(()=>createEp40PrivateHost({enabled:true}));
+  const f=await scenario({composed:true});
+  const {host}=f;
+  for(const change of [{macKey:host.vaultKey},{vaultKey:host.owner.receiptKeyBytes},
+      {macKey:host.owner.receiptKeyBytes},{registration:'true'},
+      {demoChannel:{...host.demoChannel,mode:'live'}},
+      {verifier:{...host.verifier,expires:host.now()}}]){
+    assert.throws(()=>createEp40PrivateHost({...host,...change}));
+  }
+  host.registration=false;
+  assert.equal(await f.post('begin'),null);
+  assert.equal(f.state.begun,false);
+  assert.equal(f.state.writes,0);
+});
+
+test('cold composition binds real passkey checks to one sealed demo lease and current inventory',async()=>{
+  const f=await scenario({composed:true});
+  f.config.market={verifiedAccessWindow:async()=>{throw Error('wrong authority port');}};
+  assert.deepEqual(await f.exchange(),{status:'pending'});
+  assert.equal(await f.enroll(),true);
+  assert.equal(f.state.writes,1);
+  const grant=await f.exchange();
+  assert.equal(grant.accountId,42);
+  f.host.registration=false;
+  const read=(name,host=createEp40PrivateHost(f.host))=>host.http(
+    new Request(origin+'/v1/owner-read/'+name,{headers:{authorization:'Bearer '+grant.sessionToken}}));
+  const data=await read('balance');
+  assert.equal(data.status,200);
+  assert.equal((await data.json()).balance,'876.54');
+  assert.deepEqual(await (await read('symbols')).json(),{symbols:[{id:7,name:'DEMO'}]});
+  const channel=f.host.demoChannel;
+  channel.scope=1;
+  assert.notEqual((await read('balance')).status,200);
+  channel.scope=0;
+  f.state.inventory=false;
+  assert.notEqual((await read('balance')).status,200);
+  f.state.inventory=true;
+  const active=createEp40PrivateHost(f.host);
+  f.advance(300001);
+  assert.notEqual((await read('balance',active)).status,200);
+  assert.equal(channel.reads,1);
+});
+
+test('owner cannot attach a different sealed lease generation during registration',async()=>{
+  const f=await scenario({composed:true});
+  f.state.leaseVersion=id();
+  assert.equal(await f.post('begin'),null);
+  assert.equal(f.state.begun,false);
+  assert.equal(f.state.writes,0);
 });

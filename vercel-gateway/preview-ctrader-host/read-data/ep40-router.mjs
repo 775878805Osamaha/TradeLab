@@ -1,6 +1,8 @@
 // Unmounted EP40 composition. No environment lookup, listen(), provider
 // authorization, refresh, registration operator or Production routing.
 import {createCipheriv,createDecipheriv,createHash,randomBytes} from 'node:crypto';
+import {createEp40Authority} from './ep40-authority.mjs';
+import {ep40Device} from './ep40-device.mjs';
 import {createEp40Enrollment,ep40EnrollmentRoute} from './ep40-enrollment.mjs';
 import {fixedOrigin} from './ep40-attestation.mjs';
 import {createEp40BalanceHttp,createEp40BalanceReader} from './ep40-market.mjs';
@@ -41,6 +43,58 @@ function unseal(ticket,raw){
   return JSON.parse(Buffer.concat([d.update(bytes.subarray(28)),d.final()]).toString('utf8'));
 }
 
+function demoVaults(key,now,demoChannel){
+  return source=>createReadLeaseVault({key,now,existingAccessOnly:true,store:source,
+    async attest(access){
+      const data=await demoChannel.request(2149,{accessToken:access});
+      check(Array.isArray(data?.ctidTraderAccount)&&data.ctidTraderAccount.length===1);
+      const [a]=data.ctidTraderAccount;
+      check(typeof a.ctidTraderAccountId==='string'||positive(a.ctidTraderAccountId));
+      return {permissionScope:data.permissionScope,
+        accounts:[{accountId:String(a.ctidTraderAccountId),isLive:a.isLive}]};
+    }});
+}
+
+// Private source composition. Callers must provide independently provisioned
+// owner evidence, a current verifier from refreshAndroidVerifier and a
+// dedicated Demo transport. The market port comes from the same read-only
+// vault as balance/history. Never accept a second operator-supplied window.
+// No route is mounted and no secret, identity or root is discovered here.
+export function createEp40PrivateHost({enabled=false,registration=false,owner,
+  verifier,macKey,identityCommand,store,vaultKey,demoChannel,now=Date.now}={}){
+  if(enabled===false)return createEp40Router();
+  const keys=[macKey,vaultKey,owner?.receiptKeyBytes];
+  check(enabled===true&&typeof registration==='boolean'&&owner?.enabled===true&&
+    keys.every(k=>Buffer.isBuffer(k)&&k.length===32)&&
+    !keys[0].equals(keys[1])&&!keys[0].equals(keys[2])&&!keys[1].equals(keys[2])&&
+    typeof now==='function'&&typeof verifier?.verifyDevice==='function'&&
+    positive(verifier.expires)&&verifier.expires>now()&&demoChannel?.mode==='demo'&&
+    typeof store?.read==='function'&&typeof owner.verifyInventory==='function');
+  const {expires,verifyDevice}=verifier;
+  const {verifyInventory}=owner;
+  const fresh=()=>check(positive(now())&&now()<expires);
+  const vault=demoVaults(Buffer.from(vaultKey),now,demoChannel)({
+    read:(id,signal)=>store.read(id,signal),
+  });
+  const {admission,enrollment}=createEp40Authority({...owner,now,
+    market:{verifiedAccessWindow:vault.verifiedAccessWindow},
+    async verifyInventory(...args){
+      fresh();
+      const evidence=await verifyInventory(...args);
+      fresh();
+      return evidence;
+    }});
+  const device=ep40Device({command:identityCommand,macKey,admission,now,
+    async verifyDevice(data){
+      fresh();
+      const installation=await verifyDevice(data);
+      fresh();
+      return installation;
+    }});
+  return createEp40Router({enabled:true,device,identityCommand,store,vaultKey,demoChannel,now,
+    enrollment:registration?enrollment:undefined});
+}
+
 export function createEp40Router({enabled=false,device,identityCommand,store,vaultKey,demoChannel,now=Date.now,enrollment}={}){
   if(enabled===false)return Object.freeze({http:async()=>refused(),server:createForegroundVercelServer()});
   check(enabled===true&&demoChannel?.mode==='demo'&&Buffer.isBuffer(vaultKey)&&vaultKey.length===32&&
@@ -63,15 +117,7 @@ export function createEp40Router({enabled=false,device,identityCommand,store,vau
     check(a.installation===credential.slice(0,43));
     return a;
   }
-  const vaultFor=source=>createReadLeaseVault({key,now,existingAccessOnly:true,store:source,
-    async attest(access){
-      const data=await demoChannel.request(2149,{accessToken:access});
-      check(Array.isArray(data?.ctidTraderAccount)&&data.ctidTraderAccount.length===1);
-      const [a]=data.ctidTraderAccount;
-      check(typeof a.ctidTraderAccountId==='string'||positive(a.ctidTraderAccountId));
-      return {permissionScope:data.permissionScope,
-        accounts:[{accountId:String(a.ctidTraderAccountId),isLive:a.isLive}]};
-    }});
+  const vaultFor=demoVaults(key,now,demoChannel);
   const active=vaultFor({read:(id,signal)=>store.read(id,signal)}).active;
   // Each request uses an immutable encrypted lease snapshot. No second
   // lookup can silently switch the provider account between checks.

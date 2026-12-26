@@ -65,25 +65,48 @@ void main() {
         await t.pumpAndSettle();
       }
       await tap(key('preview34-tab-1'));
-      await tap(find.byTooltip(lang == 'ar' ? 'أدوات الرسم' : 'Drawing tools'));
-      await tap(key('drawing-toggle-mobile-rail'));
-      final rail = t.getRect(key('drawing-mobile-rail'));
       final plot = t.getRect(find.byWidgetPredicate((w) =>
           w is CustomPaint && w.painter is PineWorkspaceCandlePainter));
       final all = t.getRect(key('pine-witness-rulers'));
       final toolbar = t.getRect(key('preview34-symbol'));
       final nav = t.getRect(key('preview34-bottom-bar'));
-      expect(rail.right, closeTo(all.left, .01));
+      final slot = t.getRect(key('preview34-canvas-area'));
       expect(plot.right, lessThan(all.right));
       expect(plot.bottom, lessThan(all.bottom));
       expect(all.bottom, lessThanOrEqualTo(toolbar.top + .01));
       expect(toolbar.bottom, lessThanOrEqualTo(nav.top + .01));
       expect(t.takeException(), isNull);
+      // An injected market fixture is intentionally ineligible for the
+      // persistent shelf. Measure the rail separately at the real slot size
+      // using the existing scoped workspace. Do not weaken the route guard.
+      final chart = t.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+      final history = chart.historicalCandles;
+      await t.pumpWidget(MaterialApp(
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        locale: locale, localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(Brightness.dark, fontFamily: 'WitnessSans',
+            fontFamilyFallback: const ['WitnessArabic']),
+        home: Scaffold(body: Stack(children: [
+          Positioned.fromRect(rect: slot, child: PineWorkspaceChart(
+            historicalCandles: history, lanes: const [],
+            fullWitnessLabel: 'BINANCE:BTCUSDT · 5m',
+            drawingShelfScope: (symbol: 'BTCUSDT', timeframe: '5m'),
+            navigationWitness: true, drawingWitness: true, fillAvailableSpace: true,
+          )),
+        ])),
+      ));
+      await t.pumpAndSettle();
+      await tap(find.byTooltip(lang == 'ar' ? 'أدوات الرسم' : 'Drawing tools'));
+      await tap(key('drawing-toggle-mobile-rail'));
+      final rail = t.getRect(key('drawing-mobile-rail'));
+      final scoped = t.getRect(key('pine-witness-rulers'));
+      expect(rail.right, closeTo(scoped.left, .01));
+      expect(t.takeException(), isNull);
       List<int> pixels(Rect r) =>
           [r.left, r.top, r.right, r.bottom].map((v) => (v*density).round()).toList();
       debugPrintSynchronously(jsonEncode({
         'trace': 'ep40.shell.geometry', 'locale': lang,
-        'densityAssumption': density, 'plot': pixels(plot), 'rail': pixels(rail),
+        'densityAssumption': density, 'plot': pixels(plot), 'separateRail': pixels(rail),
         'rulers': pixels(all), 'symbolButton': pixels(toolbar), 'navigation': pixels(nav),
         'priceWidthPx': ((all.right - plot.right) * density).round(),
         'timeHeightPx': ((all.bottom - plot.bottom) * density).round(),
