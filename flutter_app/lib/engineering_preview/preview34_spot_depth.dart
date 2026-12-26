@@ -60,7 +60,9 @@ class ObservedSpotDepth {
 
   bool accept(Object? message, int now) {
     try {
-      if (message is! String || message.length > 4096 || now < 0) throw const FormatException('size');
+      if (message is! String ||
+          message.length > Preview34TickerPlan.maxEventBytes ||
+          now < 0) throw const FormatException('size');
       final envelope = jsonDecode(message);
       if (envelope is! Map || envelope.length != 2 ||
           envelope['stream'] != '${symbol.toLowerCase()}@depth20') throw const FormatException('market');
@@ -111,7 +113,7 @@ class Preview34SpotDepth extends StatefulWidget {
 }
 
 class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObserver {
-  late final book = ObservedSpotDepth(widget.symbol.code);
+  late ObservedSpotDepth book;
   final clock = Stopwatch()..start();
   Completer<void>? lease;
   PreviewTickerSocket? socket;
@@ -122,16 +124,34 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
   bool manualOnly = false;
   bool paused = false, failed = false, cumulative = false;
   DateTime? availableUtc;
-  bool get active => mounted && !paused && widget.current() && widget.symbol.code == book.symbol;
+  bool get active => mounted && !paused && widget.symbol.admittedPublicSpotFeed &&
+      widget.current() && widget.symbol.code == book.symbol;
   String t(String ar, String en) => previewLabel(context, ar, en);
 
   @override
   void initState() {
     super.initState();
+    book = ObservedSpotDepth(widget.symbol.code);
     WidgetsBinding.instance.addObserver(this);
     final initial = WidgetsBinding.instance.lifecycleState;
     paused = initial != null && initial != AppLifecycleState.resumed;
     if (!paused) unawaited(connect());
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34SpotDepth oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final changed = widget.symbol.code != book.symbol;
+    if (!changed &&
+        oldWidget.symbol.admittedPublicSpotFeed == widget.symbol.admittedPublicSpotFeed) {
+      return;
+    }
+    // Revoke the old socket before the new market can render. Re-admitting
+    // the same symbol retains the high-water mark across this interruption.
+    retire();
+    if (changed) book = ObservedSpotDepth(widget.symbol.code);
+    failed = manualOnly;
+    if (active && !manualOnly) unawaited(connect());
   }
 
   void retire() {
@@ -272,19 +292,47 @@ class _SpotDepthState extends State<Preview34SpotDepth> with WidgetsBindingObser
     final peak = visible.expand((f) => [...f.bids, ...f.asks]).map((l) => l.size)
         .reduce((a, b) => a > b ? a : b);
     const bid = Color(0xff00856b), ask = Color(0xffcc4052);
+    Widget side(String key, String priceLabel, String sizeLabel,
+        DepthLevel best, BigInt displayedSize, Color color) {
+      return Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text('$priceLabel ${decimal(best.price)}',
+                key: Key('depth-best-$key'),
+                style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text('$sizeLabel ${decimal(displayedSize)}',
+                key: Key('depth-size-$key'),
+                style: Theme.of(context).textTheme.labelMedium),
+          ),
+        ]),
+      );
+    }
     Widget number(String value, Color color) => Expanded(child: Align(
       alignment: Alignment.centerRight,
       child: FittedBox(fit: BoxFit.scaleDown, child: Text(value,
         style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)))));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Text(t('Binance Spot · لقطات مستلمة فقط · الأحدث يمينًا',
-            'Binance Spot · received snapshots only · newest at right'), style: Theme.of(context).textTheme.labelMedium)),
+        child: Text(t('Binance Spot · اللقطات المعروضة ${visible.length} · الأحدث يمينًا',
+            'Binance Spot · Snapshots shown ${visible.length} · newest at right'),
+            key: const Key('depth-samples'), style: Theme.of(context).textTheme.labelMedium)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(children: [
+          side('bid', t('أفضل طلب', 'Best bid'), t('كمية الطلب الظاهرة', 'Visible bid size'),
+              frame.bids.first, buy, bid),
+          const SizedBox(width: 12),
+          side('ask', t('أفضل عرض', 'Best ask'), t('كمية العرض الظاهرة', 'Visible ask size'),
+              frame.asks.first, sell, ask),
+        ])),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Wrap(spacing: 12, children: [
           Text('${t("الفارق","Spread")} $spread'),
-          Text('${t("طلب","Bid")} ${decimal(buy)}', style: const TextStyle(color: bid)),
-          Text('${t("عرض","Ask")} ${decimal(sell)}', style: const TextStyle(color: ask)),
           Text('#${frame.sequence}', textDirection: TextDirection.ltr),
           if (availableUtc != null)
             Text('${t("استلام","Received")} ${availableUtc!.toIso8601String().substring(11,19)} UTC',

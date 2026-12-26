@@ -6,7 +6,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../chart/chart_viewport.dart';
+import '../pine_runtime/pine_viewport_gesture_pane.dart'
+    show PineWitnessHorizontalScale, PineWitnessTimeAxis;
 import 'preview_ctrader_foreground.dart';
+
+part 'ep40_market_chart.dart';
 
 const ep40PeriodMinutes = <String, int>{
   'M1': 1,
@@ -403,7 +408,9 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
           // or trigger a history request before this UTC bucket has begun.
           if (tick == null ||
               tick.utcMs ~/ width > ms ~/ width ||
-              !_forming!.add(tick)) return;
+              !_forming!.add(tick)) {
+            return;
+          }
           final bucket = _forming!.bar!.timestamp;
           final history = widget.history;
           final changed = _previousBucket != null
@@ -450,9 +457,9 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
     if (identical(rows, _retiredHistory) || rows.isEmpty) return const [];
     final width = _forming!.width;
     final limit = now - now % width;
-    final start = math.max(0, rows.length - 60);
+    if (rows.length > 512) return const [];
     var last = 0;
-    for (var i = start; i < rows.length; i++) {
+    for (var i = 0; i < rows.length; i++) {
       final row = rows[i];
       if (!row.valid ||
           row.timestamp % width != 0 ||
@@ -462,7 +469,7 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
       }
       last = row.timestamp;
     }
-    return rows.sublist(start);
+    return rows;
   }
 
   @override
@@ -554,18 +561,12 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
                 ),
               const SizedBox(height: 12),
               if (history.isNotEmpty || forming != null)
-                Semantics(
-                  label: tr('Closed candles and provisional Bid',
-                      'الشموع المغلقة وسعر البيع المبدئي'),
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      key: const ValueKey('ep40-market-chart'),
-                      size: const Size(double.infinity, 136),
-                      painter: _Candles(
-                        history, forming, _forming!.width, colors,
-                      ),
-                    ),
-                  ),
+                _MarketChart(
+                  key: ValueKey('market-${widget.symbol}-${widget.period}'),
+                  closed: history,
+                  forming: forming,
+                  widthMs: _forming!.width,
+                  arabic: ar,
                 ),
               if (forming != null) ...[
                 Text(
@@ -610,57 +611,3 @@ class _Ep40MarketPanelState extends State<Ep40MarketPanel>
 String _utc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
     .toIso8601String()
     .substring(11, 19);
-
-class _Candles extends CustomPainter {
-  _Candles(this.closed, this.forming, this.widthMs, this.colors);
-  final List<Ep40Candle> closed;
-  final Ep40Candle? forming;
-  final int widthMs;
-  final ColorScheme colors;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rows = [...closed, if (forming != null) forming!];
-    if (rows.isEmpty || size.width < 12 || size.height < 16) return;
-    final step = math.min(15.0, size.width / (rows.length + 2));
-    final low = rows.map((r) => r.low).reduce(math.min);
-    final high = rows.map((r) => r.high).reduce(math.max);
-    double y(double price) => high == low
-        ? size.height / 2
-        : 8 + (high - price) / (high - low) * (size.height - 16);
-    final grid = Paint()..color = colors.outlineVariant;
-    for (var i = 1; i < 4; i++) {
-      final h = size.height * i / 4;
-      canvas.drawLine(Offset(0, h), Offset(size.width, h), grid);
-    }
-    final pen = Paint()..strokeWidth = 1.2;
-    for (var i = 0; i < rows.length; i++) {
-      final bar = rows[i];
-      final x = size.width - (rows.length - i) * step;
-      if (i > 0 && rows[i - 1].timestamp + widthMs != bar.timestamp) {
-        // Mark discontinuities, never interpolate through a gap.
-        final split = x - step / 2;
-        canvas.drawLine(Offset(split, 0), Offset(split, size.height), grid);
-      }
-      pen.color = bar.close >= bar.open ? colors.primary : colors.error;
-      canvas.drawLine(Offset(x, y(bar.high)), Offset(x, y(bar.low)), pen);
-      final top = y(math.max(bar.open, bar.close));
-      final bottom = y(math.min(bar.open, bar.close));
-      pen.style = identical(bar, forming)
-          ? PaintingStyle.stroke
-          : PaintingStyle.fill;
-      canvas.drawRect(
-        Rect.fromLTRB(x - step * .3, top, x + step * .3,
-            math.max(top + 1.5, bottom)),
-        pen,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Candles oldDelegate) =>
-      oldDelegate.closed != closed ||
-      oldDelegate.forming != forming ||
-      oldDelegate.colors != colors ||
-      oldDelegate.widthMs != widthMs;
-}

@@ -30,6 +30,23 @@ Map<String, int> _candle(int time) => {
   'timestamp': time, 'open': 10, 'high': 12, 'low': 9, 'close': 11, 'volume': 12,
 };
 
+http.Response _page(List<int> times, int width, {
+  bool terminal = false,
+  Map<String, int> correction = const {},
+}) => _json({
+  'status': terminal ? 'range_lower_edge_reached' : 'continue',
+  'nextTo': terminal ? null : times.first - 1,
+  'uncertainGaps': [
+    for (var i = 1; i < times.length; i++)
+      if (times[i] - times[i - 1] > width)
+        {'after': times[i - 1], 'before': times[i]},
+  ],
+  'candles': [
+    for (var i = 0; i < times.length; i++)
+      {..._candle(times[i]), if (i == 1) ...correction},
+  ],
+});
+
 class _Harness {
   http.Response Function(Uri)? page;
   int ticketCount = 0;
@@ -312,6 +329,114 @@ void main() {
     expect(h.ticketCount, 3);
   });
 
+  test('a new close keeps only verified history and the original lower cursor', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    const w = 60000;
+    final t = h.now - w;
+    h.page = (_) => _page([t - 2*w, t - w, t], w);
+    final recent = await s.historyPage(2, 'M1');
+    h.page = (_) => _page([t - 6*w, t - 4*w], w);
+    final prior = await s.historyPage(2, 'M1', earlierThan: recent);
+    expect(prior.gaps, 2);
+    h.now += w;
+    h.page = (_) => _page([t - w, t, t + w], w);
+    final next = await s.historyPage(2, 'M1', refreshOf: prior);
+    expect(next.rows.map((c) => c.timestamp),
+        [t - 6*w, t - 4*w, t - 2*w, t - w, t, t + w]);
+    expect(next.gaps, 2);
+    expect(next.canLoadEarlier, isTrue);
+    expect(prior.rows.last.timestamp, t);
+    expect(() => next.rows.clear(), throwsUnsupportedError);
+    h.page = (_) => _page([t - 7*w], w, terminal: true);
+    final more = await s.historyPage(2, 'M1', earlierThan: next);
+    expect(h.urls.last.queryParameters['from'], (t + w - 511*w).toString());
+    expect(h.urls.last.queryParameters['to'], (t - 6*w - 1).toString());
+    expect(h.ticketCount, 4);
+    expect(more.gaps, 2);
+    expect(more.rows, hasLength(7));
+    expect(more.canLoadEarlier, isFalse);
+  });
+
+  test('provider corrections, absent overlaps and changed gaps replace the old prefix', () async {
+    h.reference = _sample(20);
+    final s = h.open();
+    await s.start();
+    const w = 60000;
+    final t = h.now - w;
+    h.page = (_) => _page([t - 3*w, t - 2*w, t - w, t], w);
+    final old = await s.historyPage(2, 'M1');
+    h.now += w;
+    for (final patch in [
+      {'open': 11}, {'high': 13}, {'low': 8}, {'close': 10}, {'volume': 13},
+    ]) {
+      h.page = (_) => _page([t - w, t, t + w], w, correction: patch);
+      final next = await s.historyPage(2, 'M1', refreshOf: old);
+      expect(next.rows.first.timestamp, t - w, reason: patch.keys.single);
+      expect(next.rows, hasLength(3));
+      expect(next.canLoadEarlier, isTrue);
+    }
+    for (final times in [[t + w], [t - 2*w, t, t + w], [t - w, t + w], [t - w]]) {
+      h.page = (_) => _page(times, w);
+      final next = await s.historyPage(2, 'M1', refreshOf: old);
+      expect(next.rows.map((c) => c.timestamp), times);
+    }
+    h.page = (_) => _page([t - w, t, t + w], w, terminal: true);
+    final terminal = await s.historyPage(2, 'M1', refreshOf: old);
+    expect(terminal.rows, hasLength(3));
+    expect(terminal.canLoadEarlier, isFalse);
+    expect(old.rows, hasLength(4));
+  });
+
+  for (final (period, minutes, limit) in [('M1', 1, 512), ('H12', 720, 179)]) {
+    test('rollover clips $period to $limit opens and never revives a clipped cursor', () async {
+      h.reference = _sample(20);
+      h.now -= 1000;
+      final session = h.open();
+      await session.start();
+      final w = minutes * 60000;
+      h.page = (url) {
+        final from = int.parse(url.queryParameters['from']!);
+        final end = int.parse(url.queryParameters['to']!) ~/ w * w;
+        final start = end - 127*w < from ? from : end - 127*w;
+        return _page([for (int i = start; i <= end; i += w) i], w, terminal: start == from);
+      };
+      var prior = await session.historyPage(2, period);
+      while (prior.canLoadEarlier) {
+        prior = await session.historyPage(2, period, earlierThan: prior);
+      }
+      expect(prior.rows, hasLength(limit));
+      h.now += 1000;
+      final next = await session.historyPage(2, period, refreshOf: prior);
+      expect(next.rows, hasLength(limit));
+      expect(next.rows.first.timestamp, prior.rows.first.timestamp + w);
+      expect(next.rows.last.timestamp, h.now - w);
+      expect(next.rows.last.timestamp - next.rows.first.timestamp, lessThanOrEqualTo(89*86400000));
+      expect(next.gaps, 0);
+      expect(next.canLoadEarlier, isFalse);
+    });
+  }
+
+  test('changed grant while a rollover is in flight never publishes a new page', () async {
+    h.reference = _sample(20);
+    h.overrides['expiresUtcMs'] = h.now + 180000;
+    final s = h.open();
+    await s.start();
+    const w = 60000;
+    final t = h.now - w;
+    h.page = (_) => _page([t - w, t], w);
+    final old = await s.historyPage(2, 'M1');
+    h.now += w;
+    h.page = (_) {
+      s.didChangeAppLifecycleState(AppLifecycleState.inactive);
+      s.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      return _page([t, t + w], w);
+    };
+    await expectLater(s.historyPage(2, 'M1', refreshOf: old), throwsA(isA<Ep40MarketDenied>()));
+    expect(old.rows.last.timestamp, t);
+  });
+
   test('wrong symbol, interval, session or grant fails before issuing a ticket', () async {
     h.reference = _sample(20);
     final s = h.open();
@@ -324,11 +449,16 @@ void main() {
     final a = await s.historyPage(2, 'M3');
     await expectLater(s.historyPage(3, 'M3', earlierThan: a), throwsFormatException);
     await expectLater(s.historyPage(2, 'M1', earlierThan: a), throwsFormatException);
+    await expectLater(s.historyPage(3, 'M3', refreshOf: a), throwsFormatException);
+    await expectLater(s.historyPage(2, 'M1', refreshOf: a), throwsFormatException);
+    await expectLater(s.historyPage(2, 'M3', refreshOf: a, earlierThan: a), throwsFormatException);
     final other = h.open();
     await other.start();
     await expectLater(other.historyPage(2, 'M3', earlierThan: a), throwsFormatException);
+    await expectLater(other.historyPage(2, 'M3', refreshOf: a), throwsFormatException);
     await s.resume();
     await expectLater(s.historyPage(2, 'M3', earlierThan: a), throwsFormatException);
+    await expectLater(s.historyPage(2, 'M3', refreshOf: a), throwsFormatException);
     expect(h.ticketCount, 1);
   });
 

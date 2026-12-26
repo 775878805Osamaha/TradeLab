@@ -40,6 +40,49 @@ final class Ep40History {
   final int? _next;
   final List<Ep40Candle> rows;
   bool get canLoadEarlier => _next != null && rows.length < 512;
+
+  bool _matches(Object owner, int stamp, int symbol, String period) =>
+      identical(_owner, owner) && _stamp == stamp &&
+      _symbol == symbol && _period == period;
+
+  /// The new page is authoritative. Retain only a leading slice outside
+  /// its covered range when the entire overlapping suffix agrees exactly.
+  Ep40History _withPrefix(Ep40History previous, int width) {
+    if (!_matches(previous._owner, previous._stamp, previous._symbol, previous._period) ||
+        _next == null || previous._first > _first ||
+        previous.rows.last.timestamp > rows.last.timestamp) {
+      return this;
+    }
+    final old = previous.rows;
+    final overlap = old.indexWhere((c) => c.timestamp == rows.first.timestamp);
+    if (overlap <= 0 || old.length - overlap > rows.length) return this;
+    for (var i = overlap; i < old.length; i++) {
+      final a = old[i], b = rows[i - overlap];
+      if (a.timestamp != b.timestamp || a.open != b.open ||
+          a.high != b.high || a.low != b.low || a.close != b.close ||
+          a.ticks != b.ticks) {
+        return this;
+      }
+    }
+    // The window lower bound advances with each rollover. A clipped
+    // prefix must never revive a cursor below that new bound.
+    final start = old.indexWhere((c) => c.timestamp >= _first);
+    if (start < 0 || start >= overlap) return this;
+    final combined = [...old.getRange(start, overlap), ...rows];
+    if (combined.length > 512 ||
+        combined.last.timestamp - combined.first.timestamp > 89 * 86400000) {
+      return this;
+    }
+    final cursor = previous._next;
+    final next = start == 0 && cursor != null && cursor >= _first &&
+        cursor == combined.first.timestamp - 1 ? cursor : null;
+    var missed = 0;
+    for (var i = 1; i < combined.length; i++) {
+      if (combined[i].timestamp - combined[i - 1].timestamp > width) missed++;
+    }
+    return Ep40History._(_owner, _stamp, _symbol, _period, _first,
+        next, List.unmodifiable(combined), missed);
+  }
 }
 
 /// Only a rotating reference reaches Android storage. The mobile bearer and
@@ -340,13 +383,15 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
   Future<List<Ep40Candle>> history(int symbol, String period) async =>
       (await historyPage(symbol, period)).rows;
 
-  Future<Ep40History> historyPage(int symbol, String period, {Ep40History? earlierThan}) async {
+  Future<Ep40History> historyPage(int symbol, String period, {
+    Ep40History? earlierThan, Ep40History? refreshOf,
+  }) async {
     final stamp = generation;
     final priorPage = earlierThan;
+    final supplied = priorPage ?? refreshOf;
     _check(ep40PeriodMinutes.containsKey(period) && symbol > 0 &&
-        (priorPage == null || (identical(priorPage._owner, _historyOwner) &&
-        priorPage._stamp == stamp && priorPage._symbol == symbol &&
-        priorPage._period == period && priorPage.canLoadEarlier)));
+        (priorPage == null || (refreshOf == null && priorPage.canLoadEarlier)) &&
+        (supplied == null || supplied._matches(_historyOwner, stamp, symbol, period)));
     final width = ep40PeriodMinutes[period]! * 60000;
     final cap = await ticket(symbol);
     final latestClosed = (_now ~/ width - 1) * width;
@@ -356,7 +401,7 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
         (priorPage == null || priorPage.rows.last.timestamp <= latestClosed));
     final r = await _data('history',ticket:cap.ticket,limit:65536,query:{
       'symbol':'$symbol','period':period,'from':'$first','to':'$last'});
-    _check(stamp == generation && _now < cap.expires.millisecondsSinceEpoch &&
+    _check(stamp == generation && readable && _now < cap.expires.millisecondsSinceEpoch &&
         r.length==4 && r.containsKey('nextTo') && r['uncertainGaps'] is List);
     final rows = r['candles'] as List;
     final gaps = r['uncertainGaps'] as List;
@@ -397,8 +442,9 @@ class Ep40Session extends ChangeNotifier with WidgetsBindingObserver {
       gapCount += priorPage.gaps + (delta > width ? 1 : 0);
       result.addAll(priorPage.rows);
     }
-    return Ep40History._(_historyOwner, stamp, symbol, period, first,
+    final page = Ep40History._(_historyOwner, stamp, symbol, period, first,
         next as int?, List.unmodifiable(result), gapCount);
+    return refreshOf == null ? page : page._withPrefix(refreshOf, width);
   }
 
   @override

@@ -52,7 +52,9 @@ final class Ep40SpotCloses {
       if (!row.confirmed || row.openUtcMs <= 0 ||
           row.closeUtcMs - row.openUtcMs != step ||
           closes.isNotEmpty && row.openUtcMs != closes.last.timestamp ||
-          row.candle.low <= 0) return null;
+          row.candle.low <= 0) {
+        return null;
+      }
       try {
         row.toPineBar(); // Reject missing volume and malformed OHLC.
       } on FormatException {
@@ -71,7 +73,9 @@ final class Ep40SpotCloses {
       // A missing or revised checkpoint cannot prove a crossing. Require a
       // fresh explicit re-arm instead of bridging the two disconnected ends.
       if (prices[alert.lastTimestamp] != alert.lastClose &&
-          book.pause(alert.id, scope)) paused++;
+          book.pause(alert.id, scope)) {
+        paused++;
+      }
     }
     return (paused: paused, fired: book.observe(scope, bars));
   }

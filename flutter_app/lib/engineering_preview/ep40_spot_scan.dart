@@ -17,7 +17,9 @@ final class Ep40SpotScan {
   bool accepts(PreviewMarketStat? row) {
     if (!active) return true;
     if (row == null || !row.last.isFinite || row.last <= 0 ||
-        !row.changePercent.isFinite) return false;
+        !row.changePercent.isFinite) {
+      return false;
+    }
     final count = row.rollingWindow?.tradeCount;
     return (minPrice == null || row.last >= minPrice!) &&
         (maxPrice == null || row.last <= maxPrice!) &&
@@ -47,7 +49,9 @@ final class Ep40SpotScan {
           : RegExp(r'^-?[0-9]{1,16}(?:\.[0-9]{1,18})?(?:e-[0-9]{1,2})?$');
       final n = double.tryParse(value);
       if (!valid.hasMatch(value) || n == null || !n.isFinite ||
-          index < 2 && n <= 0 || index >= 2 && n < -100) return null;
+          index < 2 && n <= 0 || index >= 2 && n < -100) {
+        return null;
+      }
       numbers.add(n);
     }
     for (final start in [0, 2]) {

@@ -266,6 +266,78 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final ar in [true, false]) {
+    testWidgets('inspect the earliest of 512 closed candles, zoom and resume $ar',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final flow = _Flow();
+      final end = DateTime.utc(2030).millisecondsSinceEpoch;
+      final rows = [
+        for (var i = 0; i < 512; i++)
+          Ep40Candle(timestamp: end - (512 - i) * 60000,
+              open: i + 20.0, high: i + 22.0, low: i + 19.0, close: i + 21.0),
+      ];
+      await flow.mount(tester, arabic: ar, closed: rows);
+      final plot = find.byKey(const Key('ep40-market-chart'));
+      final past = find.byKey(const Key('ep40-chart-past'));
+      final range = find.byKey(const Key('ep40-chart-utc'));
+      final point = find.byKey(const Key('ep40-chart-inspection'));
+      String bounds() => tester.widget<Text>(range).data!;
+      final start = bounds();
+      expect(start, endsWith('2029-12-31 23:59 UTC'));
+      expect(start, isNot(contains('15:28')));
+      await tester.timedDrag(plot, const Offset(4800, 0),
+          const Duration(milliseconds: 450));
+      await tester.pump();
+      expect(past, findsOneWidget);
+      expect(bounds(), startsWith('2029-12-31 15:28 UTC'));
+      await tester.tapAt(tester.getTopLeft(plot) + const Offset(4, 55));
+      await tester.pump();
+      expect(tester.widget<Text>(point).data, contains('O 20.0  H 22.0  L 19.0  C 21.0'));
+      final oldBounds = bounds();
+      flow.quote(1190);
+      await tester.pump();
+      expect(bounds(), oldBounds);
+      expect(point, findsOneWidget);
+      expect(find.byKey(const Key('ep40-forming')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ep40-chart-zoom-in')));
+      await tester.pump();
+      expect(bounds(), isNot(oldBounds));
+      expect(point, findsNothing);
+      expect(flow.issued, 1);
+      await tester.tap(find.byKey(const Key('ep40-chart-latest')));
+      await tester.pump();
+      expect(past, findsNothing);
+      expect(bounds(), endsWith('2030-01-01 00:00 UTC'));
+      await tester.tapAt(tester.getTopRight(plot) + const Offset(-4, 55));
+      await tester.pump();
+      expect(point, findsNothing, reason: 'A sampled candle is never a broker close');
+      await tester.tapAt(tester.getTopRight(plot) + const Offset(-12, 55));
+      await tester.pump();
+      expect(tester.widget<Text>(point).data, contains('23:59 UTC'));
+      await flow.mount(tester, arabic: ar, closed: rows, active: false);
+      expect(point, findsNothing);
+      expect(plot, findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('invalid early history cannot hide behind a shorter valid suffix',
+      (tester) async {
+    final flow = _Flow();
+    final end = DateTime.utc(2030).millisecondsSinceEpoch;
+    final rows = [
+      for (var i = 0; i < 128; i++)
+        Ep40Candle(timestamp: end - (128 - i) * 60000 + (i == 0 ? 1 : 0),
+            open: 2, high: 2, low: 2, close: 2),
+    ];
+    await flow.mount(tester, closed: rows);
+    expect(find.byKey(const Key('ep40-market-chart')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('late upgrade is closed, invalid balance rejected, null ticket terminal',
       (tester) async {
     final pending = Completer<WebSocket>();
@@ -307,6 +379,7 @@ class _Flow {
       String period = 'M1',
       bool active = true,
       bool arabic = false,
+      List<Ep40Candle>? closed,
       PreviewQuoteDial? dial}) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(MaterialApp(
@@ -318,7 +391,7 @@ class _Flow {
             symbol: symbol,
             period: period,
             symbolName: 'Demo symbol',
-            history: [
+            history: closed ?? [
               Ep40Candle(
                 timestamp: DateTime.utc(2029, 12, 31, 23, 59)
                     .millisecondsSinceEpoch,

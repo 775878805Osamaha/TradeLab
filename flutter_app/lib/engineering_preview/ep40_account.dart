@@ -47,7 +47,7 @@ class Ep40Account extends StatelessWidget {
               OutlinedButton(onPressed:session.resume,child:Text(l('فحص الجلسة المحفوظة','Check saved session'))),
             if (session.readable) ...[
               Text('#${session.account}',textDirection:TextDirection.ltr),
-              _Market(key:ValueKey(session.generation),session:session,ar:ar),
+              _Market(key:ValueKey((session, session.generation)),session:session,ar:ar),
             ],
             if (session.canDisconnect)
               OutlinedButton.icon(onPressed:session.disconnect,icon:const Icon(Icons.link_off),
@@ -85,6 +85,11 @@ class _MarketState extends State<_Market> {
 
   Future<void> load({bool keep=false}) async {
     final rev=++epoch;
+    final session = widget.session;
+    final grant = session.generation;
+    final prior = keep ? page : null;
+    bool current() => mounted && rev == epoch && session.readable &&
+        session.generation == grant && identical(widget.session, session);
     setState((){
       loading=true;
       failed=false;
@@ -93,19 +98,19 @@ class _MarketState extends State<_Market> {
     });
     try {
       if(catalog.isEmpty) {
-        final names=await widget.session.symbols();
-        if(!mounted || rev!=epoch) return;
+        final names=await session.symbols();
+        if (!current()) return;
         setState((){
           catalog=names;
           symbol=names.keys.first;
         });
       }
-      final bars=await widget.session.historyPage(symbol!,period);
-      if(mounted && rev==epoch) setState(()=>page=bars);
+      final bars=await session.historyPage(symbol!, period, refreshOf: prior);
+      if (current()) setState(() => page=bars);
     } on Object {
-      if(mounted && rev==epoch) setState(()=>failed=true);
+      if (current()) setState(() => failed=true);
     } finally {
-      if(mounted && rev==epoch) setState(()=>loading=false);
+      if (current()) setState(() => loading=false);
     }
   }
 
@@ -113,18 +118,22 @@ class _MarketState extends State<_Market> {
     final cursor = page;
     if (loading || paging || cursor == null || !cursor.canLoadEarlier) return;
     final rev = ++epoch;
+    final session = widget.session;
+    final grant = session.generation;
+    bool current() => mounted && rev == epoch && session.readable &&
+        session.generation == grant && identical(widget.session, session);
     setState(() {
       paging = true;
       pageFailed = false;
     });
     try {
-      final extended = await widget.session.historyPage(symbol!, period,
+      final extended = await session.historyPage(symbol!, period,
           earlierThan: cursor);
-      if (mounted && rev == epoch) setState(() => page = extended);
+      if (current()) setState(() => page = extended);
     } on Object {
-      if (mounted && rev == epoch) setState(() => pageFailed = true);
+      if (current()) setState(() => pageFailed = true);
     } finally {
-      if (mounted && rev == epoch) setState(() => paging = false);
+      if (current()) setState(() => paging = false);
     }
   }
 
@@ -204,7 +213,7 @@ class _MarketState extends State<_Market> {
     final id=symbol;
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       if (loading) const LinearProgressIndicator(),
-      if (failed) TextButton.icon(onPressed:load,icon:const Icon(Icons.refresh),
+      if (failed) TextButton.icon(onPressed:() => load(keep: page != null),icon:const Icon(Icons.refresh),
         label:Text(l('تعذر جلب البيانات. إعادة المحاولة','Unable to load data. Retry'))),
       if (id!=null) ...[
         Row(children:[
