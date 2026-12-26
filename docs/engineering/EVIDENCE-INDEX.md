@@ -1,5 +1,9 @@
 # EVIDENCE-INDEX
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+[Market depth](../research/ep40-depth.md) · [On-chain](../research/ep40-onchain.md) · [Models](../research/ep40-models.md) · [Price comparison](../../TRADINGVIEW_PARITY_MATRIX.md) · [System audit](evidence/EP40-SYSTEMS.md).
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 [Chart and comparisons](../research/ep40-chart.md) · [Research sources](../research/ep40-sources.md) · [Paper controls](../research/ep40-paper.md) · [AHV10](../research/ep40-history.md) · [Device and browser](../research/ep40-identity.md).

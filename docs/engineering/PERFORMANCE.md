@@ -1,5 +1,9 @@
 # PERFORMANCE
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+Reuse the confirmed replay widget while a page is unchanged. The 512-row broker plot clips drawing to the visible range. No mobile GPU time, sustained heat, network latency or frame percentiles are claimed.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 948d805 measured 1200 synthetic movement and 420 price transform cases. Host batches of 512 transforms took 32/152/281 µs at p50/p95/p99. A 326 logical pixel plot had 0 focal drift in two scripted pointer cases. No device frame times or competitor latency were captured.

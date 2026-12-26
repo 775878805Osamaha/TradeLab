@@ -1,5 +1,9 @@
 # RELEASE-READINESS
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+No signed or installable EP40 was built. P06-27 covers the prior artifact only. P06-28 covers the original closed fixture only. No production or main promotion.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 No APK, signing operation, deployment, trading or new OAuth. The intended upgrade from 592001 to 592002 still requires package identity, signer and retained-data comparisons on the same device. All checks in this checkpoint are off device.

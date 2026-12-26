@@ -54,6 +54,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   bool _invalid = false;
   bool _unavailable = false;
   DeskPreparedTrade? _prepared;
+  bool _reviewCleared = false;
   DeskPaperDecision? _last;
   static const _historyPageSize = 50;
   List<DeskPaperDecision>? _history;
@@ -62,6 +63,21 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
   bool get _current => mounted && !_suspended && widget.current();
   bool _currentAt(int epoch) => _current && epoch == _confirmationEpoch;
   bool get _canPlan => !_busy && !_halting && _halted == false && _current;
+  bool _matchesReview(DeskPreparedTrade review) =>
+      identical(_prepared, review) &&
+      review.decision.symbol == _symbol.code &&
+      _last?.id == review.decision.id &&
+      _last?.state == DeskPaperState.reviewed;
+
+  void _clearReview() {
+    final pending = _prepared;
+    if (pending == null) return;
+    if (_last?.id == pending.decision.id &&
+        _last?.state == DeskPaperState.reviewed) _last = null;
+    _prepared = null;
+    _reviewCleared = true;
+  }
+
   String _l(String ar, String en) => previewLabel(context, ar, en);
 
   @override
@@ -80,7 +96,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
       setState(() {
         _suspended = true;
         _refreshOnResume = true;
-        _prepared = null;
+        _clearReview();
         _lastReduction = null;
         _halted = null; // Reload durable risk status before enabling entries.
       });
@@ -107,7 +123,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     super.dispose();
   }
 
-  Future<void> _read({DeskHistoryCursor? before}) async {
+  Future<void> _read({DeskHistoryCursor? before, DeskPreparedTrade? review}) async {
     final scope = _haltRevision;
     final epoch = _confirmationEpoch;
     final halted = await widget.service.deskHalted();
@@ -120,15 +136,20 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     setState(() {
       if (scope == _haltRevision && !_halting) _halted = halted;
       final activeDecision = _last;
-      if (activeDecision != null) {
-        final currentDecision =
-            rows.where((item) => item.id == activeDecision.id).firstOrNull;
-        if (currentDecision != null) _last = currentDecision;
-      }
+      final currentDecision = activeDecision == null
+          ? null
+          : rows.where((item) => item.id == activeDecision.id).firstOrNull;
+      if (currentDecision != null) _last = currentDecision;
       _history = List.unmodifiable(rows.take(_historyPageSize));
       _historyHasOlder = rows.length > _historyPageSize;
       _historyIsLatest = before == null;
-      if (halted || scope != _haltRevision) _prepared = null;
+      // Only the read accompanying this particular review may preserve its
+      // confirmation. A journal refresh or another position's stop check
+      // cannot establish that the prior entry still represents this view.
+      if (halted || scope != _haltRevision || review == null ||
+          currentDecision == null || !_matchesReview(review)) {
+        _clearReview();
+      }
     });
   }
 
@@ -165,6 +186,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
 
   void _changed() {
     _prepared = null;
+    _reviewCleared = false;
     _last = null;
     _invalid = false;
   }
@@ -213,13 +235,12 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
             ? prepared
             : null;
       });
-      await _read();
+      await _read(review: prepared);
     });
   }
 
-  Future<void> _commit() async {
-    final prepared = _prepared;
-    if (!_canPlan || prepared == null) return;
+  Future<void> _commit(DeskPreparedTrade prepared) async {
+    if (!_canPlan || !_matchesReview(prepared)) return;
     final epoch = _confirmationEpoch;
     setState(() => _prepared = null); // No replay or late double submission.
     await _run(() async {
@@ -234,7 +255,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
     if (!_current || _halting || (!stop && _busy)) return;
     final epoch = _confirmationEpoch;
     setState(() {
-      _prepared = null;
+      _clearReview();
       _halting = true;
       _haltRevision++;
       _unavailable = false;
@@ -935,7 +956,16 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                             liveRegion: true,
                             child: _decision(last, history: false),
                           ),
-                        if (_prepared != null)
+                        if (_reviewCleared)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              _l('أُلغيت المراجعة السابقة. راجع السعر والمخاطر مجددًا قبل التأكيد.',
+                                  'Previous review cleared. Review quote and risk again before confirming.'),
+                              key: const Key('quant-paper-review-cleared'),
+                            ),
+                          ),
+                        if (_prepared case final prepared? when _matchesReview(prepared))
                           PreviewAction(
                             key: const Key('quant-paper-confirm'),
                             label: _l(
@@ -946,7 +976,7 @@ class _Preview34QuantPaperDeskState extends State<Preview34QuantPaperDesk>
                             showLabel: true,
                             selected: true,
                             onPressed:
-                                _canPlan ? () => unawaited(_commit()) : null,
+                                _canPlan ? () => unawaited(_commit(prepared)) : null,
                           ),
                       ],
                     ),

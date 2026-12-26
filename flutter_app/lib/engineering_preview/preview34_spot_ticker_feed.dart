@@ -100,6 +100,9 @@ Future<PreviewTickerSocket> openPreviewTickerSocket(
 final class _TickerLease {
   _TickerLease(this.plan);
   final Preview34TickerPlan plan;
+  // Automatic reconnects resume this exact subscription. A replay from
+  // the previous socket must not re-arm the watchdog or signal recovery.
+  late final wire = Preview34TickerWire(plan);
   final cancelled = Completer<void>();
   PreviewTickerSocket? socket;
   StreamSubscription<Object?>? subscription;
@@ -247,7 +250,7 @@ final class Preview34TickerFeed {
     lease.opening = null;
     lease.socket = socket;
     lease.verified = false;
-    final wire = Preview34TickerWire(lease.plan);
+    final wire = lease.wire;
     final rate = Stopwatch()..start();
     var second = 0, frames = 0;
 

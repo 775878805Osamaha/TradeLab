@@ -23,6 +23,10 @@ void main() {
       final font = File('test/fixtures/fonts/TradeLabWitness$family-Regular.ttf');
       final data = ByteData.sublistView(font.readAsBytesSync());
       await (FontLoader('Witness$family')..addFont(Future.value(data))).load();
+      if (family == 'Sans') {
+        // Axis labels use this platform alias directly, independent of theme.
+        await (FontLoader('sans-serif')..addFont(Future.value(data))).load();
+      }
     }
   });
 

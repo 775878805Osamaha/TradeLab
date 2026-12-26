@@ -1,5 +1,9 @@
 # HANDOVER
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+The source overlay remains opt-in. Preserve session generation when paging history, and the inventory epoch when checking passkeys. Continue the physical and independent-reference gates separately.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 Use main_preview40.dart only with the opt-in source overlay. Continue the private owner boundary and physical qualification separately. Chart, paper and research work do not depend on live cTrader. Do not substitute an experimental sizing assumption for the original study.

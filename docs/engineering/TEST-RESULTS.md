@@ -1,5 +1,9 @@
 # TEST-RESULTS
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+[047e83c source](https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047574) passed 230 Flutter cases with two optional skips, then two profile cases. [Depth](https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047528) passed 13. [Quant](https://github.com/775878805Osamaha/TradeLab/actions/runs/51867398849) passed six jobs. These test sets overlap. No Android or external-service acceptance inferred.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 [acb362e](https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337) passed 107 Flutter tests with one optional public probe skipped, 29 server cases, seven host/protocol checks and 18 research cases. [ed6971a](https://github.com/775878805Osamaha/TradeLab/actions/runs/51863191289) passed 4 browser journeys and 7 isolated Redis cases. [3ccfd83](https://github.com/775878805Osamaha/TradeLab/actions/runs/51864694568) passed contracts and failed template navigation in the Arabic test harness. Follow-up [f94027d](https://github.com/775878805Osamaha/TradeLab/actions/runs/51865115811). Counts from overlapping runs are not summed.

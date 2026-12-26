@@ -143,6 +143,10 @@ class _Preview34ShellState extends State<Preview34Shell>
       (widget.statsLoader == null || widget.tickerOpener != null);
 
   final _socketQuoteScope = <String>{};
+  // Keep ordering for this page after a five-second streamed price expires.
+  // REST snapshots have a longer lifetime and must not revive the same close.
+  final _lastStream = <String, ({int close, int event})>{};
+  final _publishedStream = <String>{};
   PreviewTickerStatus _tickerState = PreviewTickerStatus.inactive;
   PreviewSpotFailure? _tickerProblem;
   Timer? _scopeDelay;
@@ -164,6 +168,7 @@ class _Preview34ShellState extends State<Preview34Shell>
       _quoteGeneration++;
     }
     setState(() {
+      _publishedStream.clear();
       _tickerState = status;
       _tickerProblem = error;
       if (error?.requiresManualRetry == true) {
@@ -180,21 +185,43 @@ class _Preview34ShellState extends State<Preview34Shell>
       for (final item in batch.entries)
         if (_socketQuoteScope.contains(item.key) &&
             item.value.symbol == item.key &&
+            item.value.streamEventTime != null &&
+            item.value.streamEventTime! > (_lastStream[item.key]?.event ?? 0) &&
+            item.value.closeTime >= (_lastStream[item.key]?.close ?? 0) &&
             item.value.freshAt(now) &&
             (_quotes[item.key]?.closeTime ?? 0) <= item.value.closeTime)
           item.key: item.value,
     };
     if (fresh.isEmpty) return;
-    setState(() => _quotes.addAll(fresh));
+    setState(() {
+      _quotes.addAll(fresh);
+      _publishedStream.addAll(fresh.keys);
+      for (final item in fresh.entries) {
+        _lastStream[item.key] =
+            (event: item.value.streamEventTime!, close: item.value.closeTime);
+      }
+    });
     for (final item in fresh.entries) {
       _expireQuote(item.key, Duration(milliseconds: item.value.freshnessDeadline - now));
     }
+  }
+
+  bool get _streamVisible {
+    if (_tickerState != PreviewTickerStatus.live) return false;
+    final now = widget.marketClock().millisecondsSinceEpoch;
+    return _publishedStream.any((code) {
+      final quote = _quotes[code];
+      return _socketQuoteScope.contains(code) && quote != null &&
+          quote.streamEventTime != null && quote.freshAt(now);
+    });
   }
 
   String? _tickerCaption(BuildContext context) => switch (_tickerState) {
     PreviewTickerStatus.inactive || PreviewTickerStatus.blocked => null,
     PreviewTickerStatus.connecting => previewLabel(context,
         'جارٍ الاتصال ببث الأسعار…', 'Connecting to the live price stream…'),
+    PreviewTickerStatus.live when !_streamVisible => previewLabel(context,
+        'بانتظار أسعار حديثة من البث…', 'Waiting for fresh stream prices…'),
     PreviewTickerStatus.live => previewLabel(context,
         'بث أسعار Binance Spot متصل', 'Binance Spot price stream connected'),
     PreviewTickerStatus.reconnecting => previewLabel(context,
@@ -440,6 +467,8 @@ class _Preview34ShellState extends State<Preview34Shell>
     _scopeDelay = null;
     if (_tickerEnabled) {
       _socketQuoteScope.clear();
+      _lastStream.clear();
+      _publishedStream.clear();
       _ticker.stop();
     }
     _quoteRefresh?.cancel();
@@ -544,7 +573,8 @@ class _Preview34ShellState extends State<Preview34Shell>
       }
       acceptedQuotes++;
       final prior = _quotes[symbol.code];
-      if (prior != null && prior.closeTime > quote.closeTime) return;
+      if ((prior != null && prior.closeTime > quote.closeTime) ||
+          (_lastStream[symbol.code]?.close ?? 0) >= quote.closeTime) return;
       setState(() => _quotes[symbol.code] = quote);
       final expiry = widget.marketRefreshEnabled
           ? quote.freshnessDeadline
@@ -618,8 +648,8 @@ class _Preview34ShellState extends State<Preview34Shell>
         _socketQuoteScope
           ..clear()
           ..addAll(plan.symbols.keys);
-        _ticker.start(plan, manual: manual &&
-            _tickerState != PreviewTickerStatus.live);
+        _lastStream.removeWhere((code, _) => !_socketQuoteScope.contains(code));
+        _ticker.start(plan, manual: manual && !_streamVisible);
       }
     }
     if (widget.marketRefreshEnabled && _marketVisible && !_manualRetryOnly) {

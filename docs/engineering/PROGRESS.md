@@ -1,5 +1,9 @@
 # PROGRESS
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+The admitted UTC market grid is complete. The pre-correction AHV10 fixed-unit control completed with zero fills. A separate replay follows the MACD seed correction. TradingView device-level parity remains unqualified.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 The annual public UTC grid and eight intervention controls passed. No annual performance claim at this checkpoint. The first template run exposed an English-only tooltip dependency in a test. The harness was corrected in f94027d.

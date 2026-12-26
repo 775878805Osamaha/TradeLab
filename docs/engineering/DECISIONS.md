@@ -1,5 +1,9 @@
 # DECISIONS
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+Keep the 300-bar scalar warm-up separate and report its mismatches. Compare both fixed-size annual runs before interpreting sizing sensitivity. Never infer funding or fills from signals.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 Keep the default original study separate from the equity sizing diagnostic. A failed or retired installation cannot start a new first enrollment. Preserve the last confirmed chart page if an older page fails. Detect a stale paper mark before writing a peak.

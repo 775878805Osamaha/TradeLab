@@ -1,5 +1,9 @@
 # BLOCKERS
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+P06-25 remains blocked for the installed product. A demo grant, status-fresh Android proof, independent owner evidence and an approved device update remain unverified. No other track depends on them.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 Existing first-enrollment cannot reuse an old attestation after a disconnect. Keep pending and interrupted devices out of initial enrollment. The independent EP40 owner authority, qualified trust material, existing Demo VIEW lease and physical upgrade are unproven. See [identity](../research/ep40-identity.md).

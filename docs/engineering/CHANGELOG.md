@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+Through 047e83c, closed gaps in MACD initialization, selected instrument and UTC retention, duplicate report work, spot profile volume, on-chain evidence, research receipts, market depth display and account foreground renewal.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 2bbcfd3 through f94027d added linked intervals, local alert checks, market snapshots, closed-prefix studies, study templates, five Pine indicators, guarded paper marks, bounded owner history and duplicate-pair refusal. The enrollment browser suite passed on ed6971a.

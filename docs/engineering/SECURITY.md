@@ -1,5 +1,9 @@
 # SECURITY
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+A history refresh must match account session, symbol, period, overlap, tick counts and current time window. A stale foreground grant retires the chart and quote selection. Reconciliation never writes to the broker.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 A native installation state check authenticates an existing record before distinguishing confirmed disconnect from incomplete first proof. Tombstones refuse both re-pair and a delayed initial store. No clearing of keys or OAuth grants. Client and host activation remain separate.

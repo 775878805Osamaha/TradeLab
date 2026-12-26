@@ -1,5 +1,9 @@
 # ROADMAP
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+Next gates are the corrected annual receipt, matching external reports and chart captures, and independent private host authorization. Paper, research, numerical and storage checks remain separable.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 Continue the independent owner access-window checks, replay evidence and typed numerical comparison in parallel. Collect time-aligned S20 reference images and gestures only when a real test is possible. Require a distinct release decision before any APK.

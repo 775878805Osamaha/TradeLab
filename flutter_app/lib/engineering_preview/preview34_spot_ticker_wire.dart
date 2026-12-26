@@ -58,8 +58,8 @@ final class Preview34TickerPlan {
   }
 }
 
-/// Independent clock guard per socket generation. Retired socket instances
-/// must not pass events to a new page. No price/volume fields are synthesized.
+/// Clock guard for one visible subscription, including automatic reconnects.
+/// A new page gets a new guard. No price/volume fields are synthesized.
 final class Preview34TickerWire {
   Preview34TickerWire(this.plan);
   final Preview34TickerPlan plan;

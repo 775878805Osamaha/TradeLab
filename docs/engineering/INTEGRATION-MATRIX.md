@@ -1,5 +1,9 @@
 # INTEGRATION-MATRIX
 
+## 2026-12-26 · EP40 · numerical, broker and research checkpoint
+
+Flutter exposes a session-scoped 512-close inspector, saved report comparison, UTC aggregation, anchored volume area, validated on-chain evidence and model plan recovery. Each has a host test only.
+
 ## 2026-12-26 · EP40 · parallel source and validation
 
 Flutter routes now include Spot page scanning, grouped drawing controls, a dual-interval chart, visible-horizon studies in the chart assistant, read-only market snapshots in Quant Lab and AHV10 study receipts. Account pagination requests one short capability per page. No S20 acceptance claimed.
