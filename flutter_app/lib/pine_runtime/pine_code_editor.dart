@@ -180,6 +180,111 @@ class PineSourceController extends TextEditingController {
     'volume',
   ];
 
+  // Mirror the bounded local runtime catalog, not arbitrary overloads.
+  // test_ep40_editor_hints.py checks each name, parameter and optional tail.
+  static const _technicalCalls = <String, String>{
+    'ta.alma': 'ta.alma(source, length, offset, sigma, [floor])',
+    'ta.atr': 'ta.atr(length)',
+    'ta.barssince': 'ta.barssince(condition)',
+    'ta.bb': 'ta.bb(series, length, mult)',
+    'ta.bbw': 'ta.bbw(series, length, mult)',
+    'ta.cci': 'ta.cci(source, length)',
+    'ta.change': 'ta.change(source, [length])',
+    'ta.cmo': 'ta.cmo(source, length)',
+    'ta.cog': 'ta.cog(source, length)',
+    'ta.correlation': 'ta.correlation(source1, source2, length)',
+    'ta.cross': 'ta.cross(source1, source2)',
+    'ta.crossover': 'ta.crossover(source1, source2)',
+    'ta.crossunder': 'ta.crossunder(source1, source2)',
+    'ta.dev': 'ta.dev(source, length)',
+    'ta.dmi': 'ta.dmi(diLength, adxSmoothing)',
+    'ta.ema': 'ta.ema(source, length)',
+    'ta.falling': 'ta.falling(source, length)',
+    'ta.hma': 'ta.hma(source, length)',
+    'ta.kc': 'ta.kc(source, length, mult, [useTrueRange])',
+    'ta.kcw': 'ta.kcw(source, length, mult, [useTrueRange])',
+    'ta.linreg': 'ta.linreg(source, length, offset)',
+    'ta.macd': 'ta.macd(source, fastlen, slowlen, siglen)',
+    'ta.max': 'ta.max(source)',
+    'ta.mfi': 'ta.mfi(source, length)',
+    'ta.min': 'ta.min(source)',
+    'ta.mode': 'ta.mode(source, length)',
+    'ta.mom': 'ta.mom(source, length)',
+    'ta.percentile_linear_interpolation': 'ta.percentile_linear_interpolation(source, length, percentage)',
+    'ta.percentile_nearest_rank': 'ta.percentile_nearest_rank(source, length, percentage)',
+    'ta.percentrank': 'ta.percentrank(source, length)',
+    'ta.range': 'ta.range(source, length)',
+    'ta.rci': 'ta.rci(source, length)',
+    'ta.rising': 'ta.rising(source, length)',
+    'ta.rma': 'ta.rma(source, length)',
+    'ta.roc': 'ta.roc(source, length)',
+    'ta.rsi': 'ta.rsi(source, length)',
+    'ta.sar': 'ta.sar(start, inc, max)',
+    'ta.sma': 'ta.sma(source, length)',
+    'ta.stdev': 'ta.stdev(source, length, [biased])',
+    'ta.stoch': 'ta.stoch(source, peak, valley, period)',
+    'ta.supertrend': 'ta.supertrend(factor, atrPeriod)',
+    'ta.swma': 'ta.swma(source)',
+    'ta.tr': 'ta.tr(handle_na)',
+    'ta.tsi': 'ta.tsi(source, short_length, long_length)',
+    'ta.valuewhen': 'ta.valuewhen(condition, source, occurrence)',
+    'ta.variance': 'ta.variance(source, length, [biased])',
+    'ta.vwma': 'ta.vwma(source, length)',
+    'ta.wma': 'ta.wma(source, length)',
+    'ta.wpr': 'ta.wpr(length)',
+  };
+
+  /// Read-only lexical help. Resolve the innermost open call, skipping
+  /// balanced nested expressions and quoted/commented punctuation. Never
+  /// alter a composing region, infer an overload or run the code.
+  String? get activeTaSignature {
+    final end = selection.extentOffset;
+    if (!selection.isValid || !selection.isCollapsed || end > text.length ||
+        text.length > maxSourceLength ||
+        (value.isComposingRangeValid && !value.composing.isCollapsed)) {
+      return null;
+    }
+    _lex();
+    final pairs = _bracketPartners ??= _indexBrackets();
+    var token = _tokens.length - 1;
+    final limit = math.max(0, end - 4096);
+    for (var i = end - 1; i >= limit; i--) {
+      while (token >= 0 && _tokens[token].start > i) {
+        token--;
+      }
+      if (token >= 0 && i < _tokens[token].end) {
+        final part = _tokens[token];
+        if (part.end >= end && (part.kind == _TokenKind.comment ||
+            part.kind == _TokenKind.directive || part.kind == _TokenKind.string)) {
+          return null;
+        }
+        i = part.start;
+        continue;
+      }
+      final unit = text.codeUnitAt(i);
+      if (unit == 41 || unit == 93) {
+        final match = pairs[i];
+        if (match == null) return null;
+        i = match;
+        continue;
+      }
+      if (unit == 91) return null;
+      if (unit != 40) continue;
+      var tail = i;
+      while (tail > limit && (text.codeUnitAt(tail-1) == 32 ||
+          text.codeUnitAt(tail-1) == 9)) {
+        tail--;
+      }
+      var start = tail;
+      while (start > limit && _dottedName(text.codeUnitAt(start-1))) {
+        start--;
+      }
+      if (start == limit && limit > 0) return null;
+      return _technicalCalls[text.substring(start,tail)];
+    }
+    return null;
+  }
+
   String? _cached;
   List<_Token> _tokens = const [];
   List<int> _lineStarts = const [0];
@@ -2104,6 +2209,9 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
         final suggestions = widget.enabled && _focus.hasFocus
             ? widget.controller.suggestions
             : const <String>[];
+        final signature = widget.enabled && _focus.hasFocus && !_searchOpen &&
+                suggestions.isEmpty && diagnostic == null
+            ? widget.controller.activeTaSignature : null;
         final gutterWidth = math.max(38.0, scaler.scale(13) * 4.2);
         final matches = _searchOpen
             ? _searchMatches()
@@ -2623,6 +2731,24 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                     ),
                   ),
                 ),
+                if (signature != null && bounds.maxHeight >= 180 + scaler.scale(13) * 2)
+                  Semantics(
+                    label: l('معاملات الدالة، الاختيارية بين معقوفين',
+                        'Parameters, optional arguments in brackets'),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: SingleChildScrollView(
+                        key: ValueKey('pine-signature-$signature'),
+                        scrollDirection: Axis.horizontal,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          child: Text(signature, key: const Key('pine-active-signature'),
+                              maxLines: 1, style: TextStyle(
+                                fontFamily: 'monospace', color: ink.ink, fontSize: 13)),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (suggestions.isNotEmpty)
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
