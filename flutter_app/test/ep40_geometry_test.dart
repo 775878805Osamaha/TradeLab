@@ -15,6 +15,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +76,20 @@ void main() {
       final toolbar = t.getRect(key('preview34-symbol'));
       final nav = t.getRect(key('preview34-bottom-bar'));
       final slot = t.getRect(key('preview34-canvas-area'));
+      final pane = t.widget<PineViewportGesturePane>(find.byType(PineViewportGesturePane));
+      final chrome = pane.witnessStyle!.chrome!;
+      final price = chrome.text('8,888.88', Colors.white, strong: true);
+      expect(all.right - plot.right, greaterThanOrEqualTo(price.width + 13));
+      price.dispose();
+      expect((all.bottom - plot.bottom) * density, closeTo(50, 1));
+      expect(nav.left * density, closeTo(14, 1));
+      expect(nav.width * density, closeTo(835, 2));
+      expect(nav.height * density, closeTo(126, 1));
+      for (final tab in [0, 1, 2, 3, 4]) {
+        final target = t.getRect(key('preview34-tab-$tab'));
+        expect(target.width, greaterThanOrEqualTo(44));
+        expect(target.height, greaterThanOrEqualTo(44));
+      }
       expect(plot.right, lessThan(all.right));
       expect(plot.bottom, lessThan(all.bottom));
       expect(all.bottom, lessThanOrEqualTo(toolbar.top + .01));
@@ -114,7 +129,8 @@ void main() {
         'rulers': pixels(all), 'symbolButton': pixels(toolbar), 'navigation': pixels(nav),
         'priceWidthPx': ((all.right - plot.right) * density).round(),
         'timeHeightPx': ((all.bottom - plot.bottom) * density).round(),
-        'controlsHeightPx': ((nav.top - all.bottom) * density).round(),
+        'controlsHeightPx': (toolbar.height * density).round(),
+        'navigationGapPx': ((nav.top - toolbar.bottom) * density).round(),
       }));
       await t.pumpWidget(const SizedBox.shrink());
       await t.pumpAndSettle();

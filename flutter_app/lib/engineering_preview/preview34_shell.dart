@@ -717,6 +717,10 @@ class _Preview34ShellState extends State<Preview34Shell>
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
     final l = (String ar, String en) => previewLabel(context, ar, en);
+    final size = MediaQuery.sizeOf(context);
+    // Keep the compact layout on shorter displays and enlarged text.
+    final insetTabs = size.width >= 360 && size.height >= 680 &&
+        size.height > size.width && MediaQuery.textScalerOf(context).scale(14) <= 17.5;
     final tabs = [
       (0, l('المراقبة', 'Watchlist'), Icons.bookmark_border),
       (3, l('الأسواق', 'Markets'), Icons.search),
@@ -824,36 +828,44 @@ class _Preview34ShellState extends State<Preview34Shell>
           ? null
           : SafeArea(
               top: false,
-              child: DecoratedBox(
-                key: const Key('preview34-bottom-bar'),
-                decoration: BoxDecoration(
-                  color: p.surface,
-                  border: Border(top: BorderSide(color: p.line)),
-                ),
-                child: Row(
-                  children: [
-                    for (final (index, label, icon) in tabs)
-                      Expanded(
-                        child: PreviewAction(
-                          key: ValueKey('preview34-tab-$index'),
-                          label: label,
-                          visibleLabel: index == _quantTab
-                              ? l('الأبحاث', 'Quant')
-                              : null,
-                          size: 52,
-                          horizontalPadding: 3,
-                          stacked: true,
-                          icon: icon,
-                          iconSize: 21,
-                          showLabel: true,
-                          flatSelection: true,
-                          tabIndicator: true,
-                          indicatorAtTop: true,
-                          selected: _tab == index,
-                          onPressed: () => _select(index),
+              child: Padding(
+                padding: insetTabs
+                    ? const EdgeInsets.fromLTRB(6.5, 6, 6.5, 0)
+                    : EdgeInsets.zero,
+                child: DecoratedBox(
+                  key: const Key('preview34-bottom-bar'),
+                  decoration: BoxDecoration(
+                    color: p.surface,
+                    border: insetTabs
+                        ? Border.all(color: p.line)
+                        : Border(top: BorderSide(color: p.line)),
+                    borderRadius: insetTabs ? BorderRadius.circular(13) : null,
+                  ),
+                  child: Row(
+                    children: [
+                      for (final (index, label, icon) in tabs)
+                        Expanded(
+                          child: PreviewAction(
+                            key: ValueKey('preview34-tab-$index'),
+                            label: label,
+                            visibleLabel: index == _quantTab
+                                ? l('الأبحاث', 'Quant')
+                                : null,
+                            size: insetTabs ? 58 : 52,
+                            horizontalPadding: 3,
+                            stacked: true,
+                            icon: icon,
+                            iconSize: 21,
+                            showLabel: true,
+                            flatSelection: true,
+                            tabIndicator: true,
+                            indicatorAtTop: !insetTabs,
+                            selected: _tab == index,
+                            onPressed: () => _select(index),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -209,6 +209,8 @@ final class PineWorkspaceChart extends StatefulWidget {
             editDrawings: drawingWitness,
             reserveCompactLegend: fillAvailableSpace,
             fitPriceLabels: fillAvailableSpace,
+            priceWidth: fillAvailableSpace ? 55 : 64,
+            timeHeight: fillAvailableSpace ? 23 : 22,
             chrome: PineViewportWitnessChrome(
               title: synthetic
                   ? "$syntheticNotice · $fullWitnessLabel"

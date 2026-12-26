@@ -3923,7 +3923,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         const Color(0xff000000),
         strong: true,
       );
-      _priceProbeWidth = (probe.width + 17).ceilToDouble();
+      // The tightest badge starts 1 dp inside the gutter, ends 4 dp
+      // before its edge and reserves 4 dp of text padding on both sides.
+      _priceProbeWidth = (probe.width + 1 + 4 + 8).ceilToDouble();
       probe.dispose();
       _priceProbeKey = key;
     }

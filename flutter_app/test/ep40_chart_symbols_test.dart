@@ -68,6 +68,64 @@ void main() {
   });
 
   for (final ar in [false, true]) {
+    testWidgets('late chart reply cannot replace the selected raw candle ar=$ar', (t) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      addTearDown(symbols.dispose);
+      final first = Completer<PreviewFixture>();
+      final requests = <String>[];
+      PreviewFixture sample(String code, double o, double c) =>
+          PreviewFixture('Offline', 'BINANCE:$code', '5', [
+            for (var i = 0; i < 24; i++)
+              PineChartCandle(TradeCandle(o, o + 30, o - 10, c, sourceVolume: 1),
+                  1735689600000 + i * 300000, 1735689600000 + (i + 1) * 300000),
+          ], const [], null);
+      await t.pumpWidget(MaterialApp(
+        locale: Locale(ar ? 'ar' : 'en'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(ar ? Brightness.dark : Brightness.light),
+        home: Scaffold(body: Preview34ChartScreen(
+          active: true, symbols: symbols,
+          onImmersive: (_) {}, onAccount: () => fail('account access'),
+          loadMarket: (symbol, _) async {
+            requests.add(symbol.code);
+            if (requests.length == 1) return first.future;
+            return sample(symbol.code, 200, 195);
+          },
+        )),
+      ));
+      await t.pump();
+      expect(requests, ['BTCUSDT']);
+      symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
+      await t.pump();
+      await t.pumpAndSettle();
+      expect(requests, ['BTCUSDT', 'ETHUSDT']);
+      first.complete(sample('BTCUSDT', 99, 110));
+      await t.pumpAndSettle();
+      Finder byId(String id) => find.byKey(Key(id));
+      await t.tap(byId('preview34-chart-more'));
+      await t.pumpAndSettle();
+      final option = byId('preview34-symbol-details-option');
+      await t.ensureVisible(option);
+      await t.tap(option);
+      await t.pumpAndSettle();
+      String value(String key) => t.widget<Text>(byId(key)).data!;
+      expect(value('preview34-symbol-details-identity'), 'ETHUSDT');
+      expect(value('preview34-symbol-details-raw-close'), '195');
+      final end = byId('ep40-symbol-position');
+      if (end.evaluate().isEmpty) await t.scrollUntilVisible(end, 150,
+          scrollable: find.descendant(of: byId('preview34-symbol-details-route'),
+              matching: find.byType(Scrollable)).last);
+      await t.ensureVisible(end);
+      expect(value('ep40-symbol-change'), '-2.50%');
+      expect(value('ep40-symbol-position'), '12.50%');
+      expect(requests, hasLength(2));
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('chart selects admitted public pairs and rejects retired rows ar=$ar', (t) async {
       FlutterSecureStorage.setMockInitialValues({});
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));

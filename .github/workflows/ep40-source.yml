@@ -56,5 +56,5 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib/engineering_preview/main_preview40.dart lib/engineering_preview/ep40_*.dart lib/engineering_preview/preview34_settings.dart test/ep40_*.dart
-      - run: flutter test --no-pub --reporter expanded test/ep40_*.dart test/paper_*.dart test/preview34_indicator_library_test.dart test/preview34_indicator_studies_test.dart test/preview34_public_history_test.dart
+      - run: flutter test --no-pub --reporter expanded test/ep40_*.dart test/paper_*.dart test/preview34_indicator_library_test.dart test/preview34_indicator_studies_test.dart test/preview34_public_history_test.dart test/preview34_symbol_details_test.dart test/pine_preview_ruler_controls_test.dart test/pine_stage34_axis_badges_test.dart test/pine_witness_ticks_test.dart
       - run: flutter test --no-pub --reporter expanded test/preview34_binance_footprint_test.dart --name 'fixed profile|Footprint opens exact marked Volume Profile'

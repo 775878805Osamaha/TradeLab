@@ -69,6 +69,18 @@ class Preview34SymbolDetails extends StatelessWidget {
     final spot = symbol.source == TradeSource.binance;
     final admitted = _admitted;
     final candle = admitted?.candle;
+    // Compute only from the same admitted close. Partial candles, 24h
+    // tickers and synthetic display values are deliberately excluded.
+    final change = candle != null && candle.open > 0
+        ? (candle.close - candle.open) / candle.open * 100 : null;
+    final span = candle == null ? null : candle.high - candle.low;
+    final position = candle != null && span != null && span.isFinite && span > 0
+        ? (candle.close - candle.low) / span * 100 : null;
+    String percent(double n) {
+      if (n == 0) return '0%';
+      if (n.abs() < .01) return '${n.toStringAsExponential(2)}%';
+      return '${n.toStringAsFixed(2)}%';
+    }
     final venue = spot ? 'Binance Spot' : 'cTrader';
     final volume = candle?.sourceVolume;
     Widget row(String label, String value, {String? key, bool ltr = true}) =>
@@ -204,6 +216,13 @@ class Preview34SymbolDetails extends StatelessWidget {
                             : _number(volume),
                         ltr: volume != null,
                         key: 'preview34-symbol-details-volume'),
+                    if (change != null && change.isFinite)
+                      row(l('تغيّر الشمعة من الفتح', 'Candle change from open'),
+                          percent(change), key: 'ep40-symbol-change'),
+                    if (position != null && position.isFinite)
+                      row(l('موقع الإغلاق من أدنى سعر إلى أعلاه',
+                          'Close within low–high range'),
+                          percent(position), key: 'ep40-symbol-position'),
                   ] else
                     Text(
                       l('لا توجد شمعة مؤكدة لهذا السياق.',
