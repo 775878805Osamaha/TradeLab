@@ -1,7 +1,7 @@
 """Regression evidence for the chart and Pine MACD initialization mismatch."""
 import unittest
 
-from ep40_price_reference import compare
+from ep40_price_reference import compare, compare_scalars
 from pine_ta_extended import MACDCall
 from pine_ta import TACall
 from pine_runtime import Bar, PineRuntime
@@ -18,6 +18,17 @@ class MACDReference(unittest.TestCase):
                                  5325 if k in ('supertrend', 'direction') else 5334)
             self.assertEqual([rows[k]['both_missing'] for k in ('macd','signal','histogram')],
                              [25, 33, 33])
+
+    def test_scalar_reference_window_and_disclosed_warmup(self):
+        for version in (5, 6):
+            result = compare_scalars(version)
+            self.assertEqual(result['warmup'], 300)
+            for name, stats in result['rows'].items():
+                self.assertEqual(stats['compared'], 698)
+                self.assertIsNone(stats['first_difference'], (name, stats))
+                self.assertEqual(stats['different'], 0)
+                self.assertLessEqual(stats['max_error'], 1e-6)
+                self.assertLessEqual(stats['warmup_differences'], result['warmup'])
 
     def test_reject_stale_smoothers_and_dynamic_lengths(self):
         old = MACDCall()

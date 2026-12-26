@@ -1,0 +1,96 @@
+// Host geometry only. The reference has no reliable density, insets,
+// broker history or version metadata. Never promote this to a pixel score.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show debugPrintSynchronously;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    for (final family in ['Sans', 'Arabic']) {
+      final font = File('test/fixtures/fonts/TradeLabWitness$family-Regular.ttf');
+      final data = ByteData.sublistView(font.readAsBytesSync());
+      await (FontLoader('Witness$family')..addFont(Future.value(data))).load();
+    }
+  });
+
+  for (final lang in ['ar', 'en']) {
+    testWidgets('size the actual chart shell and opened drawing rail $lang', (t) async {
+      const density = 864 / 400;
+      t.view.devicePixelRatio = density;
+      t.view.physicalSize = const Size(864, 1536);
+      t.view.padding = const FakeViewPadding(top: 52, bottom: 36);
+      addTearDown(t.view.resetDevicePixelRatio);
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetPadding);
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      final locale = Locale(lang);
+      await t.pumpWidget(MaterialApp(
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        locale: locale,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(Brightness.dark, fontFamily: 'WitnessSans',
+            fontFamilyFallback: const ['WitnessArabic']),
+        home: Preview34Shell(
+          dark: true, locale: locale, onDark: (_) {}, onLocale: (_) {},
+          marketLoader: (symbol, _) async => PreviewFixture(
+            'Geometry', 'BINANCE:${symbol.code}', '5', [
+              for (var i = 0; i < 120; i++)
+                PineChartCandle(
+                  TradeCandle(4000.0 + i % 10, 4003.0 + i % 10,
+                      3998.0 + i % 10, 4001.0 + i % 10, sourceVolume: 100),
+                  1735689600000 + 300000 * i, 1735689600000 + 300000 * (i + 1)),
+            ], const [], null,
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      Finder key(String name) => find.byKey(Key(name));
+      Future<void> tap(Finder target) async {
+        await t.ensureVisible(target);
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+      await tap(key('preview34-tab-1'));
+      await tap(find.byTooltip(lang == 'ar' ? 'أدوات الرسم' : 'Drawing tools'));
+      await tap(key('drawing-toggle-mobile-rail'));
+      final rail = t.getRect(key('drawing-mobile-rail'));
+      final plot = t.getRect(find.byWidgetPredicate((w) =>
+          w is CustomPaint && w.painter is PineWorkspaceCandlePainter));
+      final all = t.getRect(key('pine-witness-rulers'));
+      final toolbar = t.getRect(key('preview34-symbol'));
+      final nav = t.getRect(key('preview34-bottom-bar'));
+      expect(rail.right, closeTo(all.left, .01));
+      expect(plot.right, lessThan(all.right));
+      expect(plot.bottom, lessThan(all.bottom));
+      expect(all.bottom, lessThanOrEqualTo(toolbar.top + .01));
+      expect(toolbar.bottom, lessThanOrEqualTo(nav.top + .01));
+      expect(t.takeException(), isNull);
+      List<int> pixels(Rect r) =>
+          [r.left, r.top, r.right, r.bottom].map((v) => (v*density).round()).toList();
+      debugPrintSynchronously(jsonEncode({
+        'trace': 'ep40.shell.geometry', 'locale': lang,
+        'densityAssumption': density, 'plot': pixels(plot), 'rail': pixels(rail),
+        'rulers': pixels(all), 'symbolButton': pixels(toolbar), 'navigation': pixels(nav),
+        'priceWidthPx': ((all.right - plot.right) * density).round(),
+        'timeHeightPx': ((all.bottom - plot.bottom) * density).round(),
+        'controlsHeightPx': ((nav.top - all.bottom) * density).round(),
+      }));
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpAndSettle();
+    });
+  }
+}
