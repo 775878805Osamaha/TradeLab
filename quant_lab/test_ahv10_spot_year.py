@@ -143,10 +143,17 @@ class TestPublishedCandles(unittest.TestCase):
 
 class TestStudyPresentation(unittest.TestCase):
     def setUp(self):
+        from calendar import monthrange
+        months = {f'2025-{i:02d}': dict(rows=480 * monthrange(2025, i)[1], start='80000',
+                                       end='80000', price_return_pct='0')
+                  for i in range(1, 13)}
+        months['2025-12'].update(end='82240', price_return_pct='2.8')
         self.market = dict(bars=175200, matches=175200, m3_sha256=study.CHART_SHA,
                            scope='public_BTCUSDT_spot_market_only_no_strategy',
                            minimum_low='76000', price_return_pct='2.800',
                            daily_sample_sd_pct='3.00', daily_returns=365,
+                           months=months, first_open='80000', last_close='82240',
+                           max_drawdown_pct_m3_mark='2.5', positive_days=181,
                            private_debug='never copy this')
         self.result = dict(
             schema='tradelab.ahv10.btc2025.m3.v1', profile=study.FIXED,
@@ -178,6 +185,35 @@ class TestStudyPresentation(unittest.TestCase):
                          dict(native_equivalence=True), dict(prefix_check=0),
                          dict(m3_rows_sha256='a' * 64), dict(end_equity='20000'),
                          dict(open_pnl='NaN'), dict(fills=-1)):
+            with self.assertRaises(AcceptanceError):
+                snapshot(self.market, fixed=self.result | mutation)
+
+    def test_unfunded_default_entry_cannot_be_published_as_filled(self):
+        from ahv10_spot_report import snapshot
+        modified = self.result | dict(fills=1, entry_requests_without_fill=2)
+        with self.assertRaisesRegex(AcceptanceError, 'fixed-size fill'):
+            snapshot(self.market, fixed=modified)
+
+    def test_months_must_chain_to_the_year_in_order_without_rounding(self):
+        from ahv10_spot_report import snapshot
+        months = self.market['months']
+        self.assertIn('"monthly_pct":["0"', snapshot(self.market))
+        for change in (dict(rows=13441), dict(start='79999.9999'), dict(end='80001'),
+                       dict(price_return_pct='0.000000001')):
+            mutated = months | {'2025-02': months['2025-02'] | change}
+            with self.assertRaises(AcceptanceError):
+                snapshot(self.market | dict(months=mutated))
+        for change in (dict(last_close='82241'), dict(price_return_pct='2.80000001'),
+                       dict(positive_days=366), dict(minimum_low='100')):
+            with self.assertRaises(AcceptanceError):
+                snapshot(self.market | change)
+
+    def test_no_fills_never_imply_partial_profit_or_margin_event(self):
+        from ahv10_spot_report import snapshot
+        for mutation in (dict(entry_requests_without_fill=4), dict(entry_requests_without_fill=2),
+                         dict(open_pnl='1', end_equity='10001'), dict(margin_events=1),
+                         dict(realized=dict(net='0', closes=1)),
+                         dict(max_drawdown_pct_at_close='0.1')):
             with self.assertRaises(AcceptanceError):
                 snapshot(self.market, fixed=self.result | mutation)
 

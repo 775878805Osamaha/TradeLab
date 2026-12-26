@@ -13,9 +13,10 @@ Map<String, dynamic>? ep40ReadAhv10(String text) {
     return null;
   }
   final value = jsonDecode(text);
-  if (value is! Map<String, dynamic> || value['version'] != 1 ||
+  if (value is! Map<String, dynamic> || value['version'] != 2 ||
       value['source'] != 'c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7' ||
       value['minutes'] != 525600 || value['bars'] != 175200 ||
+      value['monthly_pct'] is! List || (value['monthly_pct'] as List).length != 12 ||
       value['m3'] != '74a075b608a8c175f6b40ec11dbdae2ba96cc9a1c0bc71516f54381897d97a0a') {
     return null;
   }
@@ -62,6 +63,7 @@ class _Ahv10DetailsState extends State<_Ahv10Details> {
   final data = ep40ReadAhv10(ep40Ahv10Json);
   bool sensitivity = false;
   bool reveal = false;
+  bool showMonths = false;
 
   @override
   Widget build(BuildContext context) {
@@ -76,8 +78,9 @@ class _Ahv10DetailsState extends State<_Ahv10Details> {
       );
     }
     final run = doc[sensitivity ? 'sensitivity' : 'fixed'] as Map<String, dynamic>?;
+    final months = (doc['monthly_pct'] as List).cast<String>();
     String number(dynamic value) => double.parse(value as String).toStringAsFixed(2);
-    Widget field(String name, String amount, {Key? key}) => Padding(
+    Widget field(String name, String amount, {Key? key, TextDirection? labelDirection}) => Padding(
       key: key,
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Wrap(
@@ -85,7 +88,7 @@ class _Ahv10DetailsState extends State<_Ahv10Details> {
         spacing: 16,
         runSpacing: 3,
         children: [
-          Text(name, style: theme.bodyMedium?.copyWith(color: p.muted)),
+          Text(name, textDirection: labelDirection, style: theme.bodyMedium?.copyWith(color: p.muted)),
           Text(amount, textDirection: TextDirection.ltr, style: theme.titleSmall),
         ],
       ),
@@ -142,6 +145,13 @@ class _Ahv10DetailsState extends State<_Ahv10Details> {
             field(tr('التنفيذات', 'Fills'), '${run['fills']}'),
             field(tr('أجزاء المراكز المغلقة', 'Closed legs'), '${run['closed_legs']}'),
             field(tr('أحداث التصفية', 'Margin events'), '${run['liquidations']}'),
+            if (run['fills'] == 0)
+              Text(
+                tr('لم يُنفَّذ أي طلب. لا يمكن تقييم الربحية أو حساب نسبة الفوز من هذه النتيجة.',
+                    'No orders filled. This result cannot establish profitability or a win rate.'),
+                key: const Key('ahv10-no-trades'),
+                style: theme.bodySmall,
+              ),
           ],
           const Divider(height: 28),
           Text(tr('السوق الفوري', 'Spot market'), style: theme.titleMedium),
@@ -153,6 +163,24 @@ class _Ahv10DetailsState extends State<_Ahv10Details> {
           field(tr('تغيّر سعر الأصل', 'Asset price change'), '${number(doc['price_pct'])}%'),
           field(tr('انحراف العوائد اليومية', 'Daily return std. dev.'),
               '${number(doc['daily_sd_pct'])}%'),
+          field(tr('الأيام الموجبة', 'Positive days'), '${doc['positive_days']} / 365'),
+          field(tr('أقصى تراجع للسعر عند الإغلاق', 'Maximum close price drawdown'),
+              '${number(doc['market_drawdown_pct'])}%'),
+          TextButton(
+            key: const Key('ahv10-months'),
+            onPressed: () => setState(() => showMonths = !showMonths),
+            child: Text(showMonths
+                ? tr('إخفاء تغير السعر الشهري', 'Hide monthly price changes')
+                : tr('عرض تغير السعر الشهري', 'Show monthly price changes')),
+          ),
+          if (showMonths) ...[
+            Text(tr('تغيّر سعر بيتكوين من إغلاق الشهر السابق أو سعر افتتاح السنة.',
+                'BTC price change from the previous month’s close or the year’s opening price.'),
+              style: theme.bodySmall),
+            for (final (i, pct) in months.indexed)
+              field('2025-${(i + 1).toString().padLeft(2, '0')}', '${number(pct)}%',
+                  key: ValueKey('ahv10-month-${i + 1}'), labelDirection: TextDirection.ltr),
+          ],
           TextButton(
             key: const Key('ahv10-integrity'),
             onPressed: () => setState(() => reveal = !reveal),
