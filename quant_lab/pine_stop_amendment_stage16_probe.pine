@@ -1,0 +1,33 @@
+//@version=6
+// TradingView capture: BINANCE:BTCUSDT 5m, standard candles, UTC, historical.
+strategy("TradeLab Stage 16 | pending stop amendment", overlay=true, initial_capital=1000000, process_orders_on_close=true, pyramiding=1, margin_long=0, margin_short=0, commission_type=strategy.commission.percent, commission_value=0.1, slippage=3)
+int firstTime = 1796688000000
+int lane = int((time-firstTime)/300000)
+var int firstBar = na
+if time == firstTime
+    firstBar := bar_index
+if barstate.isconfirmed and time >= firstTime and lane <= 13
+    if lane == 0
+        strategy.entry("amend-buy", strategy.long, qty=2, stop=math.round_to_mintick(close*2))
+    if lane == 1
+        strategy.entry("amend-buy", strategy.long, qty=1.25, stop=math.round_to_mintick(close+syminfo.mintick))
+    if lane == 3
+        strategy.close("amend-buy")
+    if lane == 5
+        strategy.entry("amend-sell", strategy.short, qty=2, stop=math.round_to_mintick(close*0.5))
+    if lane == 6
+        strategy.entry("amend-sell", strategy.short, qty=1.25, stop=math.round_to_mintick(close-syminfo.mintick))
+    if lane == 8
+        strategy.close("amend-sell")
+    if lane == 10
+        strategy.entry("amend-cancel", strategy.long, qty=2, stop=math.round_to_mintick(close*2))
+    if lane == 11
+        strategy.entry("amend-cancel", strategy.long, qty=1.25, stop=math.round_to_mintick(close+syminfo.mintick))
+        strategy.cancel("amend-cancel")
+    int entryLane = strategy.opentrades > 0 ? strategy.opentrades.entry_bar_index(0)-firstBar : na
+    float entryPrice = strategy.opentrades > 0 ? strategy.opentrades.entry_price(0) : na
+    int lastTrade = strategy.closedtrades-1
+    float exitPrice = lastTrade >= 0 ? strategy.closedtrades.exit_price(lastTrade) : na
+    float fees = lastTrade >= 0 ? strategy.closedtrades.commission(lastTrade) : na
+    log.info("OMXSTOP16|"+str.tostring(lane,"#")+"|"+str.tostring(time,"#")+"|"+str.tostring(close,"#.########")+"|"+str.tostring(strategy.position_size,"#.########")+"|"+str.tostring(entryLane,"#")+"|"+str.tostring(entryPrice,"#.########")+"|"+str.tostring(strategy.closedtrades,"#")+"|"+str.tostring(exitPrice,"#.########")+"|"+str.tostring(fees,"#.########"))
+plot(strategy.position_size,display=display.none)

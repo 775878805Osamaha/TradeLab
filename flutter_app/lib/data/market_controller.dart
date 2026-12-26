@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../replay/replay_intrabar_window.dart';
 import 'market_api.dart';
+import 'ctrader_bid_renko.dart';
 import 'tradelab_data.dart';
 
 typedef MarketDailyChange = ({double amount, double percent});
@@ -175,17 +176,24 @@ class MarketController extends ChangeNotifier {
     } finally {busy = false; notifyListeners();}
   }
 
+  bool _processingReturn = false;
+
   Future<void> completeOAuth(Uri uri) async {
     if (uri.scheme != 'tradelabflutter' || uri.host != 'oauth' ||
         uri.path != '/ctrader' || !uri.hasQuery) return;
+    if (_processingReturn) return;
     final startingScope = _ctraderScope;
     final ticket = uri.queryParameters['ticket'];
     if (ticket == null || ticket.isEmpty) return;
+    _processingReturn = true;
+    String? pendingRecord;
     busy = true;
     error = null;
     notifyListeners();
     try {
       final raw = await _storage.read(key: _pendingKey);
+      if (startingScope != _ctraderScope) return;
+      pendingRecord = raw;
       if (raw == null) throw const MarketDataException('انتهت محاولة التفويض. ابدأ تسجيل الدخول من جديد.');
       final pending = jsonDecode(raw) as Map<String, dynamic>;
       final age = DateTime.now().toUtc().millisecondsSinceEpoch - (pending['created'] as int);
@@ -209,7 +217,16 @@ class MarketController extends ChangeNotifier {
     } catch (e) {
       error = e is MarketDataException ? e.message : 'فشل تأكيد تسجيل الدخول. حاول مرة أخرى.';
     } finally {
-      await _storage.delete(key: _pendingKey);
+      // Never clean up a record that could not be read or belongs to a newer attempt.
+      try {
+        if (pendingRecord != null &&
+            await _storage.read(key: _pendingKey) == pendingRecord) {
+          await _storage.delete(key: _pendingKey);
+        }
+      } on Object {
+        error ??= 'تعذر إنهاء محاولة التفويض محليًا. تحقق من التخزين الآمن.';
+      }
+      _processingReturn = false;
       busy = false;
       notifyListeners();
     }
@@ -375,6 +392,27 @@ class MarketController extends ChangeNotifier {
     );
     _requireCTraderScope(scope, account);
     return ticks;
+  }
+
+  /// Standalone synthetic projection; no order, Pine, or UI caller uses it
+  /// as a market stream. Reject pre-return if the account generation changed.
+  Future<CTraderBidRenkoSnapshot> historicalBidRenko(
+    TradeSymbol symbol, {
+    required int fromMs, required int toMs, required int boxTicks,
+    required int maxBricks,
+  }) {
+    final account = accountId;
+    final scope = _ctraderScope;
+    final token = _token;
+    if (symbol.source != TradeSource.ctrader || account == null || token == null ||
+        !accounts.any((a) => a.id == account && !a.isLive)) {
+      throw const MarketDataException('يتطلب Renko تاريخ BID موثّقًا من حساب cTrader تجريبي.');
+    }
+    return CTraderBidRenko.load(
+      _api, token: token, accountId: account, symbol: symbol.code,
+      fromMs: fromMs, toMs: toMs, boxTicks: boxTicks, maxBricks: maxBricks,
+      assertCurrent: () => _requireCTraderScope(scope, account),
+    );
   }
 
   Future<double> pointSize(TradeSymbol symbol) async {

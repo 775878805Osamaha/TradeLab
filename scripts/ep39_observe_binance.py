@@ -1,0 +1,113 @@
+"""Bounded BTCUSDT public diagnostic. Requires optional websockets. Never stores raw data."""
+import asyncio
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+import time
+from urllib.request import HTTPRedirectHandler, build_opener
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"quant_lab"))
+from spot_feed import SpotDepthGate
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def now():
+    return time.time_ns()//1_000_000
+
+
+def snapshot():
+    with build_opener(NoRedirect).open(
+            "https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=1000",
+            timeout=12) as response:
+        data = response.read(256001)
+        if len(data)>256000:
+            raise ValueError("oversized snapshot")
+        return json.loads(data), now()
+
+
+def admit(gate, gen, events, observed):
+    stats = Counter()
+    for event, received in events:
+        status = gate.update(gen, event, received_at_ms=received)
+        stats[status] += 1
+        if status not in ("old_update","duplicate","applied"):
+            return None, stats
+    if not gate.release_bootstrap(gen, now_ms=observed):
+        return None, stats
+    if not gate.sample_liquidity(now_ms=observed):
+        return None, stats
+    frame = gate.depth(now_ms=observed, levels=20)
+    q = frame["quote"]
+    return dict(sequence=q.sequence, event=q.event_at_ms, received=q.observed_at_ms,
+                available=observed, complete=frame["complete"]), stats
+
+
+async def observe(gate):
+    from websockets.asyncio.client import connect
+    gen = gate.begin(hold_publication=True)
+    rows, counts = [], Counter()
+    report = dict(start=now(), frames=rows, qualified=False, counts=counts)
+    try:
+        async with asyncio.timeout(40):
+            async with connect("wss://data-stream.binance.vision/ws/btcusdt@depth",
+                               open_timeout=10,close_timeout=2,compression=None,
+                               max_size=256000,max_queue=32) as stream:
+                # Buffer on the socket reader while REST is pending.
+                queue = asyncio.Queue(maxsize=64)
+                async def pump():
+                    async for message in stream:
+                        received = now()
+                        queue.put_nowait((json.loads(message),received))
+                task = asyncio.create_task(pump())
+                try:
+                    report["requested"] = now()
+                    data, received = await asyncio.to_thread(snapshot)
+                    report["snapshot_received"] = received
+                    if not gate.snapshot(gen,data,received_at_ms=received):
+                        report["reason"] = gate.reason
+                        return report
+                    until = time.monotonic()+20
+                    while time.monotonic()<until:
+                        if task.done():
+                            task.result()
+                            raise ConnectionError()
+                        events = [await asyncio.wait_for(queue.get(),4)]
+                        while not queue.empty():
+                            events.append(queue.get_nowait())
+                        row, stats = admit(gate,gen,events,now())
+                        counts.update(stats)
+                        if row:
+                            rows.append(row)
+                        if gen != gate.generation:
+                            report["reason"] = gate.reason
+                            return report
+                    report["qualified"] = (len(rows)>=10 and rows[-1]["available"]-rows[0]["available"]>=15000
+                        and all(r["complete"] for r in rows)
+                        and all(0<=b["available"]-a["available"]<4000 for a,b in zip(rows,rows[1:])))
+                    report["reason"] = "complete" if report["qualified"] else "insufficient"
+                finally:
+                    task.cancel()
+                    await asyncio.gather(task,return_exceptions=True)
+    except Exception as e:
+        report["reason"]=type(e).__name__
+    finally:
+        gate.disconnect()
+        report["end"]=now()
+    return report
+
+
+async def main():
+    gate = SpotDepthGate("BTCUSDT")
+    reports=[await observe(gate),await observe(gate)]
+    print(json.dumps(dict(source="binance_spot_diff_depth", windows=reports,
+        qualified=all(r["qualified"] for r in reports) and
+        reports[1]["frames"][0]["sequence"]>reports[0]["frames"][-1]["sequence"]),indent=2))
+
+
+if __name__=="__main__":
+    asyncio.run(main())

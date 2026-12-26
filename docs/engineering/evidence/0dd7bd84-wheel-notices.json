@@ -1,0 +1,238 @@
+{
+  "scope": "Public PyPI wheel samples, CPython 3.12 Linux x86_64 or universal. License markers only, not installed-byte identity or redistribution approval.",
+  "rows": [
+    {
+      "name": "numpy",
+      "version": "2.2.6",
+      "status": "SHA-256 and CRC verified",
+      "wheel": "numpy-2.2.6-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "fd83c01228a688733f1ded5201c678f0c53ecc1006ffbc404db9f7a899ac6249",
+      "license_files": [
+        {
+          "path": "numpy/ma/LICENSE",
+          "sha256": "05f3b88351988ecfad10abe92c0c50e5875c6452d5009a0084cc291551ffcca6",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name"
+          ]
+        },
+        {
+          "path": "numpy/random/LICENSE.md",
+          "sha256": "103166b62b80443afb9eb3488e052ea06be0cff566b908f199e561fde49af19f",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name",
+            "Permission is hereby granted"
+          ]
+        },
+        {
+          "path": "numpy/_core/include/numpy/random/LICENSE.txt",
+          "sha256": "fbc539f47d0cf83bc61378080fb873d5c14630126cacbfe754035c3926daa5ec",
+          "markers": []
+        },
+        {
+          "path": "numpy-2.2.6.dist-info/LICENSE.txt",
+          "sha256": "c002bd26de7dc7aa464250a0de063d58fe55974452e4389e5c21c350a820bf06",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name",
+            "GNU General Public License"
+          ]
+        }
+      ],
+      "declared": [
+        "License :: OSI Approved :: BSD License"
+      ]
+    },
+    {
+      "name": "scipy",
+      "version": "1.17.0",
+      "status": "SHA-256 and CRC verified",
+      "wheel": "scipy-1.17.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "9eeb9b5f5997f75507814ed9d298ab23f62cf79f5a3ef90031b1ee2506abdb5b",
+      "license_files": [
+        {
+          "path": "scipy/_lib/_uarray/LICENSE",
+          "sha256": "c80c39b5fce06ba4897e14e0b0a88b54458334d951eb1361402ffad2cfb863b4",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name"
+          ]
+        },
+        {
+          "path": "scipy/fft/_pocketfft/LICENSE.md",
+          "sha256": "c254b2b5fd30ae3c89d36ba061730563b9760fca04f1b746a1b2c3157da2c789",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name"
+          ]
+        },
+        {
+          "path": "scipy/integrate/LICENSE_DOP",
+          "sha256": "ed9bf58c6d74d3fad9d92d1d67d9bff8141d8ab60de784516b0711364fd43357",
+          "markers": [
+            "Redistribution and use"
+          ]
+        },
+        {
+          "path": "scipy/spatial/qhull_src/COPYING_QHULL.txt",
+          "sha256": "106d55c931fd6a84822e5345d900273d059f1c27310d02567ccb313c5d18c55d",
+          "markers": []
+        },
+        {
+          "path": "scipy-1.17.0.dist-info/LICENSE.txt",
+          "sha256": "4daf14e37432e7026165979ecb7a39930707a3e89bef4876cfaf9dad36ed364a",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name",
+            "GNU General Public License"
+          ]
+        }
+      ],
+      "declared": [
+        "License :: OSI Approved :: BSD License"
+      ]
+    },
+    {
+      "name": "ta-lib",
+      "version": "0.6.8",
+      "status": "SHA-256 and CRC verified",
+      "wheel": "ta_lib-0.6.8-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "094677b279a59c3f01c3aca8a889fda3523fd641a3805f69a2d642121b72e55e",
+      "license_files": [
+        {
+          "path": "ta_lib-0.6.8.dist-info/licenses/LICENSE",
+          "sha256": "78dbb65a3526ca5cf3c9eb8a0648d6293651ca40f6d414a626b45ef2406ae5d0",
+          "markers": [
+            "Redistribution and use"
+          ]
+        }
+      ],
+      "declared": []
+    },
+    {
+      "name": "vectorbt",
+      "version": "1.2.2",
+      "status": "SHA-256 and CRC verified",
+      "wheel": "vectorbt-1.2.2-py3-none-any.whl",
+      "sha256": "baa55ade15769e3cac783f9a53924394c34efd2023b6ee9201efd4b0c8f3f794",
+      "license_files": [
+        {
+          "path": "vectorbt-1.2.2.dist-info/licenses/LICENSE.md",
+          "sha256": "a914859a115b70e80956a3cbd613139ad74c04e5d1bd38da8bcc16725822ec84",
+          "markers": [
+            "Apache License",
+            "Commons Clause"
+          ]
+        }
+      ],
+      "declared": []
+    },
+    {
+      "name": "cycler",
+      "version": "0.12.1",
+      "status": "SHA-256 and CRC verified",
+      "wheel": "cycler-0.12.1-py3-none-any.whl",
+      "sha256": "85cef7cff222d8644161529808465972e51340599459b8ac3ccbac5a854e0d30",
+      "license_files": [
+        {
+          "path": "cycler-0.12.1.dist-info/LICENSE",
+          "sha256": "f1218143d766da3fea66f13396b7f15df46a83303f29bf96ba6e98eb4d42f408",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name"
+          ]
+        }
+      ],
+      "declared": [
+        "License :: OSI Approved :: BSD License"
+      ]
+    },
+    {
+      "name": "peewee",
+      "version": "4.5.3",
+      "status": "SHA-256 and CRC verified",
+      "wheel": "peewee-4.5.3-py3-none-any.whl",
+      "sha256": "4c5db9d2a3c4ae9a5725b229c29af51dbd063193f3a6c03b837974a90e44548c",
+      "license_files": [
+        {
+          "path": "peewee-4.5.3.dist-info/licenses/LICENSE",
+          "sha256": "3740096125b08735a247b8dd08cd82e0ba984d3bebd9221d378576637e5240da",
+          "markers": [
+            "Permission is hereby granted"
+          ]
+        }
+      ],
+      "declared": []
+    },
+    {
+      "name": "scipy",
+      "version": "1.18.1",
+      "status": "SHA-256 and CRC verified",
+      "wheel": "scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "sha256": "f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218",
+      "license_files": [
+        {
+          "path": "scipy/_lib/_uarray/LICENSE",
+          "sha256": "c80c39b5fce06ba4897e14e0b0a88b54458334d951eb1361402ffad2cfb863b4",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name"
+          ]
+        },
+        {
+          "path": "scipy/fft/_duccfft/LICENSE.md",
+          "sha256": "c254b2b5fd30ae3c89d36ba061730563b9760fca04f1b746a1b2c3157da2c789",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name"
+          ]
+        },
+        {
+          "path": "scipy/integrate/LICENSE_DOP",
+          "sha256": "ed9bf58c6d74d3fad9d92d1d67d9bff8141d8ab60de784516b0711364fd43357",
+          "markers": [
+            "Redistribution and use"
+          ]
+        },
+        {
+          "path": "scipy/spatial/qhull_src/COPYING_QHULL.txt",
+          "sha256": "106d55c931fd6a84822e5345d900273d059f1c27310d02567ccb313c5d18c55d",
+          "markers": []
+        },
+        {
+          "path": "scipy-1.18.1.dist-info/LICENSE.txt",
+          "sha256": "17e7db9ffa4913121fa2df484633a362456a482da736c99db4711a98473770ea",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name",
+            "GNU General Public License"
+          ]
+        }
+      ],
+      "declared": [
+        "License :: OSI Approved :: BSD License"
+      ]
+    },
+    {
+      "name": "seaborn",
+      "version": "0.13.2",
+      "status": "SHA-256 and CRC verified",
+      "wheel": "seaborn-0.13.2-py3-none-any.whl",
+      "sha256": "636f8336facf092165e27924f223d3c62ca560b1f2bb5dff7ab7fad265361987",
+      "license_files": [
+        {
+          "path": "seaborn-0.13.2.dist-info/LICENSE.md",
+          "sha256": "357ad276e086fab501163d4e9a0ae13c2fd0647eb08d2305fbc0ca3813892601",
+          "markers": [
+            "Redistribution and use",
+            "Neither the name"
+          ]
+        }
+      ],
+      "declared": [
+        "License :: OSI Approved :: BSD License"
+      ]
+    }
+  ]
+}

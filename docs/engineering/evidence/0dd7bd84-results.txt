@@ -1,0 +1,17 @@
+2026-12-21T11:51:54.2135945Z ✅ flutter_app/test/preview34_chart_journey_test.dart: BTCUSDT 256 closed bars replay without a Pine runtime
+2026-12-21T11:51:54.4181734Z ✅ flutter_app/test/preview34_chart_journey_test.dart: scrub limits visible candles before release and retires on symbol change (ar)
+2026-12-21T11:51:54.5788608Z ✅ flutter_app/test/preview34_chart_journey_test.dart: scrub limits visible candles before release and retires on symbol change (en)
+2026-12-21T11:52:56.3851109Z ✅ flutter_app/test/preview34_indicator_studies_test.dart: study height restores per market and never overrides Replay
+2026-12-21T11:52:56.4749761Z ✅ flutter_app/test/preview34_indicator_studies_test.dart: rewind drops the future legend while keeping the price element
+2026-12-21T11:53:29.9418841Z ✅ flutter_app/test/preview34_deep_replay_test.dart: same driver rewind drains once and admits only the latest close
+2026-12-21T11:49:28.0205633Z Version: 20261207.648
+2026-12-21T11:49:28.0221696Z Image: ubuntu-26.04
+2026-12-21T11:49:28.0222756Z Version: 20261214.36.1
+2026-12-21T11:49:30.3017335Z Successfully set up CPython (3.12.16)
+2026-12-21T11:54:17.6558044Z Ran 2122 tests in 277.698s
+2026-12-21T11:54:17.6558353Z OK (skipped=50)
+2026-12-21T11:54:44.9448830Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 66152, "p50_indexed_ipc_ms": 1.823, "p95_indexed_ipc_ms": 2.341, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 345.986, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 2.419, "max_indexed_ipc_ms": 3.257}
+2026-12-21T11:54:48.0714269Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T11:55:01.2922826Z Ran 27 tests in 43.045s
+2026-12-21T11:55:09.6109288Z Ran 64 tests in 7.729s
+2026-12-21T11:55:10.7954153Z Ran 5 tests in 0.067s

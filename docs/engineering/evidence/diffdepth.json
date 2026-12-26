@@ -1,0 +1,335 @@
+{
+  "source": "binance_spot_diff_depth",
+  "windows": [
+    {
+      "start": 1797877016856,
+      "frames": [
+        {
+          "sequence": 105807499033,
+          "event": 1797877027014,
+          "received": 1797877027087,
+          "available": 1797877027089,
+          "complete": true
+        },
+        {
+          "sequence": 105807499246,
+          "event": 1797877028014,
+          "received": 1797877028083,
+          "available": 1797877028083,
+          "complete": true
+        },
+        {
+          "sequence": 105807499594,
+          "event": 1797877029014,
+          "received": 1797877029101,
+          "available": 1797877029101,
+          "complete": true
+        },
+        {
+          "sequence": 105807500285,
+          "event": 1797877030014,
+          "received": 1797877030217,
+          "available": 1797877030260,
+          "complete": true
+        },
+        {
+          "sequence": 105807500653,
+          "event": 1797877031014,
+          "received": 1797877031280,
+          "available": 1797877031281,
+          "complete": true
+        },
+        {
+          "sequence": 105807501155,
+          "event": 1797877032014,
+          "received": 1797877032112,
+          "available": 1797877032112,
+          "complete": true
+        },
+        {
+          "sequence": 105807501652,
+          "event": 1797877033014,
+          "received": 1797877033146,
+          "available": 1797877033146,
+          "complete": true
+        },
+        {
+          "sequence": 105807503239,
+          "event": 1797877034014,
+          "received": 1797877034105,
+          "available": 1797877034105,
+          "complete": true
+        },
+        {
+          "sequence": 105807503534,
+          "event": 1797877035014,
+          "received": 1797877035087,
+          "available": 1797877035090,
+          "complete": true
+        },
+        {
+          "sequence": 105807504666,
+          "event": 1797877036014,
+          "received": 1797877036093,
+          "available": 1797877036098,
+          "complete": true
+        },
+        {
+          "sequence": 105807504909,
+          "event": 1797877037014,
+          "received": 1797877037092,
+          "available": 1797877037093,
+          "complete": true
+        },
+        {
+          "sequence": 105807505400,
+          "event": 1797877038014,
+          "received": 1797877038087,
+          "available": 1797877038089,
+          "complete": true
+        },
+        {
+          "sequence": 105807505846,
+          "event": 1797877039014,
+          "received": 1797877039110,
+          "available": 1797877039123,
+          "complete": true
+        },
+        {
+          "sequence": 105807506567,
+          "event": 1797877040017,
+          "received": 1797877040300,
+          "available": 1797877040399,
+          "complete": true
+        },
+        {
+          "sequence": 105807508557,
+          "event": 1797877041014,
+          "received": 1797877041801,
+          "available": 1797877042404,
+          "complete": true
+        },
+        {
+          "sequence": 105807509030,
+          "event": 1797877042014,
+          "received": 1797877042918,
+          "available": 1797877042928,
+          "complete": true
+        },
+        {
+          "sequence": 105807509722,
+          "event": 1797877043014,
+          "received": 1797877043081,
+          "available": 1797877043082,
+          "complete": true
+        },
+        {
+          "sequence": 105807510526,
+          "event": 1797877044014,
+          "received": 1797877044107,
+          "available": 1797877044110,
+          "complete": true
+        },
+        {
+          "sequence": 105807511011,
+          "event": 1797877045015,
+          "received": 1797877045784,
+          "available": 1797877046094,
+          "complete": true
+        },
+        {
+          "sequence": 105807512546,
+          "event": 1797877046014,
+          "received": 1797877046305,
+          "available": 1797877046326,
+          "complete": true
+        },
+        {
+          "sequence": 105807512984,
+          "event": 1797877047014,
+          "received": 1797877047209,
+          "available": 1797877047227,
+          "complete": true
+        }
+      ],
+      "qualified": true,
+      "counts": {
+        "old_update": 4,
+        "applied": 21
+      },
+      "requested": 1797877022719,
+      "snapshot_received": 1797877026898,
+      "reason": "complete",
+      "end": 1797877049298
+    },
+    {
+      "start": 1797877049314,
+      "frames": [
+        {
+          "sequence": 105807518700,
+          "event": 1797877057014,
+          "received": 1797877057091,
+          "available": 1797877057148,
+          "complete": true
+        },
+        {
+          "sequence": 105807520469,
+          "event": 1797877058014,
+          "received": 1797877058087,
+          "available": 1797877058087,
+          "complete": true
+        },
+        {
+          "sequence": 105807521939,
+          "event": 1797877059015,
+          "received": 1797877059184,
+          "available": 1797877059187,
+          "complete": true
+        },
+        {
+          "sequence": 105807522535,
+          "event": 1797877060014,
+          "received": 1797877060094,
+          "available": 1797877060095,
+          "complete": true
+        },
+        {
+          "sequence": 105807524372,
+          "event": 1797877061014,
+          "received": 1797877061097,
+          "available": 1797877061098,
+          "complete": true
+        },
+        {
+          "sequence": 105807526064,
+          "event": 1797877062014,
+          "received": 1797877062089,
+          "available": 1797877062093,
+          "complete": true
+        },
+        {
+          "sequence": 105807526794,
+          "event": 1797877063014,
+          "received": 1797877063119,
+          "available": 1797877063122,
+          "complete": true
+        },
+        {
+          "sequence": 105807528819,
+          "event": 1797877064014,
+          "received": 1797877064117,
+          "available": 1797877064117,
+          "complete": true
+        },
+        {
+          "sequence": 105807530868,
+          "event": 1797877065014,
+          "received": 1797877065089,
+          "available": 1797877065090,
+          "complete": true
+        },
+        {
+          "sequence": 105807531214,
+          "event": 1797877066014,
+          "received": 1797877066087,
+          "available": 1797877066088,
+          "complete": true
+        },
+        {
+          "sequence": 105807531453,
+          "event": 1797877067014,
+          "received": 1797877067091,
+          "available": 1797877067091,
+          "complete": true
+        },
+        {
+          "sequence": 105807532380,
+          "event": 1797877068014,
+          "received": 1797877068143,
+          "available": 1797877068146,
+          "complete": true
+        },
+        {
+          "sequence": 105807532889,
+          "event": 1797877069014,
+          "received": 1797877069091,
+          "available": 1797877069091,
+          "complete": true
+        },
+        {
+          "sequence": 105807533245,
+          "event": 1797877070014,
+          "received": 1797877070101,
+          "available": 1797877070101,
+          "complete": true
+        },
+        {
+          "sequence": 105807533419,
+          "event": 1797877071014,
+          "received": 1797877071152,
+          "available": 1797877071152,
+          "complete": true
+        },
+        {
+          "sequence": 105807533629,
+          "event": 1797877072014,
+          "received": 1797877072113,
+          "available": 1797877072113,
+          "complete": true
+        },
+        {
+          "sequence": 105807533898,
+          "event": 1797877073014,
+          "received": 1797877073106,
+          "available": 1797877073106,
+          "complete": true
+        },
+        {
+          "sequence": 105807534267,
+          "event": 1797877074014,
+          "received": 1797877074081,
+          "available": 1797877074081,
+          "complete": true
+        },
+        {
+          "sequence": 105807534447,
+          "event": 1797877075014,
+          "received": 1797877075100,
+          "available": 1797877075101,
+          "complete": true
+        },
+        {
+          "sequence": 105807535063,
+          "event": 1797877076015,
+          "received": 1797877076123,
+          "available": 1797877076125,
+          "complete": true
+        },
+        {
+          "sequence": 105807535279,
+          "event": 1797877077014,
+          "received": 1797877077098,
+          "available": 1797877077098,
+          "complete": true
+        },
+        {
+          "sequence": 105807536935,
+          "event": 1797877078014,
+          "received": 1797877078087,
+          "available": 1797877078087,
+          "complete": true
+        }
+      ],
+      "qualified": true,
+      "counts": {
+        "old_update": 4,
+        "applied": 22
+      },
+      "requested": 1797877052900,
+      "snapshot_received": 1797877057114,
+      "reason": "complete",
+      "end": 1797877080093
+    }
+  ],
+  "qualified": true
+}

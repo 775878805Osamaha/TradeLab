@@ -1,3 +1,5 @@
+import 'chart_revealed_anchor.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -73,7 +75,9 @@ class ChartPriceRectangle {
     PriceRectangleHandle.bottomRight => inverted ? edited(endIndex: bar, upper: price) : edited(endIndex: bar, lower: price),
   };
 
-  bool visibleAt(int count) => startIndex < count && endIndex < count;
+  bool visibleAt(int count) =>
+      isRevealedDrawingAnchor(startIndex, count) &&
+      isRevealedDrawingAnchor(endIndex, count);
 }
 
 /// Screenshot 1002906334 has six circular edge handles and two rounded

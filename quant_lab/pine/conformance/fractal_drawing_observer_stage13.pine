@@ -1,0 +1,13 @@
+
+fmt13(float x) => str.tostring(x, "#.##########")
+if barstate.isconfirmed and time >= timestamp("08 Dec 2026 00:00 +0000") and time_close <= timestamp("10 Dec 2026 00:00 +0000")
+    string ld = ""
+    string bd = ""
+    string ad = ""
+    for obj in line.all
+        ld += fmt13(line.get_x1(obj))+","+fmt13(line.get_x2(obj))+","+fmt13(line.get_y1(obj))+","+fmt13(line.get_y2(obj))+";"
+    for obj in box.all
+        bd += fmt13(box.get_left(obj))+","+fmt13(box.get_right(obj))+","+fmt13(box.get_top(obj))+","+fmt13(box.get_bottom(obj))+";"
+    for obj in label.all
+        ad += fmt13(label.get_x(obj))+","+fmt13(label.get_y(obj))+","+label.get_text(obj)+";"
+    log.info("DRAW13|"+ticker.standard(syminfo.tickerid)+"|"+timeframe.period+"|"+str.tostring(omxFirstLoadedBar,"#")+"|"+str.tostring(time,"#")+"|"+str.tostring(time_close,"#")+"|"+str.tostring(array.size(line.all))+","+str.tostring(array.size(box.all))+","+str.tostring(array.size(label.all))+"|"+ld+"|"+bd+"|"+ad)

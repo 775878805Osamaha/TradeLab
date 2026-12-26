@@ -79,7 +79,7 @@ void main() {
     final samples = <(double, double)>[];
     var starts = 0;
     var resets = 0;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
+    await tester.pumpWidget(MaterialApp(locale: const Locale('en'), home: Scaffold(body: Center(
       child: SizedBox(width: 320, height: 40, child: ChartTimeAxisGesture(
         key: const Key('test-ruler'), plotWidth: 259,
         onStart: () => starts++,
@@ -108,7 +108,7 @@ void main() {
     expect(starts, 1);
 
     final semantics = tester.widget<Semantics>(find.byWidgetPredicate((w) =>
-      w is Semantics && w.properties.label == 'مقياس الزمن'));
+      w is Semantics && w.properties.label == 'Time scale'));
     semantics.properties.onIncrease!();
     expect(samples.last, (24.0,129.5));
     semantics.properties.onDecrease!();
@@ -139,11 +139,41 @@ void main() {
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
   });
 
+  testWidgets('empty chart opens existing symbol search and account', (tester) async {
+    await openAtPhoneSize(tester);
+    await tester.tap(find.byKey(const Key('chart-empty-choose-symbol')));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const Key('chart-symbol-search'));
+    expect(search.hitTestable(), findsOneWidget);
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: search), findsOneWidget);
+    final labels = MaterialLocalizations.of(tester.element(search));
+    expect(find.byWidgetPredicate((widget) => widget is ModalBarrier &&
+      widget.dismissible && widget.semanticsLabel == labels.scrimLabel &&
+      widget.semanticsOnTapHint == labels.scrimOnTapHint(labels.bottomSheetLabel)),
+      findsOneWidget);
+    final sheetBounds = tester.getRect(sheet);
+    expect(sheetBounds.top, greaterThan(0));
+    // The custom symbol sheet dismisses by its localized modal barrier.
+    await tester.tapAt(Offset(sheetBounds.center.dx, sheetBounds.top / 2));
+    await tester.pumpAndSettle();
+    expect(search, findsNothing);
+    expect(sheet, findsNothing);
+    expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chart-empty-open-account')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-empty-open-account')).hitTestable(), findsNothing);
+    final nav = find.byKey(const ValueKey('trade-shell-tab-3'));
+    final semantics = tester.getSemantics(nav);
+    expect(semantics.flagsCollection.isSelected.toBoolOrNull(), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('chart tools touch the bottom navigation without an info footer',
       (tester) async {
     await openAtPhoneSize(tester);
     final toolbar = find.byKey(const Key('chart-reference-toolbar'));
-    final navigation = find.byType(NavigationBar);
+    final navigation = find.byKey(const Key('trade-shell-navigation'));
     expect(toolbar, findsOneWidget);
     expect(navigation, findsOneWidget);
     expect(tester.getTopLeft(navigation).dy -
@@ -163,6 +193,10 @@ void main() {
     final replay = find.byTooltip('تشغيل Replay داخل الشارت');
     final drawings = find.byTooltip('أدوات الرسم');
     final analysis = find.byTooltip('محور التحليل');
+    for (final glyph in ['candles', 'replay', 'draw', 'sliders']) {
+      expect(find.descendant(of: toolbar,
+          matching: find.byKey(ValueKey('trade-vector-$glyph'))), findsOneWidget);
+    }
     final indicator = find.descendant(of: toolbar, matching: find.byTooltip('المؤشرات'));
     final date = find.byTooltip('الانتقال إلى تاريخ');
     for (final width in [320.0, 390.0]) {
@@ -343,14 +377,53 @@ void main() {
   });
 
   testWidgets('chart accepts one-finger drag and returns to latest', (tester) async {
-    await openAtPhoneSize(tester);
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    var candleRequests = 0;
+    final market = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      expect(request.url.queryParameters['symbol'], 'BTCUSDT');
+      expect(request.url.queryParameters['interval'], '1m');
+      candleRequests++;
+      return bars(60000, 160);
+    })), clock: () => DateTime.utc(2026, 12, 7, 12));
+    addTearDown(market.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: market));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+
+    expect(candleRequests, 1);
+    expect(find.byKey(const Key('chart-source-empty')), findsNothing);
     final chart = find.byKey(const Key('chart-gesture-area'));
-    await tester.drag(chart, const Offset(-130, 0));
+    dynamic painter() => tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    ChartViewport viewport() => painter().viewport as ChartViewport;
+    expect(painter().candles.length, 160);
+    expect(viewport().scrollBars, 0);
+
+    final rect = tester.getRect(chart);
+    final onPricePane = Offset(rect.left + (rect.width - 61) * .55, rect.center.dy);
+    await tester.timedDragFrom(onPricePane, const Offset(100, 0),
+      const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.byTooltip('العودة إلى أحدث شمعة'));
-    await tester.tap(find.byTooltip('العودة إلى أحدث شمعة'));
+    expect(viewport().scrollBars, greaterThan(0));
+
+    final latest = find.byTooltip('العودة إلى أحدث شمعة');
+    await tester.ensureVisible(latest);
+    expect(latest.hitTestable(), findsOneWidget);
+    await tester.tap(latest);
     await tester.pumpAndSettle();
+    expect(viewport().scrollBars, 0);
+    expect(painter().candles.length, 160);
+    expect(candleRequests, 1, reason: 'Returning to the edge uses the same admitted series');
     expect(tester.takeException(), isNull);
   });
 
@@ -1100,9 +1173,11 @@ void main() {
     final studyPane = tester.widget<ChartStudyPane>(
       find.byKey(const Key('chart-native-study-pane-macd')));
     expect(studyPane.crosshairX, isNotNull);
-    final rulerPainter = tester.widget<CustomPaint>(
-      find.descendant(of: sharedRuler, matching: find.byType(CustomPaint))).painter
-      as ChartTimeRulerPainter;
+    final rulerPainter = tester.widget<CustomPaint>(find.descendant(
+      of: sharedRuler,
+      matching: find.byWidgetPredicate((widget) =>
+        widget is CustomPaint && widget.painter is ChartTimeRulerPainter),
+    )).painter as ChartTimeRulerPainter;
     expect(rulerPainter.crosshairX, studyPane.crosshairX);
     await gesture.up();
     await tester.pumpAndSettle();
@@ -1435,6 +1510,7 @@ void main() {
     addTearDown(controller.dispose);
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    final mountedAt = tester.binding.clock.now();
     await tester.pumpWidget(TradeLabApp(controller: controller));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
@@ -1482,6 +1558,18 @@ void main() {
     expect(zoomedScale.maximum - zoomedScale.minimum,
       lessThan(initialScale.maximum - initialScale.minimum));
     expect(find.byKey(const Key('chart-reset-price-scale')), findsOneWidget);
+    await tester.longPress(axis);
+    await tester.pumpAndSettle();
+    final rangeState = tester.widget<Text>(
+      find.byKey(const Key('price-axis-range-state')),
+    );
+    expect(rangeState.data, anyOf('مدى يدوي', 'Manual range'));
+    await tester.tap(find.byKey(const Key('price-mode-لوغاريتمي')));
+    await tester.pumpAndSettle();
+    final preservedScale = painter().priceScale as ChartPriceScale;
+    expect(preservedScale.minimum, zoomedScale.minimum);
+    expect(preservedScale.maximum, zoomedScale.maximum);
+    expect(find.byKey(const Key('chart-reset-price-scale')), findsOneWidget);
     await tester.tap(find.byKey(const Key('chart-reset-price-scale')));
     await tester.pumpAndSettle();
     expect((painter().priceScale as ChartPriceScale).minimum, initialScale.minimum);
@@ -1501,7 +1589,7 @@ void main() {
     expect(find.byKey(const Key('chart-reset-price-scale')), findsNothing);
     await tester.longPress(axis);
     await tester.pumpAndSettle();
-    expect(tester.widget<ListTile>(priceOnly).trailing, isA<Icon>());
+    expect(tester.widget<Semantics>(priceOnly).properties.toggled, isTrue);
     await tester.ensureVisible(priceOnly);
     await tester.tap(priceOnly);
     await tester.pumpAndSettle();
@@ -1602,6 +1690,50 @@ void main() {
     expect(painter().shortPositions.single.entry, 35080.123456789);
     expect(painter().shortPositions.single.isLong, isTrue);
     expect(painter().shortPositions.single.startIndex, positions.single.startIndex);
+    // The legacy primary actions must not restore/overwrite a different
+    // snapshot than the one that was pending when the user confirmed.
+    const storage = FlutterSecureStorage();
+    final workspace = (await storage.readAll()).entries.singleWhere(
+      (entry) => entry.key.startsWith('tradelab-drawing-workspace-v1-'),
+    );
+    for (final action in ['save', 'restore']) {
+      await openTree();
+      await tester.tap(find.byKey(Key('drawing-workspace-$action')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await storage.write(key: workspace.key, value: 'newer record');
+      await tester.tap(find.text('تأكيد'));
+      await tester.pumpAndSettle();
+      expect(find.text('تغيّرت النسخة المحلية. افتح قائمة النسخ من جديد.'),
+        findsOneWidget);
+      expect(await storage.read(key: workspace.key), 'newer record');
+      expect(painter().shortPositions.single.entry, 35080.123456789);
+      await storage.write(key: workspace.key, value: workspace.value);
+    }
+    Future<void> openSlots() async {
+      await openTree();
+      await tester.tap(find.byKey(const Key('drawing-workspace-recovery')));
+      await tester.pumpAndSettle();
+    }
+    final recovery = find.byKey(const Key('drawing-slot-state-recovery'));
+    final restoreRecovery = find.byKey(const Key('drawing-slot-restore-recovery'));
+    await openSlots();
+    expect(tester.widget<Text>(recovery).data, 'لا توجد نسخة محفوظة');
+    expect(tester.widget<TextButton>(restoreRecovery).onPressed, isNull);
+    final saveRecovery = find.byKey(const Key('drawing-slot-save-recovery'));
+    await tester.ensureVisible(saveRecovery);
+    await tester.tap(saveRecovery);
+    await tester.pumpAndSettle();
+    await openTree();
+    await tester.tap(find.byKey(const Key('drawing-object-delete-2-0')));
+    await tester.pumpAndSettle();
+    expect(painter().shortPositions, isEmpty);
+    await openSlots();
+    expect(tester.widget<Text>(recovery).data, contains('1 مراكز'));
+    await tester.ensureVisible(restoreRecovery);
+    await tester.tap(restoreRecovery);
+    await tester.pumpAndSettle();
+    expect(painter().shortPositions.single.entry, 35080.123456789);
     await openTree();
     await tester.tap(find.byKey(const Key('drawing-object-2-0')));
     await tester.pumpAndSettle();
@@ -1631,9 +1763,12 @@ void main() {
     expect((painter().priceScale as ChartPriceScale).inverted, isTrue);
     expect(identical(painter().candles, original), isTrue);
     expect(painter().shortPositions.single.entry, 35080.123456789);
-    // This long interaction sequence crosses the 30-second refresh tick.
-    // The single scheduled refresh must preserve the original OHLC object.
-    expect(historyRequests, 2);
+    // The scenario's animations advance the same fake clock as the 30-second
+    // poll. No drawing or layout action may cause additional history loads.
+    final expectedPolls = tester.binding.clock.now().difference(mountedAt)
+        .inSeconds ~/ 30;
+    expect(expectedPolls, greaterThan(0));
+    expect(historyRequests, 1 + expectedPolls);
     expect(tester.takeException(), isNull);
   });
 

@@ -1,0 +1,33 @@
+//@version=6
+// Historical observer only. Set the start to a bar open and tick distances to
+// exercise either path; do not infer parity from an empty or gap-only case.
+strategy("TradeLab isolated - compound exit reservations", overlay=true,
+  initial_capital=1000000, margin_long=0, margin_short=0, pyramiding=1,
+  process_orders_on_close=true, calc_on_order_fills=false, calc_on_every_tick=false,
+  commission_type=strategy.commission.percent, commission_value=0.1, slippage=3)
+int origin = input.time(timestamp("07 Dec 2026 00:00 +0000"), "Entry bar open (UTC)")
+bool isLong = input.bool(true, "Long")
+int nearTargetTicks = input.int(1000, "Near target ticks", minval=1)
+int farTargetTicks = input.int(3000, "Far target ticks", minval=1)
+int nearStopTicks = input.int(1400, "Near stop ticks", minval=1)
+int farStopTicks = input.int(2500, "Far stop ticks", minval=1)
+int side = isLong ? 1 : -1
+bool entered = time == origin and barstate.isconfirmed
+if entered
+    strategy.entry("E", isLong ? strategy.long : strategy.short, qty=2)
+if entered[1] and strategy.position_size != 0 and barstate.isconfirmed
+    float nearTarget = math.round_to_mintick(close + side * nearTargetTicks * syminfo.mintick)
+    float farTarget = math.round_to_mintick(close + side * farTargetTicks * syminfo.mintick)
+    float nearStop = math.round_to_mintick(close - side * nearStopTicks * syminfo.mintick)
+    float farStop = math.round_to_mintick(close - side * farStopTicks * syminfo.mintick)
+    strategy.exit("far", "E", qty=1.75, stop=farStop, limit=farTarget)
+    strategy.exit("near", "E", qty=1.25, stop=nearStop, limit=nearTarget)
+    log.info("S26BR|ORDERS|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}", syminfo.tickerid, timeframe.period, syminfo.mintick,
+      isLong, time, farStop, farTarget, nearStop, nearTarget)
+if time >= origin and time < origin + 86400000 and barstate.isconfirmed
+    log.info("S26BR|BAR|{0}|{1}|{2}|{3}|{4}|{5}|{6}", time, open, high, low, close, strategy.position_size, strategy.closedtrades)
+if strategy.closedtrades > nz(strategy.closedtrades[1]) and barstate.isconfirmed
+    for i = nz(strategy.closedtrades[1]) to strategy.closedtrades - 1
+        log.info("S26BR|FILL|{0}|{1}|{2}|{3}|{4}|{5}", strategy.closedtrades.exit_time(i),
+          strategy.closedtrades.entry_id(i), strategy.closedtrades.exit_id(i), strategy.closedtrades.exit_price(i),
+          strategy.closedtrades.size(i), strategy.closedtrades.commission(i))

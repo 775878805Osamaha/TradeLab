@@ -6,22 +6,26 @@
 class CTraderClosedBarCutoff {
   const CTraderClosedBarCutoff._();
 
-  static int latestAllowedOpenMs(String timeframe, DateTime now) {
-    final utc = now.toUtc();
-    final intradayMinutes = switch (timeframe) {
+  static int? intradayMinutes(String timeframe) => switch (timeframe) {
       '1m' => 1,
       '2m' => 2,
       '3m' => 3,
+      '4m' => 4,
       '5m' => 5,
+      '10m' => 10,
       '15m' => 15,
       '30m' => 30,
       '1h' => 60,
       '4h' => 240,
+      '12h' => 720,
       _ => null,
     };
+  static int latestAllowedOpenMs(String timeframe, DateTime now) {
+    final utc = now.toUtc();
+    final minutes = intradayMinutes(timeframe);
     final int activeOpenMs;
-    if (intradayMinutes != null) {
-      final intervalMs = intradayMinutes * Duration.millisecondsPerMinute;
+    if (minutes != null) {
+      final intervalMs = minutes * Duration.millisecondsPerMinute;
       activeOpenMs =
           (utc.millisecondsSinceEpoch ~/ intervalMs) * intervalMs;
     } else {

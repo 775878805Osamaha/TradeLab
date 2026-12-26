@@ -1,0 +1,47 @@
+name: EP39 public certificate continuity only
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths: ['.github/workflows/ep39-certificate-only.yml']
+permissions: {}
+jobs:
+  public-certificate:
+    if: github.repository == '775878805Osamaha/TradeLab' && github.event.before == '379d9e863140fc97dfbdd217bef9261571906f00' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    environment: ctrader-signing
+    steps:
+      - name: Compare only the public DER certificate with EP38 without checkout or signing
+        shell: python
+        env:
+          BUNDLE: ${{ secrets.TL_CTRADER_RELEASE_SIGNING_BUNDLE_V1 }}
+        run: |
+          import base64, hashlib, json, os, subprocess, sys
+          pin = "7cbca427e30f209d05bd20d1b1ffa5ab475c2fcf6866596eb440e2110a9d4468"
+          def unique(items):
+              if len(dict(items)) != len(items):
+                  raise ValueError()
+              return dict(items)
+          try:
+              row = json.loads(os.environ.pop('BUNDLE'), object_pairs_hook=unique)
+              if (row['package'] != 'com.tradelab.integratedpreview.ctrader'
+                  or row['alias'] != 'tradelab-ctrader-preview'
+                  or row['storeType'] != 'PKCS12' or row['version'] != 1
+                  or row['publicSha256'].replace(':','').lower() != pin):
+                  raise ValueError()
+              with os.fdopen(os.memfd_create('public-cert-check'), 'wb') as fd:
+                  fd.write(base64.b64decode(row['keystoreBase64'],validate=True))
+                  fd.flush()
+                  fd.seek(0)
+                  cert = subprocess.check_output(
+                      ['/usr/bin/keytool','-exportcert','-keystore','/proc/self/fd/'+str(fd.fileno()),
+                       '-storetype','PKCS12','-storepass:env','CHECK_PASSWORD','-alias',row['alias']],
+                      env={'PATH':'/usr/bin:/bin','CHECK_PASSWORD':row['storePassword']},
+                      pass_fds=(fd.fileno(),),stderr=subprocess.DEVNULL,timeout=35)
+              if hashlib.sha256(cert).hexdigest() != pin:
+                  raise ValueError()
+              subprocess.run(['/usr/bin/openssl','x509','-inform','DER','-checkend','0','-noout'],
+                             input=cert,check=True,capture_output=True,timeout=10,env={})
+          except Exception:
+              sys.exit('Protected certificate comparison failed or unavailable')
+          print('EP38 public certificate matches and is unexpired. No build or signing.')

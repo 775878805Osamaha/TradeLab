@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_navigation.dart';
+import 'package:tradelab_flutter/chart/chart_timeframe_sheet.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 
 void main() {
@@ -13,6 +15,36 @@ void main() {
     expect(ChartNavigation.decodeFavorites('invalid'), ChartNavigation.defaults);
     expect(ChartNavigation.decodeFavorites('["1D","bogus","1m","1D"]'), ['1m','1D']);
     expect(ChartNavigation.decodeFavorites(ChartNavigation.encodeFavorites([])), isEmpty);
+  });
+
+  testWidgets('broker-only favorite is visible and selectable only for cTrader',
+      (tester) async {
+    final favorites = ChartNavigation.decodeFavorites(
+        ChartNavigation.encodeFavorites(['12h', '1m', '10m', '4m', '2m']));
+    expect(favorites, ['1m', '2m', '4m', '10m', '12h']);
+    expect(ChartNavigation.availableFrames(cTrader: true), hasLength(14));
+    expect(ChartNavigation.frameForSource('12h', cTrader: false), '1m');
+    expect(ChartNavigation.frameForSource('5m', cTrader: false), '5m');
+    String? selected;
+    Future<void> mount(bool cTrader) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: ChartTimeframeSheet(
+              selected: '1m',
+              favorites: favorites,
+              availableFrames: ChartNavigation.availableFrames(cTrader: cTrader),
+              onFavorite: (_) {},
+              onSelect: (frame) => selected = frame,
+            ),
+          ),
+        ));
+    await mount(true);
+    final chip = find.byKey(const Key('favorite-timeframe-12h'));
+    await tester.tap(chip);
+    expect(selected, '12h');
+    await mount(false);
+    expect(chip, findsNothing);
+    expect(find.byKey(const Key('timeframe-option-2m')), findsNothing);
+    expect(find.byKey(const Key('timeframe-option-1m')), findsOneWidget);
   });
 
   test('date navigation returns first authentic candle, not nearest session', () {

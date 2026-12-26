@@ -1,0 +1,44 @@
+name: Offline EP39 and EP40 passkey browser tests
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - 'vercel-gateway/scripts/private-registration/**'
+      - 'vercel-gateway/preview-ctrader-host/read-data/ep40-enrollment.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/ep40_enrollment_browser.py'
+      - '.github/workflows/ep39-enroll-browser.yml'
+permissions:
+  contents: read
+jobs:
+  virtual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: vercel-gateway/
+      - working-directory: vercel-gateway/scripts/private-registration/
+        run: |
+          set -euo pipefail
+          if ! command -v redis-server || ! command -v redis-cli; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y redis-server redis-tools
+          fi
+          export TRADELAB_REDIS_FIXTURE_BINARY="$(command -v redis-server)"
+          (cd ../.. && npm ci --ignore-scripts --no-audit --no-fund)
+          python -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          pip install playwright==1.56.0
+          python -m playwright install chromium --only-shell
+          python test_browser.py
+          python offline_roundtrip.py
+          python ../../preview-ctrader-host/read-data/ep40_enrollment_browser.py
+          # Run the seven gated Redis fixtures isolated from the provider.
+          cd ../..
+          node --test --test-reporter=tap --test-name-pattern='two workers verify|isolated Redis fences|private custody pins|isolated Preview B restores|one durable owner reservation|legacy enrollments remain|two instances run Redis' \
+            preview-ctrader-host/read-data/owner-passkey-proof.test.mjs \
+            scripts/qualify-owner-redis.test.mjs scripts/owner-passkey-enroll.test.mjs \
+            | tee "$RUNNER_TEMP/owner-redis.tap"
+          grep -qx '# pass 7' "$RUNNER_TEMP/owner-redis.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/owner-redis.tap"

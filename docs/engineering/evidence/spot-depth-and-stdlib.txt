@@ -1,0 +1,32 @@
+7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4
+excluded ensurepip/_bundled/pip-26.3-py3-none-any.whl
+PASS nested archive selection
+test_incremental_book_matches_full_price_scan_for_seeded_mutations (test_spot_feed.DepthExtremaDifferential.test_incremental_book_matches_full_price_scan_for_seeded_mutations) ... ok
+test_buffered_bridging_diff_may_precede_snapshot_receipt (test_spot_feed.MarketDepthTests.test_buffered_bridging_diff_may_precede_snapshot_receipt) ... ok
+test_conflicting_duplicate_invalidates (test_spot_feed.MarketDepthTests.test_conflicting_duplicate_invalidates) ... ok
+test_depth_ladder_sequence_freshness_and_imbalance (test_spot_feed.MarketDepthTests.test_depth_ladder_sequence_freshness_and_imbalance) ... ok
+test_disconnected_generation_cannot_publish_a_regressive_snapshot (test_spot_feed.MarketDepthTests.test_disconnected_generation_cannot_publish_a_regressive_snapshot) ... ok
+test_duplicate_never_refreshes_heartbeat (test_spot_feed.MarketDepthTests.test_duplicate_never_refreshes_heartbeat) ... ok
+test_gap_revokes_previous_quote_until_new_generation_snapshot_and_diff (test_spot_feed.MarketDepthTests.test_gap_revokes_previous_quote_until_new_generation_snapshot_and_diff) ... ok
+test_heatmap_duplicate_gap_reconnect_and_cutoff (test_spot_feed.MarketDepthTests.test_heatmap_duplicate_gap_reconnect_and_cutoff) ... ok
+test_incomplete_ladder_excludes_uncovered_tail (test_spot_feed.MarketDepthTests.test_incomplete_ladder_excludes_uncovered_tail) ... ok
+test_inconsistent_timing_fails_closed (test_spot_feed.MarketDepthTests.test_inconsistent_timing_fails_closed) ... ok
+test_optional_real_cryptofeed_book_object (test_spot_feed.MarketDepthTests.test_optional_real_cryptofeed_book_object) ... skipped 'optional Cryptofeed not installed'
+test_public_callback_uses_real_payload_fields_and_rejects_missing_raw (test_spot_feed.MarketDepthTests.test_public_callback_uses_real_payload_fields_and_rejects_missing_raw) ... ok
+test_reject_futures_symbol_and_malformed_fields (test_spot_feed.MarketDepthTests.test_reject_futures_symbol_and_malformed_fields) ... ok
+test_removal_and_never_offer_crossed_or_outside_snapshot_book (test_spot_feed.MarketDepthTests.test_removal_and_never_offer_crossed_or_outside_snapshot_book) ... ok
+test_samples_are_bounded (test_spot_feed.MarketDepthTests.test_samples_are_bounded) ... ok
+test_snapshot_alone_never_releases_quote (test_spot_feed.MarketDepthTests.test_snapshot_alone_never_releases_quote) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.547s
+
+OK (skipped=1)
+before
+{"cpu_seconds": 0.501869, "events": 20000, "output_sha256": "b6369726218cfd0d5bf3578e203604fe416f9572eea4448c164b84be17912c25", "peak_rss_kib_linux": 30080, "snapshot_depth": 1000, "wall_seconds": 0.516233}
+{"cpu_seconds": 0.367715, "events": 20000, "output_sha256": "b6369726218cfd0d5bf3578e203604fe416f9572eea4448c164b84be17912c25", "peak_rss_kib_linux": 30080, "snapshot_depth": 1000, "wall_seconds": 0.367932}
+{"cpu_seconds": 0.434321, "events": 20000, "output_sha256": "b6369726218cfd0d5bf3578e203604fe416f9572eea4448c164b84be17912c25", "peak_rss_kib_linux": 30080, "snapshot_depth": 1000, "wall_seconds": 0.434325}
+after
+{"cpu_seconds": 0.376079, "events": 20000, "output_sha256": "b6369726218cfd0d5bf3578e203604fe416f9572eea4448c164b84be17912c25", "peak_rss_kib_linux": 30080, "snapshot_depth": 1000, "wall_seconds": 0.390949}
+{"cpu_seconds": 0.304075, "events": 20000, "output_sha256": "b6369726218cfd0d5bf3578e203604fe416f9572eea4448c164b84be17912c25", "peak_rss_kib_linux": 30080, "snapshot_depth": 1000, "wall_seconds": 0.304073}
+{"cpu_seconds": 0.461049, "events": 20000, "output_sha256": "b6369726218cfd0d5bf3578e203604fe416f9572eea4448c164b84be17912c25", "peak_rss_kib_linux": 30080, "snapshot_depth": 1000, "wall_seconds": 0.46107}

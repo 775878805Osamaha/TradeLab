@@ -1,0 +1,27 @@
+{
+  "baseline": {
+    "n": 2973,
+    "mse_percent_squared_variance": 0.055243699552650516,
+    "qlike_without_constant": -0.8245686954419555
+  },
+  "ARCH": {
+    "n": 2973,
+    "mse_percent_squared_variance": 0.05489363381054878,
+    "qlike_without_constant": -2.174929009419352
+  },
+  "GARCH": {
+    "n": 2973,
+    "mse_percent_squared_variance": 0.04908286606103772,
+    "qlike_without_constant": -2.8375901013302256
+  },
+  "EGARCH": {
+    "n": 2973,
+    "mse_percent_squared_variance": 0.04921819797566222,
+    "qlike_without_constant": -2.832738952093516
+  },
+  "GJR-GARCH": {
+    "n": 2973,
+    "mse_percent_squared_variance": 0.049121452172136544,
+    "qlike_without_constant": -2.83756842614898
+  }
+}

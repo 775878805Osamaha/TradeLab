@@ -1,0 +1,102 @@
+name: Verify Phase 05B product routes (no APK)
+on:
+  push:
+    branches: [omx-engineering/phase05b, integration/ai-quant-lab]
+    paths:
+      - 'quant_lab/**'
+      - 'flutter_app/lib/**'
+      - 'flutter_app/test/**'
+      - 'vercel-gateway/**'
+      - '.github/workflows/verify-phase05b.yml'
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONPATH: quant_lab
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r quant_lab/requirements-performance.txt
+      - run: python -m unittest discover -s quant_lab -p 'test_pine*.py'
+      - run: python -m unittest test_desk_cash_comparison test_desk_provider_controls test_desk_agent_android test_desk_agent_bridge runtime_probe.test_preview_ctrader_android runtime_probe.test_preview34_host_preflight runtime_probe.test_forever_synthetic_stage35 test_ict_fractal_drawing_stage14
+      - name: Exercise 638 authenticated anchors and 4,170 synthetic host IPC transitions
+        env:
+          TRADELAB_TEST_FULL_SYNTHETIC_IPC: '1'
+        run: python -m unittest replay_lab.test_full_context_ipc runtime_probe.test_preview34_full_replay_host_gate test_replay_acceptance_cohort_stage21
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Widget and chart regressions
+        run: >-
+          flutter test --no-pub
+          test/pine_drawing_rail_favorites_flow_test.dart
+          test/preview34_quant_model_providers_test.dart
+          test/preview34_quant_session_review_test.dart
+          test/preview34_quant_host_performance_test.dart
+          test/preview34_history_archive_test.dart
+          test/preview34_paper_shell_lifecycle_test.dart
+          test/preview34_quant_paper_desk_test.dart
+          test/preview34_ctrader_cold_return_test.dart
+      - name: Render archive, agent debate, risk and saved report (Linux fixture)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-core ffmpeg
+          export TRADELAB_DESK_PAPER_LATIN="$(fc-match -f '%{file}' 'Noto Sans:style=Regular')"
+          export TRADELAB_DESK_PAPER_ARABIC="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
+          export TRADELAB_DESK_PAPER_ICONS="$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+          test -s "$TRADELAB_DESK_PAPER_ICONS"
+          root="$RUNNER_TEMP/phase05b-evidence"
+          mkdir -p "$root"
+          for lang in ar en; do
+            export TRADELAB_04C_RENDER_LANGUAGE="$lang"
+            export TRADELAB_04C_RENDER_DIR="$RUNNER_TEMP/phase05b-frames-$lang"
+            bash tool/engineering_preview/verify_quant_desk_bridge.sh
+            for view in 01-desk 02-scope 03-role-status 09-debate 10-risk-review 06-reopened; do
+              test -s "$TRADELAB_04C_RENDER_DIR/$view.png"
+              cp "$TRADELAB_04C_RENDER_DIR/$view.png" "$root/$view-$lang-Linux.png"
+            done
+            ffmpeg -nostdin -loglevel error -framerate 25               -i "$TRADELAB_04C_RENDER_DIR/frame-%05d.png" -an               -c:v libx264 -pix_fmt yuv420p -movflags +faststart               "$root/Quant-Desk-$lang-Linux.mp4"
+          done
+          printf '%s\n' 'Flutter UI rendered on Linux with a signed synthetic research fixture; no Samsung or live market verification.' > "$root/README.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase05b-quant-journey-Linux
+          path: ${{ runner.temp }}/phase05b-evidence/
+          if-no-files-found: error
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: vercel-gateway
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vercel-gateway/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check && npm test

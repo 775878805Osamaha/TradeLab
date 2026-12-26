@@ -1,0 +1,4 @@
+-r requirements-api.txt
+-r requirements-warehouse.txt
+-r requirements-scheduler.txt
+-r requirements-indicators.txt

@@ -1,0 +1,18 @@
+2026-12-21T12:01:09.2103481Z Version: 20261207.648
+2026-12-21T12:01:09.2114932Z Image: ubuntu-26.04
+2026-12-21T12:01:09.2115459Z Version: 20261214.36.1
+2026-12-21T12:01:11.5632169Z Successfully set up CPython (3.12.16)
+2026-12-21T12:05:31.9465984Z Ran 2122 tests in 249.755s
+2026-12-21T12:05:31.9466386Z OK (skipped=50)
+2026-12-21T12:05:55.9979959Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 66004, "p50_indexed_ipc_ms": 1.616, "p95_indexed_ipc_ms": 2.059, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 298.286, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 2.362, "max_indexed_ipc_ms": 3.441}
+2026-12-21T12:05:58.6121946Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T12:06:09.7275851Z Ran 27 tests in 37.235s
+2026-12-21T12:06:17.1049673Z Ran 64 tests in 6.844s
+2026-12-21T12:06:18.1499760Z Ran 5 tests in 0.051s
+2026-12-21T12:04:20.8706830Z ✅ /home/runner/work/TradeLab/TradeLab/flutter_app/test/preview34_chart_journey_test.dart: scrub limits visible candles before release and retires on symbol change (ar)
+2026-12-21T12:04:21.1149105Z ✅ /home/runner/work/TradeLab/TradeLab/flutter_app/test/preview34_chart_journey_test.dart: scrub limits visible candles before release and retires on symbol change (en)
+2026-12-21T12:04:25.8008339Z ##[group]❌ /home/runner/work/TradeLab/TradeLab/flutter_app/test/preview34_chart_journey_test.dart: private preflight keeps the previous chart on failure or cancel (failed)
+2026-12-21T12:04:25.8013009Z ]" derived an Offset (Offset(89.3, 1177.9)) that would not hit test on the specified widget.
+2026-12-21T12:04:25.8015392Z Indeed, Offset(89.3, 1177.9) is outside the bounds of the root of the render tree, Size(390.0, 780.0).
+2026-12-21T12:04:25.8031076Z Expected integrated preview state was not reached
+2026-12-21T12:07:32.4731627Z ##[error]543 tests passed, 1 failed, 9 skipped.

@@ -1,0 +1,97 @@
+{
+  "com.google.code.gson:gson:2.13.2": {
+    ".jar": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.jar",
+      "sha256": "dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0"
+    },
+    "-sources.jar": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2-sources.jar",
+      "sha256": "058974b69cb7b0a04712278e11870e84ee8cd8fb5f551bd8401e72ba6638bfef"
+    },
+    "copyrights": [
+      "Copyright (C) 2008 Google Inc.",
+      "Copyright (C) 2009 Google Inc.",
+      "Copyright (C) 2010 Google Inc.",
+      "Copyright (C) 2010 The Android Open Source Project",
+      "Copyright (C) 2011 Google Inc.",
+      "Copyright (C) 2012 Google Inc.",
+      "Copyright (C) 2014 Google Inc.",
+      "Copyright (C) 2015 Google Inc.",
+      "Copyright (C) 2017 The Gson authors",
+      "Copyright (C) 2018 Google Inc.",
+      "Copyright (C) 2018 The Gson authors",
+      "Copyright (C) 2020 Google Inc.",
+      "Copyright (C) 2021 Google Inc.",
+      "Copyright (C) 2022 Google Inc.",
+      "Copyright (C) 2024 Google Inc."
+    ],
+    ".pom": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.13.2/gson-2.13.2.pom",
+      "sha256": "3aa06aa7c0f9af092961a42d09578e4324be146348a0ee6ed47857f7c2677b76"
+    },
+    "pom_licenses": [
+      "Apache-2.0"
+    ]
+  },
+  "com.google.crypto.tink:tink-android:1.24.0": {
+    ".jar": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink-android/1.24.0/tink-android-1.24.0.jar",
+      "sha256": "86ff5d879d4ac5e827ae3974c90fce1a25e7c2698538af833ed824efbfe4c06e"
+    },
+    "-sources.jar": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink-android/1.24.0/tink-android-1.24.0-sources.jar",
+      "sha256": "2391f70aaf3ae470bde35101240a7f55ddeeb93844ab43da2ebce6c6661559d4"
+    },
+    "copyrights": [
+      "Copyright (C) 2010 The Android Open Source Project",
+      "Copyright 2011 Google LLC",
+      "Copyright 2017 Google Inc.",
+      "Copyright 2017 Google LLC",
+      "Copyright 2018 Google Inc.",
+      "Copyright 2018 Google LLC",
+      "Copyright 2020 Google LLC",
+      "Copyright 2021 Google LLC",
+      "Copyright 2022 Google Inc.",
+      "Copyright 2022 Google LLC",
+      "Copyright 2023 Google Inc.",
+      "Copyright 2023 Google LLC",
+      "Copyright 2024 Google Inc.",
+      "Copyright 2024 Google LLC",
+      "Copyright 2025 Google LLC",
+      "Copyright 2026 Google LLC"
+    ],
+    ".pom": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink-android/1.24.0/tink-android-1.24.0.pom",
+      "sha256": "ccaabd3e92984057efbe19ed02db93affbfa2770111a36b82eb9893b72093546"
+    },
+    "pom_licenses": [
+      "Apache License, Version 2.0"
+    ]
+  },
+  "com.google.errorprone:error_prone_annotations:2.41.0": {
+    ".jar": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0.jar",
+      "sha256": "a56e782b5b50811ac204073a355a21d915a2107fce13ec711331ad036f660fcc"
+    },
+    "-sources.jar": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0-sources.jar",
+      "sha256": "8885bccb4277d4de785da8e5cd9b8610cc12fb3740776741555639afb92ec849"
+    },
+    "copyrights": [
+      "Copyright 2014 The Error Prone Authors.",
+      "Copyright 2015 The Error Prone Authors.",
+      "Copyright 2016 The Error Prone Authors.",
+      "Copyright 2017 The Error Prone Authors.",
+      "Copyright 2018 The Error Prone Authors.",
+      "Copyright 2021 The Error Prone Authors.",
+      "Copyright 2023 The Error Prone Authors."
+    ],
+    ".pom": {
+      "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0.pom",
+      "sha256": "a151df1e2e0b48618d8b06a180748a29b3abb39b1b2396f6a1c879a727488c6e"
+    },
+    "pom_licenses": [
+      "Apache 2.0"
+    ]
+  }
+}

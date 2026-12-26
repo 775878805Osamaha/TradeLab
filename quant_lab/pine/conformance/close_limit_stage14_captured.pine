@@ -1,0 +1,24 @@
+//@version=6
+strategy("TradeLab Stage 14 close-limit verification", overlay=true, process_orders_on_close=true, pyramiding=1, margin_long=0, margin_short=0, commission_type=strategy.commission.percent, commission_value=0.1, slippage=3, backtest_fill_limits_assumption=0)
+var int first = na
+if time == timestamp("08 Dec 2026 00:00 +0000")
+    first := bar_index
+int lane = bar_index - first
+if barstate.isconfirmed and not na(first) and lane >= 0 and lane <= 12
+    if lane == 0
+        strategy.entry("close-buy", strategy.long, qty=1, limit=math.round_to_mintick(close + 20 * syminfo.mintick))
+    if lane == 2
+        strategy.close("close-buy")
+    if lane == 4 and close > 20 * syminfo.mintick
+        strategy.entry("close-sell", strategy.short, qty=1, limit=math.round_to_mintick(close - 20 * syminfo.mintick))
+    if lane == 6
+        strategy.close("close-sell")
+    if lane == 8
+        strategy.entry("must-cancel", strategy.long, qty=1, limit=math.round_to_mintick(close + 20 * syminfo.mintick))
+        strategy.cancel("must-cancel")
+    int eb = strategy.opentrades > 0 ? strategy.opentrades.entry_bar_index(0) - first : na
+    float ep = strategy.opentrades > 0 ? strategy.opentrades.entry_price(0) : na
+    float xc = strategy.closedtrades > 0 ? strategy.closedtrades.exit_price(strategy.closedtrades - 1) : na
+    float fee = strategy.closedtrades > 0 ? strategy.closedtrades.commission(strategy.closedtrades - 1) : na
+    log.info("OMXCLOSE14|" + str.tostring(lane,"#") + "|" + str.tostring(time,"#") + "|" + str.tostring(close,"#.########") + "|" + str.tostring(strategy.position_size,"#.########") + "|" + str.tostring(eb,"#") + "|" + str.tostring(ep,"#.########") + "|" + str.tostring(strategy.closedtrades,"#") + "|" + str.tostring(xc,"#.########") + "|" + str.tostring(fee,"#.########"))
+plot(strategy.position_size,display=display.none)

@@ -1,0 +1,19 @@
+2026-12-21T00:07:00.1573522Z ✅ flutter_app/test/paper_desk_position_ops_test.dart: EP38 v3 upgrade retains partial receipts, fees, stop and journal offline
+2026-12-21T00:07:00.2266608Z ✅ flutter_app/test/paper_desk_position_ops_test.dart: a recent bid from before entry cannot value, protect or close a position
+2026-12-21T00:07:00.4185822Z ✅ flutter_app/test/paper_desk_position_ops_test.dart: partial exit rejects pre-open and retired quotes, retries once after restart
+2026-12-21T00:06:44.1108977Z 00:30 +2: All tests passed!
+2026-12-21T00:07:01.3356805Z 00:15 +5: All tests passed!
+2026-12-21T00:04:49.3848954Z # tests 201
+2026-12-21T00:04:49.3849460Z # pass 197
+2026-12-21T00:04:49.3849741Z # fail 0
+2026-12-21T00:04:49.3850256Z # skipped 4
+2026-12-21T00:05:33.7890810Z test_update_cli_checks_both_local_packages_without_build_or_network (runtime_probe.test_preview_ctrader_android.PreviewCTraderAndroidTests.test_update_cli_checks_both_local_packages_without_build_or_network) ... ok
+2026-12-21T00:05:33.7900776Z test_update_report_rejects_wrong_identity_or_nonincreasing_version (runtime_probe.test_preview_ctrader_android.PreviewCTraderAndroidTests.test_update_report_rejects_wrong_identity_or_nonincreasing_version) ... ok
+2026-12-21T00:06:40.7518342Z test_all_managed_price_sources_match_reprojected_close_and_prefix (test_indicator_reference.CatalogRoutingTests.test_all_managed_price_sources_match_reprojected_close_and_prefix) ... ok
+2026-12-21T00:08:12.5885028Z Ran 2122 tests in 190.231s
+2026-12-21T00:08:12.5885259Z OK (skipped=50)
+2026-12-21T00:08:30.0817416Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 66268, "p50_indexed_ipc_ms": 1.208, "p95_indexed_ipc_ms": 1.581, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 223.511, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 1.768, "max_indexed_ipc_ms": 2.181}
+2026-12-21T00:08:31.9660351Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T00:08:40.1457300Z Ran 27 tests in 27.154s
+2026-12-21T00:08:45.8590397Z Ran 64 tests in 5.309s
+2026-12-21T00:08:46.6469944Z Ran 5 tests in 0.038s

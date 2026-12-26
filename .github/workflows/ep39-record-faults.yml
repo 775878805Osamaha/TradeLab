@@ -1,0 +1,39 @@
+name: EP39 record fault checks (no APK)
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - 'flutter_app/lib/engineering_preview/preview34_ctrader.dart'
+      - 'flutter_app/test/preview34_ctrader_cold_return_test.dart'
+      - 'flutter_app/lib/engineering_preview/preview_ctrader_pending_return.dart'
+      - '.github/workflows/ep39-record-faults.yml'
+      - 'flutter_app/lib/chart/chart_local_records.dart'
+      - 'flutter_app/lib/screens/chart_screen.dart'
+      - 'flutter_app/lib/chart/chart_layout_library.dart'
+      - 'flutter_app/lib/replay/replay_checkpoint.dart'
+      - 'flutter_app/test/preview34_quant_native_report_store_test.dart'
+      - 'flutter_app/test/support/fault_records.dart'
+      - 'flutter_app/test/ep39_chart_records_test.dart'
+permissions:
+  contents: read
+jobs:
+  records:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --no-pub -r expanded test/ep39_chart_records_test.dart test/chart_layout_library_test.dart
+      - run: flutter test --no-pub -r expanded test/preview34_quant_native_report_store_test.dart --plain-name 'native interrupted save'
+      - run: flutter test --no-pub -r expanded test/replay_training_widget_test.dart --name 'checkpoint|resume'
+      - run: flutter test --no-pub -r expanded test/preview34_ctrader_cold_return_test.dart

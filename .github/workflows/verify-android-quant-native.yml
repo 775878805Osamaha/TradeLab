@@ -1,0 +1,235 @@
+name: Verify TradeLab Android Quant native payload (no APK)
+
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - '.github/workflows/verify-android-quant-native.yml'
+      - 'flutter_app/tool/engineering_preview/test_ep39_lock.py'
+      - 'flutter_app/tool/engineering_preview/verify_android_quant_native.sh'
+  pull_request:
+    paths:
+      - 'flutter_app/tool/engineering_preview/**'
+      - 'quant_lab/**'
+      - 'scripts/ep39_observe_binance.py'
+      - 'scripts/test_ep39_observe_binance.py'
+      - 'scripts/ep39_public_depth.mjs'
+      - 'flutter_app/pubspec.yaml'
+      - '.github/workflows/verify-android-quant-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Check payload exclusions and corrupt archive handling
+        working-directory: flutter_app/tool/engineering_preview
+        run: python -m unittest -v test_ep39_payload test_ep39_profile test_ep39_lock test_ep39_attribution test_ep39_delivery
+      - name: Obtain the exact official Android NDK and CPython
+        run: |
+          set -euo pipefail
+          gate="$RUNNER_TEMP/tl-quant-native"
+          mkdir -m 700 "$gate"
+          cd "$gate"
+          curl --proto '=https' -fsSL --retry 2 --max-time 240 \
+            https://dl.google.com/android/repository/android-ndk-r27d-linux.zip -o ndk.zip
+          echo '601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9  ndk.zip' | sha256sum -c
+          unzip -q ndk.zip 'android-ndk-r27d/source.properties' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/bin/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/lib/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/*'
+          rm ndk.zip
+          curl --proto '=https' -fsSL --retry 2 --max-time 120 \
+            https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz \
+            -o cpython.tar.gz
+          echo '7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  cpython.tar.gz' | sha256sum -c
+          tar -xzf cpython.tar.gz
+          python - <<'PYTHON'
+          import hashlib, json, pathlib, re, tarfile
+          notices = {}
+          with tarfile.open("cpython.tar.gz", "r:gz") as archive:
+              for entry in archive:
+                  name = pathlib.PurePosixPath(entry.name).name
+                  if entry.isfile() and re.match(r"(?i)^(licen[cs]e|copying|notice|copyright)([._-]|$)", name):
+                      content = archive.extractfile(entry).read()
+                      notices[entry.name] = {"sha256": hashlib.sha256(content).hexdigest(),
+                                             "bytes": len(content)}
+          pathlib.Path("cpython-notices.json").write_text(json.dumps({
+              "scope": "CPython upstream Android archive only, not distribution clearance",
+              "notices": notices}, indent=2))
+          PYTHON
+      - name: Compile and audit the opt-in Android research payload without APK
+        run: |
+          set -euo pipefail
+          gate="$RUNNER_TEMP/tl-quant-native"
+          curl --proto '=https' -fsS --retry 2 --max-time 30 \
+            https://raw.githubusercontent.com/775878805Osamaha/TradeLab/2dd89f5b95b9b381bb607f68bd9d80b01e027ef0/flutter_app/tool/engineering_preview/ep38-public/tl_history_owner_spki.der \
+            -o "$gate/owner-public.der"
+          echo "a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f  $gate/owner-public.der" | sha256sum -c -
+          export TL_EP39_PUBLIC_DER="$gate/owner-public.der"
+          bash flutter_app/tool/engineering_preview/verify_android_quant_native.sh \
+            "$gate/android-ndk-r27d" "$gate/prefix" "$gate/evidence" | tee "$gate/compile-and-audit.log"
+          python flutter_app/tool/engineering_preview/ep39_native.py "$gate/evidence"
+          python flutter_app/tool/engineering_preview/ep39_notices.py native "$gate/prefix" "$gate/native-origin.json"
+          cmp docs/engineering/evidence/884ff862-native-origin.json "$gate/native-origin.json"
+      - name: Upload static ABI and host-side audit evidence only
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-quant-native-evidence-no-apk
+          path: |
+            ${{ runner.temp }}/tl-quant-native/native-origin.json
+            ${{ runner.temp }}/tl-quant-native/cpython-notices.json
+            ${{ runner.temp }}/tl-quant-native/compile-and-audit.log
+            ${{ runner.temp }}/tl-quant-native/evidence/*-abi-evidence.json
+            ${{ runner.temp }}/tl-quant-native/evidence/*-links.json
+            ${{ runner.temp }}/tl-quant-native/evidence/*-owner.json
+          if-no-files-found: error
+
+  profile-graph:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify pinned JDK and Flutter archives before use
+        run: bash flutter_app/tool/engineering_preview/ep39_sdk.sh
+      - name: Resolve generated profile dependencies only, without signing or packaging
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/ep39-graph"
+          out="$RUNNER_TEMP/ep39-inventory"
+          mkdir -p "$stage" "$out"
+          python flutter_app/tool/engineering_preview/ep39_profile.py stage < flutter_app/pubspec.yaml > "$out/pubspec.yaml"
+          flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
+          python flutter_app/tool/engineering_preview/ep39_tools.py "$stage/android"
+          cp "$out/pubspec.yaml" "$stage/pubspec.yaml"
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          cp "$PYTHONPATH/ep39/pubspec.lock" "$stage/"
+          cd "$stage"
+          flutter pub get --enforce-lockfile
+          cp pubspec.lock "$out/"
+          cmp pubspec.lock "$PYTHONPATH/ep39/pubspec.lock"
+          python - <<'PY'
+          from pathlib import Path
+          import prepare, ep39_source
+          prepare.FULL_REPLAY_LABEL = ep39_source.LABEL
+          prepare.host(Path.cwd(), full_replay=True, research=True)
+          PY
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
+          python -m ep39_guard "$RUNNER_TEMP/plugin.tar.gz" "$stage/guarded-storage"
+          cd android
+          python -c 'from pathlib import Path; import ep39_candidate; ep39_candidate.stage(Path.cwd()/"app")'
+          chmod +x gradlew
+          ./gradlew --max-workers=2 --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:dependencies --configuration profileRuntimeClasspath > "$RUNNER_TEMP/profile.log"
+          sed -n '/^profileRuntimeClasspath /,/^A web-based/p' "$RUNNER_TEMP/profile.log" > "$out/profile.txt"
+          test -s "$out/profile.txt"
+          grep -q 'androidx' "$out/profile.txt"
+          if grep -Eq 'FAILED|unresolved|\(n\)' "$out/profile.txt"; then
+            grep -E 'FAILED|unresolved|\(n\)' "$out/profile.txt" | head -30
+            exit 1
+          fi
+          test -z "$(find "$stage" -name '*.apk' -print -quit)"
+          python -m ep39_profile audit "$out"
+
+
+          ./gradlew --max-workers=2 --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph
+          mv app/ep39-resolved.txt "$out/online.txt"
+          ./gradlew --offline --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph
+          cp app/ep39-resolved.txt "$out/offline.txt"
+          cp app/gradle.lockfile "$out/"
+          python -m ep39_notices android "$out" "$out/component-notices.json"
+
+          ./gradlew --max-workers=2 --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39ExternalFiles
+          python -m ep39_binaries app/ep39-files.tsv "$out/binaries.json"
+          ./gradlew --offline --no-daemon --console=plain -Ptarget-platform=android-arm64 :app:ep39ExternalFiles
+          python -m ep39_binaries app/ep39-files.tsv "$stage/binaries-offline.json"
+          cmp "$out/binaries.json" "$stage/binaries-offline.json"
+          baseline="$GITHUB_WORKSPACE/docs/engineering/evidence/5d10ac38-binaries.json"
+          echo "8b69fcfec7e961092db5fed98fef95e3c873e0797b728e722d52389c2c8ae2ef  $baseline" | sha256sum -c -
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          import ep39_candidate as product
+          previous = json.loads(Path(os.environ["GITHUB_WORKSPACE"], "docs/engineering/evidence/5d10ac38-binaries.json").read_text())
+          actual = json.loads(Path(os.environ["RUNNER_TEMP"], "ep39-inventory/binaries.json").read_text())
+          if set(actual) != {product.candidate(k) for k in previous}:
+              raise ValueError("unexpected modules")
+          for key, record in previous.items():
+              if key in product.CHANGES:
+                  if actual[product.candidate(key)]["sha256"] != product.CHANGES[key][1]:
+                      raise ValueError("changed replacement pin")
+              elif actual[key] != record:
+                  raise ValueError("unexpected inventory change: " + key)
+          PY
+          # Only after all unsigned resolution tasks, inspect the final signing template.
+          python -m ep39_source "$stage" "$out"
+          test -z "$(find "$stage" -name '*.apk' -print -quit)"
+          python -m ep39_attribution "$out"
+          python -m ep39_advisories "$out" "$GITHUB_WORKSPACE/docs/engineering/evidence/58a9c3dd-profile.cdx.json"
+          (cd "$out" && sha256sum pubspec.lock pubspec.yaml profile.txt profile.cdx.json osv.json gradle.lockfile online.txt offline.txt host.json component-notices.json binaries.json attribution.json tools.json > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ep39-android-profile-dependencies
+          path: ${{ runner.temp }}/ep39-inventory/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Compare pinned historical Tink with the selected product library
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          cd "$RUNNER_TEMP/ep39-graph/android"
+          out="$RUNNER_TEMP/candidate-report"
+          mkdir "$out"
+          python -c 'from pathlib import Path; import ep39_candidate; ep39_candidate.verify(Path.cwd()/"app")' > "$out/product.json"
+          classes="$RUNNER_TEMP/ep39-interop"
+          mkdir "$classes"
+          extract_jar() {
+            awk -F '\t' -v id="$1" '$1 == id { print $2 }' "$2" | sort -u
+          }
+          old="$RUNNER_TEMP/tink-android-1.9.0.jar"
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://maven-central.storage-download.googleapis.com/maven2/com/google/crypto/tink/tink-android/1.9.0/tink-android-1.9.0.jar -o "$old"
+          next="$(extract_jar com.google.crypto.tink:tink-android:1.24.0 app/ep39-files.tsv)"
+          test -f "$old" && test -f "$next"
+          echo "d49bdd9ac249e09a717d51dfa36a54ff25f09ff90e0fbc309f53879e69cb7889  $old" | sha256sum -c -
+          echo "86ff5d879d4ac5e827ae3974c90fce1a25e7c2698538af833ed824efbfe4c06e  $next" | sha256sum -c -
+          javac -proc:none -d "$classes" -cp "$old" "$PYTHONPATH/Ep39Storage.java"
+          java -cp "$classes" Ep39Storage "$old" "$next"
+          cp app/ep39-resolved.txt app/gradle.lockfile "$out/"
+          test -z "$(find "$RUNNER_TEMP/ep39-graph" -name '*.apk' -print -quit)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: guarded-product-interop
+          path: ${{ runner.temp }}/candidate-report/
+          if-no-files-found: error
+
+  public-observation:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'integration/ai-quant-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.22.0'
+      - run: python3 -m unittest discover -s scripts -p test_ep39_observe_binance.py
+      - name: Record availability only, qualification requires both windows per source
+        run: node scripts/ep39_public_depth.mjs "$RUNNER_TEMP/public-depth.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-depth-observation
+          path: ${{ runner.temp }}/public-depth.json
+          if-no-files-found: error

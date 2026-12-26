@@ -1,0 +1,8 @@
+{
+  "mode": "replay",
+  "scope": "generated with pinned EP38 public anchor, no APK",
+  "neutral_sha256": "e94a2b66f27273c71a987e535b67b29f96d69cac0f8102a8aafbae956cddcb17",
+  "runtime_sha256": "2b56c90e8d27ab7f17acef322e9dc29649c5aa6eb7c135c33b66029d6ca17292",
+  "members": 927,
+  "anchor_sha256": "a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f"
+}

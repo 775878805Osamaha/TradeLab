@@ -1,0 +1,82 @@
+{
+  "android_verified": false,
+  "capture_environment": "flutter_widget_test_linux",
+  "checkout": "ccfbf8b66f1f5a19da8baf5e9319f213e05df86e",
+  "device_fps_verified": false,
+  "head_matches_checkout": false,
+  "images": [
+    {
+      "bytes": 46709,
+      "file": "TradeLab-OwnerReadiness-ar-missing-404-Linux.png",
+      "height": 720,
+      "sha256": "264170b14e8e32e58b14223c0cabd24feaac4ad14c0fa7f25d45d60aab06e9bc",
+      "width": 360
+    },
+    {
+      "bytes": 54883,
+      "file": "TradeLab-OwnerReadiness-en-missing-404-Linux.png",
+      "height": 720,
+      "sha256": "f1c2e8d54dfdf177af9bb248a754b6f0c95ff3b1cdb2a57030d46baa78a2a4b6",
+      "width": 360
+    },
+    {
+      "bytes": 48037,
+      "file": "ar-390-drawings-direct.png",
+      "height": 844,
+      "sha256": "cc17a21559871d977b305464122570c73265712220ebd1727984016b3aeb24b1",
+      "width": 390
+    },
+    {
+      "bytes": 57884,
+      "file": "chart-appearance-320-ar.png",
+      "height": 650,
+      "sha256": "aef9372c452e3786463cfb7d26d910003d97312c77ed67ad7564640f16e815ea",
+      "width": 320
+    },
+    {
+      "bytes": 56990,
+      "file": "chart-appearance-320-en.png",
+      "height": 650,
+      "sha256": "a6e8e2780ef9cc30de8b4fed9f44969313ad5c43df4a99916c54ab94a6db911d",
+      "width": 320
+    },
+    {
+      "bytes": 53489,
+      "file": "en-390-drawings-direct.png",
+      "height": 844,
+      "sha256": "0ec544cadc30f4b261ed37611c75267ea0c4e6c8570ebe43369dcd8f972a6564",
+      "width": 390
+    },
+    {
+      "bytes": 109445,
+      "file": "scrub-ar.png",
+      "height": 1680,
+      "sha256": "d4da7a39d33f8715cb0750cb9ccef7723b846a8afbe1624e1f768910b847c44a",
+      "width": 780
+    },
+    {
+      "bytes": 110698,
+      "file": "scrub-en.png",
+      "height": 1680,
+      "sha256": "4fe5f6484c94daf679defd46f52deaa46be086790f5f589e49585d5fb92ff505",
+      "width": 780
+    },
+    {
+      "bytes": 82092,
+      "file": "tape-ar.png",
+      "height": 1680,
+      "sha256": "31654cd174519b2a7bc54ced96b25018c8a31d0943a7edbb4406d3bb8c695ab0",
+      "width": 780
+    },
+    {
+      "bytes": 84598,
+      "file": "tape-en.png",
+      "height": 1680,
+      "sha256": "79d455235e253237de473ac4ee8dff26dc35215d1a1f8d22d16aeff4dbffdc78",
+      "width": 780
+    }
+  ],
+  "schema": "tradelab.flutter-evidence.v1",
+  "tradingview_parity_verified": false,
+  "workflow_head": "3078181d6b467e6d12708b41c825c92fb86f3341"
+}

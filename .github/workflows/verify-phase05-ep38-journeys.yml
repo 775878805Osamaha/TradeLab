@@ -1,0 +1,59 @@
+name: Verify Phase 05 EP38 journeys (no APK)
+on:
+  push:
+    branches: [omx-engineering/phase05-ep38-journeys, integration/ai-quant-lab]
+    paths:
+      - 'quant_lab/pine_*.py'
+      - 'quant_lab/test_pine_remote_input_captures.py'
+      - 'flutter_app/lib/engineering_preview/preview34_quant*.dart'
+      - 'flutter_app/lib/paper/**'
+      - 'flutter_app/test/preview34_paper_shell_lifecycle_test.dart'
+      - 'flutter_app/test/preview34_history_archive_test.dart'
+      - 'flutter_app/tool/engineering_preview/MainActivity.kt'
+      - 'vercel-gateway/**'
+      - '.github/workflows/verify-phase05-ep38-journeys.yml'
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONPATH: quant_lab
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s quant_lab -p 'test_pine*.py'
+      - run: python -m unittest test_desk_agent_bridge test_desk_agent_android runtime_probe.test_preview_ctrader_android
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/preview34_history_archive_test.dart test/preview34_paper_shell_lifecycle_test.dart test/preview34_quant_paper_desk_test.dart test/paper_desk_execution_test.dart test/preview34_ctrader_test.dart test/preview34_ctrader_cold_return_test.dart
+  gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: vercel-gateway
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: vercel-gateway/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check && npm test

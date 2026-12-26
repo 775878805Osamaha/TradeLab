@@ -1,0 +1,456 @@
+name: EP39 one private ARM64 build
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths: ['.github/workflows/ep39-one.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ep39-owner-592001
+  cancel-in-progress: false
+jobs:
+  owner:
+    if: github.repository == '775878805Osamaha/TradeLab' && github.event.before == '5dd686e68c480601b8f035b9b545fe6587b988fb' && github.run_attempt == 1 && github.event.forced == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: ctrader-signing
+    env:
+      TL39_FLUTTER_BUILD_NUMBER: '590001'
+      TL39_ORIGIN: https://tradelab-ctrader-preview-ro.vercel.app
+      TL39_SIGNER: '7C:BC:A4:27:E3:0F:20:9D:05:BD:20:D1:B1:FF:A5:AB:47:5C:2F:CF:68:66:59:6E:B4:40:E2:11:0A:9D:44:68'
+    steps:
+      - name: Require the proven recipient before any build or signing
+        env:
+          PEM: ${{ secrets.EP39_RECIPIENT_PEM }}
+          SIGNER_PRESENT: ${{ secrets.TL_CTRADER_RELEASE_SIGNING_BUNDLE_V1 != '' }}
+        shell: python
+        run: |
+          from pathlib import Path
+          import os, hashlib, subprocess, sys
+          os.umask(0o077)
+          pem = os.environ.pop("PEM").strip().replace("\r\n","\n").encode()+b"\n"
+          if not pem.strip():
+              sys.exit("Recipient secret unavailable in ctrader-signing. No assembly.")
+          if hashlib.sha256(b"EP39/592001/b80486f9cf147aefc411a05a4ff90e6ac213d627\0"+pem).hexdigest() != "af2cc152a3f23333b586203c1c6aab4186b0015f55a0c4d26b08dbc198699dc0":
+              sys.exit("Recipient fingerprint or source mismatch. No assembly.")
+          subprocess.run(["openssl","x509","-checkend","3600","-noout"],input=pem,check=True)
+          with (Path(os.environ["RUNNER_TEMP"])/"recipient.pem").open("xb") as f:
+              f.write(pem)
+          print("RECIPIENT_PIN_AND_SOURCE_MATCH")
+          if os.environ.get("SIGNER_PRESENT") != "true":
+              sys.exit("Existing protected signer unavailable. No assembly.")
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: b80486f9cf147aefc411a05a4ff90e6ac213d627
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 2dd89f5b95b9b381bb607f68bd9d80b01e027ef0
+          path: history-anchor
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /flutter_app/tool/engineering_preview/ep38-public/tl_history_owner_spki.der
+      - name: Verify immutable product inputs and historical public anchor
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = b80486f9cf147aefc411a05a4ff90e6ac213d627
+          git diff --exit-code HEAD
+          sha256sum --strict -c - <<'PINS'
+          28e3080802c3c4a9b2cc42d1f21a6089214bebff1d7a5c28c8a3ce3cb5614325  docs/engineering/evidence/build_product_notices.py
+          f377b6100be86363a0a89b20133b64b52152f297157418924254bb881877c8ea  docs/engineering/evidence/ep39-product-maven.cdx.json
+          9515bc6417aa6b1d28b414f57673534baee26817ac80dae6117d6a6004a4ba14  docs/engineering/evidence/product-592001/EXPAT.txt
+          4f6e860aad5104c3de3f3296426e12101ce9f5a2cd49320d77d987f8f71bc31f  docs/engineering/evidence/product-592001/decisions.csv
+          82dd79f2f9adc6feb7fd0bc70640ad64c7b9736917146fa2a83b809de44019c7  docs/engineering/evidence/product-592001/product.cdx.json
+          1e90bd1846cf90bba428d852600977acac0f651a70a2a43cccb25f4a0746977c  flutter_app/lib/data/secure_record_queue.dart
+          962df05115af5f3f22532588082198bd055850724f46e76c210de23d326c6251  flutter_app/lib/data/watchlist_controller.dart
+          a01df2f9dced714d23bf659a639297cf3fef6f2265789d1318eb2bc17cd7b529  flutter_app/lib/engineering_preview/main_preview34.dart
+          7816ca0650af3340c9671de7e4ad1f5aec2f864568f75b4a2c1bde1bec4cab06  flutter_app/lib/engineering_preview/preview34_chart_research.dart
+          a54f98b6dc986e156fe9fd4f90951fce0d555c205ebc8739fef2550cfa63a99d  flutter_app/lib/engineering_preview/preview34_preferences.dart
+          1ba86597e196ed2dda15e4c4d59020f80d0c70181834ddd10f6fe910f624b7f6  flutter_app/lib/engineering_preview/preview34_quant_forward_screen.dart
+          6953748c6ef1f969fedb0d807971f430c1feb352dde3bff2d93cb065a24f6f15  flutter_app/lib/engineering_preview/preview34_quant_risk_screen.dart
+          af31355316de78e9bfe1b2d36de3d366e58994548ba537f2cc77ec80d80b0e1d  flutter_app/lib/engineering_preview/preview34_shell.dart
+          3c0381f9a65817557ad9ec387851ff8a7eff8f53089b84ce1a876a2f1f31618e  flutter_app/lib/engineering_preview/preview_ctrader_pending_return.dart
+          abf74e458ea119e4228d7358e102ed5fc3d60a1d6ad9627770828821c7e0721f  flutter_app/tool/engineering_preview/compile_native.sh
+          8ec4db26df8526279b5a24b280e2b3a6e678f42c1cb84ef0f6b4b9adfda28726  flutter_app/tool/engineering_preview/ep39/gradle.lockfile
+          169f975d4a7c95e56d2972e2f9e71dbb0a602b1e9ed80b55ff6e2417aa731926  flutter_app/tool/engineering_preview/ep39/pubspec.lock
+          f4fccd4219e9b2ef1dd00fadd53105aa13346bf798d9baf7255e800525365eb2  flutter_app/tool/engineering_preview/ep39_candidate.py
+          828a7bad10235d8cde2c156f49c1d802f70e7abb4aeec52442e862d872b0b034  flutter_app/tool/engineering_preview/ep39_delivery.py
+          af5dae63febd8041af8d77a6d42c3b3d728161a34ed5a2d382217a285ee5bd19  flutter_app/tool/engineering_preview/ep39_guard.py
+          2edd71f92d0ad8dcb635102d716803e0fbffe0e960751164abda82e3e2e88be3  flutter_app/tool/engineering_preview/ep39_lock.py
+          d59f82bea0385e5951b358f272cf250ca637cd1c89e26ad5522a1b9b01eaeeeb  flutter_app/tool/engineering_preview/ep39_native.py
+          f7fb5372bc5ff6740bbcef4992410fc015478ee97585df5d426e17092748154b  flutter_app/tool/engineering_preview/ep39_payload.py
+          d9529bd072c6c23f1507dfc87815206cb8c38bded8e72e14bd3fb8475ab5f0a3  flutter_app/tool/engineering_preview/ep39_sdk.sh
+          a2bae4f6c1e665ecc1a57fa494302b2645b27f1e0ec631e75e30479fd89382d2  flutter_app/tool/engineering_preview/ep39_source.py
+          bc88d53de49ee0857225dc9c9763fdc3beee2c0685e471e4be4da5783a34dc57  flutter_app/tool/engineering_preview/ep39_tools.py
+          710e6f0347ee6a0a16cc254995080e8686a2b67e0e4d796e28de6c3069450485  flutter_app/tool/engineering_preview/prepare.py
+          a45407f0c110ecd9122142002c885e1e3f2d6b96c956c20b7fa49173e043f909  flutter_app/tool/engineering_preview/verify_android_quant_native.sh
+          86baddaf322c99d5d2af81619da3b9b97e18cb7ba7f89e60e1e5012d42be3e61  quant_lab/replay_lab/native_graph_bind.c
+          6e0d684d64953db7135bf3026290cf5255d201cf16abd48e2dfeb33e71703725  quant_lab/replay_lab/native_tape.c
+          0d89b119a9eea214640057326a98d86c158cab1d33335e2ee86cb8721e253f40  quant_lab/runtime_probe/full_replay_jni.c
+          0a730a6ecea3f8f1a3e11f4d58a7104817b0cdf6827cb277015b8824988cc05d  quant_lab/runtime_probe/native.c
+          a4fd93d090bf00654db136e8cb1d389af024cc99fabe71a6f45081060aa48caf  quant_lab/runtime_probe/native.h
+          a371f00b4b74104b0a27909627aa2fbf7f06d47c7f08173a8204d7aab86c0605  docs/engineering/evidence/product-592001/THIRD-PARTY-NOTICES.zip
+          PINS
+          key=history-anchor/flutter_app/tool/engineering_preview/ep38-public/tl_history_owner_spki.der
+          echo "a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f  $key" | sha256sum -c -
+          install -m 600 "$key" "$RUNNER_TEMP/tl_history_owner_spki.der"
+          echo "SOURCE_OK $(git rev-parse HEAD) tree=$(git rev-parse HEAD^{tree})"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Obtain the exact official Android NDK and CPython
+        run: |
+          set -euo pipefail
+          gate="$RUNNER_TEMP/tl-quant-native"
+          mkdir -m 700 "$gate"
+          cd "$gate"
+          curl --proto '=https' -fsSL --retry 2 --max-time 240 \
+            https://dl.google.com/android/repository/android-ndk-r27d-linux.zip -o ndk.zip
+          echo '601246087a682d1944e1e16dd85bc6e49560fe8b6d61255be2829178c8ed15d9  ndk.zip' | sha256sum -c
+          unzip -q ndk.zip 'android-ndk-r27d/source.properties' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/bin/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/lib/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/*' \
+            'android-ndk-r27d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/*'
+          rm ndk.zip
+          curl --proto '=https' -fsSL --retry 2 --max-time 120 \
+            https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz \
+            -o cpython.tar.gz
+          echo '7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  cpython.tar.gz' | sha256sum -c
+          tar -xzf cpython.tar.gz
+      - name: Match private delivery native pins before assembly
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          gate="$RUNNER_TEMP/tl-quant-native"
+          bash flutter_app/tool/engineering_preview/compile_native.sh "$gate/android-ndk-r27d" "$gate/prefix" "$gate/native" --full-replay
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, prepare, ep39_delivery as sender
+          t = Path(os.environ["RUNNER_TEMP"])
+          app = t/"native-stage"
+          assets = app/"src/main/assets"
+          assets.mkdir(parents=True)
+          (assets/"tl_history_owner_spki.der").write_bytes((t/"tl_history_owner_spki.der").read_bytes())
+          prepare.binary(t/"tl-quant-native/prefix", t/"tl-quant-native/native", app, Path.cwd(), full_replay=True, research=True)
+          ref = sender.owner_contract()
+          failed = []
+          for name, pin in ref["arm64_library_sha256"].items():
+              actual = sender.sha((app/"src/main/jniLibs/arm64-v8a"/name).read_bytes())
+              print("MATCH" if actual==pin else "DRIFT", name,actual)
+              if actual!=pin: failed.append(name)
+          data = (assets/"tl_runtime.zip").read_bytes()
+          print("Runtime SHA-256",sender.sha(data))
+          info = sender.inventory(sender.BytesIO(data))
+          for k in ("project_hashes","extension_sha256","python_license_sha256"):
+              sender.require(info[k] == ref[k])
+          sender.require(not failed)
+          sender.require(sender.sha(data) == ref["runtime_sha256"])
+          print("NATIVE_OK", len(info["project_hashes"]), len(info["extension_sha256"]))
+          PY
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 9c2fc6f0e984decc3f6312cb04cbce9710642a32
+          path: offline-route
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/engineering/evidence/recipient-v2/bound_transport.py
+            /docs/engineering/evidence/recipient-v2/phone_receiver.py
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: 337b7ae397672c16b02de455ccc67f2cec20dad5
+          path: verifier-delta
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/engineering/evidence/ep39-jni-51188614118/verifier.patch
+      - name: Verify handoff adapter and recipient outside product inputs
+        run: |
+          set -euo pipefail
+          route="$PWD/offline-route/docs/engineering/evidence/recipient-v2"
+          echo "213a1027af52666316528c131ae8331b185362af61b57c30075d6de0751e99bf  $route/bound_transport.py" | sha256sum -c -
+          echo "952d6d155ded3437c338dd5c492d063ae2021cfce113b03ac93b46e282876459  $route/phone_receiver.py" | sha256sum -c -
+          export PYTHONPATH="$route:$PWD/flutter_app/tool/engineering_preview"
+          python -B -c 'from bound_transport import recipient, Path; import sys; recipient(Path(sys.argv[1]),sys.argv[2])' "$RUNNER_TEMP/recipient.pem" "$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD^{tree})" = 3e7b343b72d603da29f6a750fb78aed0d5aedba6
+          delta="$PWD/verifier-delta/docs/engineering/evidence/ep39-jni-51188614118"
+          export PYTHONPATH="$PWD/flutter_app/tool/engineering_preview"
+          umask 077
+          v="$RUNNER_TEMP/verified-route"
+          mkdir "$v"
+          cp "$route/phone_receiver.py" "$v/"
+          echo "828a7bad10235d8cde2c156f49c1d802f70e7abb4aeec52442e862d872b0b034  $PYTHONPATH/ep39_delivery.py" | sha256sum -c -
+          cp "$PYTHONPATH/ep39_delivery.py" "$v/"
+          echo "b3016401c3327e7bcbcb874c1950bda04c44a09a39b0e162dad298a0ba9f4ce0  $delta/verifier.patch" | sha256sum -c -
+          patch --batch --fuzz=0 -d "$v" -p1 < "$delta/verifier.patch"
+          sed 's/828a7bad10235d8cde2c156f49c1d802f70e7abb4aeec52442e862d872b0b034/37ccb69a84cb91b23ffc1b88e213051e08dd5b087f826814f3ca2ffb57c66922/' "$route/bound_transport.py" > "$v/bound_transport.py"
+          echo "37ccb69a84cb91b23ffc1b88e213051e08dd5b087f826814f3ca2ffb57c66922  $v/ep39_delivery.py" | sha256sum -c -
+          echo "daee8d33ca624d4bcccbd42462e0a2b4ef5971d05e0695652a7cf4d218edf634  $v/bound_transport.py" | sha256sum -c -
+          export PYTHONPATH="$v:$PYTHONPATH"
+          python -B - "$RUNNER_TEMP/recipient.pem" <<'CHECK'
+          import bound_transport as r, sys, secrets, tempfile
+          from pathlib import Path
+          cert=Path(sys.argv[1])
+          r.recipient(cert,r.SOURCE)
+          s=r.sender
+          assert s.smoke(r.SOURCE)["round_trip"]
+          with tempfile.TemporaryDirectory() as tmp:
+              out=Path(tmp)
+              digest=r.handoff(cert,r.SOURCE,out,sample=r.phone.PREFIX+secrets.token_bytes(32))
+              m=s.read_manifest((out/"manifest.json").read_bytes(),digest)
+              s.require(s.sha((out/(m["name"]+".cms")).read_bytes())==m["encrypted_sha256"])
+          print("JNI_VERIFIER_AND_INERT_TRANSPORT_OK")
+          CHECK
+          echo "ROUTE=$v" >> "$GITHUB_ENV"
+      - name: Verify pinned JDK and Flutter archives before use
+        run: bash flutter_app/tool/engineering_preview/ep39_sdk.sh
+      - name: Review checkout storage options and direct Android access
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ep39-inventory"
+          python3 flutter_app/tool/engineering_preview/ep39_profile.py stage < flutter_app/pubspec.yaml > "$RUNNER_TEMP/ep39-inventory/pubspec.yaml"
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+          for root in ['flutter_app/lib','flutter_app/android/app/src/main']:
+              files = [p for p in Path(root).rglob('*') if p.suffix in ('.dart','.java','.kt')]
+              print(root, len(files), 'files')
+              for p in files:
+                  data = p.read_text()
+                  if re.search(r'AndroidOptions|encryptedSharedPreferences|resetOnError|com.google.crypto.tink|com.google.protobuf|EncryptedSharedPreferences',data):
+                      print('Review override',p)
+                  if 'FlutterSecureStorage' in data:
+                      print('Storage consumer',p)
+          PYTHON
+      - name: Verify locked product host, App Links and Binder service declarations
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          stage="$RUNNER_TEMP/ep39-candidate"
+          out="$RUNNER_TEMP/candidate-report"
+          mkdir "$stage" "$out"
+          flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
+          python -m ep39_tools "$stage/android"
+          cp "$RUNNER_TEMP/ep39-inventory/pubspec.yaml" "$PYTHONPATH/ep39/pubspec.lock" "$stage/"
+          cd "$stage"
+          flutter pub get --enforce-lockfile
+          cmp pubspec.lock "$PYTHONPATH/ep39/pubspec.lock"
+          python -c 'import prepare, pathlib, ep39_source; prepare.FULL_REPLAY_LABEL=ep39_source.LABEL; prepare.host(pathlib.Path.cwd(), full_replay=True, research=True)'
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
+          python -m ep39_guard "$RUNNER_TEMP/plugin.tar.gz" "$stage/guarded-storage"
+          python - <<'PY'
+          import hashlib, json, os, pathlib
+          root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+          evidence = root / "docs/engineering/evidence/product-592001/"
+          components = json.loads((evidence / "product.cdx.json").read_text())["components"]
+          plugin, = [c for c in components if c["bom-ref"] == "Pub/flutter_secure_storage"]
+          pins = {p["name"]: p["value"] for p in plugin["properties"]}
+          paths = {"guard-sha256": root / "flutter_app/tool/engineering_preview/ep39_guard.py",
+                   "product-notices-sha256": evidence / "THIRD-PARTY-NOTICES.zip"}
+          for line in ["LICENSE","android/build.gradle","android/src/main/java/com/it_nomads/fluttersecurestorage/FlutterSecureStorage.java","android/src/main/java/com/it_nomads/fluttersecurestorage/FlutterSecureStoragePlugin.java","android/src/main/java/com/it_nomads/fluttersecurestorage/ciphers/RSACipher18Implementation.java","android/src/main/java/com/it_nomads/fluttersecurestorage/ciphers/StorageCipher18Implementation.java"]:
+              paths["staged:" + line] = pathlib.Path("guarded-storage") / line
+          for key, path in paths.items():
+              if hashlib.sha256(path.read_bytes()).hexdigest() != pins["tradelab:" + key]:
+                  raise SystemExit("Product input mismatch " + key)
+          print("Verified guarded SBOM hashes", len(paths))
+          PY
+          cd android
+          chmod +x gradlew
+          python -m ep39_candidate stage
+          for mode in online offline; do
+            options=()
+            if [[ "$mode" == offline ]]; then options+=(--offline); fi
+            for attempt in 1 2 3; do
+              if ./gradlew "${options[@]}" --no-daemon --max-workers=2 --console=plain -Ptarget-platform=android-arm64 :app:ep39Graph :app:ep39ExternalFiles 2>&1 | tee "$out/gradle-$mode.log"; then
+                break
+              fi
+              [[ "$mode" == online && "$attempt" -lt 3 ]] || exit 1
+              grep -q 'status code 429' "$out/gradle-$mode.log" || exit 1
+              sleep $((attempt * 35))
+            done
+            cp app/ep39-resolved.txt "$out/$mode.txt"
+            python -m ep39_candidate verify > "$out/$mode.json"
+          done
+          cmp "$out/online.json" "$out/offline.json"
+          cp app/ep39-resolved.txt app/gradle.lockfile "$out/"
+          python -c 'import json,sys; data=json.load(open(sys.argv[1])); print("Guarded graph", data["files"], data["graph_sha256"])' "$out/online.json"
+          cp ../pubspec.yaml ../pubspec.lock "$out/"
+          cp "$GITHUB_WORKSPACE/docs/engineering/evidence/ep39-product-maven.cdx.json" "$out/profile.cdx.json"
+          python -m ep39_lock "$out"
+          python -m ep39_source "$stage" "$out"
+          cat "$out/host.json"
+          test -z "$(find "$stage" -name '*.apk' -print -quit)"
+      - name: Stage source, assets and exact native files
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/ep39-candidate"
+          cp -a flutter_app/lib/. "$stage/lib/"
+          mkdir -p "$stage/assets"
+          cp -a flutter_app/assets/. "$stage/assets/"
+          main="$stage/android/app/src/main"
+          cp -a "$RUNNER_TEMP/native-stage/src/main/jniLibs" "$main/"
+          cp -a "$RUNNER_TEMP/native-stage/src/main/assets/." "$main/assets/"
+          # Preserve qualified ELF bytes through AGP packaging, including the engine.
+          echo 'android { packaging { jniLibs { keepDebugSymbols.add("**/*.so") } } }' >> "$stage/android/app/build.gradle.kts"
+          cmp "$stage/android/app/gradle.lockfile" flutter_app/tool/engineering_preview/ep39/gradle.lockfile
+          git diff --exit-code HEAD
+          cd "$stage"
+          test -f lib/engineering_preview/main_preview34.dart
+          test -f assets/research/january-risk.json
+          test ! -e build/app/outputs/flutter-apk/app-arm64-v8a-profile.apk
+      - name: One profile APK with EP38 signer and no plaintext upload
+        env:
+          TL39_SIGNING_BUNDLE: ${{ secrets.TL_CTRADER_RELEASE_SIGNING_BUNDLE_V1 }}
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          cd "$RUNNER_TEMP/ep39-candidate"
+          sign_dir="$(mktemp -d "$RUNNER_TEMP/tl39-signing.XXXXXXXX")"
+          trap 'rm -rf -- "$sign_dir"' EXIT
+          export TL39_SIGNDIR="$sign_dir"
+          python - <<'PY38'
+          import base64, hashlib, json, os, re, shlex, subprocess, sys
+          from pathlib import Path
+
+          def unique(pairs):
+              row = dict(pairs)
+              if len(row) != len(pairs):
+                  raise ValueError()
+              return row
+
+          try:
+              raw = os.environ.get("TL39_SIGNING_BUNDLE", "")
+              if not 1 <= len(raw) <= 47 * 1024:
+                  raise ValueError()
+              row = json.loads(raw, object_pairs_hook=unique)
+              expected = {"version", "package", "alias", "storeType", "storePassword",
+                          "keyPassword", "keystoreBase64", "publicSha256"}
+              if (type(row) is not dict or set(row) != expected or
+                  type(row["version"]) is not int or row["version"] != 1 or
+                  row["package"] != "com.tradelab.integratedpreview.ctrader" or
+                  row["alias"] != "tradelab-ctrader-preview" or row["storeType"] != "PKCS12" or
+                  row["publicSha256"] != os.environ["TL39_SIGNER"] or
+                  type(row["storePassword"]) is not str or
+                  not re.fullmatch(r"[A-Za-z0-9_-]{64}", row["storePassword"]) or
+                  row["keyPassword"] != row["storePassword"]):
+                  raise ValueError()
+              keys = Path(os.environ["TL39_SIGNDIR"])
+              p12 = keys / "fixed.p12"
+              payload = base64.b64decode(row["keystoreBase64"], validate=True)
+              if not 256 <= len(payload) <= 35000:
+                  raise ValueError()
+              with p12.open("xb") as f:
+                  f.write(payload)
+              # No key, secret, or keytool diagnostics on stdout/stderr.
+              cert = subprocess.check_output(
+                  ["keytool", "-exportcert", "-keystore", str(p12), "-storetype", "PKCS12",
+                   "-storepass:env", "TL_BROKER_PREVIEW_STORE_PASSWORD", "-alias", row["alias"]],
+                  env={"PATH": os.environ["PATH"],
+                       "TL_BROKER_PREVIEW_STORE_PASSWORD": row["storePassword"]},
+                  stderr=subprocess.DEVNULL, timeout=30)
+              if hashlib.sha256(cert).hexdigest() != os.environ["TL39_SIGNER"].replace(":", "").lower():
+                  raise ValueError()
+              values = {"KEYSTORE": str(p12), "STORE_PASSWORD": row["storePassword"],
+                        "KEY_ALIAS": row["alias"], "KEY_PASSWORD": row["keyPassword"]}
+              with (keys / "build.env").open("x") as f:
+                  for k, v in values.items():
+                      f.write("export TL_BROKER_PREVIEW_" + k + "=" + shlex.quote(v) + "\n")
+          except Exception:
+              print("Fixed Preview 39 signing bundle missing or not eligible.", file=sys.stderr)
+              sys.exit(1)
+          PY38
+          unset TL39_SIGNING_BUNDLE
+          source "$sign_dir/build.env"
+          rm -f -- "$sign_dir/build.env"
+          echo EP39_SINGLE_ASSEMBLY_START
+          build_number="$TL39_FLUTTER_BUILD_NUMBER"
+          if ! flutter build apk --no-pub --profile --target-platform android-arm64 --split-per-abi \
+            --target lib/engineering_preview/main_preview34.dart \
+            --dart-define=TRADELAB_SYNTH_REPLAY_ANDROID=true \
+            --dart-define="TRADELAB_PREVIEW_CTRADER_ORIGIN=$TL39_ORIGIN" \
+            --dart-define=TRADELAB_PREVIEW_CTRADER_OWNER_DATA=true \
+            --dart-define=TRADELAB_PREVIEW_CTRADER_OWNER_SELF_SERVICE=true \
+            --build-name 0.59.0 --build-number "$build_number" >"$sign_dir/build.log" 2>&1; then
+            echo "Assembly stopped. Never rerun automatically."
+            exit 1
+          fi
+          apk=build/app/outputs/flutter-apk/app-arm64-v8a-profile.apk
+          test -s "$apk"
+          python - "$apk" <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import os,sys
+          key = Path(os.environ["TL_BROKER_PREVIEW_KEYSTORE"]).read_bytes()
+          password = os.environ["TL_BROKER_PREVIEW_STORE_PASSWORD"].encode()
+          with ZipFile(sys.argv[1]) as z:
+              for entry in z.infolist():
+                  raw = z.read(entry)
+                  if password in raw or key in raw:
+                      sys.exit("Unsafe archive, refusing delivery.")
+          PY
+          mkdir -m 700 "$RUNNER_TEMP/private-out"
+          install -m 600 "$apk" "$RUNNER_TEMP/private-out/TradeLab-EP39-592001-arm64-v8a.apk"
+      - name: Validate signed contents and seal with the bound recipient
+        run: |
+          set -euo pipefail
+          umask 077
+          echo "37ccb69a84cb91b23ffc1b88e213051e08dd5b087f826814f3ca2ffb57c66922  $ROUTE/ep39_delivery.py" | sha256sum -c -
+          echo "daee8d33ca624d4bcccbd42462e0a2b4ef5971d05e0695652a7cf4d218edf634  $ROUTE/bound_transport.py" | sha256sum -c -
+          echo "952d6d155ded3437c338dd5c492d063ae2021cfce113b03ac93b46e282876459  $ROUTE/phone_receiver.py" | sha256sum -c -
+          export PYTHONPATH="$ROUTE:$PWD/flutter_app/tool/engineering_preview"
+          test "$(git rev-parse HEAD)" = b80486f9cf147aefc411a05a4ff90e6ac213d627
+          git diff --exit-code HEAD
+          cmp "$RUNNER_TEMP/ep39-candidate/pubspec.lock" flutter_app/tool/engineering_preview/ep39/pubspec.lock
+          python -B - "$(git rev-parse HEAD)" <<'PY'
+          import os,sys,re,subprocess
+          from zipfile import ZipFile
+          from pathlib import Path
+          import bound_transport as route
+          import ep39_delivery as s
+          s.require(route.sender is s and Path(s.__file__).resolve()==Path(os.environ["ROUTE"])/"ep39_delivery.py")
+          t=Path(os.environ["RUNNER_TEMP"])
+          sdk=Path(os.environ["TL_EP39_VERIFIER_SDK"])/"build-tools/35.0.0"
+          apk=t/"private-out"/s.APK
+          def dump(*args):
+              return subprocess.check_output([sdk/"aapt","dump",*args],text=True)
+          permissions = dump("permissions",apk)
+          for permission in re.findall(r"uses-permission[^:]*: name='([^']+)'",permissions):
+              s.require(permission in {"android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE",s.broker.PACKAGE+".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"})
+          tree=dump("xmltree",apk,"AndroidManifest.xml")
+          for service,process in [("PreviewFullReplayService",":full_replay"),("PreviewQuantResearchService",":quant_research")]:
+              entries=[block for block in re.split(r"\n +E: ",tree) if block.startswith("service ") and service in block]
+              s.require(len(entries)==1 and process in entries[0] and re.search(r'android:exported.*\(type 0x12\)0x0\b',entries[0]))
+              print("BINDER_MANIFEST_OK",service,process)
+          s.require(s.broker.RETURN_PATH in tree and s.broker.REGISTERED_VERCEL_HOST in tree)
+          with ZipFile(apk) as z:
+              dex=[z.read(n) for n in z.namelist() if re.fullmatch(r"classes[0-9]*\.dex",n)]
+              for cls in (b"PreviewQuantResearchService;",b"PreviewFullReplayService;"):
+                  s.require(any(cls in data for data in dex))
+              for name in z.namelist():
+                  if name.startswith("lib/") and name.endswith(".so"):
+                      b=z.read(name)
+                      s.require(b[:6]==b"\x7fELF\x02\x01" and b[18:20]==b"\xb7\0")
+                      print("ELF",name,s.sha(b))
+          output=t/"sealed"
+          output.mkdir(mode=0o700)
+          digest=route.handoff(t/"recipient.pem",sys.argv[1],output,signed=apk,sdk=sdk)
+          m=s.read_manifest((output/"manifest.json").read_bytes(),digest)
+          s.require(set(x.name for x in output.iterdir())=={s.APK+".cms","manifest.json"})
+          print("ATTESTED",s.broker.PACKAGE,592001,"arm64-v8a",s.ep39_source.EP38_CERT)
+          print("APK_SHA256",m["sha256"],"BYTES",m["bytes"])
+          print("MANIFEST_SHA256",digest,"CMS_SHA256",m["encrypted_sha256"])
+          PY
+      - name: Retain ciphertext only for private retrieval
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: EP39-592001-sealed
+          path: ${{ runner.temp }}/sealed/TradeLab-EP39-592001-arm64-v8a.apk.cms
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0

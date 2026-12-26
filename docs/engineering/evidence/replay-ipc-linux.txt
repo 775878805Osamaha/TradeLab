@@ -1,0 +1,18 @@
+test_reuse_and_shutdown (replay_lab.test_full_context_ipc.BridgeLifetimeTests.test_reuse_and_shutdown) ... ok
+test_authenticated_bookmark_survives_kill_without_auto_reveal (replay_lab.test_full_context_ipc.FullContextIpcTests.test_authenticated_bookmark_survives_kill_without_auto_reveal) ... ok
+test_cancel_lock_restart (replay_lab.test_full_context_ipc.FullContextIpcTests.test_cancel_lock_restart) ... ok
+test_eof_cancels_active_prepare_reaps_worker_and_preserves_index (replay_lab.test_full_context_ipc.FullContextIpcTests.test_eof_cancels_active_prepare_reaps_worker_and_preserves_index) ... ok
+test_full_index_4170_projections_corruption_and_repair (replay_lab.test_full_context_ipc.FullContextIpcTests.test_full_index_4170_projections_corruption_and_repair) ... {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 58684, "p50_indexed_ipc_ms": 1.957, "p95_indexed_ipc_ms": 3.345, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 342.99, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 5.382, "max_indexed_ipc_ms": 26.339}
+638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+ok
+test_identical_bookmark_bytes_cannot_cross_storage_keys (replay_lab.test_full_context_ipc.FullContextIpcTests.test_identical_bookmark_bytes_cannot_cross_storage_keys) ... ok
+test_prepared_scope_holds_lock_before_run_and_releases_on_abort (replay_lab.test_full_context_ipc.FullContextIpcTests.test_prepared_scope_holds_lock_before_run_and_releases_on_abort) ... ok
+test_reject_exposed_storage (replay_lab.test_full_context_ipc.FullContextIpcTests.test_reject_exposed_storage) ... ok
+test_wire_and_stale_lease (replay_lab.test_full_context_ipc.FullContextIpcTests.test_wire_and_stale_lease) ... ok
+test_dense_build_sends_first_stride_and_final_only (replay_lab.test_full_context_ipc.ProgressCadenceTests.test_dense_build_sends_first_stride_and_final_only) ... ok
+test_sparse_build_refreshes_by_time_and_resume_is_independent (replay_lab.test_full_context_ipc.ProgressCadenceTests.test_sparse_build_refreshes_by_time_and_resume_is_independent) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 41.159s
+
+OK

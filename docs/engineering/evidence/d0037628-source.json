@@ -1,0 +1,199 @@
+{
+  "scope": "Linux and source only. No APK or device acceptance.",
+  "revision": "d0037628685715868b016612355f6e1b2b4a2ac4",
+  "initial_failure": {
+    "job": 157227492215,
+    "cause": "HTTP 429 on kotlin-gradle-plugins-bom:2.2.20",
+    "retry": 157228880168
+  },
+  "runs": [
+    {
+      "url": "https://github.com/775878805Osamaha/TradeLab/actions/runs/50932299193",
+      "jobs": [
+        {
+          "id": 157227450259,
+          "name": "rehearsal",
+          "conclusion": "success",
+          "skipped_steps": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/775878805Osamaha/TradeLab/actions/runs/50932299237",
+      "jobs": [
+        {
+          "id": 157227450868,
+          "name": "gateway",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157227451283,
+          "name": "python",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157227451340,
+          "name": "flutter",
+          "conclusion": "success",
+          "skipped_steps": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/775878805Osamaha/TradeLab/actions/runs/50932299287",
+      "jobs": [
+        {
+          "id": 157227451003,
+          "name": "python",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157227451563,
+          "name": "gateway",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157227451650,
+          "name": "flutter",
+          "conclusion": "success",
+          "skipped_steps": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/775878805Osamaha/TradeLab/actions/runs/50932311737",
+      "jobs": [
+        {
+          "id": 157227492285,
+          "name": "read-only-gateway",
+          "conclusion": "success",
+          "skipped_steps": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/775878805Osamaha/TradeLab/actions/runs/50932311966",
+      "jobs": [
+        {
+          "id": 157227493815,
+          "name": "capture",
+          "conclusion": "success",
+          "skipped_steps": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/775878805Osamaha/TradeLab/actions/runs/50932311792",
+      "jobs": [
+        {
+          "id": 157227492184,
+          "name": "desk-integration-tests",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157227492687,
+          "name": "optional-reference-tests (performance, test_performance.py)",
+          "conclusion": "success",
+          "skipped_steps": 1
+        },
+        {
+          "id": 157227492692,
+          "name": "optional-reference-tests (warehouse, test_historical_exchange.py)",
+          "conclusion": "success",
+          "skipped_steps": 1
+        },
+        {
+          "id": 157227492699,
+          "name": "optional-reference-tests (portfolio, test_portfolio_research.py)",
+          "conclusion": "success",
+          "skipped_steps": 1
+        },
+        {
+          "id": 157227492754,
+          "name": "unit-tests",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157227492887,
+          "name": "optional-reference-tests (binance, test_binance_public.py)",
+          "conclusion": "success",
+          "skipped_steps": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/775878805Osamaha/TradeLab/actions/runs/50932311760",
+      "jobs": [
+        {
+          "id": 157228880168,
+          "name": "profile-graph",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157228882551,
+          "name": "arm64-native",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157228882916,
+          "name": "public-observation",
+          "conclusion": "success",
+          "skipped_steps": 0
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/775878805Osamaha/TradeLab/actions/runs/50932311801",
+      "jobs": [
+        {
+          "id": 157227492519,
+          "name": "verify-flutter-range",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157227492879,
+          "name": "verify-flutter-historical-chart",
+          "conclusion": "success",
+          "skipped_steps": 0
+        },
+        {
+          "id": 157227493192,
+          "name": "preview33-only-on-explicit-request / preview",
+          "conclusion": "success",
+          "skipped_steps": 10
+        }
+      ]
+    }
+  ],
+  "isolated": [
+    {
+      "sha": "e469bf9e18bec40934efaf8b4a81644f4c9119c8",
+      "runs": [
+        [
+          50929824651,
+          "EP39 isolated storage qualification (no APK)",
+          "success"
+        ]
+      ]
+    },
+    {
+      "sha": "6237ae4dd61806586197821915465f5cd76feb4f",
+      "runs": [
+        [
+          50931186890,
+          "EP39 isolated storage qualification (no APK)",
+          "success"
+        ]
+      ]
+    }
+  ]
+}

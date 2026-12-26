@@ -1,0 +1,26 @@
+//@version=6
+indicator("TradeLab bounded language probe v6")
+visits() =>
+    var int n = 0
+    n += 1
+    n
+bool hit = (bar_index % 2 == 0) and visits() > 2
+bool truth = bar_index == 0
+int upper = 3
+int seen = 0
+for n = 1 to upper
+    seen += 1
+    upper := 1
+int denominator = input.int(2, "Denominator")
+float c = 5 / 2
+float d = 5 / denominator
+int hist = truth[1] ? 1 : 0
+int cast = bool(bar_index) ? 1 : 0
+plot(hit ? 1 : 0, "hit")
+plot(seen, "seen")
+plot(c, "const_div")
+plot(d, "input_div")
+plot(hist, "bool_history")
+plot(cast, "numeric_condition")
+if bar_index < 6
+    log.info("S16V6|" + str.tostring(bar_index) + "|" + str.tostring(hit ? 1 : 0) + "|" + str.tostring(seen) + "|" + str.tostring(c) + "|" + str.tostring(d) + "|" + str.tostring(hist) + "|" + str.tostring(cast))

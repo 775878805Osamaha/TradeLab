@@ -1,0 +1,16 @@
+{
+  "libcrypto_python.so": {
+    "upstream_sha256": "32164509dccfb29fbce7d9e026abb672343766cf57a4f09c81725340016445fa",
+    "version_strings": [
+      "OpenSSL 3.5.10"
+    ]
+  },
+  "libsqlite3_python.so": {
+    "upstream_sha256": "e8c9c26012244a175013d17188a65300abedb946bd959b5b59fc19b63dfb92b9",
+    "version_strings": []
+  },
+  "libssl_python.so": {
+    "upstream_sha256": "0a79a6d47992482b3b0969ebe29792fb766636d792aeef47340209e8fc91650d",
+    "version_strings": []
+  }
+}

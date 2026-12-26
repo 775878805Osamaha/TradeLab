@@ -1,0 +1,99 @@
+{
+  "training_bars": 1200,
+  "validation_bars": 397,
+  "embargo": 3,
+  "first_forecast": {
+    "models": {
+      "ARCH": {
+        "status": "ok",
+        "next_sigma": 0.006686320856088287,
+        "persistence": 0.8267384055641009,
+        "parameters": {
+          "omega": 0.44664653578705243,
+          "alpha[1]": 0.8267384055641009
+        }
+      },
+      "GARCH": {
+        "status": "unstable",
+        "persistence": 1.0000000110676392
+      },
+      "EGARCH": {
+        "status": "ok",
+        "next_sigma": 0.004785307611464638,
+        "persistence": 0.943012694109871,
+        "parameters": {
+          "omega": -0.012524861503656835,
+          "alpha[1]": 0.741533642566079,
+          "beta[1]": 0.943012694109871
+        }
+      },
+      "GJR-GARCH": {
+        "status": "unstable",
+        "persistence": 1.0000000178926172
+      }
+    },
+    "observations": 1199,
+    "arch": "9.0.0",
+    "baseline_sigma": 0.01015128334930485,
+    "unit": "decimal_return"
+  },
+  "regime": {
+    "status": "ok",
+    "labels": [
+      {
+        "direction": "bull",
+        "volatility": "low"
+      },
+      {
+        "direction": "bear",
+        "volatility": "high"
+      },
+      {
+        "direction": "bull",
+        "volatility": "low"
+      }
+    ],
+    "checkpoint": {
+      "means": [
+        0.6035604891353747,
+        -0.721345765154486,
+        0.011218550877679052
+      ],
+      "variances": [
+        0.17337581923901324,
+        2.008937136639491,
+        0.010664847595809875
+      ],
+      "transition": [
+        [
+          0.9822680164861404,
+          0.017731983000429576,
+          5.134299423888914e-10
+        ],
+        [
+          1.1083357814093313e-12,
+          0.9800923755430494,
+          0.01990762445584232
+        ],
+        [
+          0.02005130826829777,
+          1.4724951090045268e-15,
+          0.9799486917317007
+        ]
+      ],
+      "prior": [
+        0.9641516491005033,
+        0.03398162598904078,
+        0.0018667249104559233
+      ]
+    },
+    "seed": 61,
+    "hmmlearn": "0.3.3",
+    "observations": 1199
+  },
+  "role": "research_only",
+  "input": "Linux synthetic fixture, seed 6, no trading",
+  "posteriors": 397,
+  "elapsed_ms": 4792.304757000238,
+  "peak_rss_kib": 161096
+}

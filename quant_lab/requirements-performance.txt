@@ -1,0 +1,4 @@
+# Optional offline performance reporting profile.
+QuantStats==0.0.86
+numpy==2.2.6
+pandas==2.3.3

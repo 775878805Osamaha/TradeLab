@@ -1,0 +1,8 @@
+{
+  "mode": "research",
+  "scope": "generated with pinned EP38 public anchor, no APK",
+  "neutral_sha256": "994c4527c3b0f18a964fccdb9d0dd3da71334516122ba0e2ae26b084f4ae596e",
+  "runtime_sha256": "090f656a5ff0bb5374b901d0bce2e1443dea00aed28b51965f1921c9900abf8a",
+  "members": 961,
+  "anchor_sha256": "a5a4fdbeabb69680358e9e866628676767e5fc92a54a614507edae596cd10e5f"
+}

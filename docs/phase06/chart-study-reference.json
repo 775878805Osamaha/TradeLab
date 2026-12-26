@@ -1,0 +1,86 @@
+{
+  "archive": "ed3cebe2573d1249a306c43a7a9fe0e895787698004e6f0a1e1e02b3461a64b3",
+  "bars": 600,
+  "ta_lib": "0.6.8",
+  "prefix_lengths": [
+    12,
+    32,
+    255,
+    480,
+    481
+  ],
+  "results": {
+    "hma": {
+      "seconds": 0.05582192700057931,
+      "compared": 578,
+      "differences_after_reference_warmup": 0,
+      "early_outputs": 0,
+      "first_difference": null,
+      "final": [
+        95708.63331341991
+      ]
+    },
+    "donchian": {
+      "seconds": 0.0970024159996683,
+      "compared": 1743,
+      "differences_after_reference_warmup": 0,
+      "early_outputs": 0,
+      "first_difference": null,
+      "final": [
+        95800.0,
+        95597.60500000001,
+        95395.21
+      ]
+    },
+    "rvol": {
+      "seconds": 0.07776085000114108,
+      "compared": 581,
+      "differences_after_reference_warmup": 0,
+      "early_outputs": 0,
+      "first_difference": null,
+      "final": [
+        0.3841315896529584
+      ]
+    },
+    "mfi": {
+      "seconds": 0.10857001800104626,
+      "compared": 586,
+      "differences_after_reference_warmup": 0,
+      "early_outputs": 1,
+      "first_difference": 13,
+      "final": [
+        72.7323872393981
+      ]
+    },
+    "avwap": {
+      "seconds": 0.06542947700108925,
+      "compared": 600,
+      "differences_after_reference_warmup": 0,
+      "early_outputs": 0,
+      "first_difference": null,
+      "final": [
+        94410.38125338763
+      ]
+    },
+    "vwap": {
+      "seconds": 0.13100282000050356,
+      "compared": 600,
+      "differences_after_reference_warmup": 0,
+      "early_outputs": 0,
+      "first_difference": null,
+      "final": [
+        95240.897550823
+      ]
+    },
+    "stoch-rsi": {
+      "seconds": 0.12845732200003113,
+      "compared": 573,
+      "differences_after_reference_warmup": 0,
+      "early_outputs": 12,
+      "first_difference": 15,
+      "final": [
+        5.9985507051080065
+      ]
+    }
+  }
+}

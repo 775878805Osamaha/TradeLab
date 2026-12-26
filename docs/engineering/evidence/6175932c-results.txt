@@ -1,0 +1,17 @@
+2026-12-21T11:17:08.6043608Z ✅ flutter_app/test/preview34_deep_replay_test.dart: same driver rewind drains once and admits only the latest close
+2026-12-21T11:17:08.6964719Z ✅ flutter_app/test/preview34_deep_replay_test.dart: retired series cannot overwrite a newer series completing first
+2026-12-21T11:17:08.9041285Z ✅ flutter_app/test/preview34_deep_replay_test.dart: resume cannot publish an outstanding manual step
+2026-12-21T11:19:44.3743417Z ✅ flutter_app/test/preview34_binance_footprint_test.dart: closed cumulative delta is exact, projection-scoped and causal
+2026-12-21T11:19:44.9516746Z ✅ flutter_app/test/preview34_binance_footprint_test.dart: en interval tape preserves ties and excludes the closing witness
+2026-12-21T11:19:45.2491870Z ✅ flutter_app/test/preview34_binance_footprint_test.dart: ar interval tape preserves ties and excludes the closing witness
+2026-12-21T11:12:17.1345774Z Version: 20261207.648
+2026-12-21T11:12:17.1357066Z Image: ubuntu-26.04
+2026-12-21T11:12:17.1357725Z Version: 20261214.36.1
+2026-12-21T11:12:20.1818974Z Successfully set up CPython (3.12.16)
+2026-12-21T11:16:20.1435637Z Ran 2122 tests in 229.573s
+2026-12-21T11:16:20.1435837Z OK (skipped=50)
+2026-12-21T11:16:42.0084254Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 65960, "p50_indexed_ipc_ms": 1.359, "p95_indexed_ipc_ms": 1.672, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 188.53, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 1.72, "max_indexed_ipc_ms": 2.086}
+2026-12-21T11:16:44.3916262Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T11:16:54.6571645Z Ran 27 tests in 34.001s
+2026-12-21T11:17:00.9707422Z Ran 64 tests in 5.846s
+2026-12-21T11:17:01.8944102Z Ran 5 tests in 0.046s

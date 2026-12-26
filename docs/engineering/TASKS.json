@@ -1,0 +1,1896 @@
+[
+  {
+    "id": "P06-01",
+    "system": "Chart",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/data/binance_trade_footprint.dart",
+      "flutter_app/lib/engineering_preview/preview34_binance_footprint.dart",
+      "flutter_app/test/preview34_binance_footprint_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_deep_replay.dart",
+      "flutter_app/test/preview34_deep_replay_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
+      "flutter_app/lib/engineering_preview/preview34_study_frame.dart",
+      "flutter_app/test/preview34_indicator_studies_test.dart",
+      "flutter_app/test/preview34_chart_journey_test.dart",
+      ".github/workflows/verify-flutter-range.yml",
+      "flutter_app/test/preview34_replay_scrub_test.dart",
+      "flutter_app/lib/pine_runtime/pine_replay_playback.dart",
+      "flutter_app/test/pine_drawing_batch_visibility_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_indicator_studies.dart",
+      "flutter_app/lib/engineering_preview/ep40_mtf_layout.dart",
+      "flutter_app/test/ep40_mtf_layout_test.dart",
+      "flutter_app/test/ep40_chart_trace_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_market_chart.dart"
+    ],
+    "commits": [
+      "517cc5274634336c86563ef60aa1c302604f9535",
+      "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
+      "6aed09a73e5f49f7805fc6e16566a1d71e5f87ad",
+      "95a472487b5b563758c4c6987c24cd04d443853a",
+      "db55317742921f5b3315ec18a103c8fa982c3ece",
+      "3078181d6b467e6d12708b41c825c92fb86f3341",
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "3e3e5646fb5eb7842c022ba65e5106e04710f371",
+      "9aa40634b17e40749c7c55a2caebd51f91425d46",
+      "1bcff47c64475af0718204cb8eab8241cf07a026",
+      "379d9e863140fc97dfbdd217bef9261571906f00",
+      "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "2bbcfd3e10c51a634be9f4ab9da90e263e555fd7",
+      "948d80597f562d30a7d2b062d0c51c5842cfd8ed",
+      "a225b106b2fdce2543a3a3f004a9339e7a93e5b4",
+      "047e83c5e7109c2f44cd422cbb0a0c114c7eac5d"
+    ],
+    "required": [
+      "Replay fence and persisted multi-pane changes",
+      "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard",
+      "Remount scoped study divider and reject invalid heights, clear RSI on rewind",
+      "Pre-release drag candle limit, forward drag ceiling, stale slider callbacks, symbol change in both locales",
+      "Hold worker at 5m position 60, map 15m to 20, reject wrong close, hide a partially anchored rectangle and restore identical endpoints"
+    ],
+    "executed": [
+      "P06-28 selected interval tape, synthetic only",
+      "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
+      "084bff1e · scoped study height across remount, geometry bounds, invalid storage and future RSI after rewind",
+      "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling",
+      "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance.",
+      "95a47248 · private fixture preflight and both isolated drag tests passed. Images reviewed and hashes matched.",
+      "db553177 · four pending seek cases, bilingual scrub, partial drawing suppression and anchor restore passed",
+      "Flutter study lifecycle and chart appearance fixtures, Android pending",
+      "Chart to depth route, market eligibility and context retirement.",
+      "Guarded Replay and layout slots, scoped studies and drawing shelf changes tested.",
+      "Watchlist stale owners, interrupted writes and chart history retry passed.",
+      "Chart alert book wired to public Spot foreground close events.",
+      "Paired chart intervals, saved pair and shared cursor. Host-only pan and scale transform trace with bilingual Flutter touch fixtures.",
+      "Paired charts keep UTC selections on interval changes. Broker pane can inspect the leading close of a 512-row synthetic window."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792019511",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267",
+      "evidence/95a47248-results.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250/artifacts/17438005491",
+      "evidence/db553177-results.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826908",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054827482",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612030",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907844",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51867661844",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047574"
+    ],
+    "acceptance": "Replay fence and persisted multi-pane changes",
+    "remaining": "Pair geometry and gestures with a synchronized reference. Qualify lifecycle and display on the target S20.",
+    "checkpoint": {
+      "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "summary": "Watchlist stale owners, interrupted writes and chart history retry passed.",
+      "tests": "51075924009 · 86 passed",
+      "next": "Check chart alerts, panels, restored parameters and durable remount."
+    }
+  },
+  {
+    "id": "P06-02",
+    "system": "Watchlist",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/test/ep40_watchlist_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_watchlist_collections.dart"
+    ],
+    "commits": [
+      "624db9d47fb872f4bf48bd74a6a0c2e9958eeff0",
+      "15e5f31f7d4bd3236e55d3fcc2a39b4b16b8110b"
+    ],
+    "required": [
+      "stale quotes and restoration"
+    ],
+    "executed": [
+      "Bound a collection to 1,200 entries without dropping unavailable instruments. Exercised removal while at capacity in both locales."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047574"
+    ],
+    "acceptance": "stale quotes and restoration",
+    "remaining": "Validate quote expiry and survival of list order across cold process death on device.",
+    "checkpoint": {
+      "commit": "d57f91ab",
+      "summary": "Watchlist blocks persistence on failed, malformed or racing restore until retry.",
+      "next": "Verify recovery across Android process death.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567",
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984"
+      ]
+    }
+  },
+  {
+    "id": "P06-03",
+    "system": "Markets",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "disconnect recovery"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "disconnect recovery",
+    "remaining": "disconnect recovery"
+  },
+  {
+    "id": "P06-04",
+    "system": "Scanner",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/ep40_spot_scan.dart",
+      "flutter_app/lib/engineering_preview/ep40_spot_alerts.dart",
+      "flutter_app/test/ep40_spot_tools_test.dart"
+    ],
+    "commits": [
+      "2bbcfd3e10c51a634be9f4ab9da90e263e555fd7"
+    ],
+    "required": [
+      "live coverage"
+    ],
+    "executed": [
+      "Flutter page-local Spot scanner uses fresh quote rows and optional rolling 24h counts.",
+      "Filter the current Spot page and evaluate local close alerts. No background delivery."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51863480786"
+    ],
+    "acceptance": "live coverage",
+    "remaining": "Prove symbol coverage beyond the open page, stale feed behavior, alert deduplication after app death and cross-symbol navigation."
+  },
+  {
+    "id": "P06-05",
+    "system": "Symbol details",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/test/ep40_chart_symbols_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_symbol_picker.dart"
+    ],
+    "commits": [
+      "29e700847dc8942b57e95960df3fd34fa348b55e"
+    ],
+    "required": [
+      "refresh across symbol switch"
+    ],
+    "executed": [
+      "Admit selections from a current catalog and reject retired and cross-venue collisions. Active detail refresh is a separate criterion."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047574"
+    ],
+    "acceptance": "refresh across symbol switch",
+    "remaining": "refresh across symbol switch"
+  },
+  {
+    "id": "P06-06",
+    "system": "Drawing toolbar",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/test/pine_drawing_batch_visibility_test.dart"
+    ],
+    "commits": [
+      "db55317742921f5b3315ec18a103c8fa982c3ece"
+    ],
+    "required": [
+      "touch constraints",
+      "Hold worker at 5m position 60, map 15m to 20, reject wrong close, hide a partially anchored rectangle and restore identical endpoints"
+    ],
+    "executed": [
+      "db553177 · four pending seek cases, bilingual scrub, partial drawing suppression and anchor restore passed"
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "evidence/db553177-results.txt"
+    ],
+    "acceptance": "touch constraints",
+    "remaining": "Price source and parameter edits across restored layouts, process restart and device verification"
+  },
+  {
+    "id": "P06-07",
+    "system": "Object tree",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/test/ep40_chart_layers_test.dart"
+    ],
+    "commits": [
+      "5d6ccc61f93d685d5aa0dc0bd3d717053819905b"
+    ],
+    "required": [
+      "layer restore"
+    ],
+    "executed": [
+      "Drawing names, group selection, sorting and one-step movement passed widget checks on 5d6ccc6.",
+      "Named drawing groups, ordering, search, visibility and remount in both locales."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51862253166"
+    ],
+    "acceptance": "layer restore",
+    "remaining": "layer restore"
+  },
+  {
+    "id": "P06-08",
+    "system": "Indicator library",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_indicator_library.dart",
+      "flutter_app/test/preview34_indicator_library_test.dart",
+      "flutter_app/test/preview34_indicator_discovery_evidence_test.dart",
+      "quant_lab/qualify_chart_studies.py",
+      "quant_lab/test_indicator_reference.py",
+      "flutter_app/lib/engineering_preview/preview34_indicator_studies.dart",
+      "flutter_app/test/preview34_indicator_studies_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_study_frame.dart",
+      "quant_lab/pine_frontend.py",
+      "quant_lab/test_ep40_pine_catalog.py",
+      "flutter_app/lib/engineering_preview/ep40_indicator_templates.dart",
+      "flutter_app/test/ep40_indicator_templates_test.dart",
+      "quant_lab/ep40_price_reference.py",
+      "quant_lab/test_ep40_macd_reference.py",
+      "quant_lab/pine_ta_extended.py",
+      "TRADINGVIEW_PARITY_MATRIX.md"
+    ],
+    "commits": [
+      "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a",
+      "a45520c163dfc0790d1379d6a57e419266adb1b2",
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "3078181d6b467e6d12708b41c825c92fb86f3341",
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "d6f094ba5c06bc2662a9714727eb356d27412a47",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "3ccfd83e8e960cddd2d0af7a3598a623aabe3cd4",
+      "f94027daacb308eb98f14f872e7fd91061ee0bcb",
+      "d421a0acaeb510c7525edc2994c593c86e54e880",
+      "760659b78c73427db41f38cb696bcc70fc27e650"
+    ],
+    "required": [
+      "Arabic number entry, keyboard advance, draft isolation, price formula and saved Pine source",
+      "320×440 price source layout, RTL bounds and min 48 logical pixels"
+    ],
+    "executed": [
+      "Local 84 price routing and prefix cases",
+      "Six independent controls",
+      "Flutter keyboard and compact price source including saved EMA(hlc3)",
+      "320×440 HLC3, double direction labels, helper range and minimum 48 logical pixels",
+      "Bilingual reset fits after label change",
+      "Bilingual removal, re-addition and scope switch in existing study pane",
+      "Persist preset by symbol and interval, awaiting CI.",
+      "Preset persistence and hidden EMA configuration tested.",
+      "Added scoped ink and legacy fallback.",
+      "P06-08 use only active writes for the relevant key during remount. P06-13 agent invalidation passed. Recheck the full Flutter suite before declaring a green source.",
+      "Scoped ink regression passed unchanged after lifetime correction.",
+      "2026-12-26 EP40 source connects closed tick-weighted anchor studies to a broker history view. Device acceptance pending.",
+      "Five new studies, named Pine calls for BB, BBW, DMI, Supertrend and TSI. Local 19 by 6 source routing and warm-up with checkpoint tests. Corrected a localized test navigation failure in the template suite.",
+      "Corrected the MACD seed against a closed GOLD export. Compared eight V2 outputs and three scalar series after the pre-existing 300 bar warmup for both local modes. No strategy-equivalence inference."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "evidence/catalog-routing.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50692404623",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50696851720",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114964",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158925",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158814",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158825",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158813",
+      "docs/engineering/evidence/EP40-SYSTEMS.md",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51865115811",
+      "TRADINGVIEW_PARITY_MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51866221400"
+    ],
+    "acceptance": "all sources and persistence",
+    "remaining": "Phone interaction and pane persistence after process death",
+    "checkpoint": {
+      "commit": "b15edf79",
+      "summary": "Favorite indicator and interval validation, 6 favorites cases passed.",
+      "next": "Verify recovery after process interruption.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863"
+      ]
+    }
+  },
+  {
+    "id": "P06-09",
+    "system": "Pine editor",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "quant_lab/pine_frontend.py",
+      "quant_lab/test_ep40_pine_catalog.py",
+      "flutter_app/lib/engineering_preview/preview34_indicator_library.dart",
+      "flutter_app/lib/engineering_preview/ep40_indicator_templates.dart",
+      "flutter_app/test/ep40_indicator_templates_test.dart",
+      "quant_lab/ep40_price_reference.py",
+      "quant_lab/test_ep40_macd_reference.py",
+      "quant_lab/pine_ta_extended.py",
+      "TRADINGVIEW_PARITY_MATRIX.md"
+    ],
+    "commits": [
+      "3ccfd83e8e960cddd2d0af7a3598a623aabe3cd4",
+      "f94027daacb308eb98f14f872e7fd91061ee0bcb",
+      "d421a0acaeb510c7525edc2994c593c86e54e880",
+      "760659b78c73427db41f38cb696bcc70fc27e650"
+    ],
+    "required": [
+      "v5/v6 coverage"
+    ],
+    "executed": [
+      "Five new studies, named Pine calls for BB, BBW, DMI, Supertrend and TSI. Local 19 by 6 source routing and warm-up with checkpoint tests. Corrected a localized test navigation failure in the template suite.",
+      "Corrected the MACD seed against a closed GOLD export. Compared eight V2 outputs and three scalar series after the pre-existing 300 bar warmup for both local modes. No strategy-equivalence inference."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51865115811",
+      "TRADINGVIEW_PARITY_MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51866221400"
+    ],
+    "acceptance": "v5/v6 coverage",
+    "remaining": "v5/v6 coverage"
+  },
+  {
+    "id": "P06-10",
+    "system": "Strategy tester",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [],
+    "commits": [],
+    "required": [
+      "cross-engine fills"
+    ],
+    "executed": [],
+    "evidence": [
+      "INTEGRATION-MATRIX.md"
+    ],
+    "acceptance": "cross-engine fills",
+    "remaining": "cross-engine fills"
+  },
+  {
+    "id": "P06-11",
+    "system": "Deep backtest",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/ep40_report_comparison.dart",
+      "flutter_app/test/ep40_report_comparison_test.dart",
+      "flutter_app/lib/engineering_preview/preview_deep_backtest.dart"
+    ],
+    "commits": [
+      "80eb3466af90dadb92aa32cd39372ebf732e3874",
+      "a225b106b2fdce2543a3a3f004a9339e7a93e5b4"
+    ],
+    "required": [
+      "long lifecycle"
+    ],
+    "executed": [
+      "Compare a saved and an active report in memory after exact scope checks. Six terminal field pairs, common UTC samples and first discrepancy, no provider writes."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047574"
+    ],
+    "acceptance": "long lifecycle",
+    "remaining": "Qualify the archived report after process death, complete fee and fill reconciliation, and external export with an authorized reference."
+  },
+  {
+    "id": "P06-12",
+    "system": "Deep Replay",
+    "priority": 1,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "quant_lab/replay_lab/test_full_context_ipc.py",
+      "flutter_app/lib/engineering_preview/preview34_deep_replay.dart",
+      "flutter_app/test/preview34_deep_replay_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
+      "flutter_app/test/preview34_chart_journey_test.dart",
+      ".github/workflows/verify-flutter-range.yml",
+      "flutter_app/test/preview34_replay_scrub_test.dart",
+      "flutter_app/lib/pine_runtime/pine_replay_playback.dart",
+      "flutter_app/test/pine_drawing_batch_visibility_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_mtf_layout.dart",
+      "flutter_app/test/ep40_mtf_layout_test.dart",
+      "flutter_app/test/ep40_chart_trace_test.dart",
+      "flutter_app/test/ep40_deep_replay_test.dart"
+    ],
+    "commits": [
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
+      "6175932c32f6ba5223c539ea03bbc8cb17c0a415",
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
+      "6aed09a73e5f49f7805fc6e16566a1d71e5f87ad",
+      "95a472487b5b563758c4c6987c24cd04d443853a",
+      "db55317742921f5b3315ec18a103c8fa982c3ece",
+      "3078181d6b467e6d12708b41c825c92fb86f3341",
+      "2bbcfd3e10c51a634be9f4ab9da90e263e555fd7",
+      "948d80597f562d30a7d2b062d0c51c5842cfd8ed",
+      "95774b351fec17f6671688b841407a9fbe5b1d44",
+      "f7a61182dfff35dde2f242c8c3d873122f4eb1eb"
+    ],
+    "required": [
+      "S20 recovery",
+      "Same-worker latest restore, replaced driver reverse completion, manual step across suspension, deep Replay indicator guard",
+      "Pre-release drag candle limit, forward drag ceiling, stale slider callbacks, symbol change in both locales",
+      "Hold worker at 5m position 60, map 15m to 20, reject wrong close, hide a partially anchored rectangle and restore identical endpoints"
+    ],
+    "executed": [
+      "local full_context_ipc 11/11",
+      "4170 independent projections, 638 anchors and repair",
+      "Six unchanged IPC controls and CI p99 2.403, 2.413 ms vs 2.389 ms reference",
+      "Linux widget tests covering coalesced same-driver rewind, invalid close, driver replacement with out-of-order completion and manual seek suspension",
+      "0dd7bd84 · bilingual touch before release, symbol retirement and old slider rejection, forward preview ceiling",
+      "6aed09a7 · both touch checks passed, same-process private preflight missed a tap. Isolate fonts before visual acceptance.",
+      "95a47248 · private fixture preflight and both isolated drag tests passed. Images reviewed and hashes matched.",
+      "db553177 · four pending seek cases, bilingual scrub, partial drawing suppression and anchor restore passed",
+      "Synthetic Linux host 638 anchors, 4170 frames, 14 tests passed. Reviewed failed rewind and recovery PNGs",
+      "Paired chart intervals, saved pair and shared cursor. Host-only pan and scale transform trace with bilingual Flutter touch fixtures.",
+      "Reuse only the current verified replay page until the next confirmed commit."
+    ],
+    "evidence": [
+      "evidence/replay-ipc-linux.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052328/job/156411764220",
+      "evidence/ipc-controls.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50787829927",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50794067267",
+      "evidence/95a47248-results.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50797357250/artifacts/17438005491",
+      "evidence/db553177-results.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51866843184"
+    ],
+    "acceptance": "S20 recovery",
+    "remaining": "Exercise binder loss, seek cancellation, source-bound remount and thermal performance on S20.",
+    "checkpoint": {
+      "commit": "ea3e9555",
+      "summary": "20 Replay tests passed, including first eligible close and two invalid comparison targets.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636",
+      "next": "Price source and parameter edits across restored layouts, process restart and device verification"
+    }
+  },
+  {
+    "id": "P06-13",
+    "system": "Assistant",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
+      "flutter_app/test/preview34_quant_paper_desk_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_research.dart",
+      "flutter_app/test/preview34_chart_research_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_local_research.dart",
+      "flutter_app/test/preview34_quant_agent_journey_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_structure.dart",
+      "flutter_app/test/ep40_structure_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_structure_view.dart",
+      "quant_lab/ep40_structure_reference.py"
+    ],
+    "commits": [
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6",
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+      "d6f094ba5c06bc2662a9714727eb356d27412a47",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "8a90d044e6181d2bee106e31f8481a86c87aab9d",
+      "948d80597f562d30a7d2b062d0c51c5842cfd8ed"
+    ],
+    "required": [
+      "conversation restore, model budgets",
+      "Read-only recorded protection coverage and remaining fees even when marks disappear",
+      "Secure store restore after remount, history and delayed report isolation across symbols, intervals and Replay closes",
+      "Open exact saved intent via assistant and reject one millisecond before its close"
+    ],
+    "executed": [
+      "Deterministic coverage, targets, trailing count and remaining fees, ar/en including unavailable marks",
+      "632397af scope isolation passed, two bilingual lazy list navigation failures under correction",
+      "084bff1e · six assistant tests including ar/en archive and gap receipt, replay isolation and live history remount",
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
+      "Invalidate timed-out research, pending CI.",
+      "Timeout and retry with retained report.",
+      "Same-close revision and gap tests passed.",
+      "Same-close correction invalidates stale assistant evidence in the tested window.",
+      "Retire pending analysis on a change to current Pine values.",
+      "Chart assistant inspects closed 3m observations and bounded 15m confluence. Includes ICT events, confirmed Chan turns and strokes, range scenarios and breakout AVWAP with prefix tests."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698404131",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50790148095",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50792011110",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+      "docs/research/ep40-sources.md"
+    ],
+    "acceptance": "conversation restore, model budgets",
+    "remaining": "Process restart on device, model budgets, timeouts and provider availability"
+  },
+  {
+    "id": "P06-14",
+    "system": "Quant Lab",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_local_research.dart",
+      "flutter_app/test/preview34_quant_agent_journey_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_market_intelligence.dart",
+      "flutter_app/test/ep40_market_intelligence_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_market_intelligence_capture.dart",
+      "flutter_app/lib/engineering_preview/ep40_research_boundary.dart",
+      "flutter_app/test/preview34_quant_visual_evidence_test.dart"
+    ],
+    "commits": [
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "bd66796acea5a62c94f03983ac8fcf49f22176c3",
+      "355b1badeccefe503fb34e114a2f63e12e7ab27c",
+      "379d9e863140fc97dfbdd217bef9261571906f00",
+      "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "2bbcfd3e10c51a634be9f4ab9da90e263e555fd7",
+      "624db9d47fb872f4bf48bd74a6a0c2e9958eeff0",
+      "15e5f31f7d4bd3236e55d3fcc2a39b4b16b8110b"
+    ],
+    "required": [
+      "full configuration roundtrip",
+      "Open exact saved intent via assistant and reject one millisecond before its close"
+    ],
+    "executed": [
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
+      "Arabic and English offline workflows reopened.",
+      "Scout stale slot blocked and signed native receipt migration and bilingual rendering exercised.",
+      "Forward witness conflicts and pinned-report read recovery passed.",
+      "16/16 scenario tests, no skips. 1,440 BTCUSDT Spot 3m Chan observations matched the prefix oracle. Restart prefixes 720 and 1,436 matched. 2,612 overlapping plans, 17 pending. Public development window only. No holdout, execution or profitability inference.",
+      "Local read-only Polymarket and Hyperliquid snapshot inspection with provenance and conflict checks.",
+      "Reconstruct four time-bound role witnesses via the Arabic and English Scout path and refuse substitution. This remains research-only."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+      "quant_lab/SMART_SCENARIOS.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+      "docs/research/ep40-sources.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51866397473/job/160353042121"
+    ],
+    "acceptance": "full configuration roundtrip",
+    "remaining": "Capture independent execution receipts for each requested role, test expired evidence and risk veto after Android process restart. Preserve holdout isolation.",
+    "checkpoint": {
+      "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "summary": "Forward witness conflicts and pinned-report read recovery passed.",
+      "tests": "51075924009 · 86 passed",
+      "next": "Complete configuration roundtrip and interrupted durable append.",
+      "chan_observations": "16/16 scenario tests, no skips. 1,440 BTCUSDT Spot 3m Chan observations matched the prefix oracle. Restart prefixes 720 and 1,436 matched. 2,612 overlapping plans, 17 pending. Public development window only. No holdout, execution or profitability inference.",
+      "chan_benchmark": "2ec728e6 Linux median 28.31 ms vs 327.43 ms for the pre-change independent prefix rebuild. 8,192 additional synthetic states deep-equal."
+    }
+  },
+  {
+    "id": "P06-15",
+    "system": "Agent desk",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_agent_run.dart",
+      "flutter_app/test/preview34_quant_agent_journey_test.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_local_research.dart",
+      "flutter_app/lib/engineering_preview/preview34_chart_research.dart",
+      "flutter_app/test/preview34_chart_research_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_research_boundary.dart",
+      "flutter_app/test/preview34_quant_visual_evidence_test.dart"
+    ],
+    "commits": [
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6",
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "36f9197d313e4d5abdec6f1caa1256a6836489df",
+      "624db9d47fb872f4bf48bd74a6a0c2e9958eeff0",
+      "15e5f31f7d4bd3236e55d3fcc2a39b4b16b8110b"
+    ],
+    "required": [
+      "seven and ten agent evidence freshness",
+      "Open exact saved intent via assistant and reject one millisecond before its close"
+    ],
+    "executed": [
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "58a9c3dd · exact intent via assistant, end minus 1 ms refused on Linux ar/en fixture",
+      "Late agent response rejected after lease retirement.",
+      "Removed redundant null-aware scope check after explicit context rejection. No RISK or execution permission changes.",
+      "2026-12-26 Offline evidence boundary review and fail-closed validation. No execution privileges.",
+      "Reconstruct four time-bound role witnesses via the Arabic and English Scout path and refuse substitution. This remains research-only."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50815884069/artifacts/17443388996",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842007695",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052125975",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052126067",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496944",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496920",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737",
+      "docs/engineering/evidence/EP40-SYSTEMS.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51866397473/job/160353042121"
+    ],
+    "acceptance": "seven and ten agent evidence freshness",
+    "remaining": "Capture independent execution receipts for each requested role, test expired evidence and risk veto after Android process restart. Preserve holdout isolation.",
+    "checkpoint": {
+      "commit": "b7b50344",
+      "summary": "Intent and timeline have independent retry and stale save protection.",
+      "next": "Exercise fresh process and expired owner.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737"
+      ]
+    }
+  },
+  {
+    "id": "P06-16",
+    "system": "Portfolio",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
+      "flutter_app/test/preview34_quant_paper_desk_test.dart",
+      "flutter_app/test/paper_desk_position_ops_test.dart",
+      "flutter_app/lib/paper/paper_portfolio_db.dart",
+      "flutter_app/test/ep40_paper_recovery_test.dart",
+      "flutter_app/lib/paper/paper_desk_db.dart",
+      "flutter_app/lib/paper/paper_journal_store.dart",
+      "flutter_app/lib/paper/paper_trade_service_impl.dart",
+      "flutter_app/lib/paper/paper_desk_position_ops.dart"
+    ],
+    "commits": [
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "acb362e251bc342a045c8ba2e1cf48b77e7d3c15",
+      "f94027daacb308eb98f14f872e7fd91061ee0bcb"
+    ],
+    "required": [
+      "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
+      "No pre-entry mark or false high water"
+    ],
+    "executed": [
+      "SQLite suspend/resume, pending quote and offline marks in ar/en",
+      "Pre-entry mark withheld, no invalid high water, fresh recovery",
+      "Equal-weight development diagnostics now attribute deepest drawdown to sleeves and track recovery separately in training and evaluation. Desk runtime opt-in --portfolio-risk-attribution requires --portfolio-benchmark-only. No approval or execution authority. ",
+      "Local SQLite revision and quote fences for partial reductions, valuation, peak, kill-switch changes and pending reviews. No trade execution outside the paper journal."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
+      "docs/research/ep40-paper.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
+    ],
+    "acceptance": "exposure and correlation",
+    "remaining": "Reconcile exposure after actual device process death",
+    "checkpoint": {
+      "base": "10a31b910f366bcf033081ed6bda6e155d0e1095",
+      "summary": "Equal-weight development diagnostics now attribute deepest drawdown to sleeves and track recovery separately in training and evaluation. Desk runtime opt-in --portfolio-risk-attribution requires --portfolio-benchmark-only. No approval or execution authority. ",
+      "tests": "Node 43 pass, one skipped. Portfolio 14 pass, two skipped. Check CI for desk integration.",
+      "next": "Reconcile exposure after actual device process death"
+    }
+  },
+  {
+    "id": "P06-17",
+    "system": "Paper",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart",
+      "flutter_app/test/preview34_quant_paper_desk_test.dart",
+      "flutter_app/test/paper_desk_position_ops_test.dart",
+      "flutter_app/lib/paper/paper_desk_position_ops.dart",
+      "flutter_app/lib/paper/paper_desk_db.dart",
+      "flutter_app/test/ep40_paper_recovery_test.dart",
+      "flutter_app/lib/paper/paper_journal_store.dart",
+      "flutter_app/lib/paper/paper_portfolio_db.dart",
+      "flutter_app/lib/paper/paper_trade_service_impl.dart"
+    ],
+    "commits": [
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
+      "aad482b7cc376325c8b3538914686da08d8c9df6",
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "acb362e251bc342a045c8ba2e1cf48b77e7d3c15",
+      "f94027daacb308eb98f14f872e7fd91061ee0bcb"
+    ],
+    "required": [
+      "Discard suspended valuation, reject late mark, refresh after resume without ledger mutation",
+      "Retire in-flight exit across pause, pre-entry quote rejection, explicit retry and single receipt after restart",
+      "Reject pre-entry stop and exit quotes"
+    ],
+    "executed": [
+      "SQLite suspend/resume, pending quote and offline marks in ar/en",
+      "SQLite partial close 0.2, suspend during bid, retry once, remaining 0.3, offline reopen, quote predating entry rejected",
+      "Stop, trail and partial reductions reject a pre-entry bid. Prior operation receipts survive migration.",
+      "EP38 SQLite migration and receipt preservation passed on host.",
+      "Local SQLite revision and quote fences for partial reductions, valuation, peak, kill-switch changes and pending reviews. No trade execution outside the paper journal."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50695558769",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
+      "docs/research/ep40-paper.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
+    ],
+    "acceptance": "partial fills and reconnection",
+    "remaining": "Reconnect partial fills and device restart"
+  },
+  {
+    "id": "P06-18",
+    "system": "Risk",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/test/ep40_paper_recovery_test.dart",
+      "flutter_app/lib/paper/paper_desk_db.dart",
+      "flutter_app/lib/paper/paper_journal_store.dart",
+      "flutter_app/lib/paper/paper_portfolio_db.dart",
+      "flutter_app/lib/paper/paper_trade_service_impl.dart",
+      "flutter_app/lib/paper/paper_desk_position_ops.dart"
+    ],
+    "commits": [
+      "379d9e863140fc97dfbdd217bef9261571906f00",
+      "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "acb362e251bc342a045c8ba2e1cf48b77e7d3c15",
+      "f94027daacb308eb98f14f872e7fd91061ee0bcb"
+    ],
+    "required": [
+      "daily and kill switch lifecycle"
+    ],
+    "executed": [
+      "Risk receipt blocked on invalid stored data and stale ownership. Original veto remains.",
+      "Local SQLite revision and quote fences for partial reductions, valuation, peak, kill-switch changes and pending reviews. No trade execution outside the paper journal."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+      "docs/research/ep40-paper.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337"
+    ],
+    "acceptance": "daily and kill switch lifecycle",
+    "remaining": "daily and kill switch lifecycle",
+    "checkpoint": {
+      "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "summary": "Risk receipt blocked on invalid stored data and stale ownership. Original veto remains.",
+      "tests": "51075924009 · 86 passed",
+      "next": "daily and kill switch lifecycle"
+    }
+  },
+  {
+    "id": "P06-19",
+    "system": "Analytics",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/ep40_report_comparison.dart",
+      "flutter_app/test/ep40_report_comparison_test.dart",
+      "flutter_app/lib/engineering_preview/preview_deep_backtest.dart"
+    ],
+    "commits": [
+      "80eb3466af90dadb92aa32cd39372ebf732e3874",
+      "a225b106b2fdce2543a3a3f004a9339e7a93e5b4"
+    ],
+    "required": [
+      "export and reopen"
+    ],
+    "executed": [
+      "Compare a saved and an active report in memory after exact scope checks. Six terminal field pairs, common UTC samples and first discrepancy, no provider writes."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "docs/research/ep40-chart.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047574"
+    ],
+    "acceptance": "export and reopen",
+    "remaining": "Qualify the archived report after process death, complete fee and fill reconciliation, and external export with an authorized reference."
+  },
+  {
+    "id": "P06-20",
+    "system": "History manager",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_history_archive.dart",
+      "flutter_app/test/ep40_archive_test.dart"
+    ],
+    "commits": [
+      "95774b351fec17f6671688b841407a9fbe5b1d44",
+      "f7a61182dfff35dde2f242c8c3d873122f4eb1eb"
+    ],
+    "required": [
+      "resume interrupted import"
+    ],
+    "executed": [
+      "Verified archives aggregate complete 3m, 5m and 15m UTC buckets offline. A failed bookmark read cannot be overwritten by navigation."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726223",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726328",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726207",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51866843184"
+    ],
+    "acceptance": "resume interrupted import",
+    "remaining": "Interrupt a real public import during persistence, resume safely, compare the archive digest, then repeat on device.",
+    "checkpoint": {
+      "commit": "7719c5e5",
+      "summary": "Pending history retains unreadable bookmarks and ignores stale completion.",
+      "next": "Test actual interruption during bookmark commit.",
+      "runs": [
+        "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737"
+      ]
+    }
+  },
+  {
+    "id": "P06-21",
+    "system": "Engine comparison",
+    "priority": 1,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_execution_audit.dart",
+      "flutter_app/test/preview34_quant_visual_evidence_test.dart"
+    ],
+    "commits": [
+      "8f2feca5d5a80abc2a38308f90acbc87efc43e17"
+    ],
+    "required": [
+      "verify fees and event balances in UI"
+    ],
+    "executed": [
+      "python -m unittest -v quant_lab.test_execution_semantics (4 passed)",
+      "PR bilingual visual route and seven malformed receipt cases"
+    ],
+    "evidence": [
+      "EVIDENCE-INDEX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50687823743/artifacts/17390578982"
+    ],
+    "acceptance": "verify fees and event balances in UI",
+    "remaining": "Independent Native and Freqtrade gates remain open"
+  },
+  {
+    "id": "P06-22",
+    "system": "Regimes",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_model_evidence.dart",
+      "flutter_app/test/preview34_chart_research_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_structure.dart",
+      "flutter_app/test/ep40_structure_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_structure_view.dart",
+      "quant_lab/ep40_structure_reference.py"
+    ],
+    "commits": [
+      "6af49ffd7ceb4af06c9b57a9ad43eceab3a3d460",
+      "cb7cabbd4c73b0d8e3ebb288968a70eeea4d0d4a",
+      "8a90d044e6181d2bee106e31f8481a86c87aab9d",
+      "948d80597f562d30a7d2b062d0c51c5842cfd8ed"
+    ],
+    "required": [
+      "Reject stale or incomplete interval evidence and inconsistent training boundary"
+    ],
+    "executed": [
+      "Independent UTC cutoff arithmetic on 3m, 15m, 30m and 1h",
+      "Bilingual dashboard, malformed archive tests",
+      "Chart assistant inspects closed 3m observations and bounded 15m confluence. Includes ICT events, confirmed Chan turns and strokes, range scenarios and breakout AVWAP with prefix tests."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50689052335",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50690682288",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864213141",
+      "docs/research/ep40-sources.md"
+    ],
+    "acceptance": "causal cutoffs",
+    "remaining": "Model management and replay scope on device"
+  },
+  {
+    "id": "P06-23",
+    "system": "Model manager",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_model_providers.dart",
+      "flutter_app/test/preview34_quant_model_providers_test.dart",
+      "quant_lab/research_host_budget.py",
+      "flutter_app/test/ep40_model_recovery_test.dart"
+    ],
+    "commits": [
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6",
+      "95774b351fec17f6671688b841407a9fbe5b1d44"
+    ],
+    "required": [
+      "timeouts and budgets",
+      "Timeout, discard late models, require fresh index and exact revision for local plan"
+    ],
+    "executed": [
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "Model budget reservations tolerate brief SQLite writer contention. One conditional debit, no retry after an uncertain commit. Persistent locks deny provider calls. Linux model adapter/router 11/11 plus 40 repetitions of the five-worker test and five eight-process trials (10 debits per 80 attempts). A competing writer for 80 ms reproduced a rejection before the fix. New 120 ms contention and persistent lock checks passed. No paid inference.",
+      "7a6ef3db changed a pinned runtime member. Restored research_model_adapters.py byte-for-byte to b80486f9 (blob a2d1d6e4). Only opt-in host WorkerBudget uses the one-second busy limit on all its connections. Existing CLI and EP39 keep 50 ms and can deny under contention. No baseline or signer changes. Linux adapters and router 12/12, host contention 40 repetitions plus five eight-process trials. Original concurrency assertion retained.",
+      "Fence competing local plan reads and saves, preserve confirmed draft state, reject stale provider evidence."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188349",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188170",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043935428",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052989",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050053041",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052853",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050052891",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51408652077/job/158846692277",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51410152505/job/158851909324",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51866843184",
+      "docs/research/ep40-models.md"
+    ],
+    "acceptance": "timeouts and budgets",
+    "remaining": "Verify process restart, provider timeout and budget reservations without invoking a paid provider.",
+    "checkpoint": {
+      "base": "0710c8f9d4938221a2a9be016352d1a96077bf4b",
+      "summary": "052703f1 · all 4 workflows and 10 jobs passed. Model expiry, stale selection, worker failure and plan rewind passed on Flutter Linux.",
+      "tests": "05B/05C main subsets 46 and 68 passed respectively, one skip each. Dedicated worker workflow passed. Android 3af6ff5c run 51050640452 pending.",
+      "next": "Review revision conflicts and reject older draft receipts. Keep execution budget zero."
+    }
+  },
+  {
+    "id": "P06-24",
+    "system": "On-chain",
+    "priority": 2,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [],
+    "files": [
+      "flutter_app/lib/engineering_preview/preview34_quant_risk_screen.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_rug_evidence.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_whale_evidence.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_rug_inspector.dart",
+      "flutter_app/lib/engineering_preview/preview34_quant_whale_inspector.dart",
+      "flutter_app/test/preview34_quant_whale_inspector_test.dart",
+      "flutter_app/test/ep40_onchain_test.dart"
+    ],
+    "commits": [
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "80eb3466af90dadb92aa32cd39372ebf732e3874"
+    ],
+    "required": [
+      "public provenance"
+    ],
+    "executed": [
+      "Shared mint evidence review, pending CI.",
+      "Linked mint reports preserve veto and reject mismatched capture.",
+      "Distinguish missing from observed authority with synthetic CLI exports and local provenance checks in both locales."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51867398923",
+      "docs/research/ep40-onchain.md"
+    ],
+    "acceptance": "public provenance",
+    "remaining": "Require a matched historical public block, token and provider witness. No subscriptions or execution."
+  },
+  {
+    "id": "P06-25",
+    "system": "cTrader",
+    "priority": 1,
+    "status": "BLOCKED",
+    "dependencies": [
+      "Owner Preview setup"
+    ],
+    "files": [
+      "vercel-gateway/scripts/private-registration/protected-registration.mjs",
+      "vercel-gateway/scripts/private-registration/offline-registrar.mjs",
+      "vercel-gateway/scripts/private-registration/offline_roundtrip.py",
+      "vercel-gateway/scripts/preview-vault-b.mjs",
+      "vercel-gateway/scripts/preview-b-recipient.sh",
+      "vercel-gateway/scripts/private-registration/initial-admission.mjs",
+      "vercel-gateway/scripts/private-registration/bootstrap-challenge.mjs",
+      "vercel-gateway/scripts/private-registration/bootstrap-challenge.test.mjs",
+      "vercel-gateway/scripts/ep39-foreground-window.mjs",
+      "flutter_app/lib/engineering_preview/ep40_session.dart",
+      "vercel-gateway/preview-ctrader-host/read-data/ep40-trust.mjs",
+      "vercel-gateway/preview-ctrader-host/read-data/ep40-enrollment.mjs",
+      "flutter_app/test/ep40_session_test.dart",
+      "flutter_app/lib/engineering_preview/ep40_account.dart",
+      "flutter_app/lib/engineering_preview/ep40_market.dart",
+      "flutter_app/test/ep40_market_test.dart",
+      "flutter_app/tool/engineering_preview/ep40/Ep40Protocol.java",
+      "vercel-gateway/preview-ctrader-host/read-data/ep40-authority.mjs",
+      "vercel-gateway/preview-ctrader-host/read-data/ep40-authority.test.mjs",
+      "flutter_app/lib/engineering_preview/ep40_market_chart.dart"
+    ],
+    "commits": [
+      "18d5ec0b27d740600055abac71e2ac0228784e36",
+      "d8e85201dbb14bc0b6f1db25bee93b63d71d2ce7",
+      "a8e3a3fed55ba9534e420cb7c7a6fd86d9cd0897",
+      "701df6a2240af747938f55e7003c11609b8a69bd",
+      "6fb45ebe1c6e53ca6406964bae795439d3dc086b",
+      "c98cc1145d05e8260d6353e89b29f51d23fe4416",
+      "33251e51cb2c4a9f18a473df03bce37695a28956",
+      "36f9197d313e4d5abdec6f1caa1256a6836489df",
+      "076faf4ee7310f1e0634cbf4c8cd64a3c46d623f",
+      "d3fd3ff6510e350f16d7729bebb947e960d50118",
+      "e29f50e27c658f53f2ee8cd454c76fe0d091fe75",
+      "0f0805570a9b2e9028b4e62e7e10a1508134efb8",
+      "63891482a88acbefa4ed8c3ce433e2bc7e2651ce",
+      "418cf37f3a1b2a6a40f1041542017a3fcee1916f",
+      "8bee5306121bef3ac797ccab773a011c0a82e742",
+      "5d6ccc61f93d685d5aa0dc0bd3d717053819905b",
+      "8daf4a639aad2d0118416a7614bed0531946ebdd",
+      "acb362e251bc342a045c8ba2e1cf48b77e7d3c15",
+      "3ccfd83e8e960cddd2d0af7a3598a623aabe3cd4",
+      "29e700847dc8942b57e95960df3fd34fa348b55e",
+      "624db9d47fb872f4bf48bd74a6a0c2e9958eeff0",
+      "d421a0acaeb510c7525edc2994c593c86e54e880",
+      "a225b106b2fdce2543a3a3f004a9339e7a93e5b4",
+      "047e83c5e7109c2f44cd422cbb0a0c114c7eac5d"
+    ],
+    "required": [
+      "protected preview and S20"
+    ],
+    "executed": [
+      "18 synthetic preview cold-return tests including read, write and ownership faults.",
+      "EP39 b80486f9 self-service GET /auth/ctrader/preview34/owner-connect/readiness returned 404 at production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM. Public probe 51395262951 verified legacy disabled, assetlinks package and EP38 signer OK. Existing production lacks the owner routes, activation pins and four dedicated key names. Protected preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn returned 503 disabled, API alias 404. Initial SSO check 51395690052 rejected 302. Exact Vercel SSO return URL verified, 5/5 tests in 51395815772. No account or hosted session verified.",
+      "Production dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM unchanged. Probe 51395262951 owner-connect/readiness 404, legacy disabled, public assetlinks match. Protected HTTP preview dpl_GR63NgzGJD9aeMKqj2pPhxkXKfSn is deliberately closed (503), not promotable. First Redis run 51396177008 passed all four isolated Redis fixtures but missed public XAUUSD test input. Fixed sparse checkout c98cc114. CI 51396476202 passed 5/5 routing and 206/206 gateway with Redis 7.0.15 and zero skips. Synthetic scope only. No real provider, hosted session or phone authorization. Independent depth 7cebc7a6 passed 11 local tests.",
+      "Owner reports no previous TradeLab passkey. Private browser adapter 33251e51 and offline Chromium run 51398464792 passed 5 synthetic scenarios with a virtual authenticator and simulated registrar. No endpoint deployed, no user credential registered. Production owner readiness remains blocked before OAuth. Separate Phase 05 checks pending at capture.",
+      "EP39 fixed origin owner readiness 404, legacy disabled, protected Preview 503. Registration only is conditionally approved on the fixed host. No deployment, phone enrollment or OAuth. Redis consumes the initial authority atomically. Virtual Chromium exercised registration, runtime verification, replay rejection and retirement.",
+      "Added private lease inspection and guarded passkey-to-OAuth redirect in the unmounted candidate.",
+      "Production lacks owner-connect rewrite. New protected Preview routing health 200, anonymous 302, owner readiness intentionally 503. No live session, phone enrollment or provider access.",
+      "Linux Node + disposable Redis 7.0.15 passed 211/211, zero skipped. Recovery of synthetic lease after key unwrap, tamper and wrong key rejection, legacy marker preserved. No hosted session evidence.",
+      "Linux Redis 7.0.15 passed 5/5 enrollment and recovery tests. Same-store fixture rejected legacy GET, SET and EVAL and restored synthetic lease. Termux helper tested on Linux with temporary password input and overwrite refusal. No S20 or hosted proof.",
+      "Protected diagnostic deployment dpl_Aq3RKyFLTnH1t5nZLzTkPfsgNhrr based on 24bf2c6f with temporary health instrumentation and adjusted imports returned 200 with matching key digest and AES-GCM round trip, readiness 503 disabled. Storage and provider unchecked. Linux bash helper 3/3 (fixture recovery, wrong digest and unrelated key rejected). No phone restore yet.",
+      "Owner-provided Galaxy S20 Termux evidence shows script checksum OK and PREVIEW B RESTORE PASS for backup 02. Verified key recovery only. No hosted session, phone attestation or Demo ownership proven.",
+      "Vercel dialog also reported unchanged secrets. Reload and resource metadata confirmed rotation completion. Managed browser read zero keys. Public probe job 159664356682 matched baseline (owner 404, legacy disabled accounts, EP39 asset link match). No direct old-token rejection or new runtime Redis authentication proof. No OAuth.",
+      "Five Production env-variable-rotated events at 19:30:05 UTC precede the live deployment by 25 seconds. No direct proof of rejection or runtime Redis use. Unchanged Preview-only vault variable. Protected Preview dpl_CPCaCd6H3vm8Q21JCceia48oQchW routes quotes to a separate closed Node server. Packaging adjusts relative imports for the gateway root. Preview health returned leaseMemoryCheck=true (synthetic AES-GCM reopen, revocation, simulated expiry, corrupt write refused), readiness 503 disabled and quotes GET 426 disabled. No real Redis restart, provider, WS 101, enrollment or device claim. Linux targeted Node 43 pass / 1 skipped, portfolio 14 pass / 2 skipped. Desk runtime requires CI dependencies. ",
+      "c319b9cf five workflows successful. Gateway 208 passed, 5 skipped. Desk integration 100 passed, 3 skipped. New read-scope tests 9/9 locally. Protected dpl_FtLcb4BqB8kFSy43DjD3WTtRPTqT reported leaseMemoryCheck true and storage not_configured before staging Preview-only origin and storage mode. No restricted token present.",
+      "Linux gateway 212 passed, 5 Redis fixture skips, 0 failed. Public observation 51395262951 job 160106176163 owner 404, legacy disabled accounts, asset link matches. Protected dpl_FtLcb4BqB8kFSy43DjD3WTtRPTqT memory true, storage not_configured, readiness 503, quotes disabled 426. No broker or runtime Redis evidence.",
+      "Hosted Upstash get_scope_verified: one random null inside and three explicit NOPERM outside. Memory lease check true. Readiness 503 disabled, quotes 426 disabled, provider not checked. Prior 7b36451a CI 9 workflows successful including 51789485039 (217 passed, zero skipped, loopback Redis). No hosted write, script or OAuth evidence.",
+      "Synthetic Vercel writer dpl_BobvBAgz31DgfdFzqcaVv7yW5mpR and independent reader dpl_9mdrZepV6hGCzge7zQ8UbnPEY29m passed. Three external NX EX denials, NX overwrite prevented, one IFEQ winner, distinct IVs, no literal grant in sampled ciphertext, wrong key and tamper refused without overwrite, one ambiguous refresh fenced, expiry, cold restore, revoke and replay denial. Linux 213 pass, 5 skips. Closed dpl_2qvkgDtcuwLcZtdnj7ZM35BXCdv6 excludes operator proof, GET scope verified, owner 503, quotes 426.",
+      "Protected dpl_DVvDxLCqf6eFGtxcLU9kdmqTJaV1 returned complete:true. All 16 random forbidden reads/writes denied explicitly across identity, vault and outside samples. Duplicate, concurrent consumption, browser and challenge mismatch, simulated lost acknowledgement following real commit, replay and marker expiry passed. Linux 215 passed, 5 skips. Closed dpl_FEfum9sFcYvU5oAYpnhhRW2qxfCq health GET scoped, owner 503, quotes 426. Production observation 160134008217 owner 404, legacy disabled, EP39 association matches.",
+      "128fef52 · Hosted ACL evidence unchanged. CI 51797996435 verified SSO for all five previews, 220 gateway tests passed, zero skipped. Browser run 51797996490 passed five UI checks then failed before roundtrip because resolve() invoked redis-check-rdb. Preserve redis-server argv[0] and require the entire virtual ceremony on rerun.",
+      "P06-25 · Private first enrollment can now issue one pre-readiness nonce per custody epoch, separate from EP39 PKCE. Independent operator, owner-wide reservation, verified package/installation and an attested single DEMO VIEW lease are required. No public enrollment or broker route activated. Protected dpl_92TDjbSh345Bc4njbEeDj5JV7u8r passed 40 checks including 16 explicit NOPERM results. Retry returned once=false. Closed dpl_HLVyja5ScnnMdfNsh2cs5LPQ8UZ1 returned get_scope_verified, disabled 503, quotes 426 and no registration route. Fixed origin job 160146642400 observed owner 404 and matching Asset Links. Linux 222 passed, 5 Redis skips, 0 failed. Prior virtual browser run 51798254447 passed.",
+      "P06-25 · A lost installation response remains unconfirmed in the browser. Private custody can read back the exact proof handle digest, authority epoch and original committed record in one snapshot. This is diagnosis only. No new route or Redis privilege. e29f50e2 [gateway](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491) passed 227 tests with zero skips and SSO on seven hosts. [Browser](https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391) passed five cases and a virtual roundtrip. The hosted proof later refused execution after expiry. Local follow-up passed 223, skipped 5. Loopback default close at 25023 ms, one fresh synthetic frame after reconnect, then 1008 on revocation.",
+      "0f080557 · P06-25 · CI and deployment evidence. The private enrollment and reconciliation code is verified with fixtures. S20 admission and the real provider remain BLOCKED. 10 GitHub runs successful. Full gateway suite 228 passed, zero failures or skips. Chromium passed 5 browser checks and both real-Redis offline scenarios, including lost acknowledgment. Synthetic socket closed after 25012 ms on CI and reconnected once. Quant main group had 50 skips out of 2142. No handset or broker pass.",
+      "Local Node suite 231 passed, 7 Redis-dependent skips, zero failures. Protected QA writer passed 49 checks and independent reader passed 15. Repetition denied. No cTrader or S20 result.",
+      "63891482 · gateway 238 passed with zero skips in CI. Local second batch 233 passed, 7 skipped. Hosted boundary 10/10. Expired writer, reader and boundary probes refused reruns. New browser integration requires CI.",
+      "418cf37f · GitHub gateway 240 passed, zero failures or skips. 12 SSO redirects. Browser job failed on Playwright string evaluation under CSP. Replaced the predicate and retained the original headers. Local Chromium full virtual run unavailable after SIGSEGV.",
+      "8bee5306 · Five push checks passed. Gateway 240 passed on CI including loopback Redis, 0 failures, 0 skips. Five virtual WebAuthn checks and the offline App Link, normal and lost-acknowledgement journeys passed. Twelve SSO checks passed. Synthetic reconnect 25012 ms. Physical return NOT_TESTED.",
+      "17 local targeted Node checks passed, 5 Redis-dependent checks skipped. Protected Preview returned ten true checks on synthetic lease continuity. Final Preview 37/37 source UIDs, readiness 503 disabled, quotes GET 426 disabled and enrollment begin GET 404. No cTrader or handset test.",
+      "2ec728e6 · Gateway 249 passed with isolated Redis, zero skips. Fourteen SSO redirects. Five virtual browser checks and offline journeys passed. Main Quant group 2,097 passed and 50 skipped, including 16 successful scenario tests. Historical Flutter group 47 passed, 2 skipped. No device or broker.",
+      "Added opt-in EP40 Android source overlay, signed device challenge, encrypted compare-and-swap reference and retirement flag, mobile authorization, Demo balance, scoped quotes, history and closed-bar anchored analysis. Added research-boundary validation. EP39 targets and default deployment remain unchanged.",
+      "EP40 browser enrollment source, private PKIX/status verifier, pre-expiry mobile renewal, bounded streams and disconnect after read rejection. Synthetic evidence only.",
+      "Guarded history continuation, immutable pages and session replacement. Existing signing identity blocks a second first-pair proof. Confirmed retirement rejects late initial stores.",
+      "Private owner admission, exact lease generation, foreground refresh independent of quote renewal, reject stale grant and history replies. Keep older pages only after exact overlap."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052496987",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037405",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037453",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51395262951",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51395815772",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51396476202",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51398464792",
+      "docs/engineering/evidence/EP39-ENROLLMENT-ONLY.md",
+      "docs/engineering/evidence/EP39-DEPLOYMENT-AUDIT.md",
+      "docs/engineering/evidence/EP39-BOOTSTRAP.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51798254447",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909491",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51802909391",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536348",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536271",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536265",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536257",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803536409",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541872",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541841",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541878",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803541844",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51803542038",
+      "docs/engineering/evidence/EP39-RESUME.md",
+      "docs/engineering/evidence/EP39-FEASIBILITY.md",
+      "docs/engineering/evidence/EP39-INSTALLATION-DECISION.md",
+      "docs/engineering/evidence/EP39-WINDOW.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199743",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838199618",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51838205523",
+      "docs/engineering/evidence/EP40-SYSTEMS.md",
+      "docs/research/ep40-identity.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864444337",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51863191289",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047574",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51865786978"
+    ],
+    "acceptance": "protected preview and S20",
+    "remaining": "Unproven real release and owner grants, rooted attestation status, existing Demo lease availability, and S20 upgrade and recovery. No live deployment, no new OAuth.",
+    "checkpoint": {
+      "base": "14bc646ad30970b637c673c5f58735bfac54b53c",
+      "summary": "A is blocked. B lacks an independent proof service and cannot supply the full feature set. C requires a revised client for signed pre-discovery pairing, active restart and continuous quotes. No build.",
+      "tests": "Gateway 249 passed with isolated Redis, zero skips. Fourteen SSO redirects. Five virtual browser checks and offline journeys passed. Main Quant group 2,097 passed and 50 skipped, including 16 successful scenario tests. Historical Flutter group 47 passed, 2 skipped. No device or broker.",
+      "next": "Resume P06-25 with the client specification and trusted operator inventory. No equivalent EP39 device receipt was found. Require an independently authenticated owner-wide register, a private reference to the signed mobile credential and a bound Demo VIEW lease. Review the client change before any build. Resolve Production metadata and old credential revocation independently without changes. No phone step, OAuth, ACL or Production action now.",
+      "production_changed": false,
+      "connection": "BLOCKED_PRE_OAUTH",
+      "passkey": "NOT_REGISTERED_OWNER_REPORT",
+      "registration_approval": "CONDITIONAL_ONLY",
+      "owner_action": "No enrollment or provider interaction at this gate. Do not send secrets.",
+      "preview": "dpl_8d8L1pjQPVWvgynD3oPKz6vHbMqj",
+      "previous_verification": {
+        "commit": "8bee5306121bef3ac797ccab773a011c0a82e742",
+        "run": 51829673836,
+        "browser_run": 51829673841,
+        "proof_preview": "dpl_FmQRyzHCUhtVdSMks2xhk867ZuMt",
+        "restore_preview": "dpl_2ymx7wsmvficKCv6Hk4WoHHVpuRy",
+        "boundary_preview": "dpl_HzV2wQbDkQAHX82t41Pz6nEgS39F"
+      },
+      "proof_preview": "dpl_Em5M4ySLVgYTuXZQyAAagDEKPG1p",
+      "installation": "NO_REMOTE_PROOF_CHANNEL",
+      "session": "UNKNOWN_NO_TRUSTED_REFERENCE",
+      "quotes": "COMPILE_FLAG_ABSENT",
+      "commit": "2ec728e6efdc014f97e2d441af193878e6e42c0c",
+      "run": 51838199743,
+      "browser_run": 51838199618,
+      "legacy_acl": "OFF_ONE_VERIFIER_NO_REPLAY",
+      "default_rotation": "PARTIALLY_VERIFIED",
+      "extra_production_binding": "ORIGIN_AND_VALIDITY_UNKNOWN",
+      "workflows": {
+        "push_success": 8,
+        "pull_request_success": 5,
+        "skips_count_as_success": false
+      },
+      "ep40": {
+        "base": "0d0e9f7df764e7247bbd6dbb1f56ca4937bb4e10",
+        "scope": "source_only",
+        "acceptance": "BLOCKED",
+        "next": "Resume at P06-25. EP40 source only is authorized. Qualify the new source workflow first. Then provide a fresh independent PKIX and revocation verifier, authoritative inventory and the private registrar bridge. Resolve the existing Demo VIEW lease privately. No automatic OAuth. Keep EP39 installed.",
+        "built": false,
+        "deployed": false
+      }
+    }
+  },
+  {
+    "id": "P06-AHV10",
+    "system": "AHV10",
+    "priority": 1,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [
+      "Pinned private Pine",
+      "Public development inputs"
+    ],
+    "files": [
+      "quant_lab/history_engine/ep40_public_year.py",
+      "quant_lab/history_engine/test_ep40_public_year.py",
+      "flutter_app/lib/engineering_preview/ep40_ahv10.dart",
+      "flutter_app/test/ep40_ahv10_test.dart",
+      "quant_lab/ahv10_spot_causality.py",
+      "quant_lab/ahv10_spot_year.py",
+      "quant_lab/test_ahv10_spot_year.py",
+      "docs/research/ep40-history.md"
+    ],
+    "commits": [
+      "8daf4a639aad2d0118416a7614bed0531946ebdd",
+      "2bbcfd3e10c51a634be9f4ab9da90e263e555fd7",
+      "948d80597f562d30a7d2b062d0c51c5842cfd8ed",
+      "d421a0acaeb510c7525edc2994c593c86e54e880",
+      "80eb3466af90dadb92aa32cd39372ebf732e3874"
+    ],
+    "required": [
+      "Original Pine SHA-256 c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7"
+    ],
+    "executed": [
+      "2026-12-26 Seven private candidates checked byte-for-byte. None matched the approved SHA-256. No annual strategy run or holdout access.",
+      "Two private Stage28 archives matched c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7. 525600 public 1m rows matched both prior canonical digests. 175200 complete M3 buckets. Protected holdout untouched.",
+      "BTC direct M3 matched all 175200 aggregates. ETH aligned. Eight shock controls passed. Annual runs in progress at this checkpoint, no performance result credited.",
+      "Annual fixed-size control before the MACD correction completed 175,200 closes with no fills. The corrected-engine replay is a separate run. No protected sample used."
+    ],
+    "evidence": [
+      "BLOCKERS.md",
+      "docs/engineering/evidence/EP40-SYSTEMS.md",
+      "docs/research/ep40-history.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51863480786",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51867398849"
+    ],
+    "acceptance": "Approved original annual 3m replay, contiguous spot data, cross-instrument and HTF causality, no holdout access.",
+    "remaining": "Reconcile the corrected-engine run and the native same-setting order ledger. Keep sensitivity diagnostics separate.",
+    "checkpoint_source_search": "Two private Stage28 archives matched c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7. 525600 public 1m rows matched both prior canonical digests. 175200 complete M3 buckets. Protected holdout untouched."
+  },
+  {
+    "id": "P06-26",
+    "system": "EP39 update preflight",
+    "priority": 1,
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [
+      "Owner build permission for device stage"
+    ],
+    "files": [
+      "flutter_app/tool/engineering_preview/preview_ctrader_android.py",
+      "quant_lab/runtime_probe/test_preview_ctrader_android.py",
+      "vercel-gateway/scripts/package-private-owner-passkey-fixture.mjs",
+      ".github/workflows/verify-android-quant-native.yml",
+      "flutter_app/tool/engineering_preview/verify_android_quant_native.sh",
+      "flutter_app/tool/engineering_preview/ep39_delivery.py",
+      "flutter_app/tool/engineering_preview/test_ep39_delivery.py",
+      "flutter_app/tool/engineering_preview/ep40_source.py",
+      "quant_lab/runtime_probe/test_ep40_android.py"
+    ],
+    "commits": [
+      "a45520c163dfc0790d1379d6a57e419266adb1b2",
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6",
+      "3078181d6b467e6d12708b41c825c92fb86f3341",
+      "55e067d520d45981ee8727b3b7a7990f95a6ef1d",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "3ccfd83e8e960cddd2d0af7a3598a623aabe3cd4"
+    ],
+    "required": [
+      "Offline signing, ABI and code gates",
+      "Device data-preserving install",
+      "Resolve generated profile graph and verify every Python extension targets ARM64"
+    ],
+    "executed": [
+      "6 metadata and CLI tests passed with synthetic inputs",
+      "OSV and PyPI additional 27 pip pairs, eight ARM64 hashes, CycloneDX 1.5 schema, Node with isolated Redis 201/201 local",
+      "SQLite EP38 v3 to v4 with latched halt and offline reopen twice, original rows retained",
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "Signer report and CLI guard, 8 offline scaffold checks. No signed binary verification",
+      "Observed signing job 156243171630 matches registered signer and version 582001.",
+      "Generated host inspected without APK, expected 592001.",
+      "Linux v3-to-v4 EP38 fixture passed with partial receipts and fees.",
+      "Non-installable receipt and environment inspection only.",
+      "Inert rehearsal passed. Owner-enabled runtime comparison pending.",
+      "Both generated archives match the EP38 public import anchor projections. The digest is independent of the APK signing certificate. The fixture round trip and its five rejection cases passed.",
+      "Inert handoff checks valid but different source, unrelated CMS recipient and strict manifest schema.",
+      "Overlay source and JVM checks only. Target version code 592002, same application identifier and expected certificate. No package was built or installed."
+    ],
+    "evidence": [
+      "evidence/android-source.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50635332235",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409182",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105394",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "docs/engineering/evidence/5a65984f-inert.json",
+      "docs/engineering/evidence/P06-27-ANDROID.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+      "docs/research/ep40-identity.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51864694568"
+    ],
+    "acceptance": "Advance installed and EP38 codes, fixed signing, retain ledger and workspace",
+    "remaining": "S20 certificate, version and data-preserving in-place upgrade remain unverified",
+    "checkpoint": {
+      "commit": "c68caf80",
+      "summary": "5 inert tests passed. No APK, certificate, or real recipient attestation.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+      "next": "S20 certificate, version and data-preserving in-place upgrade remain unverified"
+    }
+  },
+  {
+    "id": "P06-27",
+    "system": "Dependency audit",
+    "priority": 1,
+    "status": "VERIFIED",
+    "dependencies": [],
+    "files": [
+      "vercel-gateway/package.json",
+      "vercel-gateway/package-lock.json",
+      "vercel-gateway/protected-quote-probe/package.json",
+      "vercel-gateway/protected-quote-probe/package-lock.json",
+      "vercel-gateway/scripts/owner-ws-runtime.lock.json",
+      "docs/engineering/evidence/phase06-sbom.cdx.json",
+      "docs/engineering/evidence/licenses.csv",
+      "docs/engineering/evidence/security-audit.json",
+      ".github/workflows/verify-phase06.yml",
+      ".github/workflows/verify-flutter-range.yml",
+      ".github/workflows/quant-lab-tests.yml",
+      "docs/engineering/evidence/ci-actions.cdx.json",
+      "docs/engineering/evidence/ci-licenses.csv",
+      "docs/engineering/evidence/0dd7bd84-osv.json",
+      "docs/engineering/evidence/0dd7bd84-wheel-notices.json",
+      ".github/workflows/verify-android-quant-native.yml",
+      "flutter_app/tool/engineering_preview/verify_android_quant_native.sh",
+      ".github/workflows/verify-phase05c.yml",
+      "flutter_app/tool/engineering_preview/ep39_payload.py",
+      "flutter_app/tool/engineering_preview/test_ep39_payload.py",
+      "flutter_app/tool/engineering_preview/ep39_profile.py",
+      "flutter_app/tool/engineering_preview/test_ep39_profile.py",
+      "flutter_app/tool/engineering_preview/ep39_advisories.py",
+      ".github/workflows/build-engineering-preview-33.yml",
+      ".github/workflows/build-engineering-preview-34.yml",
+      ".github/workflows/build-engineering-preview-35.yml",
+      ".github/workflows/build-engineering-preview-36.yml",
+      ".github/workflows/build-engineering-preview-37.yml",
+      ".github/workflows/build-tradelab-integrated-preview.yml",
+      ".github/workflows/chart-render-evidence.yml",
+      ".github/workflows/qualify-research-infrastructure.yml",
+      ".github/workflows/verify-phase05-ep38-journeys.yml",
+      ".github/workflows/verify-phase05b.yml",
+      ".github/workflows/verify-phase05d.yml",
+      "flutter_app/tool/engineering_preview/ep39_source.py",
+      "flutter_app/tool/engineering_preview/ep39_lock.py",
+      "flutter_app/tool/engineering_preview/ep39_native.py",
+      "flutter_app/tool/engineering_preview/test_ep39_lock.py",
+      "flutter_app/tool/engineering_preview/prepare.py",
+      "flutter_app/tool/engineering_preview/ep39/gradle.lockfile",
+      "flutter_app/tool/engineering_preview/ep39/pubspec.lock",
+      "flutter_app/tool/engineering_preview/ep39/profile.gradle.kts",
+      "flutter_app/tool/engineering_preview/ep39_notices.py",
+      "flutter_app/tool/engineering_preview/ep39/binaries.gradle.kts",
+      "flutter_app/tool/engineering_preview/ep39_binaries.py",
+      "flutter_app/tool/engineering_preview/ep39_candidate.py",
+      "docs/engineering/evidence/check_ep39_notices.py",
+      "flutter_app/tool/engineering_preview/Ep39Storage.java",
+      "flutter_app/tool/engineering_preview/ep39_shading.py",
+      "flutter_app/tool/engineering_preview/ep39_storage_refs.py",
+      "docs/engineering/evidence/check_ep39_conditions.py",
+      "docs/engineering/evidence/recipient-v2/bound_transport.py"
+    ],
+    "commits": [
+      "67cc92769abdd711afb64817e10ffc28ef9768c1",
+      "632397af65fe150ebb201c3a3f92ff5ecbc996c7",
+      "084bff1e9b70b6adf051d65af5914cf2c4a66efa",
+      "0dd7bd84f3b4ed8ab03b8e6fd5131317f491f56a",
+      "2c2596f8b72fb63b83ee7313f522627eee34beb6",
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
+      "845ad6da8e70657e012094b9e9353e53a1e94568",
+      "3078181d6b467e6d12708b41c825c92fb86f3341",
+      "55e067d520d45981ee8727b3b7a7990f95a6ef1d",
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "f091f234b0798819ae59a204d825d862fe4bf38d",
+      "028424456be197f4325bb9327517434f805b6a6e",
+      "5d10ac387911f454b4de6eda05c953ea2a59ada3",
+      "053b2566a8dcd73d4c87e6ddf9fcd94fcc79d232",
+      "e357e9292755c59c8ec99bd2324042ab1ce836a0",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+      "c4e28fe33c79e29acbab4fc4ce826a6d419afde6",
+      "7ada313d01da8c349fa94911566163d56c831308",
+      "e469bf9e18bec40934efaf8b4a81644f4c9119c8",
+      "6237ae4dd61806586197821915465f5cd76feb4f",
+      "d6f094ba5c06bc2662a9714727eb356d27412a47",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "a0e8f2318c36da830f3aaf1e4a4d64ebf795a3a5",
+      "85f89c8ff0a263ab62eff85eb84ae30cf4348682",
+      "867c6876fbf48b7c8593a67c9f08ef4971230a89",
+      "dec202fa5718e830f0dc56994003f5c305ae1889",
+      "355b1badeccefe503fb34e114a2f63e12e7ab27c",
+      "379d9e863140fc97dfbdd217bef9261571906f00",
+      "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "c2431573aff7a3aa71b3cd1a7bb858719a149869",
+      "656f0d2814ceb85b79b3a44db6f7da0e507a0564",
+      "9c2fc6f0e984decc3f6312cb04cbce9710642a32",
+      "48a18d3d929cc3411e2c1cda746219656c86eccc",
+      "1a1f529e2ccffb3d539fccc98963327e97f43b96",
+      "cc3817d7eb244d876167feba631c1543c4de512a",
+      "a64f00d61d34b2c8b54b726d9507ac0409d678c9",
+      "7219d90a5ad73df64de442804b30ee39111fc46e",
+      "d3e03e1ff3475d214be567562ffce1a6eab234d6",
+      "047e83c5e7109c2f44cd422cbb0a0c114c7eac5d"
+    ],
+    "required": [
+      "Check npm locks, PyPI profiles, hosted Pub, native payload and Gradle graph",
+      "Pinned workflow actions, CI package and two native profile inventories",
+      "Resolve generated profile graph and verify every Python extension targets ARM64"
+    ],
+    "executed": [
+      "OSV 179 before/after",
+      "PyPI release metadata 66",
+      "6 owner entry tests",
+      "18 runtime byte checks",
+      "CI read-only gateway 197 pass and 4 conditional Redis skips, isolated Redis exercised locally",
+      "Compared four direct LICENSE files at exact SHA and action definitions for 38 invocations",
+      "206 OSV coordinates plus separate orjson, 8 sample wheels, 2 CycloneDX validations and register reconciliation",
+      "2c2596f8 failed qualification, 17 jobs passed and 8 failed. See TEST-RESULTS.md. Corrections pending CI.",
+      "Generated profile 68 to 52 Maven, Guava and integration_test absent. Native host 8 libraries, 54 extensions.",
+      "52 Maven and 67 hosted Pub versions returned no OSV IDs. 4 previous-only IDs, 3 Guava and 1 JUnit",
+      "Ten local payload/profile/lock tests passed. Strict Gradle and online/offline resolution pending CI.",
+      "Strict online/offline graph matched, 52 Maven and 6 projects. Native and license closure open.",
+      "Full archive receipt pin under verification.",
+      "Reconciled 67 Pub notice digests, mapped 52 Maven and recorded all 54 extension dispositions.",
+      "Failed f091f234 preflight sequencing, no credentials supplied. Reordered for CI.",
+      "ARM64 passed. External inventory rejected an unknown or repeated coordinate. Record each reference and require identical file paths on repetition. Reject unknown coordinates and conflicting files. No APK or signing. Diagnosis pending CI.",
+      "30 AAR, 18 JAR, 4 metadata records. Online and offline checks passed. New reference pinned.",
+      "Attribution collector submitted for CI.",
+      "All 42 records mapped. Eight on hold.",
+      "Attribution reproduced, mixed licenses flagged.",
+      "Keep the 1.24.0 Tink experiment in a disposable Gradle project. Compare all 48 files, 52 coordinates and six projects against the scoped delta. Never use the candidate report for release signing.",
+      "Verified Kotlin 2.4.20 JVM and shared source origins and four third-party license texts. Verified two internal coroutine 1.8.1 version markers and upstream attribution. Lifecycle-common-java8 2.7.0 source and binary both contain only a version manifest. No blanket distribution authorization.",
+      "Verified 7ada313d including Android source staging, controlled mobile depth expiry, inert transport and unchanged approved dependency profile.",
+      "The candidate has an independent Maven inventory and unchanged production lock. Linux synthetic keyset interop passed without touching Android data.",
+      "Candidate RuntimeVersion reports 4.33.6. Control recreated a replacement write on simulated unwrap failure. Guarded disposable copy prevented that write and recovered the original synthetic value. No production plugin change. Updated notice SHA256 8ca29e068eb7586f8816d1d6c39d4379f0bc9ef325a0b0217abdd2bcdda7d144. Manifest recipient and byte count now checked independently in inert recovery.",
+      "The scoped style regression now passes unchanged. Verification on the Gradle-resolved JARs confirmed candidate RuntimeVersion 4.33.6. No product dependency substitution.",
+      "Local Java compilation and manifest check only for the separate application. Three DEX files compiled. Linux delivery tests 4 passed, 0 failed, 0 skipped, including 12 negative cases. Notice check matched 155 records, 42 identities and 40 conditional credit mappings. Flutter lifecycle tests pending Actions.",
+      "Guarded checks, precommit emulator stop, 157 notices, SHA-256 comparison of 60 Research and 58 Replay inputs and inert transport.",
+      "Source changes pending CI. Prior 69-case suite did not cover these new fault scenarios. No result assumed for the active Android probe.",
+      "379d9e86 recovery 82 passed including 13 new critical scenarios. Inert recipient encrypted with the pinned historical public certificate, local decryption pending.",
+      "379d9e86 all five workflows passed, 82 recovery tests. Isolated 337439f5 PID 3211 died after writing 294556 bytes with 1021-byte backup present. 3852 and 4479 restored. Local product archive generated with 159 entries. New profile checks pending.",
+      "656f0d28 private preflight passed 159 notice checks, six coverage and seven delivery cases. New watchlist and report tests pending. Android isolated recovery passed on actual partial XML.",
+      "Validated risk and forward receipt ownership and malformed state, added explicit chart history recovery, blocked stale watchlist writers and protected pinned Quant reports. Killed a synthetic Android process during real preference XML modification and recovered the previous record through two restarts. Reviewed 144 distribution rows and retained 159 notice entries.",
+      "Linux synthetic recipient rehearsal passed 12 tests. CI pending.",
+      "12/12 synthetic Linux recipient checks passed locally and on GitHub at bf0707b1258cf1963d3d607631c766b175849514 using the byte-pinned sender. CI job 157735717243 ran all 12. No owner device, real recipient or package tested.",
+      "[13/13 Linux synthetic cases](https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723) at d6aa4eb2602a66d70372ed87d16f40f01c4c5a36. Both pinned raw scripts matched SHA-256. New local file round trip rejected wrong password and preserved encrypted key bytes. No Samsung execution attested.",
+      "[18/18 synthetic Linux transport checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) at 9c2fc6f0e984decc3f6312cb04cbce9710642a32, also 18/18 locally. Owner-confirmed public PEM hash and independent 48-byte challenge proof matched. Challenge consumed once.",
+      "Owner authorized one EP39 ARM64 592001 over 582001. Product b80486f9cf147aefc411a05a4ff90e6ac213d627, tree 3e7b343b72d603da29f6a750fb78aed0d5aedba6. [First no-APK check](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160486361) stopped at native drift with runner NDK. [Pinned r27d check](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched all 34 inputs, 8 libraries, 961 runtime entries, 135 project hashes and 52 extensions. Runtime 090f656a5ff0bb5374b901d0bce2e1443dea00aed28b51965f1921c9900abf8a. Branch run 51161338845 failed before any steps, zero artifacts. Request 1a1f529e2ccffb3d539fccc98963327e97f43b96 waiting on protected review. No APK assembled, signed, inspected or delivered.",
+      "Authorization for one EP39 remains recorded. [Receiver tests](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161864116/job/158008974562) at a2b83282132ba5255735da3ed8f331e77081a699: 6/6 local and 6/6 Linux CI. Synthetic CMS only. Verified manifest and recipient binding, wrong password, changed bytes, extra members and no overwrite. No device or APK result. [Native inputs](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched 34 source pins, 8 ARM64 libraries, 961 entries, 135 project hashes and 52 extensions with pinned NDK. Request 1a1f529e2ccffb3d539fccc98963327e97f43b96 still waiting for protected review.",
+      "Owner reported provisioning the recipient. The [original protected job](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818/job/158007542285) received an empty PEM field. Its assembly, signing and upload steps were skipped, zero artifacts. No evidence of a mismatched certificate. Revised request cc3817d7eb244d876167feba631c1543c4de512a checks the pinned certificate plus source commitment and only the presence of the existing signer before continuing. Local checks passed 5/5 including CRLF, missing, altered and absent signer, with no PEM printed. No change to environment permissions. [Native reproduction](https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538) matched 34 inputs, 8 ARM64 libraries and 961 runtime entries. [CI 51162724640](https://github.com/775878805Osamaha/TradeLab/actions/runs/51162724640/job/158011928081) at aa2ccfdde97b9d97673da4ace7e60726f5337450 passed 15/15 Flutter depth cases and 4/4 transport cases. After suspension BTC → ETH → BTC accepts a lower independent ETH sequence and rejects a duplicate BTC snapshot. Only high-water IDs for at most 20 inactive markets are retained, no previous quotes. No live feed or phone performance claim. Isolated branch only.",
+      "[Owner job 158007542285](https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818/job/158007542285) exited 1 in recipient preflight at 20:33:19 UTC. The workflow received an empty PEM input. No logged evidence identifies why the secret was unavailable. Checkout, signing, assembly and upload were skipped. Zero artifacts, zero builds. Reproduced the exit with the exact old step. Matched the revised first step at cc3817d7eb244d876167feba631c1543c4de512a against GitHub. Five local cases passed (correct, CRLF, absent, altered, unavailable signer flag). [Isolated job 158018388858](https://github.com/775878805Osamaha/TradeLab/actions/runs/51164584714/job/158018388858) at a64f00d61d34b2c8b54b726d9507ac0409d678c9 passed 3/3 gate regressions and 6/6 inert receiver checks. This does not attest the environment value. Product b80486f9cf147aefc411a05a4ff90e6ac213d627 and signing permissions unchanged.",
+      "51163521552 stopped on empty recipient input before checkout, build or signing. Zero artifacts. Owner reports both inputs in ctrader-signing. Rebound the previous-head guard to bb895155 without changing the qualified product b80486f9 or signing permissions. Local gate tests 3/3. Job 158101575594 waiting for reviewer. Environment pin and APK unverified. Isolated depth work 088039dc is outside EP39.",
+      "Job 158101575594 passed both recipient checks, immutable source b80486f9, native pins, SDK, storage and guarded host checks. Assembly step entered. Treat authorization as reserved. No delivered APK or signing attestation claimed at this checkpoint. Independent depth fix f894e6ab remains isolated.",
+      "51188614118 job 158101575594 completed a single assembly. EP38 signer, package/592001 identity, zipalign, notices and both Binder declarations passed before ep39_delivery.py:94 rejected the extra ARM64 libdartjni.so (448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b). All eight MATCH records agree with APK ELF hashes. No completed runtime attestation, final APK hash, encryption or artifact. Upload skipped. Source b80486f9 unchanged.",
+      "Run 51188614118 signed one APK. EP38 signer, package 592001 and Binder declarations passed. Handoff rejected libdartjni.so before sealing, zero artifacts. [Native-only proof](https://github.com/775878805Osamaha/TradeLab/actions/runs/51201471789) independently reproduced identical ARM64 bytes from locked jni 1.3.0. Verifier delta 337b7ae397672c16b02de455ccc67f2cec20dad5 in docs/engineering/evidence/ep39-jni-51188614118. Original rejection reproduced. Patched hash inventory replay 5/5 local. No second APK.",
+      "d3e03e1ff3475d214be567562ffce1a6eab234d6 pins product b80486f9, tree 3e7b343b72d603da29f6a750fb78aed0d5aedba6. Patch 337b7ae3 applied to an isolated verifier, sender and adapter digests checked. Local inventory 5/5, request gate 3/3, receiver 6/6. Inert CMS roundtrip and 12 negatives passed. Reference recipient accepted. Prior assembly 51188614118 consumed. Replacement 51364920687 waiting for protected reviewer at checkpoint.",
+      "51364920687 job 158694523140 SUCCESS. Request d3e03e1f, product b80486f9cf147aefc411a05a4ff90e6ac213d627. One replacement assembly. EP38 signer, com.tradelab.integratedpreview.ctrader 592001 ARM64, both Binder services, 12 ELF entries including libdartjni, 135 project files and 52 extensions verified. APK 70448642 bytes SHA256 31dbd614fbd379663e23ece35dc89ed536f2e0b8ce48ee32e0f3ea2636784591. Downloaded artifact 17677979610 ZIP 529f32aea160993aa99a91ac8d1d6aa8341ca019cd77e90373dcae224efcd67a, only CMS caf309f18582adfe6fe5591b2b6b493137adddce64cb36b372b437405737d04d. Recomputed manifest f16c43dbf1568362226a29a6b62f933725c2204a24d8ba2f6ef8dcc5e2b97c41 against receiver certificate. OpenSSL CMS parsing passed. No private key or plaintext uploaded. Isolated depth 09e87ae1 outside EP39.",
+      "Owner Termux trace reached publish line 73 after decrypt, APK digest and ZIP checks, then AttributeError on os.link. Updated offline receive39.py only (SHA256 cfc2f95152aa87084a5a79652b354db329ae8b55030d2f7597cb2b2bab39fa78) to exclusive private copy, fsync and digest recheck. Local synthetic receiver tests 7/7. Same sealed artifact 17677979610. No build.",
+      "Owner confirmed EP39 installation on Galaxy S20 after Termux verified the decrypted APK digest from run 51364920687 and the Download copy passed SHA-256. Receiver f16f0d54. Installation is owner-reported. No new assembly.",
+      "Prior EP39 component scope unchanged by this note. EP40 source reviews are not a new release audit. Installation retention belongs to P06-26."
+    ],
+    "evidence": [
+      "SECURITY.md",
+      "evidence/security-audit.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50698409126",
+      "evidence/ci-actions.cdx.json",
+      "evidence/ci-licenses.csv",
+      "evidence/0dd7bd84-osv.json",
+      "evidence/0dd7bd84-wheel-notices.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50830909575",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832114849",
+      "evidence/EP39-DISTRIBUTION.md",
+      "evidence/ep39-profile.cdx.json",
+      "evidence/b94a48ad-osv.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848351",
+      "evidence/5d10ac38-binaries.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50847842046",
+      "docs/engineering/evidence/ep39-storage-refs.json",
+      "docs/engineering/evidence/protobuf-screen.json",
+      "docs/engineering/evidence/comparison39.json",
+      "docs/engineering/evidence/5a65984f-replay-owner.json",
+      "docs/engineering/evidence/5a65984f-research-owner.json",
+      "docs/engineering/evidence/c4e28fe3-isolated-online.json",
+      "docs/engineering/evidence/c4e28fe3-isolated-offline.json",
+      "docs/engineering/evidence/c4e28fe3-isolated-gradle.lockfile",
+      "docs/engineering/evidence/c4e28fe3-isolated-ep39-resolved.txt",
+      "docs/engineering/evidence/ep39-42.csv",
+      "docs/engineering/evidence/THIRD-PARTY-NOTICES.zip",
+      "docs/engineering/evidence/P06-27-STORAGE.md",
+      "docs/engineering/evidence/ep39-isolated.cdx.json",
+      "docs/engineering/evidence/ep39-p06-27-osv.json",
+      "docs/engineering/evidence/ep39-isolated-terms.json",
+      "docs/engineering/evidence/ep39-shading.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50929824651",
+      "docs/engineering/evidence/ep39-distribution-inputs.json",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50931186890",
+      "docs/engineering/evidence/P06-27-ANDROID.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724227",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724274",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043188636",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876413",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876041",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876088",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51043586265",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51049751107",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51050640452",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051148724",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051623117",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51051736173",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51052819567",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053253592",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053037743",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487022",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487051",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053690177",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487103",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053487210",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51053486924",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054492211",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280538",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280557",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054280627",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51054826984",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124897",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057124935",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416479",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416646",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057416552",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057726247",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51057523811",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593737",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058070034",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593797",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51058593812",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51059478696",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51060158863",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570462",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570370",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063570287",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865490",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865537",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51063865456",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332018",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332045",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064332105",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064711301",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953514",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51064953429",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066359408",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065612119",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907960",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777256",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51066777365",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51065907988",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285364",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285381",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067285293",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51067673258",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51073640942",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020306",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020405",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020353",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020369",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074020495",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557860",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075557838",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924009",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075923967",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924275",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51075924016",
+      "docs/engineering/evidence/recipient-v2/README.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51074632765/job/157703763283",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51083853377/job/157735717243",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51137665746/job/157924696723",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845",
+      "docs/engineering/evidence/recipient-v2/DECISION.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51160486361",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51160689538",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51161338845",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51161459818",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51163521552",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51164584714",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51188614118",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51188614118/job/158101575594",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51364920687/job/158694523140",
+      "docs/research/ep40-identity.md"
+    ],
+    "acceptance": "No unresolved advisories in distributable closure and licenses reviewed",
+    "remaining": "Repeat the dependency, license and binary inventory on the eventual approved EP40 artifact. Do not inherit EP39 release certification.",
+    "checkpoint": {
+      "base": "b80486f9cf147aefc411a05a4ff90e6ac213d627",
+      "transport": "9c2fc6f0e984decc3f6312cb04cbce9710642a32",
+      "summary": "Owner confirmed EP39 installation on Galaxy S20 after Termux verified the decrypted APK digest from run 51364920687 and the Download copy passed SHA-256. Receiver f16f0d54. Installation is owner-reported. No new assembly.",
+      "tests": "[18/18 synthetic Linux transport checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/51156635083/job/157990787845) at 9c2fc6f0e984decc3f6312cb04cbce9710642a32, also 18/18 locally. Owner-confirmed public PEM hash and independent 48-byte challenge proof matched. Challenge consumed once.",
+      "next": "Check first launch and EP38 preferences, drawings and saved sessions before edits. Verify Replay and Research separately. No uninstall, data reset or new build.",
+      "gates": {
+        "storage": "CLOSED",
+        "licenses": "CLOSED",
+        "signing": "CLOSED",
+        "source": "CLOSED"
+      },
+      "build_authorized": false,
+      "limit": 1,
+      "request": "d3e03e1ff3475d214be567562ffce1a6eab234d6",
+      "run": 51364920687,
+      "assembly_started": true,
+      "receiver": "f16f0d54d0c0b92f849dfe302100273d2151920d",
+      "recipient_gate": "PASSED",
+      "previous_request": 51188614118,
+      "provisioning": "VERIFIED",
+      "failed_stage": null,
+      "original_run": 51161459818,
+      "isolated_gate_ci": 51164584714,
+      "assembly_step": "SUCCESS",
+      "consumed": 2,
+      "artifacts": 1,
+      "proof_run": 51201471789,
+      "verifier_delta": "337b7ae397672c16b02de455ccc67f2cec20dad5",
+      "proof": "MATCH",
+      "replacement": "SIGNED_SEALED",
+      "artifact_id": 17677979610,
+      "apk_bytes": 70448642,
+      "apk_sha256": "31dbd614fbd379663e23ece35dc89ed536f2e0b8ce48ee32e0f3ea2636784591",
+      "manifest_sha256": "f16c43dbf1568362226a29a6b62f933725c2204a24d8ba2f6ef8dcc5e2b97c41",
+      "zip_sha256": "529f32aea160993aa99a91ac8d1d6aa8341ca019cd77e90373dcae224efcd67a",
+      "cms_sha256": "caf309f18582adfe6fe5591b2b6b493137adddce64cb36b372b437405737d04d",
+      "receiver_fix": "cfc2f95152aa87084a5a79652b354db329ae8b55030d2f7597cb2b2bab39fa78",
+      "installation": "OWNER_CONFIRMED",
+      "data_preservation": "PENDING"
+    }
+  },
+  {
+    "id": "P06-28",
+    "priority": 1,
+    "system": "Footprint interval trade tape",
+    "status": "VERIFIED",
+    "files": [
+      "flutter_app/lib/data/binance_trade_footprint.dart",
+      "flutter_app/lib/engineering_preview/preview34_binance_footprint.dart",
+      "flutter_app/test/preview34_binance_footprint_test.dart",
+      ".github/workflows/verify-flutter-range.yml",
+      "flutter_app/test/ep40_profile_test.dart"
+    ],
+    "dependencies": [
+      "P06-01"
+    ],
+    "commits": [
+      "517cc5274634336c86563ef60aa1c302604f9535",
+      "d6f094ba5c06bc2662a9714727eb356d27412a47",
+      "d0037628685715868b016612355f6e1b2b4a2ac4",
+      "80eb3466af90dadb92aa32cd39372ebf732e3874"
+    ],
+    "required": [
+      "Exclude boundary witnesses, preserve tied trade IDs, reject hidden and retired projections, verify both locales and side filters"
+    ],
+    "executed": [
+      "Hidden, retired and right-boundary guard tests",
+      "Arabic dark and English light synthetic Flutter journeys at 390×840, equal timestamps, bidirectional side filters, prior interval selection",
+      "Display witnessed fixed-range net volume.",
+      "Fixed-range buy minus sell integration passed.",
+      "Added exact fixed-range value area, adjustable target and attained share. Compared 1,200 sparse/dense cases, two host locales and earlier profile fixtures."
+    ],
+    "evidence": [
+      "INTEGRATION-MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50699934178/artifacts/17396535732",
+      "TRADINGVIEW_PARITY_MATRIX.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51867398923"
+    ],
+    "acceptance": "Only admitted prints from one closed interval in original order with exact directional totals",
+    "remaining": "None for closed fixture scope. Continuous feed, DOM and S20 are separate qualifications."
+  },
+  {
+    "id": "P06-29",
+    "priority": 1,
+    "system": "Spot DOM and liquidity history",
+    "status": "PARTIALLY_VERIFIED",
+    "dependencies": [
+      "P06-01"
+    ],
+    "files": [
+      "quant_lab/spot_feed.py",
+      "quant_lab/test_spot_feed.py",
+      "flutter_app/lib/engineering_preview/preview34_chart_screen.dart",
+      "flutter_app/lib/engineering_preview/preview34_spot_ticker_wire.dart",
+      "flutter_app/lib/engineering_preview/preview34_spot_depth.dart",
+      "flutter_app/test/preview34_spot_depth_test.dart",
+      "flutter_app/test/fixtures/spot_depth_btcusdt.json",
+      "scripts/ep39_observe_binance.py",
+      "scripts/test_ep39_observe_binance.py",
+      "flutter_app/test/ep40_depth_test.dart"
+    ],
+    "commits": [
+      "58a9c3ddaf8bf16b493e5c11ef6401ae663118a7",
+      "3078181d6b467e6d12708b41c825c92fb86f3341",
+      "884ff8629240f5bc44c03a3981488b5e0443ca40",
+      "b94a48ad007a965f9ff05b551e8d000d6c861374",
+      "e357e9292755c59c8ec99bd2324042ab1ce836a0",
+      "602932ee0bdcff4f7fc0e4a9d6766b81b5ec6a22",
+      "5a65984f5fe2c4b9c0eef6de78be519570444dd4",
+      "c4e28fe33c79e29acbab4fc4ce826a6d419afde6",
+      "7ada313d01da8c349fa94911566163d56c831308",
+      "36f9197d313e4d5abdec6f1caa1256a6836489df",
+      "047e83c5e7109c2f44cd422cbb0a0c114c7eac5d"
+    ],
+    "required": [
+      "Verified stream reconnect, real archive replay and both UI locales"
+    ],
+    "executed": [
+      "15 passed, optional Cryptofeed skipped",
+      "Local 16 pass / 1 skip including publication time across quote and ladder",
+      "Buffered publication test passed in GitHub Python discovery. Synthetic quotes matched over six runs",
+      "Bounded partial-depth route submitted for CI.",
+      "Compilation failed before route tests. Parameter fix submitted.",
+      "Two public snapshots with test transport, chart entry, duplicate and conflict handling, stale context, reconnection, ar/en width 320.",
+      "Initial two-provider observation did not qualify.",
+      "CI Binance partial snapshots 19+19. Hyperliquid failed continuity.",
+      "Two test failures on disconnect, correction pending.",
+      "Local public BTCUSDT diff-depth sampled 21 and 22 complete frames with availability spans 20138 and 20939 ms. Two 20 s targets at nominal 1 Hz with a deliberate disconnect give multiple sequence boundaries and a fresh bootstrap. Last read may cross the target. No Samsung or endurance result.",
+      "DOM · a dedicated silence deadline closes the stream without waiting for the next chart-context poll. Duplicate IDs cannot extend freshness, revive a retired ladder or replenish retries. A stable run of accepted frames can restore automatic retries after 30 seconds. Mobile transport remains unverified on Samsung.",
+      "Six Linux Flutter depth checks passed. No mobile network, lifecycle endurance or Samsung acceptance inferred.",
+      "DOM cancels a pending opener when chart authority expires and bounds a stalled opener to 12 seconds. Test late completion, replacement socket, pause and resume with old then new IDs. No live-feed or device claim.",
+      "Linux SpotDepthGate single causal release. 56/56 depth and recovery tests with Cryptofeed.",
+      "Separate inside prices from summed visible sizes. Retire the ladder immediately on source changes and tie heatmap labels to actual samples."
+    ],
+    "evidence": [
+      "evidence/spot-depth-and-stdlib.txt",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50832105471",
+      "evidence/b94a48ad-depth-ar.png",
+      "evidence/b94a48ad-depth-en.png",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/50842848422",
+      "docs/engineering/evidence/diffdepth.json",
+      "docs/engineering/evidence/5a65984f-public-depth.json",
+      "docs/engineering/evidence/5a65984f-depth-ar.png",
+      "docs/engineering/evidence/5a65984f-depth-en.png",
+      "docs/engineering/evidence/c4e28fe3-public-depth.json",
+      "docs/engineering/evidence/P06-27-ANDROID.md",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724227",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724274",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51009724302",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51010319922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51041799869",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011244",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042212922",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042011159",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042010981",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042469513",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042660167",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047528",
+      "https://github.com/775878805Osamaha/TradeLab/actions/runs/51868047574",
+      "docs/research/ep40-depth.md"
+    ],
+    "acceptance": "Only snapshot-covered quantities, one sample per sequence, no samples after disconnect or beyond cursor, 120 frames maximum, reconcile displayed totals with raw feed",
+    "remaining": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills.",
+    "checkpoint": {
+      "commit": "8aef2619",
+      "summary": "13 DOM cases passed, including manual retry, inactive mount, 120-frame retention and ar/en reconnect.",
+      "run": "https://github.com/775878805Osamaha/TradeLab/actions/runs/51042876144",
+      "next": "Qualify sustained Hyperliquid and mobile reconnection. Binance diagnostic uses a separate Python book. No Replay overlay or inferred fills."
+    }
+  }
+]

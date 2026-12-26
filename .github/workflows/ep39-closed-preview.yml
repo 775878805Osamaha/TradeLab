@@ -1,0 +1,87 @@
+name: EP39 protected routing tests
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - 'vercel-gateway/ep39-preview/**'
+      - 'vercel-gateway/scripts/owner-passkey-*.mjs'
+      - 'vercel-gateway/scripts/private-registration/**'
+      - 'vercel-gateway/scripts/ep39-foreground-window.mjs'
+      - 'vercel-gateway/scripts/preview-resume-proof.mjs'
+      - 'vercel-gateway/scripts/preview-runtime-proof.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/broker-data.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/read-lease*.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/owner-connect-*.mjs'
+      - 'vercel-gateway/preview-ctrader-host/vercel/trusted-admission.mjs'
+      - 'vercel-gateway/preview-ctrader-host/vercel/owner-self-service-candidate.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/owner-passkey-*.mjs'
+      - 'vercel-gateway/preview-ctrader-host/read-data/foreground-*.mjs'
+      - '.github/workflows/ep39-closed-preview.yml'
+permissions:
+  contents: read
+jobs:
+  routes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /vercel-gateway/
+            /flutter_app/test/fixtures/xauusd_fxcm_tradingview_3m_reference.json
+      - working-directory: vercel-gateway
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test ep39-preview/route.test.mjs
+      - name: Verify unauthenticated preview is protected
+        shell: python
+        run: |
+          from urllib import request, parse, error
+          class NoRedirect(request.HTTPRedirectHandler):
+              def redirect_request(self,*args):
+                  return None
+          for host in [
+              'tradelab-ctrader-preview-131z45ehv-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-7upubog49-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-4degp3fpw-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-loeuz5i1x-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-mfh43cn1z-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-41xg3n089-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-b5d2tffn8-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-532skv31s-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-rlooxlzbt-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-bybj5j1vy-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-r9ugyv0on-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-2bvvjqnn6-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-nlhbgrpev-775878805osamaha.vercel.app',
+              'tradelab-ctrader-preview-6xm9qqy5d-775878805osamaha.vercel.app',
+          ]:
+              url='https://'+host+'/auth/ctrader/preview34/owner-connect/readiness'
+              try:
+                  request.build_opener(NoRedirect).open(url,timeout=15)
+              except error.HTTPError as r:
+                  loc=parse.urlsplit(r.headers.get('location',''))
+                  print('PROTECTION_STATUS',r.code,'VERCEL_SSO',loc.hostname=='vercel.com' and loc.path=='/sso-api')
+                  if r.code in (401,403):
+                      continue
+                  if r.code==302 and loc.scheme=='https' and loc.netloc=='vercel.com' and loc.path=='/sso-api' and parse.parse_qs(loc.query).get('url')==[url]:
+                      continue
+              raise SystemExit('Unverified preview protection')
+      - name: Isolated loopback Redis admission, revocation, refresh and gateway tests
+        working-directory: vercel-gateway
+        run: |
+          set -euo pipefail
+          if ! command -v redis-server >/dev/null || ! command -v redis-cli >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y redis-server redis-tools
+          fi
+          redis-server --version
+          export TRADELAB_REDIS_FIXTURE_BINARY="$(command -v redis-server)"
+          node --test --test-reporter=tap | tee "$RUNNER_TEMP/ep39.tap"
+          grep -qx '# skipped 0' "$RUNNER_TEMP/ep39.tap"
+          grep -qx '# fail 0' "$RUNNER_TEMP/ep39.tap"
+      - name: Timed 25-second reconnect and revocation using only loopback fixtures
+        working-directory: vercel-gateway
+        run: node scripts/ep39-foreground-window.mjs

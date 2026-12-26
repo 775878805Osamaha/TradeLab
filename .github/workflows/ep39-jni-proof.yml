@@ -1,0 +1,68 @@
+name: EP39 isolated JNI provenance
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths: ['.github/workflows/ep39-jni-proof.yml']
+permissions:
+  contents: read
+jobs:
+  native-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: b80486f9cf147aefc411a05a4ff90e6ac213d627
+      - name: Verify pinned JDK and Flutter archives before use
+        run: bash flutter_app/tool/engineering_preview/ep39_sdk.sh
+      - name: Review checkout storage options and direct Android access
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/ep39-inventory"
+          python3 flutter_app/tool/engineering_preview/ep39_profile.py stage < flutter_app/pubspec.yaml > "$RUNNER_TEMP/ep39-inventory/pubspec.yaml"
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+          for root in ['flutter_app/lib','flutter_app/android/app/src/main']:
+              files = [p for p in Path(root).rglob('*') if p.suffix in ('.dart','.java','.kt')]
+              print(root, len(files), 'files')
+              for p in files:
+                  data = p.read_text()
+                  if re.search(r'AndroidOptions|encryptedSharedPreferences|resetOnError|com.google.crypto.tink|com.google.protobuf|EncryptedSharedPreferences',data):
+                      print('Review override',p)
+                  if 'FlutterSecureStorage' in data:
+                      print('Storage consumer',p)
+          PYTHON
+      - name: Verify locked product host, App Links and Binder service declarations
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview"
+          stage="$RUNNER_TEMP/ep39-candidate"
+          out="$RUNNER_TEMP/candidate-report"
+          mkdir "$stage" "$out"
+          flutter create --platforms=android --project-name tradelab_flutter --no-pub "$stage"
+          python -m ep39_tools "$stage/android"
+          cp "$RUNNER_TEMP/ep39-inventory/pubspec.yaml" "$PYTHONPATH/ep39/pubspec.lock" "$stage/"
+          cd "$stage"
+          flutter pub get --enforce-lockfile
+          cmp pubspec.lock "$PYTHONPATH/ep39/pubspec.lock"
+          python -c 'import prepare, pathlib, ep39_source; prepare.FULL_REPLAY_LABEL=ep39_source.LABEL; prepare.host(pathlib.Path.cwd(), full_replay=True, research=True)'
+          curl -fsS --proto '=https' --retry 3 --max-time 90 https://pub.dev/api/archives/flutter_secure_storage-9.2.4.tar.gz -o "$RUNNER_TEMP/plugin.tar.gz"
+          python -m ep39_guard "$RUNNER_TEMP/plugin.tar.gz" "$stage/guarded-storage"
+          jni="$HOME/.pub-cache/hosted/pub.dev/jni-1.3.0"
+          grep -rin dartjni "$jni/src" --include=CMakeLists.txt | head -20 || true
+          sha256sum "$jni/LICENSE"
+          cd android
+          chmod +x gradlew
+          python -m ep39_candidate stage
+          ./gradlew --no-daemon --max-workers=2 --console=plain -Ptarget-platform=android-arm64 :jni:externalNativeBuildRelease
+          test -z "$(find "$stage" -name '*.apk' -print -quit)"
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib
+          libs=[p for p in Path('../build/jni').rglob('libdartjni.so') if 'arm64-v8a' in p.parts]
+          pins={hashlib.sha256(p.read_bytes()).hexdigest() for p in libs}
+          print("JNI_ARM64",sorted(pins),flush=True)
+          assert pins=={"448c9ee0d9d4ed6df9863512e3e0dff4e5f2664e50c6cb5e4a03664fb2fe4a1b"}
+          PY

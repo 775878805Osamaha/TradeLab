@@ -1,0 +1,8 @@
+# Use with project root vercel-gateway. Not a Production runtime.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "preview-ctrader-host/read-data/Dockerfile.qualification"
+
+[deploy]
+numReplicas = 1
+restartPolicyType = "NEVER"

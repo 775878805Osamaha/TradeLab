@@ -1,0 +1,35 @@
+//@version=6
+// Run separately with version 5 and version 6 on standard historical
+// BINANCE:BTCUSDT 5m UTC candles. Offline strategy only, with no alerts/connector.
+strategy("Stage 30 - paired trailing activation", overlay=true,
+  initial_capital=1000000, margin_long=0, margin_short=0, pyramiding=1,
+  process_orders_on_close=true, calc_on_order_fills=false, calc_on_every_tick=false,
+  commission_type=strategy.commission.percent, commission_value=0, slippage=0)
+int start = timestamp("07 Dec 2026 00:00 +0000")
+int lane = int((time-start)/300000)
+if time >= start and lane <= 18 and barstate.isconfirmed
+    if lane == 0
+        strategy.entry("stage30-long", strategy.long, qty=2)
+    if lane == 1 and strategy.position_size > 0
+        float price = math.round_to_mintick(math.max(strategy.position_avg_price,close) + 35.0)
+        int ticks = int(math.ceil((math.max(0.0,close-strategy.position_avg_price) + 2.0) / syminfo.mintick))
+        strategy.exit("stage30-trail-long", "stage30-long", qty=1.5, trail_price=price, trail_points=ticks, trail_offset=200)
+        log.info("S30TRAIL|SUBMIT|{0}|{1}|{2}|{3}", time, strategy.position_avg_price, price, ticks)
+    if lane == 8
+        strategy.cancel("stage30-trail-long")
+        strategy.close("stage30-long")
+    if lane == 9
+        strategy.entry("stage30-short", strategy.short, qty=2)
+    if lane == 10 and strategy.position_size < 0
+        float price = math.round_to_mintick(math.min(strategy.position_avg_price,close) - 35.0)
+        int ticks = int(math.ceil((math.max(0.0,strategy.position_avg_price-close) + 2.0) / syminfo.mintick))
+        strategy.exit("stage30-trail-short", "stage30-short", qty=1.5, trail_price=price, trail_points=ticks, trail_offset=200)
+        log.info("S30TRAIL|SUBMIT|{0}|{1}|{2}|{3}", time, strategy.position_avg_price, price, ticks)
+    if lane == 17
+        strategy.cancel("stage30-trail-short")
+        strategy.close("stage30-short")
+    log.info("S30TRAIL|BAR|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}", syminfo.tickerid, timeframe.period, time, open, high, low, close, volume, strategy.position_size, strategy.closedtrades)
+    if strategy.closedtrades > nz(strategy.closedtrades[1])
+        for i = nz(strategy.closedtrades[1]) to strategy.closedtrades - 1
+            log.info("S30TRAIL|CLOSE|{0}|{1}|{2}|{3}|{4}|{5}|{6}", strategy.closedtrades.entry_id(i), strategy.closedtrades.exit_id(i), strategy.closedtrades.entry_time(i), strategy.closedtrades.exit_time(i), strategy.closedtrades.entry_price(i), strategy.closedtrades.exit_price(i), strategy.closedtrades.size(i))
+plot(strategy.position_size, display=display.none)

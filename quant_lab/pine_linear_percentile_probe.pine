@@ -1,0 +1,25 @@
+//@version=6
+indicator("TradeLab linear percentile witness")
+// Controlled numerical inputs, not substitute market prices.
+float s = switch bar_index
+    0 => 8.0
+    1 => 5.0
+    2 => na
+    3 => 8.0
+    4 => 12.0
+    5 => 3.0
+    6 => 7.0
+    7 => 12.0
+    8 => na
+    9 => 2.0
+    => na
+float q0 = ta.percentile_linear_interpolation(s, 4, 0)
+float q25 = ta.percentile_linear_interpolation(s, 4, 25)
+float q50 = ta.percentile_linear_interpolation(s, 4, 50)
+float q75 = ta.percentile_linear_interpolation(s, 4, 75)
+float q100 = ta.percentile_linear_interpolation(s, 4, 100)
+if barstate.isconfirmed and bar_index < 10
+    log.info("tl-lin1 idx=" + str.tostring(bar_index) + " q0=" + str.tostring(q0) + " q25=" + str.tostring(q25) + " q50=" + str.tostring(q50) + " q75=" + str.tostring(q75) + " q100=" + str.tostring(q100))
+plot(q25, "Q1")
+plot(q50, "Q2")
+plot(q75, "Q3")

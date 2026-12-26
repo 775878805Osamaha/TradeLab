@@ -1,0 +1,81 @@
+{
+  "scope": "synthetic hourly candles, Linux CPU only, price vector digest",
+  "indicator_report": {
+    "inputs_sha256": "537a059d76c35812e83295d708fa520db24af728ee413e46f81bfe66e49eaa88",
+    "bars": 10000,
+    "period": 14,
+    "absolute_tolerance": 1e-09,
+    "relative_tolerance": 1e-12,
+    "reference": "TA-Lib 0.6.8",
+    "numpy": "2.2.6",
+    "scope": "local_indicator_math_only_not_tradingview_or_pine",
+    "indicators": {
+      "SMA": {
+        "status": "match",
+        "compared": 9987,
+        "warmup": 13,
+        "first_difference": null
+      },
+      "EMA": {
+        "status": "match",
+        "compared": 9987,
+        "warmup": 13,
+        "first_difference": null
+      },
+      "RSI": {
+        "status": "match",
+        "compared": 9986,
+        "warmup": 14,
+        "first_difference": null
+      },
+      "ATR": {
+        "status": "match",
+        "compared": 9986,
+        "warmup": 14,
+        "first_difference": null
+      },
+      "WMA": {
+        "status": "match",
+        "compared": 9987,
+        "warmup": 13,
+        "first_difference": null
+      },
+      "ROC": {
+        "status": "match",
+        "compared": 9986,
+        "warmup": 14,
+        "first_difference": null
+      },
+      "DEMA": {
+        "status": "match",
+        "compared": 9974,
+        "warmup": 26,
+        "first_difference": null
+      },
+      "TEMA": {
+        "status": "match",
+        "compared": 9961,
+        "warmup": 39,
+        "first_difference": null
+      },
+      "WILLR": {
+        "status": "match",
+        "compared": 9987,
+        "warmup": 13,
+        "first_difference": null
+      },
+      "KAMA": {
+        "status": "match",
+        "compared": 9986,
+        "warmup": 14,
+        "first_difference": null
+      }
+    },
+    "comparison_ms": 1022.7803110010427,
+    "elapsed_ms": 1022.7830660005566
+  },
+  "kalman_ms": 61.688543000855134,
+  "endpoints": 64,
+  "maximum_absolute_error": 4.405364961712621e-13,
+  "whole_process_peak_rss_kib": 40492
+}

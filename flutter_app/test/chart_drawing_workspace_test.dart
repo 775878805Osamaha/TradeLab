@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
+import 'package:tradelab_flutter/chart/chart_revealed_anchor.dart';
 import 'package:tradelab_flutter/chart/chart_drawing_workspace.dart';
+import 'package:tradelab_flutter/chart/chart_drawing_slots.dart';
 import 'package:tradelab_flutter/chart/chart_price_rectangle.dart';
 import 'package:tradelab_flutter/chart/chart_short_position.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
@@ -34,6 +36,35 @@ void main() {
         fillColorValue: 0xFF654321, strokeWidth: 2.5),
     ],
   );
+
+  test('named local slots preserve legacy scope and reject cross-slot payloads', () {
+    final primary = ChartDrawingSlot.primary.key(scope);
+    final recovery = ChartDrawingSlot.recovery.key(scope);
+    expect(primary, scope);
+    expect(recovery, isNot(primary));
+    final first = ChartDrawingWorkspace.encode(snapshot, times, scope: primary);
+    final second = ChartDrawingWorkspace.encode(snapshot, times, scope: recovery);
+    expect(ChartDrawingWorkspace.count(
+        ChartDrawingWorkspace.decode(second, times, scope: recovery)),
+        ChartDrawingWorkspace.count(snapshot));
+    expect(() => ChartDrawingWorkspace.decode(first, times, scope: recovery),
+        throwsFormatException);
+    expect(() => ChartDrawingWorkspace.decode(second, times, scope: primary),
+        throwsFormatException);
+  });
+
+  test('rewinding retires hidden drawing selections, not their saved geometry', () {
+    expect(retainedRevealedDrawing(0, snapshot.$2, (p) => p.renderedAt(10)), 0);
+    // Rewinding before the third pitchfork anchor also retires its selection.
+    expect(retainedRevealedDrawing(0, snapshot.$2, (p) => p.renderedAt(9)), isNull);
+    expect(retainedRevealedDrawing(0, snapshot.$3, (p) => p.visibleAt(20)), isNull);
+    expect(retainedRevealedDrawing(0, snapshot.$4, (p) => p.visibleAt(12)), isNull);
+    expect(retainedRevealedDrawing(-1, snapshot.$4, (p) => true), isNull);
+    expect(retainedRevealedDrawing(1, snapshot.$4, (p) => true), isNull);
+    expect(snapshot.$2.first.offsetAnchor!.index, 9);
+    expect(snapshot.$3.first.endIndex, 20);
+    expect(snapshot.$4.first.endIndex, 12);
+  });
 
   test('custom Fibonacci settings persist with exact source anchors and reject invalid levels',(){
     final p=ChartPattern(tool:ChartDrawingTool.fibonacci,start:const ChartAnchor(1,100),
@@ -287,6 +318,30 @@ void main() {
     expect(ChartDrawingWorkspace.remapStack([empty, snapshot], resolve), isEmpty);
     expect(ChartDrawingWorkspace.remap(snapshot, (_) => 2), isNull,
       reason: 'A rectangle cannot collapse onto a single bar.');
+  });
+
+  test('no drawing with a nonexistent endpoint renders in Replay', () {
+    final pattern = snapshot.$2.first;
+    for (final p in [
+      pattern.reanchored(-1, 8, offsetIndex: 9),
+      pattern.reanchored(1, -1, offsetIndex: 9),
+      pattern.reanchored(1, 8, offsetIndex: -1),
+    ]) {
+      expect(p.renderedAt(10), isFalse);
+    }
+    expect(pattern.renderedAt(9), isFalse);
+    expect(pattern.renderedAt(10), isTrue);
+    // Negative indices are rejected by the position/rectangle constructors.
+    // Exercise the shared Replay predicate without constructing invalid models.
+    expect(isRevealedDrawingAnchor(-1, 6), isFalse);
+    final position = snapshot.$3.first;
+    expect(() => position.reanchored(-1, 5), throwsAssertionError);
+    expect(position.reanchored(0, 5).visibleAt(5), isFalse);
+    expect(position.reanchored(0, 5).visibleAt(6), isTrue);
+    final rectangle = snapshot.$4.first;
+    expect(() => rectangle.reanchored(-1, 5), throwsAssertionError);
+    expect(rectangle.reanchored(0, 5).visibleAt(5), isFalse);
+    expect(rectangle.reanchored(0, 5).visibleAt(6), isTrue);
   });
 
   test('focus source index keeps zoom and centers real historical candle', () {

@@ -1,0 +1,31 @@
+//@version=6
+strategy("TradeLab isolated - bracket limit verification", overlay=true, initial_capital=1000000,
+  margin_long=0, margin_short=0, pyramiding=1, process_orders_on_close=false,
+  commission_type=strategy.commission.percent, commission_value=0, slippage=0,
+  calc_on_order_fills=false, calc_on_every_tick=false, backtest_fill_limits_assumption=2)
+
+int start = input.time(timestamp("01 Jun 2026 00:00 +0000"), "Submission time UTC (bar open)")
+bool isLong = input.bool(true, "Long (uncheck for short)")
+int targetTicks = input.int(200, "Limit ticks from entry", minval=1)
+int stopTicks = input.int(200, "Stop ticks from entry", minval=1)
+bool submitting = time == start and barstate.isconfirmed
+if submitting
+    strategy.entry("E", isLong ? strategy.long : strategy.short, qty=4)
+    log.info("S25|SUB|{0}|{1}|{2}|{3}|{4}|{5}", syminfo.tickerid, timeframe.period, syminfo.mintick, time, isLong, bar_index)
+var float target = na
+var float protective = na
+if strategy.position_size != 0 and strategy.position_size[1] == 0 and barstate.isconfirmed
+    float fill = strategy.position_avg_price
+    int sign = isLong ? 1 : -1
+    target := math.round_to_mintick(fill + sign * targetTicks * syminfo.mintick)
+    protective := math.round_to_mintick(fill - sign * stopTicks * syminfo.mintick)
+    strategy.exit("B", from_entry="E", qty=1.5, stop=protective, limit=target)
+    log.info("S25|BRACKET|{0}|{1}|{2}|{3}|{4}", time, bar_index, fill, target, protective)
+if time >= start and time - start < 7 * 86400000 and barstate.isconfirmed
+    log.info("S25|BAR|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}", time, bar_index, open, high, low, close, strategy.position_size, strategy.closedtrades)
+if strategy.closedtrades > nz(strategy.closedtrades[1])
+    int i = strategy.closedtrades - 1
+    log.info("S25|FILL|{0}|{1}|{2}|{3}|{4}|{5}", strategy.closedtrades.exit_time(i), strategy.closedtrades.exit_bar_index(i),
+      strategy.closedtrades.entry_id(i), strategy.closedtrades.exit_id(i), strategy.closedtrades.exit_price(i), strategy.closedtrades.size(i))
+plot(target, "Target")
+plot(protective, "Protective stop")

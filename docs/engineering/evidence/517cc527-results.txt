@@ -1,0 +1,15 @@
+2026-12-21T00:25:06.4519940Z ✅ flutter_app/test/preview34_binance_footprint_test.dart: Footprint opens exact marked Volume Profile from chart data
+2026-12-21T00:25:06.4625828Z ✅ flutter_app/test/preview34_binance_footprint_test.dart: closed cumulative delta is exact, projection-scoped and causal
+2026-12-21T00:25:06.4653056Z ✅ flutter_app/test/preview34_binance_footprint_test.dart: an omitted time bucket starts a new cumulative delta run
+2026-12-21T00:25:06.9914073Z ✅ flutter_app/test/preview34_binance_footprint_test.dart: en interval tape preserves ties and excludes the closing witness
+2026-12-21T00:25:07.2297268Z ✅ flutter_app/test/preview34_binance_footprint_test.dart: ar interval tape preserves ties and excludes the closing witness
+2026-12-21T00:19:12.6094418Z test_update_cli_checks_both_local_packages_without_build_or_network (runtime_probe.test_preview_ctrader_android.PreviewCTraderAndroidTests.test_update_cli_checks_both_local_packages_without_build_or_network) ... ok
+2026-12-21T00:19:12.6106480Z test_update_report_rejects_wrong_identity_or_nonincreasing_version (runtime_probe.test_preview_ctrader_android.PreviewCTraderAndroidTests.test_update_report_rejects_wrong_identity_or_nonincreasing_version) ... ok
+2026-12-21T00:20:20.7946285Z test_all_managed_price_sources_match_reprojected_close_and_prefix (test_indicator_reference.CatalogRoutingTests.test_all_managed_price_sources_match_reprojected_close_and_prefix) ... ok
+2026-12-21T00:21:55.8125317Z Ran 2122 tests in 195.405s
+2026-12-21T00:21:55.8125661Z OK (skipped=50)
+2026-12-21T00:22:14.1499627Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 66244, "p50_indexed_ipc_ms": 1.27, "p95_indexed_ipc_ms": 1.659, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 229.688, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 1.841, "max_indexed_ipc_ms": 2.351}
+2026-12-21T00:22:16.1128809Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T00:22:24.7252338Z Ran 27 tests in 28.478s
+2026-12-21T00:22:30.5046536Z Ran 64 tests in 5.374s
+2026-12-21T00:22:31.3253525Z Ran 5 tests in 0.039s

@@ -1,0 +1,22 @@
+{
+  "scope": "generated profile source after dependency resolution, without signing",
+  "label": "TradeLab Engineering Preview 39",
+  "package": "com.tradelab.integratedpreview.ctrader",
+  "ep38_signer_sha256": "7cbca427e30f209d05bd20d1b1ffa5ab475c2fcf6866596eb440e2110a9d4468",
+  "flutter_build": 590001,
+  "expected_arm64_version_code": 592001,
+  "services": {
+    "PreviewFullReplayService": [
+      ":full_replay",
+      "false"
+    ],
+    "PreviewQuantResearchService": [
+      ":quant_research",
+      "false"
+    ]
+  },
+  "scope_requested": "accounts",
+  "app_link": "https://tradelab-ctrader-preview-ro.vercel.app/tradelab-preview34/ctrader-return",
+  "signed": false,
+  "device_tested": false
+}

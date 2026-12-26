@@ -1,0 +1,16 @@
+//@version=6
+// TradingView 5m standard candles, BINANCE:BTCUSDT, UTC. Do not attach to a live order connector.
+strategy("TradeLab isolated - immediate better stop v6", overlay=true,
+  initial_capital=1000000, margin_long=0, margin_short=0, pyramiding=1,
+  process_orders_on_close=false, calc_on_order_fills=false, calc_on_every_tick=false,
+  commission_type=strategy.commission.percent, commission_value=0.1, slippage=5)
+int at = timestamp("07 Dec 2026 00:00 +0000")
+if time == at and barstate.isconfirmed
+    float stop = math.round_to_mintick(close - syminfo.mintick)
+    strategy.entry("E29", strategy.long, qty=1.5, stop=stop)
+    log.info("S29S|ORDER|{0}|{1}|{2}|{3}|{4}", syminfo.tickerid, timeframe.period, time, close, stop)
+if time >= at and time < at + 1800000 and barstate.isconfirmed
+    log.info("S29S|BAR|{0}|{1}|{2}|{3}|{4}|{5}", time, open, high, low, close, strategy.position_size)
+if strategy.opentrades > nz(strategy.opentrades[1]) and barstate.isconfirmed
+    int i = strategy.opentrades - 1
+    log.info("S29S|FILL|{0}|{1}|{2}|{3}|{4}", strategy.opentrades.entry_time(i), strategy.opentrades.entry_id(i), strategy.opentrades.entry_price(i), strategy.opentrades.size(i), strategy.opentrades.commission(i))

@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'flutter_app/**'
+      - 'quant_lab/runtime_probe/**'
       - '.github/workflows/verify-flutter-range.yml'
 permissions:
   contents: read
@@ -20,22 +21,410 @@ concurrency:
 jobs:
   verify-flutter-range:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          cache: true
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Check Android Replay directory policy on Linux (no APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=tool/engineering_preview
+          kotlinc "$source/PreviewReplayDirectory.kt" "$source/host_test/"*.kt \
+            -include-runtime -d "$RUNNER_TEMP/replay-directory.jar"
+          java -jar "$RUNNER_TEMP/replay-directory.jar"
+          PYTHONPATH=../quant_lab python -m unittest -v \
+            runtime_probe.test_preview34_full_replay_host_gate
+      - name: Exercise the isolated Dart Replay process
+        run: |
+          set -o pipefail
+          dart ../quant_lab/runtime_probe/stage15_replay_smoke.dart "$(command -v python)" "$(realpath ../quant_lab)"
+          dart ../quant_lab/runtime_probe/stage20_playback_smoke.dart "$(command -v python)" "$(realpath ../quant_lab)"
+          dart ../quant_lab/runtime_probe/stage33_prepared_open.dart "$(command -v python)" "$(realpath ../quant_lab)" smoke
+          TRADELAB_DART_TEST="$(command -v dart)" PYTHONPATH=../quant_lab python -m unittest runtime_probe.test_replay_worker
+          PYTHONPATH=../quant_lab python ../quant_lab/runtime_probe/chart_adapter_vector.py | dart tool/test_pine_chart_adapter.dart
+      - name: Verify local Pine workspace against the C and Python runtime
+        run: TRADELAB_DART="$(command -v dart)" PYTHONPATH=../quant_lab python -m unittest runtime_probe.test_stage16_app_workspace runtime_probe.test_stage33_embedded_replay -v
+      - name: Verify the isolated Linux Backtest control ABI
+        run: >-
+          TRADELAB_STANDALONE_DART="$(command -v dart)" PYTHONPATH=../quant_lab
+          python -m unittest -v
+          runtime_probe.test_native.NativeRuntimeTest.test_standalone_dart_host_observes_pause_and_owns_control_lifetime
+      # Flutter/Dart widget and unit tests need no generated Android host,
+      # Gradle, Java toolchain, emulator or APK signing.
+      - name: Fetch dependencies
+        run: flutter pub get
+      - name: Verify real Pine research receipts across Python and Dart
+        run: python ../scripts/check_quant_intent_roundtrip.py --dart "$(command -v dart)" --visual-fixtures "$RUNNER_TEMP/quant-synthetic-fixtures"
+      - name: Verify no-clipboard Quant archive report against signed worker evidence
+        run: |
+          python ../scripts/export_quant_native_archive_fixture.py "$RUNNER_TEMP/quant-native-signed-wire.json"
+          flutter test --concurrency=1 --dart-define=TRADELAB_NATIVE_QUANT_FIXTURE="$RUNNER_TEMP/quant-native-signed-wire.json" test/preview34_quant_native_report_store_test.dart
+      - name: Render bilingual Quant research receipts (Linux synthetic evidence)
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-roboto fonts-noto-core
+          export QUANT_EN_FONT="$(fc-match -f '%{file}' 'Roboto:style=Regular')"
+          export QUANT_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export QUANT_FIXTURES="$RUNNER_TEMP/quant-synthetic-fixtures"
+          export QUANT_RENDER="$RUNNER_TEMP/quant-render"
+          sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
+          export QUANT_ICON_FONT="$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+          test -s "$QUANT_ICON_FONT"
+          mkdir "$QUANT_RENDER"
+          export QUANT_TICKET_RENDER="$QUANT_RENDER"
+          export QUANT_RUG_FIXTURES="$RUNNER_TEMP/quant-rug-synthetic-fixtures"
+          export QUANT_RUG_INTENT="$QUANT_FIXTURES/intent.json"
+          export QUANT_RUG_RENDER="$QUANT_RENDER"
+          python ../scripts/export_rug_visual_fixture.py "$QUANT_RUG_FIXTURES"
+          export QUANT_WHALE_FIXTURES="$RUNNER_TEMP/quant-whale-synthetic-fixtures"
+          export QUANT_WHALE_INTENT="$QUANT_FIXTURES/intent.json"
+          export QUANT_WHALE_RENDER="$QUANT_RENDER"
+          python ../scripts/export_whale_visual_fixture.py "$QUANT_WHALE_FIXTURES"
+          flutter test --concurrency=1 --reporter expanded test/preview34_quant_visual_evidence_test.dart test/preview34_quant_trade_ticket_test.dart test/preview34_quant_rug_inspector_test.dart test/preview34_quant_whale_inspector_test.dart
+          TL_DEPTH_CAPTURE="$QUANT_RENDER" flutter test --reporter expanded test/preview34_spot_depth_test.dart
+          test -s "$QUANT_RENDER/depth-ar.png"
+          test -s "$QUANT_RENDER/depth-en.png"
+          for view in backtest timeline agent-steps risk scout forward; do
+            for lang in ar en; do
+              test -s "$QUANT_RENDER/$view-$lang.png"
+            done
+          done
+          for lang in ar en; do
+            test -s "$QUANT_RENDER/research-ticket-$lang-Linux.png"
+            test -s "$QUANT_RENDER/rug-evidence-$lang-Linux.png"
+            test -s "$QUANT_RENDER/whale-evidence-$lang-Linux.png"
+          done
+          cp "$QUANT_FIXTURES/evidence.json" "$QUANT_RENDER/evidence.json"
+          python ../scripts/stamp_flutter_evidence.py "$QUANT_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish Quant Lab synthetic Linux evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quant-lab-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/quant-render/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render native Quant launch and reopen (Linux signed synthetic witness)
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          export QUANT_EN_FONT="$(fc-match -f '%{file}' 'Roboto:style=Regular')"
+          export QUANT_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export QUANT_NATIVE_RENDER="$RUNNER_TEMP/quant-native-render"
+          mkdir "$QUANT_NATIVE_RENDER"
+          flutter test --reporter expanded --concurrency=1 --dart-define=TRADELAB_NATIVE_QUANT_FIXTURE="$RUNNER_TEMP/quant-native-signed-wire.json" test/preview34_quant_native_report_store_test.dart
+          langs=(ar en)
+          views=(desk run reopen drawdown unsaved-capacity history reload-retained)
+          expected_count=$((${#langs[@]} * ${#views[@]}))
+          actual_count="$(find "$QUANT_NATIVE_RENDER" -maxdepth 1 -name '*.png' | wc -l)"
+          if [[ "$actual_count" -ne "$expected_count" ]]; then
+            printf 'Expected %s native Quant screenshots; found %s\n' "$expected_count" "$actual_count" >&2
+            exit 1
+          fi
+          for lang in "${langs[@]}"; do
+            for view in "${views[@]}"; do
+              image="$QUANT_NATIVE_RENDER/native-$view-$lang.png"
+              if [[ ! -s "$image" ]]; then
+                printf 'Native Quant screenshot missing or empty: %s\n' "${image##*/}" >&2
+                exit 1
+              fi
+            done
+          done
+          python ../scripts/stamp_flutter_evidence.py "$QUANT_NATIVE_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+          printf '%s\n' '{"source":"signed_synthetic_native_worker","renderer":"Flutter test on Linux","android_verified":false}' > "$QUANT_NATIVE_RENDER/evidence.json"
+      - name: Publish native Quant Linux evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: quant-native-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/quant-native-render/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Analyze Dart and Flutter
+        run: flutter analyze --no-fatal-infos
+      - name: Verify advanced chart gestures and scoped appearance without APK
+        run: >-
+          flutter test --concurrency=1
+          test/pine_viewport_gesture_pane_test.dart
+          test/preview34_chart_style_memory_test.dart
+      - name: Verify market discovery, scoped quotes, favorites and public history
+        run: >-
+          flutter test --concurrency=1
+          test/preview34_market_discovery_test.dart
+          test/preview34_market_exact_journey_test.dart
+          test/preview34_market_quote_details_test.dart
+          test/preview34_market_table_test.dart
+          test/preview_spot_catalog_test.dart
+          test/preview34_spot_ticker_feed_test.dart
+          test/preview34_spot_ticker_network_test.dart
+          test/preview34_spot_ticker_wire_test.dart
+          test/preview34_public_history_test.dart
+          test/preview34_market_verified_journey_test.dart
+      - name: Run isolated editor, paper strategy and Replay with real workers
+        shell: bash
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          export TRADELAB_PINE_TEST_PYTHON="$(command -v python)"
+          export TRADELAB_PY_HOME="$(python -c 'import sys; print(sys.base_prefix)')"
+          export TRADELAB_PINE_MODULES="$(realpath ../quant_lab)"
+          export TRADELAB_PINE_BRIDGE="$RUNNER_TEMP/libtradelab_pine_journey.so"
+          export TRADELAB_PINE_REPLAY_TAPE_BUILD="$RUNNER_TEMP/tradelab-replay-tape"
+          python ../quant_lab/replay_lab/build_native_tape.py "$TRADELAB_PINE_REPLAY_TAPE_BUILD"
+          include="$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')"
+          libdir="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          library="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LDLIBRARY"))')"
+          cc -std=c11 -fPIC -shared -fvisibility=hidden -pthread -DTL_ENABLE_EMBEDDED_REPLAY=1 \
+            -Wall -Wextra -Werror -Wl,-z,defs -I"$include" -Wl,-rpath,"$libdir" \
+            ../quant_lab/runtime_probe/native.c "$libdir/$library" \
+            -o "$TRADELAB_PINE_BRIDGE"
+          export TRADELAB_COMPACT_MARKETS_RENDER="$RUNNER_TEMP/compact-markets-render"
+          mkdir "$TRADELAB_COMPACT_MARKETS_RENDER"
+          export TRADELAB_SPOT_STREAM_RENDER="$RUNNER_TEMP/spot-stream-render"
+          mkdir "$TRADELAB_SPOT_STREAM_RENDER"
+          export TRADELAB_SCRUB_RENDER="$RUNNER_TEMP/preview-scrub"
+          mkdir -p "$TRADELAB_SCRUB_RENDER"
+          export SCRUB_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export SCRUB_EN_FONT="$(fc-match -f '%{file}' 'Noto Sans:style=Regular')"
+          export TRADELAB_STAGE45_CHART_RENDER="$RUNNER_TEMP/product-quick-chart"
+          export TRADELAB_CHART_APPEARANCE_FONTS=/usr/share/fonts/truetype/noto
+          export TRADELAB_DRAWING_COORDINATES_FULL_RENDER="$RUNNER_TEMP/product-quick-drawings"
+          export TRADELAB_DRAWING_COORDINATES_FONT_DIR="$TRADELAB_CHART_APPEARANCE_FONTS"
+          flutter test --concurrency=1 test/pine_workspace_journey_test.dart test/pine_workspace_heikin_ashi_test.dart test/pine_workspace_index_fence_test.dart test/pine_run_logs_test.dart test/pine_editor_diagnostic_lease_test.dart test/preview34_chart_journey_test.dart test/preview34_replay_scrub_test.dart test/preview34_market_compare_test.dart test/preview34_symbol_details_test.dart test/preview34_quant_workspace_test.dart test/preview34_quant_desk_shell_test.dart test/preview34_quant_direct_test.dart test/preview34_quant_saved_runs_test.dart test/preview34_quant_intent_screen_test.dart test/preview34_quant_report_store_test.dart test/preview34_quant_saved_reports_test.dart test/preview34_markets_browse_test.dart test/preview34_market_density_product_test.dart test/preview34_market_ticker_journey_test.dart test/preview34_spot_ticker_feed_test.dart test/preview34_spot_ticker_wire_test.dart test/preview34_spot_ticker_network_test.dart test/preview34_markets_rank_test.dart test/preview34_owner_replay_companions_test.dart test/pine_viewport_live_close_test.dart test/pine_viewport_frame_refresh_test.dart test/preview34_closed_candles_test.dart test/preview34_live_candles_test.dart test/preview34_operation_recovery_metrics_test.dart test/preview34_indicator_library_test.dart test/preview34_indicator_studies_test.dart test/preview34_chart_toolbar_test.dart test/pine_stage51_drawing_layout_test.dart test/pine_drawing_coordinates_test.dart test/preview34_drawing_coordinates_route_test.dart test/pine_drawing_batch_visibility_test.dart test/pine_drawing_batch_lock_test.dart test/pine_preview_touch_ownership_test.dart test/pine_relative_scale_flow_test.dart test/preview_stage52_design_test.dart test/pine_preview_chart_history_test.dart test/pine_preview_drag_history_test.dart test/preview34_history_navigation_test.dart test/preview34_history_jump_test.dart test/preview_deep_backtest_test.dart test/preview34_deep_backtest_driver_test.dart test/preview34_deep_replay_test.dart test/preview34_history_archive_test.dart test/preview34_ctrader_test.dart test/preview_owner_data_pairing_test.dart test/preview_ctrader_foreground_test.dart test/preview_shell_density_test.dart test/pine_editor_rtl_viewport_test.dart test/preview34_settings_test.dart test/preview34_symbol_search_test.dart test/preview34_symbol_picker_stage36_test.dart test/preview_strategy_library_test.dart test/pine_strategy_editor_stage34_test.dart test/pine_stage34_chart_test.dart test/pine_stage34_drawing_scale_test.dart test/pine_stage34_axis_badges_test.dart test/pine_code_editing_tools_test.dart test/pine_move_lines_test.dart test/pine_go_to_definition_test.dart test/preview34_preferences_test.dart test/preview34_market_table_test.dart test/preview34_public_price_journey_test.dart test/preview_spot_catalog_test.dart test/pine_embedded_index_report_test.dart test/pine_source_transfer_stage34_test.dart test/preview34_strategy_results_test.dart test/preview34_strategy_cost_audit_test.dart test/pine_source_files_test.dart test/pine_preview_diagnostics_test.dart test/preview34_glyph_test.dart test/preview34_owned_panel_test.dart \
+            test/pine_replay_process_stage27_test.dart test/pine_replay_decode_stage31_test.dart test/pine_replay_streaming_stage32_test.dart test/pine_calendar_grid_stage32_test.dart test/pine_horizontal_pinch_stage27_test.dart test/pine_vertical_pan_stage28_test.dart test/pine_crosshair_stage29_test.dart test/pine_replay_projection_prefix_test.dart test/preview34_replay_transport_test.dart
+          test -s "$TRADELAB_COMPACT_MARKETS_RENDER/markets-ar.png"
+          test -s "$TRADELAB_COMPACT_MARKETS_RENDER/markets-en.png"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_COMPACT_MARKETS_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+          printf '%s\n' '{"source":"synthetic_market_quotes","renderer":"Flutter test on Linux","android_verified":false}' > "$TRADELAB_COMPACT_MARKETS_RENDER/evidence.json"
+          for lang in ar en; do
+            test -s "$TRADELAB_SPOT_STREAM_RENDER/$lang-stream.png"
+            test -s "$TRADELAB_SPOT_STREAM_RENDER/$lang-provider-pause.png"
+          done
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_SPOT_STREAM_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+          printf '%s\n' '{"source":"synthetic_market_stream","renderer":"Flutter test on Linux","android_verified":false}' > "$TRADELAB_SPOT_STREAM_RENDER/evidence.json"
+          export TRADELAB_PINE_DIAGNOSTIC_RENDER="$RUNNER_TEMP/pine-diagnostic-render"
+          export TRADELAB_PINE_DIAGNOSTIC_AR_FONT="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export TRADELAB_PINE_DIAGNOSTIC_EN_FONT="$(fc-match -f '%{file}' 'Roboto:style=Regular')"
+          mkdir "$TRADELAB_PINE_DIAGNOSTIC_RENDER"
+          flutter test --reporter expanded --plain-name 'native runtime.error jumps exact AR/EN and retires stale details' test/pine_editor_diagnostic_lease_test.dart
+          test -s "$TRADELAB_PINE_DIAGNOSTIC_RENDER/pine-native-diagnostic-ar.png"
+          test -s "$TRADELAB_PINE_DIAGNOSTIC_RENDER/pine-native-diagnostic-en.png"
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_PINE_DIAGNOSTIC_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+      - name: Publish compact Markets screenshots on Linux
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compact-markets-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/compact-markets-render/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish Spot ticker stream screenshots on Linux
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: spot-ticker-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/spot-stream-render/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Publish native Pine diagnostics on Linux
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tradelab-pine-native-diagnostics-${{ github.run_id }}
+          path: ${{ runner.temp }}/pine-diagnostic-render/
+          if-no-files-found: error
+      - name: Exercise opt-in synthetic Replay from the chart through real IPC
+        run: |
+          set -euo pipefail
+          state="$(mktemp -d)"
+          trap 'rm -rf -- "$state"' EXIT
+          flutter test --dart-define="TRADELAB_SYNTH_REPLAY_STATE=$state" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
+            test/preview34_full_replay_ipc_test.dart test/preview49_worker_lifecycle_test.dart test/preview_replay_worker_lease_test.dart test/pine_preview_native_scope_test.dart \
+            test/pine_chart_surface_ownership_test.dart test/pine_guided_inputs_test.dart \
+            test/pine_viewport_bookmark_availability_test.dart test/pine_viewport_bookmark_codec_test.dart test/pine_viewport_bookmark_flow_test.dart \
+            test/pine_gesture_inertia_lifecycle_test.dart test/pine_local_completion_test.dart test/preview34_market_snapshot_test.dart
+      - name: Verify Replay recovery and actual candle accessibility in Preview
+        env:
+          TRADELAB_REPLAY_RECOVERY_FONTS: /usr/share/fonts/truetype/noto
+          TRADELAB_REPLAY_RECOVERY_RENDER: ${{ runner.temp }}/replay-recovery-synthetic
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir "$TRADELAB_REPLAY_RECOVERY_RENDER"
+          export TRADELAB_DRAWING_LABELS_FULL_RENDER="$RUNNER_TEMP/replay-candle-inspection"
+          export TRADELAB_DRAWING_LABELS_FONT_DIR="$TRADELAB_REPLAY_RECOVERY_FONTS"
+          flutter test --concurrency=1 test/preview34_replay_recovery_journey_test.dart test/preview34_drawing_legend_collision_test.dart
+          for lang in ar en; do
+            test -s "$TRADELAB_REPLAY_RECOVERY_RENDER/$lang-failed-rewind.png"
+            test -s "$TRADELAB_REPLAY_RECOVERY_RENDER/$lang-reverified-close.png"
+            cp "$TRADELAB_DRAWING_LABELS_FULL_RENDER/$lang-390-semantic-inspection.png" "$TRADELAB_REPLAY_RECOVERY_RENDER/"
+          done
+          python ../scripts/stamp_flutter_evidence.py "$TRADELAB_REPLAY_RECOVERY_RENDER" --head "$TRADELAB_EVIDENCE_HEAD"
+          printf '%s\n' '{"source":"synthetic_replay_and_chart_fixtures","renderer":"Flutter test on Linux","android_verified":false}' > "$TRADELAB_REPLAY_RECOVERY_RENDER/evidence.json"
+      - name: Publish Replay recovery screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: replay-recovery-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/replay-recovery-synthetic/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify chart style, drawing storage, and cTrader owner entry without building APK
+        run: |
+          export TRADELAB_TAPE_RENDER="$RUNNER_TEMP/product-interval-tape"
+          export TRADELAB_ACCOUNT_EVIDENCE="$RUNNER_TEMP/product-owner-status"
+          export TRADELAB_ACCOUNT_FONT_AR="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export TRADELAB_ACCOUNT_FONT_EN="$(fc-match -f '%{file}' 'Roboto:style=Regular')"
+          flutter test --concurrency=1 test/chart_type_sheet_test.dart test/confirmed_line_break_test.dart test/preview34_event_gap_ledger_test.dart test/pine_visible_candle_inspector_test.dart test/pine_loaded_candle_locator_test.dart test/pine_drawing_locate_route_test.dart test/pine_ha_readout_format_test.dart test/preview34_timeframe_favorites_test.dart test/preview34_chart_interval_memory_test.dart test/preview34_watchlist_chart_resume_test.dart test/chart_series_renderer_test.dart test/pine_close_kagi_test.dart test/pine_close_point_figure_test.dart test/preview34_point_figure_journey_test.dart test/preview34_event_axis_pinch_test.dart test/preview34_binance_range_test.dart test/preview34_binance_footprint_test.dart test/preview34_volume_candles_test.dart test/binance_trade_tpo_test.dart test/binance_trade_tpo_rest_test.dart test/preview34_tpo_pilot_test.dart test/preview34_watchlist_collections_test.dart test/watchlist_controller_test.dart test/preview34_watchlist_search_flow_test.dart \
+            test/ctrader_bid_renko_test.dart test/causal_market_event_tape_test.dart test/pine_preview_filled_shape_geometry_test.dart \
+            test/pine_drawing_shelf_codec_test.dart test/pine_drawing_shelf_flow_test.dart test/pine_drawing_appearance_flow_test.dart test/pine_drawing_object_manager_test.dart \
+            test/pine_measure_range_flow_test.dart test/pine_measure_range_geometry_test.dart test/pine_price_channel_flow_test.dart test/pine_price_channel_geometry_test.dart test/pine_regression_trend_flow_test.dart test/pine_regression_trend_geometry_test.dart \
+            test/pine_trend_fib_extension_flow_test.dart test/pine_trend_fib_extension_geometry_test.dart \
+            test/pine_anchored_vwap_flow_test.dart test/pine_anchored_vwap_geometry_test.dart test/pine_anchored_vwap_replay_scope_test.dart test/pine_position_drawing_flow_test.dart test/pine_position_drawing_geometry_test.dart test/preview34_position_route_test.dart test/pine_position_scenario_test.dart test/preview34_position_scenario_route_test.dart test/pine_direction_drawing_geometry_test.dart test/preview34_direction_drawing_route_test.dart test/pine_advanced_channel_geometry_test.dart test/preview34_advanced_channel_route_test.dart test/pine_fib_time_geometry_test.dart test/preview34_fib_time_route_test.dart test/pine_gann_geometry_test.dart test/preview34_gann_route_test.dart test/pine_harmonic_geometry_test.dart test/preview34_harmonic_route_test.dart test/pine_oriented_shapes_geometry_test.dart test/preview34_oriented_shapes_route_test.dart test/pine_price_annotations_geometry_test.dart test/preview34_price_annotations_route_test.dart test/pine_single_point_annotation_geometry_test.dart test/preview34_single_point_annotation_route_test.dart test/pine_polyline_geometry_test.dart test/preview34_polyline_route_test.dart test/pine_curved_geometry_test.dart test/preview34_curves_route_test.dart test/pine_chart_text_geometry_test.dart test/preview34_chart_text_route_test.dart test/pine_anchored_text_geometry_test.dart test/preview34_anchored_text_route_test.dart test/pine_freehand_geometry_test.dart test/preview34_freehand_route_test.dart test/pine_wave_geometry_test.dart test/preview34_elliott_route_test.dart test/pine_wave_combo_test.dart test/preview34_elliott_combos_route_test.dart test/pine_fib_resistance_geometry_test.dart test/preview34_fib_resistance_route_test.dart test/pine_drawing_label_placement_test.dart test/preview34_drawing_legend_collision_test.dart \
+            test/preview34_ctrader_cold_return_test.dart test/preview34_ctrader_account_management_test.dart
+      - name: Collect Chart and account product evidence
+        env:
+          TRADELAB_EVIDENCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/product-chart-account"
+          mkdir "$out"
+          for lang in ar en; do
+            cp "$RUNNER_TEMP/preview-scrub/scrub-$lang.png" "$out/"
+            cp "$RUNNER_TEMP/product-interval-tape/tape-$lang.png" "$out/"
+            cp "$RUNNER_TEMP/product-quick-chart/chart-appearance-320-$lang.png" "$out/"
+            cp "$RUNNER_TEMP/product-quick-drawings/$lang-390-drawings-direct.png" "$out/"
+            cp "$RUNNER_TEMP/product-owner-status/TradeLab-OwnerReadiness-$lang-missing-404-Linux.png" "$out/"
+          done
+          python ../scripts/stamp_flutter_evidence.py "$out" --head "$TRADELAB_EVIDENCE_HEAD"
+          printf '%s\n' '{"source":"synthetic_chart_and_gateway_fixture","renderer":"Flutter test on Linux","android_verified":false}' > "$out/evidence.json"
+      - name: Publish Chart and account product evidence on Linux
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: chart-account-synthetic-linux-${{ github.run_id }}
+          path: ${{ runner.temp }}/product-chart-account/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify Deep Backtesting report with an actual synthetic-price worker receipt
+        run: |
+          set -euo pipefail
+          export TRADELAB_ACTUAL_MONTHLY_WORKER_RECEIPT="$RUNNER_TEMP/deep-monthly-worker.json"
+          PYTHONPATH=../quant_lab python -m history_engine.monthly_risk_witness > "$TRADELAB_ACTUAL_MONTHLY_WORKER_RECEIPT"
+          flutter test --concurrency=1 test/preview34_deep_worker_monthly_evidence_test.dart test/preview34_deep_curve_measurement_test.dart
+      - name: Verify causal rolling windows for reviewed public history
+        run: flutter test test/preview34_public_history_test.dart
+      - name: Verify compact chart ruler input and accessibility
+        run: flutter test test/pine_preview_ruler_controls_test.dart test/pine_preview_one_anchor_drawings_test.dart
+      - name: Verify isolated Pine overlay pixels and gesture pass-through
+        env:
+          TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence
+        run: flutter test test/pine_chart_overlay_test.dart test/pine_plot_offset_projection_test.dart test/pine_visual_evidence_test.dart test/pine_replay_index_preview_test.dart
+      - name: Publish isolated synthetic chart render evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pine-isolated-light-dark
+          path: ${{ runner.temp }}/pine-visual-evidence/pine-isolated-*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Render calibrated full-size chart with Pine overlay
+        env:
+          TRADELAB_CHART_WITNESS_DIR: ${{ runner.temp }}/pine-chart-witness
+        run: |
+          set -euo pipefail
+          mkdir -p "$TRADELAB_CHART_WITNESS_DIR"
+          PYTHONPATH=../quant_lab python -m runtime_probe.stage17_chart_witness > "$TRADELAB_CHART_WITNESS_DIR/witness-input.json"
+          cmp test/fixtures/pine_stage17_chart_witness.json "$TRADELAB_CHART_WITNESS_DIR/witness-input.json"
+          flutter test test/pine_full_chart_witness_test.dart
+          (cd "$TRADELAB_CHART_WITNESS_DIR" && sha256sum *.json *.png > SHA256SUMS)
+      - name: Publish full-size chart calibration and screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pine-stage18-full-chart-witness
+          path: ${{ runner.temp }}/pine-chart-witness/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render narrow Preview chart controls before and after
+        env:
+          PREVIEW_TOOLBAR_EVIDENCE: ${{ runner.temp }}/preview-toolbar-stage45
+        run: |
+          set -euo pipefail
+          python -m pip install 'Pillow==12.2.0'
+          bash ../scripts/capture_preview_ab.sh toolbar "$PREVIEW_TOOLBAR_EVIDENCE"
+      - name: Publish Preview toolbar evidence (synthetic Linux only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-toolbar-stage45
+          path: ${{ runner.temp }}/preview-toolbar-stage45/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render Replay transport before and after (headless Flutter)
+        env:
+          REPLAY_TRANSPORT_EVIDENCE: ${{ runner.temp }}/preview-replay-stage46
+        run: |
+          set -euo pipefail
+          bash ../scripts/capture_preview_ab.sh replay "$REPLAY_TRANSPORT_EVIDENCE"
+      - name: Publish Preview Replay evidence (synthetic Linux only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-replay-stage46
+          path: ${{ runner.temp }}/preview-replay-stage46/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual indicator discovery before and after
+        env:
+          INDICATOR_DISCOVERY_EVIDENCE: ${{ runner.temp }}/preview-indicators-stage46
+        run: |
+          set -euo pipefail
+          bash ../scripts/capture_preview_ab.sh indicators "$INDICATOR_DISCOVERY_EVIDENCE"
+      - name: Publish Preview indicator evidence (synthetic Linux only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-indicators-stage46
+          path: ${{ runner.temp }}/preview-indicators-stage46/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render compact Pine editor before and after
+        env:
+          PINE_EDITOR_EVIDENCE: ${{ runner.temp }}/preview-pine-editor-stage47
+        run: |
+          set -euo pipefail
+          bash ../scripts/capture_preview_ab.sh editor "$PINE_EDITOR_EVIDENCE"
+          test -s "$PINE_EDITOR_EVIDENCE/after/editor-ar-workbench.png"
+          test -s "$PINE_EDITOR_EVIDENCE/after/editor-en-workbench.png"
+      - name: Publish compact Pine editor evidence (synthetic Linux only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-pine-editor-stage47
+          path: ${{ runner.temp }}/preview-pine-editor-stage47/
+          if-no-files-found: error
+          retention-days: 14
+  verify-flutter-historical-chart:
+    # Keep the same time cap and suites. This baseline + archive suite owns an
+    # independent checkout and needs no artifacts from the earlier verification.
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
         working-directory: flutter_app
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           channel: stable
           cache: true
-      # Flutter/Dart widget and unit tests need no generated Android host,
-      # Gradle, Java toolchain, emulator or APK signing.
       - name: Fetch dependencies
         run: flutter pub get
-      - name: Analyze Dart and Flutter
-        run: flutter analyze --no-fatal-infos
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression
@@ -67,6 +456,7 @@ jobs:
             test/range_startup_loader_test.dart \
             test/range_tick_store_test.dart \
             test/widget_test.dart \
+            test/chart_axis_options_journey_test.dart \
             test/range_tick_rollforward_test.dart \
             test/range_bar_timeline_test.dart \
             test/range_bar_validation_test.dart \
@@ -80,6 +470,7 @@ jobs:
             test/ctrader_candle_stitcher_test.dart \
             test/ctrader_account_selection_test.dart \
             test/market_candle_store_test.dart \
+            test/preview_owner_chart_cache_test.dart \
             test/market_api_test.dart \
             test/market_account_layout_test.dart \
             test/market_daily_change_test.dart \
@@ -112,7 +503,72 @@ jobs:
             test/chart_study_pane_controls_test.dart \
             test/chart_study_catalog_test.dart \
             test/chart_data_window_test.dart \
+            test/preview_deep_axis_labels_test.dart \
             test/chart_bookmarks_test.dart \
+            test/pine_preview_output_test.dart \
             test/paper_ledger_test.dart \
             test/paper_journal_controller_test.dart \
+            test/paper_journal_audit_test.dart \
             test/paper_trade_service_test.dart
+      - name: Verify isolated Desk veto, execution and Arabic and English recovery without APK
+        run: flutter test --concurrency=1 test/paper_desk_execution_test.dart test/paper_desk_position_ops_test.dart test/preview34_quant_paper_desk_test.dart test/preview34_quant_model_providers_test.dart test/preview34_quant_android_transport_test.dart test/binance_desk_transport_test.dart
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Verify Flutter to CPython Desk journey on Linux (synthetic archive)
+        run: bash tool/engineering_preview/verify_quant_desk_bridge.sh
+      - name: Install pinned image comparator dependency
+        run: python -m pip install 'Pillow==12.2.0'
+      - name: Render bilingual narrow market rows in separate worktrees
+        env:
+          WATCHLIST_EVIDENCE: ${{ runner.temp }}/preview-watchlist-stage48
+        run: bash ../scripts/capture_preview_ab.sh watchlist "$WATCHLIST_EVIDENCE"
+      - name: Publish narrow market evidence (synthetic Linux only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-watchlist-stage48
+          path: ${{ runner.temp }}/preview-watchlist-stage48/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual chart choices in independent worktrees
+        env:
+          CHART_CHOICES_EVIDENCE: ${{ runner.temp }}/preview-chart-choices-stage49
+        run: bash ../scripts/capture_preview_ab.sh chart-choices "$CHART_CHOICES_EVIDENCE"
+      - name: Publish chart choices (synthetic Linux only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-chart-choices-stage49
+          path: ${{ runner.temp }}/preview-chart-choices-stage49/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual Strategy Tester in independent worktrees
+        env:
+          STRATEGY_TESTER_EVIDENCE: ${{ runner.temp }}/preview-strategy-tester-stage50
+        run: bash ../scripts/capture_preview_ab.sh strategy-tester "$STRATEGY_TESTER_EVIDENCE"
+      - name: Publish Strategy Tester (synthetic Linux only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-strategy-tester-stage50
+          path: ${{ runner.temp }}/preview-strategy-tester-stage50/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual compact Preview surfaces in independent worktrees
+        env:
+          RESPONSIVE_SHELL_EVIDENCE: ${{ runner.temp }}/preview-responsive-shell-stage51
+        run: bash ../scripts/capture_preview_ab.sh responsive-shell "$RESPONSIVE_SHELL_EVIDENCE"
+      - name: Publish Stage51 layout and pixel diffs (synthetic Linux only)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: preview-responsive-shell-stage51
+          path: ${{ runner.temp }}/preview-responsive-shell-stage51/
+          if-no-files-found: error
+          retention-days: 14
+
+  preview33-only-on-explicit-request:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'integration/ai-quant-lab'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-engineering-preview-33.yml

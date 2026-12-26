@@ -1,0 +1,15 @@
+//@version=6
+// Native control (not expected to match FIFO): test the alternative ANY rule.
+strategy("TradeLab Stage 21 | ANY control, not FIFO", overlay=true, initial_capital=1000000, process_orders_on_close=true, pyramiding=3, close_entries_rule="ANY", margin_long=0, margin_short=0)
+int firstTime = 1796688000000
+int lane = int((time-firstTime)/300000)
+if barstate.isconfirmed and time >= firstTime and lane <= 4
+    if lane == 0
+        strategy.entry("older",strategy.long,qty=1)
+    if lane == 1
+        strategy.entry("linked",strategy.long,qty=2)
+    if lane == 2
+        strategy.close("linked")
+    if lane >= 3 and strategy.closedtrades > 0
+        log.info("OMXANY21|"+str.tostring(lane)+"|"+strategy.closedtrades.entry_id(0)+"|"+str.tostring(strategy.closedtrades.size(0))+"|"+str.tostring(strategy.position_size))
+plot(strategy.position_size,display=display.none)

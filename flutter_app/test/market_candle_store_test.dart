@@ -148,6 +148,18 @@ void main() {
     final limited = MarketCandleStore.mergeVerified(old, recent, maxCount: 2);
     expect(limited.map((bar) => bar.timestamp), [2000, 3000]);
   });
+  test('bounded merge still verifies conflicts in the discarded prefix', () {
+    const early = MarketBar(1000, TradeCandle(10, 12, 9, 11));
+    const oldRevision = MarketBar(1000, TradeCandle(10, 13, 9, 11));
+    const middle = MarketBar(2000, TradeCandle(11, 13, 10, 12));
+    const latest = MarketBar(3000, TradeCandle(12, 14, 11, 13));
+    expect(MarketCandleStore.mergeVerified([early, middle], [early, latest],
+        maxCount: 1), [latest]);
+    expect(() => MarketCandleStore.mergeVerified(
+        [early, middle], [oldRevision, latest], maxCount: 1),
+        throwsA(isA<MarketDataException>()));
+  });
+
   test('SQLite preserves known tick count and fills only unknown metadata', () async {
     final account = 'volume-${DateTime.now().microsecondsSinceEpoch}';
     const t = 1700000200000;
@@ -190,4 +202,62 @@ void main() {
     expect(after.last.candle.close, 14);
   });
 
+  test('archived overlap is not resubmitted as an insert', () async {
+    final account = 'skip-insert-${DateTime.now().microsecondsSinceEpoch}';
+    const unknown = MarketBar(1700000220000, TradeCandle(10, 12, 9, 11));
+    const known = MarketBar(1700000220000,
+        TradeCandle(10, 12, 9, 11, sourceVolume: 0));
+    await MarketCandleStore.archive(gold, '3m', account, [unknown]);
+
+    final factory = databaseFactoryFfi;
+    final path = '${await factory.getDatabasesPath()}/tradelab_market_candles.db';
+    final db = await factory.openDatabase(path);
+    final key = MarketCandleStore.key(gold, '3m', account);
+    const trigger = 'forbid_duplicate_fixture_insert';
+    await db.execute('''
+      CREATE TRIGGER $trigger BEFORE INSERT ON candle_history
+      WHEN NEW.cache_key = '$key'
+       AND EXISTS (SELECT 1 FROM candle_history
+                   WHERE cache_key = NEW.cache_key AND timestamp_ms = NEW.timestamp_ms)
+      BEGIN SELECT RAISE(ABORT, 'redundant insert reached SQLite'); END
+    ''');
+    try {
+      await MarketCandleStore.archive(gold, '3m', account, [known]);
+      await MarketCandleStore.archive(gold, '3m', account, [known]);
+      final restored = await MarketCandleStore.read(gold, '3m', account);
+      expect(restored.single.candle.sourceVolume, 0);
+    } finally {
+      await db.execute('DROP TRIGGER IF EXISTS $trigger');
+    }
+  });
+
+  test('archive only the bars submitted before the first await', () async {
+    final account = 'owned-window-${DateTime.now().microsecondsSinceEpoch}';
+    const at = 1700000220000;
+    final providerWindow = [
+      const MarketBar(at, TradeCandle(10, 12, 9, 11)),
+    ];
+    final writing = MarketCandleStore.archive(gold, '3m', account,
+        providerWindow, markFresh: true);
+    providerWindow
+      ..clear()
+      ..add(const MarketBar(at + 180000, TradeCandle(10, 8, 9, 11)));
+    await writing;
+    final stored = await MarketCandleStore.read(gold, '3m', account);
+    expect(stored.single.timestamp, at);
+    expect(stored.single.candle.close, 11);
+    expect(await MarketCandleStore.isFresh(gold, '3m', account), isTrue);
+  });
+
+  test('archive does not publish invalid known volume', () async {
+    final account = 'bad-volume-${DateTime.now().microsecondsSinceEpoch}';
+    const at = 1700000220000;
+    for (final volume in [-1.0, double.infinity, double.nan]) {
+      await expectLater(MarketCandleStore.archive(gold, '3m', account, [
+        MarketBar(at, TradeCandle(10, 12, 9, 11, sourceVolume: volume)),
+      ], markFresh: true), throwsA(isA<MarketDataException>()));
+    }
+    expect(await MarketCandleStore.read(gold, '3m', account), isEmpty);
+    expect(await MarketCandleStore.isFresh(gold, '3m', account), isFalse);
+  });
 }

@@ -1,0 +1,39 @@
+name: EP39 public read-only route observations
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths: ['.github/workflows/ep39-route-observe.yml']
+permissions: {}
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - shell: python
+        run: |
+          import json, urllib.request as u, urllib.error as e
+          class NoRedirect(u.HTTPRedirectHandler):
+              def redirect_request(self,*args):
+                  return None
+          opener=u.build_opener(NoRedirect)
+          prefix='/auth/ctrader/preview34/'
+          for path in [prefix+'owner-connect/readiness',prefix+'readiness','/.well-known/assetlinks.json','/v1/owner-read/quotes']:
+              try:
+                  r=opener.open(u.Request('https://tradelab-ctrader-preview-ro.vercel.app'+path,headers={'Accept':'application/json','Cache-Control':'no-cache'}),timeout=12)
+              except e.HTTPError as error:
+                  r=error
+              print('OBSERVED',path,r.status)
+              if path=='/v1/owner-read/quotes':
+                  # Plain GET only. Never request an upgrade or attach any credential.
+                  r.close()
+                  continue
+              if path==prefix+'owner-connect/readiness' and r.status==503:
+                  obj=json.loads(r.read(4096))
+                  print('OWNER_CLOSED_SHAPE',obj==dict(enabled=False,protocol='tradelab.ctrader.owner-connect.v1',
+                      scope='accounts',ownerVerification='passkey_uv_required',demoOnly=True))
+              if r.status==200:
+                  data=json.loads(r.read(16384))
+                  if isinstance(data,list):
+                      print('EP39_LINK',any(x.get('target',{}).get('package_name')=='com.tradelab.integratedpreview.ctrader' and '7C:BC:A4:27:E3:0F:20:9D:05:BD:20:D1:B1:FF:A5:AB:47:5C:2F:CF:68:66:59:6E:B4:40:E2:11:0A:9D:44:68' in x['target'].get('sha256_cert_fingerprints',[]) and 'delegate_permission/common.handle_all_urls' in x.get('relation',[]) for x in data))
+                  else:
+                      print('ACTIVE',data.get('enabled') is True,'ACCOUNTS',data.get('scope')=='accounts')

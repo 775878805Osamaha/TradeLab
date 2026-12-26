@@ -1,0 +1,25 @@
+{
+  "changed": {
+    "com.google.code.gson:gson:2.13.2": {
+      "classes": 204,
+      "native": 0,
+      "notices": {},
+      "sha256": "dd0ce1b55a3ed2080cb70f9c655850cda86c206862310009dcb5e5c95265a5e0"
+    },
+    "com.google.crypto.tink:tink-android:1.24.0": {
+      "classes": 1993,
+      "native": 0,
+      "notices": {},
+      "sha256": "86ff5d879d4ac5e827ae3974c90fce1a25e7c2698538af833ed824efbfe4c06e"
+    },
+    "com.google.errorprone:error_prone_annotations:2.41.0": {
+      "classes": 30,
+      "native": 0,
+      "notices": {},
+      "sha256": "a56e782b5b50811ac204073a355a21d915a2107fce13ec711331ad036f660fcc"
+    }
+  },
+  "files": 48,
+  "graph_sha256": "bac56345ed48f8106db04568f0a87b6305390b4875c4a8432b062deeca336c23",
+  "scope": "quarantined resolution only"
+}

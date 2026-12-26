@@ -1,0 +1,17 @@
+# Phase 06 evidence and limits
+
+Starting commit f6aee2927f249825a15b07b24456059b8f7cd759. Changes are research and simulation only. The production cTrader alias still resolved to dpl_Eu5KwNEei22QCnkdsU5PR8YMVmiM on 2026-12-20, with owner, owner-callback, readiness and readonly functions. The protected synthetic preview is separate. Follow the owner-only configuration and registered callback requirements in ../phase05c-ctrader-route-qualification.md. No credentials, account data, signed requests or managed hosting changes.
+
+|Area|Before → after|Evidence and boundaries|
+|---|---|---|
+|06A provenance|Candidate links → commit-pinned register and 50 exact research pins|[Sources](sources.md), [partial SBOM](research.cdx.json). No blanket dependency or legal clearance.|
+|06A paper|Price and fee checks → sequence gaps, position identity, partial remainder and realized PnL|qualify_paper.py checks legacy closes and tampered snapshots. Not a signed audit trail.|
+|06B assistant|Existing paper portfolio → contextual risk, P&L and missing-mark questions|preview34_quant_paper_desk_test.dart exercises SQLite and a test quote fixture in both languages. Local deterministic answers only. No model or order access.|
+|06B indicators|Four → ten TA-Lib comparisons|[Linux fixture](indicator-benchmark.json). Native indicator math, not a Pine equivalence claim.|
+|06C filters|Origin scoring retained → incremental scalar Kalman state and closed multi-frame report|Warehouse.closed_report checks approved development receipt digests, closed intervals, continuity, stale frames and instrument identity. Test prefixes and 64 independent Gaussian endpoints. No new trading signals.|
+|06C regimes|Optional Linux model profile|[Evidence](conditional-benchmark.json) from qualify_conditional.py. 1200 synthetic training bars, 397 scored validation bars after 3-bar embargo. No final partition loaded. Fit from training data only, one-step volatility at the training boundary. HMM forward recursion and state permutation tests. GARCH and GJR-GARCH rejected for persistence >=1. No returns forecast, profitability or strategy inference.|
+|06D public markets|New allowlisted offline reads|[Observations](public-observations.json) records payload digests, not raw payload archives. Use python quant_lab/public_intelligence.py with events, perpetuals or btc_depth and a new output filename. The outcome_depth query requires --token followed by a public outcome ID. HTTP 403 on that query. No retries on 429. Untrusted remote descriptions are data only. No live execution or production UI.|
+|06E simulation|Existing SpotDepthGate → bounded DOM, imbalance and best-ask IOC sizing|test_spot_feed.py and test_paper_management.py check gaps, stale depth, step rounding, cancellation and ledger restart. Conservative single use per observed sequence, not queue priority or a reconstructed full book. Only entry size is capped.|
+|06F regression|Additional GitHub workflow|Linux fixtures: separate numerical, portfolio render and conditional-risk jobs. Published PNGs and MP4s use Flutter frames. No physical Android measurement.|
+
+AHV10 remains blocked for the extended study until the original authorized strategy revision, development input digests and exact eligible dates are established. Synthetic fixtures never stand in for the requested BTCUSDT 3m validation. No access to protected final data. The existing 800-case comparison was not rerun. No new on-chain MCP or AI inference. No promotion to production.

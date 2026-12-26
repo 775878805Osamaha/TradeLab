@@ -37,29 +37,39 @@ class MarketCandleStore {
     }
     validateBars(existing);
     validateBars(fetched);
-    final byTime = <int, MarketBar>{
-      for (final bar in existing) bar.timestamp: bar,
-    };
-    for (final bar in fetched) {
-      final archived = byTime[bar.timestamp];
-      if (archived != null &&
-          (archived.candle.open != bar.candle.open ||
-           archived.candle.high != bar.candle.high ||
-           archived.candle.low != bar.candle.low ||
-           archived.candle.close != bar.candle.close)) {
-        throw const MarketDataException(
-          'تعارض بين الشموع المحفوظة وبيانات المصدر. '
-          'أوقفنا تحديث الشارت لحماية Replay؛ تحقق من مصدر البيانات.');
+    // Both inputs are strictly increasing. Walk them backwards so the
+    // temporary result never exceeds the retained count. Still validate old
+    // overlaps after the result is full, including the discarded prefix.
+    final newestFirst = <MarketBar>[];
+    var left = existing.length - 1;
+    var right = fetched.length - 1;
+    while (left >= 0 || right >= 0) {
+      final archived = left >= 0 ? existing[left] : null;
+      final fresh = right >= 0 ? fetched[right] : null;
+      final MarketBar chosen;
+      if (fresh == null || (archived != null && archived.timestamp > fresh.timestamp)) {
+        chosen = archived!;
+        left--;
+      } else if (archived == null || fresh.timestamp > archived.timestamp) {
+        chosen = fresh;
+        right--;
+      } else {
+        if (archived.candle.open != fresh.candle.open ||
+            archived.candle.high != fresh.candle.high ||
+            archived.candle.low != fresh.candle.low ||
+            archived.candle.close != fresh.candle.close) {
+          throw const MarketDataException(
+            'تعارض بين الشموع المحفوظة وبيانات المصدر. '
+            'أوقفنا تحديث الشارت لحماية Replay؛ تحقق من مصدر البيانات.');
+        }
+        // Fill previously unknown volume, but never replace known metadata.
+        chosen = archived.candle.sourceVolume == null ? fresh : archived;
+        left--;
+        right--;
       }
-      // Keep already archived volume stable; use new metadata only to fill
-      // a previously unknown value for exactly the same closed candle.
-      byTime[bar.timestamp] =
-          archived != null && archived.candle.sourceVolume != null ? archived : bar;
+      if (newestFirst.length < maxCount) newestFirst.add(chosen);
     }
-    final timestamps = byTime.keys.toList()..sort();
-    final start = timestamps.length > maxCount ? timestamps.length - maxCount : 0;
-    return List<MarketBar>.unmodifiable(
-        timestamps.skip(start).map((ts) => byTime[ts]!));
+    return List<MarketBar>.unmodifiable(newestFirst.reversed);
   }
 
   /// Repair a disconnected cached/latest boundary using real broker pages.
@@ -186,28 +196,34 @@ class MarketCandleStore {
       String? accountId, List<MarketBar> bars,
       {bool markFresh = false}) async {
     if (bars.isEmpty) return;
-    validateBars(bars);
-    final db = await _open();
+    // Own the exact window we validate. The caller may reuse its list while
+    // SQLite opens or between awaited batches; MarketBar itself is immutable.
+    final snapshot = List<MarketBar>.of(bars, growable: false);
+    validateBars(snapshot);
     final cacheKey = key(symbol, timeframe, accountId);
+    final db = await _open();
     await db.transaction((txn) async {
       // Batched writes support long broker history without one transaction per
       // candle and without storing an enormous JSON blob in memory.
-      for (var offset = 0; offset < bars.length; offset += 500) {
-        final page = bars.skip(offset).take(500).toList(growable: false);
+      for (var offset = 0; offset < snapshot.length; offset += 500) {
+        final page = snapshot.skip(offset).take(500).toList(growable: false);
         // Query existing rows in one bounded batch (501 bind parameters).
         // Even an older pagination request must not overwrite broker-closed
         // history behind Replay's back. SQLite serializes this transaction.
         final timestamps = page.map((bar) => bar.timestamp).toList(growable: false);
         final archived = await txn.query('candle_history',
-          columns: ['timestamp_ms', 'open', 'high', 'low', 'close'],
+          columns: ['timestamp_ms', 'open', 'high', 'low', 'close', 'source_volume'],
           where: 'cache_key = ? AND timestamp_ms IN (${List.filled(page.length, '?').join(',')})',
           whereArgs: [cacheKey, ...timestamps],
         );
         final incoming = <int, MarketBar>{
           for (final bar in page) bar.timestamp: bar,
         };
+        final knownVolumeByTime = <int, bool>{};
         for (final row in archived) {
-          final candle = incoming[row['timestamp_ms'] as int]!.candle;
+          final timestamp = row['timestamp_ms'] as int;
+          knownVolumeByTime[timestamp] = row['source_volume'] != null;
+          final candle = incoming[timestamp]!.candle;
           if ((row['open'] as num).toDouble() != candle.open ||
               (row['high'] as num).toDouble() != candle.high ||
               (row['low'] as num).toDouble() != candle.low ||
@@ -219,6 +235,17 @@ class MarketCandleStore {
         }
         final batch = txn.batch();
         for (final bar in page) {
+          final knownVolume = knownVolumeByTime[bar.timestamp];
+          if (knownVolume != null) {
+            // The transaction has already verified immutable OHLC. Existing
+            // rows require no write unless previously missing volume arrives.
+            if (bar.candle.sourceVolume case final volume? when !knownVolume) {
+              batch.update('candle_history', {'source_volume': volume},
+                where: 'cache_key = ? AND timestamp_ms = ? AND source_volume IS NULL',
+                whereArgs: [cacheKey, bar.timestamp]);
+            }
+            continue;
+          }
           batch.insert('candle_history', {
             'cache_key': cacheKey,
             'timestamp_ms': bar.timestamp,
@@ -228,13 +255,8 @@ class MarketCandleStore {
             'close': bar.candle.close,
             'source_volume': bar.candle.sourceVolume,
           }, conflictAlgorithm: ConflictAlgorithm.ignore);
-          if (bar.candle.sourceVolume case final volume?) {
-            batch.update('candle_history', {'source_volume': volume},
-              where: 'cache_key = ? AND timestamp_ms = ? AND source_volume IS NULL',
-              whereArgs: [cacheKey, bar.timestamp]);
-          }
         }
-        await batch.commit(noResult: true);
+        if (batch.length > 0) await batch.commit(noResult: true);
       }
       if (markFresh) {
         await txn.insert('candle_sync', {

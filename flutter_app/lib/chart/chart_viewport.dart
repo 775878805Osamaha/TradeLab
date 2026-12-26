@@ -86,8 +86,25 @@ class ChartPriceScale {
       final basisSpan = math.max(dataSpan, 1e-5);
       final halfPadding = (basisSpan - dataSpan) / 2;
       final span = basisSpan / visibleFraction;
-      final lower = math.exp(low - halfPadding - span * lowerMargin / 100);
-      final upper = math.exp(high + halfPadding + span * upperMargin / 100);
+      final paddedLower = math.exp(low - halfPadding - span * lowerMargin / 100);
+      final paddedUpper = math.exp(high + halfPadding + span * upperMargin / 100);
+      // Padding must not turn positive real prices into a broken or linear
+      // scale at the limits of double. Keep actual extrema inside the domain.
+      final lower = paddedLower == 0
+          ? double.minPositive
+          : math.min(minPrice, paddedLower);
+      final upper = paddedUpper.isInfinite
+          ? double.maxFinite
+          : math.max(maxPrice, paddedUpper);
+      if (lower == upper) {
+        // At the smallest subnormal, both exponentials can round to the
+        // same representable value even after padding.
+        final doubled = upper * 2;
+        if (doubled.isFinite && doubled > upper) {
+          return ChartPriceScale(lower, doubled, height, logarithmic: true,
+            inverted: inverted);
+        }
+      }
       if (lower > 0 && upper > lower && upper.isFinite) {
         return ChartPriceScale(lower, upper, height, logarithmic: true,
           inverted: inverted);
@@ -145,6 +162,14 @@ class ChartPriceScale {
     return usesLogarithmic ? math.exp(math.log(maximum) -
       f * (math.log(maximum) - math.log(minimum))) :
       maximum - f * (maximum - minimum);
+  }
+
+  /// A chart-relative level is measured from the low-price end of this
+  /// axis, not the bottom edge of the screen. Inverting the axis mirrors
+  /// its position without changing the price represented by the level.
+  double yForPriceFraction(double fraction) {
+    final level = fraction.isFinite ? fraction.clamp(0.0, 1.0) : .5;
+    return height * (inverted ? level : 1 - level);
   }
 
   double? translatedPrice(double marketPrice, double deltaY) {
@@ -219,7 +244,10 @@ class ChartPriceScaleMemo {
     }
     if (identical(candles, _candles) && same && _key == key && _result != null) {
       final cached = _result!;
-      return cached.height == height ? cached : cached.withHeight(height);
+      // Keep the current projection as well as the domain. A split/rotation
+      // followed by cursor motion must not allocate a new scale each frame.
+      if (cached.height != height) _result = cached.withHeight(height);
+      return _result!;
     }
     final next=ChartPriceScale.visible(candles,viewport,width,height,
       topMarginPercent:topMarginPercent,bottomMarginPercent:bottomMarginPercent,
@@ -268,15 +296,25 @@ class ChartViewport {
 
   /// Reset only the time scale. A live chart follows its newest bar;
   /// a historical view keeps its center wherever the bounds allow.
-  ChartViewport resetTimeScale({required double plotWidth, required int candleCount}) {
-    if (!_canNavigate(plotWidth, candleCount) || barWidth == defaultBarWidth) return this;
+  ChartViewport resetTimeScale({
+    required double plotWidth,
+    required int candleCount,
+    double targetBarWidth = defaultBarWidth,
+    bool retainLeadingHistory = false,
+  }) {
+    if (!_canNavigate(plotWidth, candleCount) || !targetBarWidth.isFinite ||
+        targetBarWidth < minBarWidth || targetBarWidth > maxBarWidth ||
+        barWidth == targetBarWidth) return this;
     if (scrollBars > 0) {
-      return pinch(scale: defaultBarWidth / barWidth,
+      return pinch(scale: targetBarWidth / barWidth,
         initialFocalX: plotWidth / 2, currentFocalX: plotWidth / 2,
-        plotWidth: plotWidth, candleCount: candleCount);
+        plotWidth: plotWidth, candleCount: candleCount,
+        retainLeadingHistory: retainLeadingHistory);
     }
-    return ChartViewport(barWidth: defaultBarWidth, rightMarginBars: rightMarginBars,
-      scrollBars: _boundedScroll(scrollBars, plotWidth, candleCount, defaultBarWidth));
+    return ChartViewport(barWidth: targetBarWidth,
+      rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(scrollBars, plotWidth, candleCount, targetBarWidth,
+        retainLeadingHistory: retainLeadingHistory));
   }
 
   static const defaultBarWidth = 10.0;
@@ -316,20 +354,29 @@ class ChartViewport {
         plotWidth <= 0 || !barWidth.isFinite || barWidth <= 0 ||
         !scrollBars.isFinite || !rightMarginBars.isFinite ||
         x < 0 || x > plotWidth) return null;
-    final index = ((x - plotWidth) / barWidth +
-        candleCount - scrollBars - .5 + _rightMarginFor(plotWidth, barWidth)).round();
+    final column = (x - plotWidth) / barWidth +
+        candleCount - scrollBars - .5 + _rightMarginFor(plotWidth, barWidth);
+    if (!column.isFinite) return null;
+    final index = column.round();
     return index < 0 || index >= candleCount ? null : index;
   }
 
   double get futurePaddingBars => rightMarginBars + math.max(0.0, -scrollBars);
 
   double _boundedScroll(double proposed, double plotWidth, int candleCount,
-      double newWidth) {
+      double newWidth, {bool retainLeadingHistory = false}) {
     final columns = plotWidth / newWidth;
     final paddingRoom = math.max(0.0,
       columns - _minDataColumns - _rightMarginAtCapacity(columns, newWidth));
     final forwardSpace = math.min(math.max(1.0, columns * .68), paddingRoom);
-    final oldest = math.max(0, candleCount - 1).toDouble();
+    // The isolated Preview may stop at the leading edge of its verified
+    // history instead of letting the oldest candle cross the entire plot.
+    // Use exactly the same padding geometry as chartX, including its cap.
+    final lastBarLimit = math.max(0, candleCount - 1).toDouble();
+    final oldest = retainLeadingHistory
+        ? math.min(lastBarLimit, math.max(0.0, candleCount - columns +
+            _rightMarginAtCapacity(columns, newWidth)))
+        : lastBarLimit;
     return proposed.clamp(-forwardSpace, oldest).toDouble();
   }
 
@@ -337,13 +384,15 @@ class ChartViewport {
     required double deltaX,
     required double plotWidth,
     required int candleCount,
+    bool retainLeadingHistory = false,
   }) {
     if (!_canNavigate(plotWidth, candleCount) || !deltaX.isFinite ||
         deltaX == 0) return this;
     return ChartViewport(
       barWidth: barWidth, rightMarginBars: rightMarginBars,
       scrollBars: _boundedScroll(scrollBars + deltaX / barWidth,
-        plotWidth, candleCount, barWidth));
+        plotWidth, candleCount, barWidth,
+        retainLeadingHistory: retainLeadingHistory));
   }
 
   bool _canNavigate(double plotWidth, int candleCount) =>
@@ -359,6 +408,7 @@ class ChartViewport {
     required double currentFocalX,
     required double plotWidth,
     required int candleCount,
+    bool retainLeadingHistory = false,
   }) {
     if (!_canNavigate(plotWidth, candleCount) || !scale.isFinite || scale <= 0 ||
         !initialFocalX.isFinite || !currentFocalX.isFinite) return this;
@@ -367,7 +417,8 @@ class ChartViewport {
     return ChartViewport(
       barWidth: width,
       rightMarginBars: rightMarginBars,
-      scrollBars: _boundedScroll(anchoredScroll, plotWidth, candleCount, width),
+      scrollBars: _boundedScroll(anchoredScroll, plotWidth, candleCount, width,
+          retainLeadingHistory: retainLeadingHistory),
     );
   }
 
@@ -382,14 +433,62 @@ class ChartViewport {
   /// the price scale. The source bar at the initial finger x stays fixed
   /// unless history/whitespace bounds make that position unreachable.
   ChartViewport dragTimeAxis({required double deltaX, required double anchorX,
-      required double plotWidth, required int candleCount}) {
+      required double plotWidth, required int candleCount,
+      bool retainLeadingHistory = false}) {
     if (!deltaX.isFinite || !anchorX.isFinite || !plotWidth.isFinite ||
         plotWidth <= 0 || candleCount <= 0 || !barWidth.isFinite ||
         barWidth <= 0 || deltaX == 0) return this;
     final anchor = anchorX.clamp(0.0, plotWidth).toDouble();
     final factor = math.exp(deltaX.clamp(-120.0, 120.0) / 180);
     return pinch(scale: factor, initialFocalX: anchor,
-      currentFocalX: anchor, plotWidth: plotWidth, candleCount: candleCount);
+      currentFocalX: anchor, plotWidth: plotWidth, candleCount: candleCount,
+      retainLeadingHistory: retainLeadingHistory);
+  }
+
+  /// Reapply the scroll bound if the Preview resized or lost historical rows.
+  /// This does not change bar spacing, the current right padding or data.
+  ChartViewport retainHistoryAfterGeometryChange({
+    required double plotWidth, required int candleCount,
+  }) {
+    if (!_canNavigate(plotWidth, candleCount)) return this;
+    final bounded = _boundedScroll(scrollBars, plotWidth, candleCount, barWidth,
+        retainLeadingHistory: true);
+    return bounded == scrollBars ? this :
+        ChartViewport(barWidth: barWidth, rightMarginBars: rightMarginBars,
+            scrollBars: bounded);
+  }
+
+  /// Deliberate backward browsing can request an older page a few candles
+  /// before the verified edge. This method never schedules a request.
+  bool isNearLeadingHistory({
+    required double plotWidth,
+    required int candleCount,
+    required double withinBars,
+  }) {
+    if (!_canNavigate(plotWidth, candleCount) || !withinBars.isFinite ||
+        withinBars < 0) return false;
+    return chartX(index: 0, candleCount: candleCount, plotWidth: plotWidth) >=
+        -withinBars * barWidth;
+  }
+
+  /// An admitted older page prepends the given count and may evict only
+  /// from the newer suffix. Preserve every surviving candle's x-position
+  /// unless the geometry bound must clamp the resulting anchor.
+  ChartViewport afterVerifiedHistoryPrepend({
+    required double plotWidth,
+    required int oldCount,
+    required int newCount,
+    required int prepended,
+  }) {
+    final overlap = newCount - prepended;
+    if (!_canNavigate(plotWidth, newCount) || prepended < 1 ||
+        overlap < 1 || overlap > oldCount) return this;
+    return ChartViewport(
+      barWidth: barWidth,
+      rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(scrollBars - (oldCount - overlap),
+          plotWidth, newCount, barWidth, retainLeadingHistory: true),
+    );
   }
 
   /// Keep the same historical candle under the same x-coordinate after
@@ -421,10 +520,12 @@ class ChartViewport {
   /// Center a confirmed candle without changing zoom, source or replay count.
   ChartViewport focusBar({required int index, required double plotWidth,
       required int candleCount}) {
-    if (index < 0 || index >= candleCount || !plotWidth.isFinite ||
-        plotWidth <= 0 || !barWidth.isFinite || barWidth <= 0) return this;
-    final proposed = candleCount - index - .5 + _rightMarginFor(plotWidth, barWidth) -
-        plotWidth / (2 * barWidth);
+    if (index < 0 || index >= candleCount ||
+        !_canNavigate(plotWidth, candleCount)) return this;
+    final columns = plotWidth / barWidth;
+    if (!columns.isFinite) return this;
+    final proposed = candleCount - index - .5 +
+        _rightMarginAtCapacity(columns, barWidth) - columns * .5;
     return ChartViewport(barWidth: barWidth, rightMarginBars: rightMarginBars,
       scrollBars: _boundedScroll(proposed, plotWidth, candleCount, barWidth));
   }
@@ -568,12 +669,48 @@ class ChartCrosshairSnap {
     required double touchX,
     required double plotWidth,
     required int candleCount,
+    bool stickToVisible = false,
   }) {
     if (!touchX.isFinite || !plotWidth.isFinite || plotWidth <= 0) {
       return (x: 0, index: null);
     }
     final x = touchX.clamp(0.0, plotWidth).toDouble();
     if(touchX<0||touchX>plotWidth)return (x:x,index:null);
+    if (stickToVisible && candleCount > 0) {
+      // Use the renderer's exact positions. Inverting a storage-space
+      // offset through floating point can exclude a center on the clip edge.
+      double center(int i) => viewport.chartX(
+          index: i, candleCount: candleCount, plotWidth: plotWidth);
+      if (!viewport.barWidth.isFinite || viewport.barWidth <= 0 ||
+          !(plotWidth / viewport.barWidth).isFinite || !center(0).isFinite || !center(candleCount - 1).isFinite) {
+        return (x: x, index: null);
+      }
+      var start = 0;
+      var end = candleCount;
+      while (start < end) {
+        final mid = start + ((end - start) >> 1);
+        if (center(mid) < x) {
+          start = mid + 1;
+        } else {
+          end = mid;
+        }
+      }
+      int? best;
+      var bestX = x;
+      var distance = double.infinity;
+      for (final i in [start - 1, start]) {
+        if (i < 0 || i >= candleCount) continue;
+        final candidate = center(i);
+        if (candidate < 0 || candidate > plotWidth) continue;
+        final gap = (candidate - x).abs();
+        if (gap <= distance) {
+          best = i;
+          bestX = candidate;
+          distance = gap;
+        }
+      }
+      return (x: bestX, index: best);
+    }
     final index = viewport.indexAt(
       x: x, plotWidth: plotWidth, candleCount: candleCount);
     if (index == null) return (x: x, index: null);
@@ -615,6 +752,7 @@ class ChartTouchGesture {
     required double deltaX,
     required double plotWidth,
     required int candleCount,
+    bool retainLeadingHistory = false,
   }) {
     ignoredPointerTransition = false;
     if (pointerCount > 1) {
@@ -678,6 +816,7 @@ class ChartTouchGesture {
         currentFocalX: focalX,
         plotWidth: plotWidth,
         candleCount: candleCount,
+        retainLeadingHistory: retainLeadingHistory,
       );
       _lastPinchResult = next;
       _lastPlotWidth = plotWidth;
@@ -710,6 +849,7 @@ class ChartTouchGesture {
     if (pointerCount != 1 || !deltaX.isFinite) return viewport;
     final next = viewport.pan(
       deltaX: deltaX, plotWidth: plotWidth, candleCount: candleCount,
+      retainLeadingHistory: retainLeadingHistory,
     );
     // The finger may keep moving while the chart is clamped at oldest
     // history or the farthest permitted right whitespace. Counting its

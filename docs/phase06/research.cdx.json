@@ -1,0 +1,1390 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 2,
+  "components": [
+    {
+      "type": "library",
+      "name": "nhovongoc0-max/trend-workbench",
+      "version": "02d40905d3a2eb5a71f59ec05c72e6a58f57ba19",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/nhovongoc0-max/trend-workbench/commit/02d40905d3a2eb5a71f59ec05c72e6a58f57ba19"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/nhovongoc0-max/trend-workbench/blob/02d40905d3a2eb5a71f59ec05c72e6a58f57ba19/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Polymarket/py-sdk",
+      "version": "8d7f6a75524375a5fcbf08cea9d137c0d262021a",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Polymarket/py-sdk/commit/8d7f6a75524375a5fcbf08cea9d137c0d262021a"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/Polymarket/py-sdk/blob/8d7f6a75524375a5fcbf08cea9d137c0d262021a/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Isolated Research Engine"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "hyperliquid-dex/hyperliquid-python-sdk",
+      "version": "8d8e554faf30b53be91deb69679aba4ee8cdf626",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/hyperliquid-dex/hyperliquid-python-sdk/commit/8d8e554faf30b53be91deb69679aba4ee8cdf626"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/hyperliquid-dex/hyperliquid-python-sdk/blob/8d8e554faf30b53be91deb69679aba4ee8cdf626/LICENSE.md"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Isolated Research Engine"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ccxt/ccxt",
+      "version": "a0ac70d6ff40c0b891efcd53d27bb70377810209",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/ccxt/ccxt/commit/a0ac70d6ff40c0b891efcd53d27bb70377810209"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/ccxt/ccxt/blob/a0ac70d6ff40c0b891efcd53d27bb70377810209/LICENSE.txt"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Isolated Research Engine"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "nautechsystems/nautilus_trader",
+      "version": "715fd0d57fc28cd8dcd379475626198b11af15aa",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "LGPL-3.0 (check file notices)"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/nautechsystems/nautilus_trader/commit/715fd0d57fc28cd8dcd379475626198b11af15aa"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/nautechsystems/nautilus_trader/blob/715fd0d57fc28cd8dcd379475626198b11af15aa/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Isolated Research Engine"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "polakowo/vectorbt",
+      "version": "16eae937db92ce990db544af5ac9434b1b1f4226",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0 + Commons Clause"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/polakowo/vectorbt/commit/16eae937db92ce990db544af5ac9434b1b1f4226"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/polakowo/vectorbt/blob/16eae937db92ce990db544af5ac9434b1b1f4226/LICENSE.md"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Isolated Research Engine"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pykalman/pykalman",
+      "version": "d62e60be00bd028ecc7eea6a8bea02f583910428",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "Modified BSD + utils exception"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/pykalman/pykalman/commit/d62e60be00bd028ecc7eea6a8bea02f583910428"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/pykalman/pykalman/blob/d62e60be00bd028ecc7eea6a8bea02f583910428/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "bashtage/arch",
+      "version": "07f80355ee61100a50ed6eea620959a15e30ce9c",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "Custom permissive (retain notices)"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/bashtage/arch/commit/07f80355ee61100a50ed6eea620959a15e30ce9c"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/bashtage/arch/blob/07f80355ee61100a50ed6eea620959a15e30ce9c/LICENSE.md"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Isolated Research Engine"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "hmmlearn/hmmlearn",
+      "version": "e01a10e99df1042e4c1e6b7c822fd292dd37502f",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "BSD-3-Clause"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/hmmlearn/hmmlearn/commit/e01a10e99df1042e4c1e6b7c822fd292dd37502f"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/hmmlearn/hmmlearn/blob/e01a10e99df1042e4c1e6b7c822fd292dd37502f/LICENSE.txt"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Isolated Research Engine"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ranaroussi/quantstats",
+      "version": "d1a214fb906e76f974f45cdccf923b601c67a756",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/ranaroussi/quantstats/commit/d1a214fb906e76f974f45cdccf923b601c67a756"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/ranaroussi/quantstats/blob/d1a214fb906e76f974f45cdccf923b601c67a756/LICENSE.txt"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Direct Integration"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Polymarket/agents",
+      "version": "081f2b5594c37edeb9d3780a778c084d5b6f2743",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/Polymarket/agents/commit/081f2b5594c37edeb9d3780a778c084d5b6f2743"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/Polymarket/agents/blob/081f2b5594c37edeb9d3780a778c084d5b6f2743/LICENSE.md"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "kukapay/memecoin-radar-mcp",
+      "version": "d274c6e00c9c21debf8ab6856b82d85e605da44d",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/kukapay/memecoin-radar-mcp/commit/d274c6e00c9c21debf8ab6856b82d85e605da44d"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/kukapay/memecoin-radar-mcp/blob/d274c6e00c9c21debf8ab6856b82d85e605da44d/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "kukapay/rug-check-mcp",
+      "version": "9707e02a4d09f440f23cebc1c888ae36a7a338ff",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/kukapay/rug-check-mcp/commit/9707e02a4d09f440f23cebc1c888ae36a7a338ff"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/kukapay/rug-check-mcp/blob/9707e02a4d09f440f23cebc1c888ae36a7a338ff/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "kukapay/wallet-inspector-mcp",
+      "version": "cdb72d22e4c9710f81538c5f7aedeaebd21f8995",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/kukapay/wallet-inspector-mcp/commit/cdb72d22e4c9710f81538c5f7aedeaebd21f8995"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/kukapay/wallet-inspector-mcp/blob/cdb72d22e4c9710f81538c5f7aedeaebd21f8995/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "kukapay/pumpfun-wallets-mcp",
+      "version": "ea3b73131b3a13c3c3bf6b816ceac1617bab9cd1",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/kukapay/pumpfun-wallets-mcp/commit/ea3b73131b3a13c3c3bf6b816ceac1617bab9cd1"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/kukapay/pumpfun-wallets-mcp/blob/ea3b73131b3a13c3c3bf6b816ceac1617bab9cd1/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "OnlyTerp/papertrench",
+      "version": "d24fa201526c2e283710f89c9a120c79dc0d4ca6",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/OnlyTerp/papertrench/commit/d24fa201526c2e283710f89c9a120c79dc0d4ca6"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/OnlyTerp/papertrench/blob/d24fa201526c2e283710f89c9a120c79dc0d4ca6/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "swen-chan/trader-trainer",
+      "version": "f0e6879a20e3a76e149793c8d1f94c5c621591a1",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/swen-chan/trader-trainer/commit/f0e6879a20e3a76e149793c8d1f94c5c621591a1"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/swen-chan/trader-trainer/blob/f0e6879a20e3a76e149793c8d1f94c5c621591a1/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tradoor-terminal/tradoor",
+      "version": "82cd579f31d7921b771ac491c51ddb4541a448fd",
+      "scope": "excluded",
+      "licenses": [
+        {
+          "license": {
+            "name": "AGPL-3.0 (check file notices)"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/tradoor-terminal/tradoor/commit/82cd579f31d7921b771ac491c51ddb4541a448fd"
+        },
+        {
+          "type": "license",
+          "url": "https://github.com/tradoor-terminal/tradoor/blob/82cd579f31d7921b771ac491c51ddb4541a448fd/LICENSE"
+        }
+      ],
+      "properties": [
+        {
+          "name": "tradelab:admission",
+          "value": "Architectural Reference Only"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "APScheduler",
+      "version": "3.11.3",
+      "scope": "optional",
+      "purl": "pkg:pypi/apscheduler@3.11.3",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-scheduler.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "QuantStats",
+      "version": "0.0.86",
+      "scope": "optional",
+      "purl": "pkg:pypi/quantstats@0.0.86",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-performance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "TA-Lib",
+      "version": "0.6.8",
+      "scope": "optional",
+      "purl": "pkg:pypi/ta-lib@0.6.8",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-indicators.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aiohappyeyeballs",
+      "version": "2.7.1",
+      "scope": "optional",
+      "purl": "pkg:pypi/aiohappyeyeballs@2.7.1",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aiohttp",
+      "version": "3.14.5",
+      "scope": "optional",
+      "purl": "pkg:pypi/aiohttp@3.14.5",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aiohttp-fast-zlib",
+      "version": "0.3.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/aiohttp-fast-zlib@0.3.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aiosignal",
+      "version": "1.4.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/aiosignal@1.4.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "attrs",
+      "version": "26.1.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/attrs@26.1.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ccxt",
+      "version": "4.5.98",
+      "scope": "optional",
+      "purl": "pkg:pypi/ccxt@4.5.98",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "certifi",
+      "version": "2026.11.20",
+      "scope": "optional",
+      "purl": "pkg:pypi/certifi@2026.11.20",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cffi",
+      "version": "2.1.1",
+      "scope": "optional",
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT-0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "charset-normalizer",
+      "version": "3.4.7",
+      "scope": "optional",
+      "purl": "pkg:pypi/charset-normalizer@3.4.7",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "clarabel",
+      "version": "0.11.1",
+      "scope": "optional",
+      "purl": "pkg:pypi/clarabel@0.11.1",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-portfolio.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "coincurve",
+      "version": "21.0.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/coincurve@21.0.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cryptography",
+      "version": "50.0.2",
+      "scope": "optional",
+      "purl": "pkg:pypi/cryptography@50.0.2",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cvxpy-base",
+      "version": "1.9.4",
+      "scope": "optional",
+      "purl": "pkg:pypi/cvxpy-base@1.9.4",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-portfolio.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "duckdb",
+      "version": "2.0.1",
+      "scope": "optional",
+      "purl": "pkg:pypi/duckdb@2.0.1",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-warehouse.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "frozenlist",
+      "version": "1.8.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/frozenlist@1.8.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "idna",
+      "version": "3.18",
+      "scope": "optional",
+      "purl": "pkg:pypi/idna@3.18",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "multidict",
+      "version": "6.9.1",
+      "scope": "optional",
+      "purl": "pkg:pypi/multidict@6.9.1",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "numba",
+      "version": "0.68.1",
+      "scope": "optional",
+      "purl": "pkg:pypi/numba@0.68.1",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-vectorbt-local.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "numpy",
+      "version": "2.2.6",
+      "scope": "optional",
+      "purl": "pkg:pypi/numpy@2.2.6",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-indicators.txt,quant_lab/requirements-performance.txt,quant_lab/requirements-portfolio.txt,quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "numpy",
+      "version": "2.5.5",
+      "scope": "optional",
+      "purl": "pkg:pypi/numpy@2.5.5",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-vectorbt-local.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pandas",
+      "version": "2.3.3",
+      "scope": "optional",
+      "purl": "pkg:pypi/pandas@2.3.3",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-performance.txt,quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pandas",
+      "version": "3.1.2",
+      "scope": "optional",
+      "purl": "pkg:pypi/pandas@3.1.2",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-vectorbt-local.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "propcache",
+      "version": "0.5.2",
+      "scope": "optional",
+      "purl": "pkg:pypi/propcache@0.5.2",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pycparser",
+      "version": "3.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/pycparser@3.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "requests",
+      "version": "2.34.2",
+      "scope": "optional",
+      "purl": "pkg:pypi/requests@2.34.2",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "skfolio",
+      "version": "1.15.10",
+      "scope": "optional",
+      "purl": "pkg:pypi/skfolio@1.15.10",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-portfolio.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "typing-extensions",
+      "version": "4.16.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/typing-extensions@4.16.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tzlocal",
+      "version": "5.3.1",
+      "scope": "optional",
+      "purl": "pkg:pypi/tzlocal@5.3.1",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-scheduler.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "urllib3",
+      "version": "2.8.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/urllib3@2.8.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uvloop",
+      "version": "0.23.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/uvloop@0.23.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "MIT License"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vectorbt",
+      "version": "1.2.2",
+      "scope": "optional",
+      "purl": "pkg:pypi/vectorbt@1.2.2",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-vectorbt-local.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "yarl",
+      "version": "1.25.1",
+      "scope": "optional",
+      "purl": "pkg:pypi/yarl@1.25.1",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "zlib-ng",
+      "version": "1.1.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/zlib-ng@1.1.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-binance.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "name": "PSF-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "arch",
+      "version": "9.0.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/arch@9.0.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cloudpickle",
+      "version": "3.1.3",
+      "scope": "optional",
+      "purl": "pkg:pypi/cloudpickle@3.1.3",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "hmmlearn",
+      "version": "0.3.3",
+      "scope": "optional",
+      "purl": "pkg:pypi/hmmlearn@0.3.3",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "joblib",
+      "version": "1.6.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/joblib@1.6.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "packaging",
+      "version": "26.4",
+      "scope": "optional",
+      "purl": "pkg:pypi/packaging@26.4",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "patsy",
+      "version": "1.0.3",
+      "scope": "optional",
+      "purl": "pkg:pypi/patsy@1.0.3",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "python-dateutil",
+      "version": "4.0.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/python-dateutil@4.0.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pytz",
+      "version": "2026.6",
+      "scope": "optional",
+      "purl": "pkg:pypi/pytz@2026.6",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scikit-learn",
+      "version": "1.8.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/scikit-learn@1.8.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scipy",
+      "version": "1.17.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/scipy@1.17.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "statsmodels",
+      "version": "0.14.6",
+      "scope": "optional",
+      "purl": "pkg:pypi/statsmodels@0.14.6",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "threadpoolctl",
+      "version": "3.8.0",
+      "scope": "optional",
+      "purl": "pkg:pypi/threadpoolctl@3.8.0",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tzdata",
+      "version": "2026.6",
+      "scope": "optional",
+      "purl": "pkg:pypi/tzdata@2026.6",
+      "properties": [
+        {
+          "name": "tradelab:profiles",
+          "value": "quant_lab/requirements-regimes.txt"
+        },
+        {
+          "name": "tradelab:pypi-advisories",
+          "value": "none reported"
+        }
+      ]
+    }
+  ]
+}

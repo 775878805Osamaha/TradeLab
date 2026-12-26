@@ -1,0 +1,119 @@
+name: Phase 06 research and paper evidence (no APK)
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - 'quant_lab/**'
+      - 'flutter_app/lib/engineering_preview/preview34_chart_research.dart'
+      - 'flutter_app/lib/engineering_preview/preview34_indicator_library.dart'
+      - 'flutter_app/assets/research/**'
+      - 'flutter_app/test/preview34_chart_research_test.dart'
+      - 'flutter_app/lib/engineering_preview/preview34_quant_paper_desk.dart'
+      - 'flutter_app/test/preview34_quant_paper_desk_test.dart'
+      - '.github/workflows/verify-phase06.yml'
+permissions:
+  contents: read
+jobs:
+  mathematics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - working-directory: quant_lab
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-indicators.txt
+          python -m pip check
+          python - <<'PY'
+          import unittest
+          suites = [unittest.defaultTestLoader.loadTestsFromName(name)
+                    for name in ('test_closed_intelligence','test_indicator_reference')]
+          assert all(s.countTestCases() for s in suites)
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(suites))
+          if result.skipped or not result.wasSuccessful():
+              raise SystemExit(1)
+          PY
+          python benchmark_closed_intelligence.py > ../benchmark.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: phase06-linux-math
+          path: benchmark.json
+          if-no-files-found: error
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          cache: true
+      - working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          flutter pub get
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-core ffmpeg
+          sdk=$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")
+          export TRADELAB_DESK_PAPER_LATIN="$(fc-match -f '%{file}' 'Noto Sans:style=Regular')"
+          export TRADELAB_DESK_PAPER_ARABIC="$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')"
+          export TRADELAB_DESK_PAPER_ICONS="$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+          export TRADELAB_DESK_PAPER_RENDER="$RUNNER_TEMP/desk"
+          export TRADELAB_DESK_PAPER_MOTION="$RUNNER_TEMP/frames"
+          mkdir -p "$TRADELAB_DESK_PAPER_RENDER"
+          flutter test --no-pub --reporter expanded test/preview34_quant_paper_desk_test.dart
+          export TRADELAB_STAGE46_INDICATOR_RENDER="$TRADELAB_DESK_PAPER_RENDER"
+          flutter test --no-pub --reporter expanded test/preview34_chart_research_test.dart
+          for lang in ar en; do
+            ffmpeg -nostdin -loglevel error -framerate 20 -i "$TRADELAB_DESK_PAPER_RENDER/frames-$lang/frame-%05d.png" -an -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$TRADELAB_DESK_PAPER_RENDER/assistant-$lang.mp4"
+            test -s "$TRADELAB_DESK_PAPER_RENDER/$lang-portfolio-assistant.png"
+            ffmpeg -nostdin -loglevel error -framerate 25 -i "$TRADELAB_DESK_PAPER_MOTION/$lang/frame-%05d.png" -an -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$TRADELAB_DESK_PAPER_RENDER/paper-$lang.mp4"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: phase06-paper-Linux-fixture
+          path: |
+            ${{ runner.temp }}/desk/*.png
+            ${{ runner.temp }}/desk/*.mp4
+          if-no-files-found: error
+  conditional-risk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - working-directory: quant_lab
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-regimes.txt -r requirements-warehouse.txt
+          python -m pip check
+          python - <<'PY'
+          import unittest
+          suites = [unittest.defaultTestLoader.loadTestsFromName(name)
+                    for name in ('qualify_conditional', 'test_public_intelligence',
+                                 'test_paper_management', 'qualify_paper',
+                                 'test_spot_feed.MarketDepthTests.test_depth_ladder_sequence_freshness_and_imbalance')]
+          if not all(s.countTestCases() for s in suites):
+              raise SystemExit("empty suite")
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(suites))
+          if result.skipped or not result.wasSuccessful():
+              raise SystemExit(1)
+          PY
+          python qualify_conditional.py > ../models.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: phase06-risk-fixture
+          path: models.json
+          if-no-files-found: error

@@ -1,0 +1,865 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "name": "aiohappyeyeballs",
+      "version": "2.7.1",
+      "purl": "pkg:pypi/aiohappyeyeballs@2.7.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aiohttp",
+      "version": "3.14.5",
+      "purl": "pkg:pypi/aiohttp@3.14.5",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aiohttp-fast-zlib",
+      "version": "0.3.0",
+      "purl": "pkg:pypi/aiohttp-fast-zlib@0.3.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "aiosignal",
+      "version": "1.4.0",
+      "purl": "pkg:pypi/aiosignal@1.4.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "annotated-doc",
+      "version": "0.0.7",
+      "purl": "pkg:pypi/annotated-doc@0.0.7",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "annotated-types",
+      "version": "0.8.0",
+      "purl": "pkg:pypi/annotated-types@0.8.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "anyio",
+      "version": "4.16.0",
+      "purl": "pkg:pypi/anyio@4.16.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "apscheduler",
+      "version": "3.11.3",
+      "purl": "pkg:pypi/apscheduler@3.11.3",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-scheduler.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "arch",
+      "version": "9.0.0",
+      "purl": "pkg:pypi/arch@9.0.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "attrs",
+      "version": "26.1.0",
+      "purl": "pkg:pypi/attrs@26.1.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "build",
+      "version": "1.6.1",
+      "purl": "pkg:pypi/build@1.6.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ccxt",
+      "version": "4.5.98",
+      "purl": "pkg:pypi/ccxt@4.5.98",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "certifi",
+      "version": "2026.11.20",
+      "purl": "pkg:pypi/certifi@2026.11.20",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cffi",
+      "version": "2.1.1",
+      "purl": "pkg:pypi/cffi@2.1.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "charset-normalizer",
+      "version": "3.4.7",
+      "purl": "pkg:pypi/charset-normalizer@3.4.7",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "clarabel",
+      "version": "0.11.1",
+      "purl": "pkg:pypi/clarabel@0.11.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-portfolio.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "click",
+      "version": "8.5.1",
+      "purl": "pkg:pypi/click@8.5.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cloudpickle",
+      "version": "3.1.3",
+      "purl": "pkg:pypi/cloudpickle@3.1.3",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "coincurve",
+      "version": "21.0.0",
+      "purl": "pkg:pypi/coincurve@21.0.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cryptography",
+      "version": "50.0.2",
+      "purl": "pkg:pypi/cryptography@50.0.2",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "cvxpy-base",
+      "version": "1.9.4",
+      "purl": "pkg:pypi/cvxpy-base@1.9.4",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-portfolio.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "duckdb",
+      "version": "2.0.1",
+      "purl": "pkg:pypi/duckdb@2.0.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-warehouse.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "fastapi",
+      "version": "0.141.1",
+      "purl": "pkg:pypi/fastapi@0.141.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-api.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "frozenlist",
+      "version": "1.8.0",
+      "purl": "pkg:pypi/frozenlist@1.8.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "h11",
+      "version": "0.16.0",
+      "purl": "pkg:pypi/h11@0.16.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "hmmlearn",
+      "version": "0.3.3",
+      "purl": "pkg:pypi/hmmlearn@0.3.3",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "httpcore",
+      "version": "1.0.9",
+      "purl": "pkg:pypi/httpcore@1.0.9",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "httpx",
+      "version": "0.28.1",
+      "purl": "pkg:pypi/httpx@0.28.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-api.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "idna",
+      "version": "3.18",
+      "purl": "pkg:pypi/idna@3.18",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "idna",
+      "version": "3.21",
+      "purl": "pkg:pypi/idna@3.21",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "joblib",
+      "version": "1.6.0",
+      "purl": "pkg:pypi/joblib@1.6.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "multidict",
+      "version": "6.9.1",
+      "purl": "pkg:pypi/multidict@6.9.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "numba",
+      "version": "0.68.1",
+      "purl": "pkg:pypi/numba@0.68.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-vectorbt-local.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "numpy",
+      "version": "2.2.6",
+      "purl": "pkg:pypi/numpy@2.2.6",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-indicators.txt,requirements-performance.txt,requirements-portfolio.txt,requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "numpy",
+      "version": "2.5.5",
+      "purl": "pkg:pypi/numpy@2.5.5",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-vectorbt-local.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "packaging",
+      "version": "26.4",
+      "purl": "pkg:pypi/packaging@26.4",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pandas",
+      "version": "2.3.3",
+      "purl": "pkg:pypi/pandas@2.3.3",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-performance.txt,requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pandas",
+      "version": "3.1.2",
+      "purl": "pkg:pypi/pandas@3.1.2",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-vectorbt-local.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "patsy",
+      "version": "1.0.3",
+      "purl": "pkg:pypi/patsy@1.0.3",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "propcache",
+      "version": "0.5.2",
+      "purl": "pkg:pypi/propcache@0.5.2",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pycparser",
+      "version": "3.0",
+      "purl": "pkg:pypi/pycparser@3.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pydantic",
+      "version": "2.14.4",
+      "purl": "pkg:pypi/pydantic@2.14.4",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pydantic-core",
+      "version": "2.50.5",
+      "purl": "pkg:pypi/pydantic-core@2.50.5",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pyproject-hooks",
+      "version": "1.3.3",
+      "purl": "pkg:pypi/pyproject-hooks@1.3.3",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "python-dateutil",
+      "version": "4.0.0",
+      "purl": "pkg:pypi/python-dateutil@4.0.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pytz",
+      "version": "2026.6",
+      "purl": "pkg:pypi/pytz@2026.6",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "quantstats",
+      "version": "0.0.86",
+      "purl": "pkg:pypi/quantstats@0.0.86",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-performance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "requests",
+      "version": "2.34.2",
+      "purl": "pkg:pypi/requests@2.34.2",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scikit-learn",
+      "version": "1.8.0",
+      "purl": "pkg:pypi/scikit-learn@1.8.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "scipy",
+      "version": "1.17.0",
+      "purl": "pkg:pypi/scipy@1.17.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "skfolio",
+      "version": "1.15.10",
+      "purl": "pkg:pypi/skfolio@1.15.10",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-portfolio.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "starlette",
+      "version": "1.10.0",
+      "purl": "pkg:pypi/starlette@1.10.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "statsmodels",
+      "version": "0.14.6",
+      "purl": "pkg:pypi/statsmodels@0.14.6",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ta-lib",
+      "version": "0.6.8",
+      "purl": "pkg:pypi/ta-lib@0.6.8",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-indicators.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "threadpoolctl",
+      "version": "3.8.0",
+      "purl": "pkg:pypi/threadpoolctl@3.8.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "typing-extensions",
+      "version": "4.16.0",
+      "purl": "pkg:pypi/typing-extensions@4.16.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "typing-inspection",
+      "version": "0.4.5",
+      "purl": "pkg:pypi/typing-inspection@0.4.5",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tzdata",
+      "version": "2026.6",
+      "purl": "pkg:pypi/tzdata@2026.6",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-regimes.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "tzlocal",
+      "version": "5.3.1",
+      "purl": "pkg:pypi/tzlocal@5.3.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-scheduler.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "urllib3",
+      "version": "2.8.0",
+      "purl": "pkg:pypi/urllib3@2.8.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uvicorn",
+      "version": "0.52.1",
+      "purl": "pkg:pypi/uvicorn@0.52.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "constraints-infrastructure-linux-py312.txt,requirements-api.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uvloop",
+      "version": "0.23.0",
+      "purl": "pkg:pypi/uvloop@0.23.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "vectorbt",
+      "version": "1.2.2",
+      "purl": "pkg:pypi/vectorbt@1.2.2",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-vectorbt-local.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "websockets",
+      "version": "17.4",
+      "purl": "pkg:pypi/websockets@17.4",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance-ws-diagnostic.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "yarl",
+      "version": "1.25.1",
+      "purl": "pkg:pypi/yarl@1.25.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "zlib-ng",
+      "version": "1.1.0",
+      "purl": "pkg:pypi/zlib-ng@1.1.0",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "tradelab:declared-in",
+          "value": "requirements-binance.txt"
+        }
+      ]
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import 'chart_revealed_anchor.dart';
+
 /// Drawing objects use candle positions and real market prices, not pixel
 /// coordinates. Historical pagination shifts indices but never prices.
 enum ChartDrawingTool {
@@ -435,7 +437,25 @@ class ChartPattern {
     bool valid(ChartAnchor a)=>a.index>=0&&a.index<revealedCount&&a.price.isFinite&&a.price>0;
     if(!valid(first)||!valid(last)||tool.threeAnchors!=(third!=null)||
       (third!=null&&!valid(third)))return null;
-    return withAnchors(first: first, last: last, third: third);
+    // Reapplying identical normalized coordinates must not consume Undo
+    // history or discard Redo in the editor.
+    bool same(ChartAnchor a, ChartAnchor b) =>
+        a.index == b.index && a.price == b.price;
+    final endInput = tool.oneAnchor ? first : last;
+    final currentThird = offsetAnchor;
+    final sameThird = third == null
+        ? currentThird == null
+        : currentThird != null && same(currentThird, third);
+    final sameFirst = same(start, first);
+    final sameLast = same(end, endInput);
+    if (sameFirst && sameLast && sameThird) return this;
+    // A dialog parses every field, but only changed coordinates become new
+    // anchors. Preserve untouched geometry when editing just one point.
+    return withAnchors(
+      first: sameFirst ? start : first,
+      last: sameLast ? end : last,
+      third: sameThird ? currentThird : third,
+    );
   }
 
   /// A replayed historical series may show only a prefix. Never display an
@@ -444,6 +464,8 @@ class ChartPattern {
   bool renderedAt(int revealedCount)=>!hidden&&visibleAt(revealedCount);
 
   bool visibleAt(int revealedCount) =>
-      start.index < revealedCount && end.index < revealedCount &&
-      (offsetAnchor == null || offsetAnchor!.index < revealedCount);
+      isRevealedDrawingAnchor(start.index, revealedCount) &&
+      isRevealedDrawingAnchor(end.index, revealedCount) &&
+      (offsetAnchor == null ||
+          isRevealedDrawingAnchor(offsetAnchor!.index, revealedCount));
 }

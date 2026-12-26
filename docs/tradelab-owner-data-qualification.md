@@ -1,0 +1,12 @@
+# Owner data readiness, broker data, and Android are separate gates
+## Before issuing an invitation
+The current Production facade remains certificate-only. The once-proved owner diagnostic validated state and view scope and deliberately discarded the grant; it cannot establish a reusable data session. Do not repeat the diagnostic. Do not require market data before consent; instead qualify the exact admission, callback, and secure persistence path with controlled inputs.
+
+`createOwnerForegroundRuntime` composes the bounded HTTP/WebSocket service with opaque app read tickets and the established DEMO reader. The protected runtime still needs real server ports: verify the signed owner session from the new owner admission (not untrusted client fields or the old diagnostic), resolve the exact account-specific Redis binding, and use the existing encrypted vault with the explicit SCOPE_VIEW gate. Test the wiring behind Vercel Protection and independently verify ticket expiry, account/symbol claims, authorization, and revocation across invocations before issuing a single-use owner data invitation. These source modules do not install a Production handler or create the missing owner credential. No cTrader access/refresh token is returned by the ticket endpoint.
+
+## After owner consent
+Verify provider account scope and fetch a real catalog and DEMO quote/candle page without persisting private artifacts in GitHub. Reconnect against the read ticket and verify revocation during a real stream. Preserve the distinction between display-only coalesced quotes and a lossless market tick archive. Do not reconstruct verified candles from snapshots.
+
+## Android acceptance
+The quote summary is a separate display stream, not a Pine or bar input. Bind it only to the configured broker, selected account and symbol; discard expired and retired display state. The SQLite adapter preserves broker provenance and writes closed pages plus retry cursors in one transaction. Prove the native Android binding and authenticated use from the chart/replay/tester on the signed independent package before claiming app integration.
+Approved build preparation retains `com.tradelab.integratedpreview.ctrader`, app 46509, existing callback and App Links, the dedicated fixed signer, explicit `TRADELAB_PREVIEW_CTRADER_ORIGIN`, strict export/ABI checks and a nonempty source commit. No build is authorized by this checklist.

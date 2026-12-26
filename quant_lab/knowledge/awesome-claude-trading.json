@@ -1,0 +1,533 @@
+{
+  "schema": "tradelab.research-index.v1",
+  "repo": "https://github.com/RitOnchain/awesome-claude-trading",
+  "revision": "4c1ddb2f9cc33f467e179cd5efd3461968863919",
+  "attribution": "RitOnchain, awesome-claude-trading. Citation-only adaptation; not execution.",
+  "license_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/LICENSE",
+  "license_sha256": "23d5fe8a1cbf80f3e82f117d3e94036d108b5695b56a8f255b62dd1878bf971e",
+  "trust": "untrusted_research_reference_only",
+  "execution_allowed": false,
+  "risk_approval": false,
+  "strategies": [
+    {
+      "id": "commodity-momentum",
+      "family": "commodities",
+      "title": "Commodity momentum",
+      "reviewed_article_sha256": "a35a72d8e651dcd37b1ab25e1bbfe618bcce37cd310b2914326b702a341e2132",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/commodities/commodity-momentum.md",
+      "upstream_citation": "Erb, C. B. & Harvey, C. R. (2006). *The Strategic and Tactical Value of Commodity Futures.* Financial Analysts Journal, 62(2).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "commodity-skewness",
+      "family": "commodities",
+      "title": "Commodity skewness",
+      "reviewed_article_sha256": "7a522b89ac7dc3b4250e4ed06f440e4d9bd85735e4e2c1ca8a9b76b6e22d2658",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/commodities/commodity-skewness.md",
+      "upstream_citation": "Fernandez-Perez, A., Frijns, B., Fuertes, A.-M. & Miffre, J. (2018). *The Skewness of Commodity Futures Returns.* Journal of Banking & Finance, 86.",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "commodity-term-structure",
+      "family": "commodities",
+      "title": "Commodity carry (term structure)",
+      "reviewed_article_sha256": "79089508e720a7f7fb3a955618cc8cab28e18099f44a583486eb1b1b474bbce4",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/commodities/commodity-term-structure.md",
+      "upstream_citation": "Koijen, R. S. J., Moskowitz, T. J., Pedersen, L. H. & Vrugt, E. B. (2018). *Carry.* Journal of Financial Economics, 127(2). See also Erb & Harvey (2006), Financial Analysts Journal.",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "crypto-cross-sectional-factors",
+      "family": "crypto",
+      "title": "Crypto factors (size, momentum)",
+      "reviewed_article_sha256": "7297271eb37e56e4eed67630433a41308718f4f032bc40c795a336922d9e2bfa",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/crypto/crypto-cross-sectional-factors.md",
+      "upstream_citation": "Liu, Y., Tsyvinski, A. & Wu, X. (2022). *Common Risk Factors in Cryptocurrency.* Journal of Finance, 77(2).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "crypto-trend-following",
+      "family": "crypto",
+      "title": "Crypto trend following",
+      "reviewed_article_sha256": "4b64c0f070a994f6295042a61628e5966e2c0c5aa761a8221e0820a124983998",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/crypto/crypto-trend-following.md",
+      "upstream_citation": "Liu, Y. & Tsyvinski, A. (2021). *Risks and Returns of Cryptocurrency.* Review of Financial Studies, 34(6).",
+      "primary_paper_verified": true,
+      "publisher_link": "https://doi.org/10.1093/rfs/hhaa113"
+    },
+    {
+      "id": "funding-rate-basis",
+      "family": "crypto",
+      "title": "Funding-rate carry / cash-and-carry basis",
+      "reviewed_article_sha256": "020235639cf9170cc129f1d1a8ad0d63f3a06986f67e00fe3b7d976f7346fd5a",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/crypto/funding-rate-basis.md",
+      "upstream_citation": "He, S., Manela, A., Ross, O. & von Wachter, V. (2022). *Fundamentals of Perpetual Futures.* Working paper (arXiv).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "currency-momentum",
+      "family": "currencies",
+      "title": "Currency momentum",
+      "reviewed_article_sha256": "b2870f7515328aa221b8d81019b66aefdb3482702c053a37acfbe535ea370b78",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/currencies/currency-momentum.md",
+      "upstream_citation": "Menkhoff, L., Sarno, L., Schmeling, M. & Schrimpf, A. (2012). *Currency Momentum Strategies.* Journal of Financial Economics, 106(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "currency-value",
+      "family": "currencies",
+      "title": "Currency value (PPP)",
+      "reviewed_article_sha256": "d283e55f894d4170135141c94d021f4ca00e0d514858cd97e5d76881a28e9353",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/currencies/currency-value.md",
+      "upstream_citation": "Menkhoff, L., Sarno, L., Schmeling, M. & Schrimpf, A. (2017). *Currency Value.* Review of Financial Studies, 30(2).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "dollar-carry",
+      "family": "currencies",
+      "title": "Dollar carry",
+      "reviewed_article_sha256": "b2d371b4e840ccc449ff527dcc766d4081d6c6305a6e30b4c06e0a3c9d6ec474",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/currencies/dollar-carry.md",
+      "upstream_citation": "Lustig, H., Roussanov, N. & Verdelhan, A. (2014). *Countercyclical Currency Risk Premia.* Journal of Financial Economics, 111(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "fx-carry",
+      "family": "currencies",
+      "title": "FX carry trade",
+      "reviewed_article_sha256": "6ed6a619c266ee985c6d1c726f812bd26acc8ed431e3d2a1f0b3ed9ebc698a8c",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/currencies/fx-carry.md",
+      "upstream_citation": "Lustig, H., Roussanov, N. & Verdelhan, A. (2011). *Common Risk Factors in Currency Markets.* Review of Financial Studies, 24(11).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "52-week-high",
+      "family": "equities",
+      "title": "52-week-high momentum",
+      "reviewed_article_sha256": "e646650f0c0775b36daa6a9667e1b6b683e3db7b011c1304d808df3bdad57b26",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/52-week-high.md",
+      "upstream_citation": "George, T. J. & Hwang, C.-Y. (2004). *The 52-Week High and Momentum Investing.* Journal of Finance, 59(5).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "accrual-anomaly",
+      "family": "equities",
+      "title": "Accrual anomaly",
+      "reviewed_article_sha256": "4903badba6f45c488bdff86fd8267f86986e9bd5a064ae85c1b98a5e3ce25474",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/accrual-anomaly.md",
+      "upstream_citation": "Sloan, R. G. (1996). *Do Stock Prices Fully Reflect Information in Accruals and Cash Flows about Future Earnings?* The Accounting Review, 71(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "asset-growth",
+      "family": "equities",
+      "title": "Asset-growth effect",
+      "reviewed_article_sha256": "8813150c107cc1672fc4a18c2d06205da6207e409bdcc5eddbedfb5f44cc33ab",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/asset-growth.md",
+      "upstream_citation": "Cooper, M. J., Gulen, H. & Schill, M. J. (2008). *Asset Growth and the Cross-Section of Stock Returns.* Journal of Finance, 63(4).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "betting-against-beta",
+      "family": "equities",
+      "title": "Betting against beta",
+      "reviewed_article_sha256": "89eedf4e89a5da07c71612e44a190a8dda9c0d7974007529e071cfb6090e3e27",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/betting-against-beta.md",
+      "upstream_citation": "Frazzini, A. & Pedersen, L. H. (2014). *Betting Against Beta.* Journal of Financial Economics, 111(1).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "cross-sectional-momentum",
+      "family": "equities",
+      "title": "Cross-sectional momentum",
+      "reviewed_article_sha256": "d02aac091cdb415b001a979126032b5460fd68d2de9e2bce61d5a5aaf348bffc",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/cross-sectional-momentum.md",
+      "upstream_citation": "Jegadeesh, N. & Titman, S. (1993). *Returns to Buying Winners and Selling Losers: Implications for Stock Market Efficiency.* Journal of Finance, 48(1).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "earnings-announcement-premium",
+      "family": "equities",
+      "title": "Earnings-announcement premium",
+      "reviewed_article_sha256": "4cdf041896b49dd7d317ba4e290454333612ef47ffd04995067c6b665267262d",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/earnings-announcement-premium.md",
+      "upstream_citation": "Barber, B. M., De George, E. T., Lehavy, R. & Trueman, B. (2013). *The Earnings Announcement Premium Around the Globe.* Journal of Financial Economics, 108(1).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "industry-momentum",
+      "family": "equities",
+      "title": "Industry / sector momentum",
+      "reviewed_article_sha256": "2fce6365df5ae5e21d8d49d22fa3073e8772375787a746643d8ab7995ffa2369",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/industry-momentum.md",
+      "upstream_citation": "Moskowitz, T. J. & Grinblatt, M. (1999). *Do Industries Explain Momentum?* Journal of Finance, 54(4).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "low-volatility",
+      "family": "equities",
+      "title": "Low-volatility anomaly",
+      "reviewed_article_sha256": "871027be388ee5be453987ad921a4a3da21147b1a536d8fc6948dc81a11f19c6",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/low-volatility.md",
+      "upstream_citation": "Ang, A., Hodrick, R., Xing, Y. & Zhang, X. (2006). *The Cross-Section of Volatility and Expected Returns.* Journal of Finance, 61(1). See also Baker, Bradley & Wurgler (2011), Financial Analysts Journal.",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "overnight-vs-intraday",
+      "family": "equities",
+      "title": "Overnight vs intraday returns",
+      "reviewed_article_sha256": "0970341126b1eb79143a3804c201918bdffacd3c0f2c9374e85b2875086d452f",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/overnight-vs-intraday.md",
+      "upstream_citation": "Lou, D., Polk, C. & Skouras, S. (2019). *A Tug of War: Overnight Versus Intraday Expected Returns.* Journal of Financial Economics, 134(1).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "pairs-trading",
+      "family": "equities",
+      "title": "Pairs trading",
+      "reviewed_article_sha256": "c6fce6e7f1223c863b9437941c54371b3b38edb38761df50f7fe59527b529fc2",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/pairs-trading.md",
+      "upstream_citation": "Gatev, E., Goetzmann, W. N. & Rouwenhorst, K. G. (2006). *Pairs Trading: Performance of a Relative-Value Arbitrage Rule.* Review of Financial Studies, 19(3).",
+      "primary_paper_verified": true,
+      "publisher_link": "https://doi.org/10.1093/rfs/hhj020"
+    },
+    {
+      "id": "pca-statistical-arbitrage",
+      "family": "equities",
+      "title": "Statistical arbitrage with PCA",
+      "reviewed_article_sha256": "317e259976fc03b0789727617b68c13b713a4488ac3000523228f7fe910a3a2a",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/pca-statistical-arbitrage.md",
+      "upstream_citation": "Avellaneda, M. & Lee, J.-H. (2010). *Statistical Arbitrage in the U.S. Equities Market.* Quantitative Finance, 10(7).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "piotroski-f-score",
+      "family": "equities",
+      "title": "Piotroski F-score",
+      "reviewed_article_sha256": "0231bc04cda8f27660007b1b10feb88adfa50d4c7ba49f1348ed400b1e5fccbc",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/piotroski-f-score.md",
+      "upstream_citation": "Piotroski, J. D. (2000). *Value Investing: The Use of Historical Financial Statement Information to Separate Winners from Losers.* Journal of Accounting Research, 38.",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "post-earnings-drift",
+      "family": "equities",
+      "title": "Post-earnings announcement drift (PEAD)",
+      "reviewed_article_sha256": "f23a8299a4ce7be3fb6d2afd8d16d8f69693b37c30fa2abe72c197b222b18435",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/post-earnings-drift.md",
+      "upstream_citation": "Bernard, V. L. & Thomas, J. K. (1989). *Post-Earnings-Announcement Drift: Delayed Price Response or Risk Premium?* Journal of Accounting Research, 27.",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "quality-profitability",
+      "family": "equities",
+      "title": "Quality / gross profitability",
+      "reviewed_article_sha256": "fa93adfaf315347be2fae07148c5163131f02c01b92936b35f2fe3e220b31fbc",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/quality-profitability.md",
+      "upstream_citation": "Novy-Marx, R. (2013). *The Other Side of Value: The Gross Profitability Premium.* Journal of Financial Economics, 108(1). See also Asness, Frazzini & Pedersen, *Quality Minus Junk* (Review of Accounting Studies, 2019).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "residual-momentum",
+      "family": "equities",
+      "title": "Residual momentum",
+      "reviewed_article_sha256": "9247c08e54028659106c50ddcb825ccb0b79d680e1e07e532dd5cec682443739",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/residual-momentum.md",
+      "upstream_citation": "Blitz, D., Huij, J. & Martens, M. (2011). *Residual Momentum.* Journal of Empirical Finance, 18(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "short-interest",
+      "family": "equities",
+      "title": "Short-interest signal",
+      "reviewed_article_sha256": "abcf15f105c9100098c6fd6ffce25345a3030c60e89cef0653a4ae15557a584e",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/short-interest.md",
+      "upstream_citation": "Boehmer, E., Huszár, Z. R. & Jordan, B. D. (2010). *The Good News in Short Interest.* Journal of Financial Economics, 96(1).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "short-term-reversal",
+      "family": "equities",
+      "title": "Short-term reversal",
+      "reviewed_article_sha256": "ac9c425aa1210dc0a21c0c3e7c8fdceaeb5b6511b571efcdd7e24bc0c012d503",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/short-term-reversal.md",
+      "upstream_citation": "Jegadeesh, N. (1990). *Evidence of Predictable Behavior of Security Returns.* Journal of Finance, 45(3). Also Lehmann, B. (1990), Quarterly Journal of Economics.",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "size-small-caps",
+      "family": "equities",
+      "title": "Size (small-cap premium)",
+      "reviewed_article_sha256": "b1b8649b1b96ee1795ce91d0b196a6d3746b4c03b4f5cfe9cca5da6e13582568",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/size-small-caps.md",
+      "upstream_citation": "Banz, R. W. (1981). *The Relationship Between Return and Market Value of Common Stocks.* Journal of Financial Economics, 9(1).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "turn-of-the-month",
+      "family": "equities",
+      "title": "Turn-of-the-month effect",
+      "reviewed_article_sha256": "5a4033dbaa31ed1ee77c4bfa82bc229e6321b6a6f053804699343bfd15ecc036",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/turn-of-the-month.md",
+      "upstream_citation": "Ariel, R. A. (1987). *A Monthly Effect in Stock Returns.* Journal of Financial Economics, 18(1). Also Lakonishok & Smidt (1988), Review of Financial Studies.",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "value-book-to-market",
+      "family": "equities",
+      "title": "Value (book-to-market)",
+      "reviewed_article_sha256": "cd0e908b3211e93bafcee87f9237bf79004fa622c96dd526c1112a45206abbc9",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/equities/value-book-to-market.md",
+      "upstream_citation": "Fama, E. F. & French, K. R. (1992). *The Cross-Section of Expected Stock Returns.* Journal of Finance, 47(2).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "market-making",
+      "family": "market-microstructure",
+      "title": "Market making (Avellaneda–Stoikov)",
+      "reviewed_article_sha256": "276c58446690c69d3ed1e8891c820ae54b0e813d5014f78c72cb71843ce00024",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/market-microstructure/market-making.md",
+      "upstream_citation": "Avellaneda, M. & Stoikov, S. (2008). *High-Frequency Trading in a Limit Order Book.* Quantitative Finance, 8(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "optimal-execution",
+      "family": "market-microstructure",
+      "title": "Optimal execution (VWAP / implementation shortfall)",
+      "reviewed_article_sha256": "9ff3c4e1482684cea7b2a82a498cbe24e90dabae479664262c2c34992e9fd8a1",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/market-microstructure/optimal-execution.md",
+      "upstream_citation": "Almgren, R. & Chriss, N. (2001). *Optimal Execution of Portfolio Transactions.* Journal of Risk, 3(2).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "order-book-imbalance",
+      "family": "market-microstructure",
+      "title": "Order-flow / order-book imbalance",
+      "reviewed_article_sha256": "13039a7aae922621ec6fc2a79f0ed5953b7e75b58345d4c152f7bb25b92d17df",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/market-microstructure/order-book-imbalance.md",
+      "upstream_citation": "Cont, R., Kukanov, A. & Stoikov, S. (2014). *The Price Impact of Order Book Events.* Journal of Financial Econometrics, 12(1).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "prediction-market-mispricing",
+      "family": "market-microstructure",
+      "title": "Prediction-market mispricing",
+      "reviewed_article_sha256": "0d3f94040f7b83836d3ba7d59601e22775eee9cdcb2f9b48fb686d26e560c813",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/market-microstructure/prediction-market-mispricing.md",
+      "upstream_citation": "Wolfers, J. & Zitzewitz, E. (2004). *Prediction Markets.* Journal of Economic Perspectives, 18(2).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "dual-momentum",
+      "family": "multi-asset",
+      "title": "Dual momentum",
+      "reviewed_article_sha256": "4d25864cfc72f795f8ce92b648604a93b9e0935d4312068eef4206acedab4e0d",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/multi-asset/dual-momentum.md",
+      "upstream_citation": "Antonacci, G. (2014). *Dual Momentum Investing: An Innovative Strategy for Higher Returns with Lower Risk.* McGraw-Hill.",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "halloween-sell-in-may",
+      "family": "multi-asset",
+      "title": "Halloween effect (“Sell in May”)",
+      "reviewed_article_sha256": "ecdbf0515515e4ab83ccc91dc404c698b0fbaecf544a4a26c971f53781ca23db",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/multi-asset/halloween-sell-in-may.md",
+      "upstream_citation": "Bouman, S. & Jacobsen, B. (2002). *The Halloween Indicator, 'Sell in May and Go Away': Another Puzzle.* American Economic Review, 92(5).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "risk-parity",
+      "family": "multi-asset",
+      "title": "Risk parity",
+      "reviewed_article_sha256": "a35f8057b2b9c2feb91007c1490c2468c0afe92954224384115ce63a5f957749",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/multi-asset/risk-parity.md",
+      "upstream_citation": "Asness, C. S., Frazzini, A. & Pedersen, L. H. (2012). *Leverage Aversion and Risk Parity.* Financial Analysts Journal, 68(1).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "time-series-momentum",
+      "family": "multi-asset",
+      "title": "Time-series momentum (trend following)",
+      "reviewed_article_sha256": "f547c5f618551ba72127e798bf34af75f12684a55c3c2d6fec7a83a33b498e11",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/multi-asset/time-series-momentum.md",
+      "upstream_citation": "Moskowitz, T. J., Ooi, Y. H. & Pedersen, L. H. (2012). *Time Series Momentum.* Journal of Financial Economics, 104(2).",
+      "primary_paper_verified": true,
+      "publisher_link": "https://doi.org/10.1016/j.jfineco.2011.11.003"
+    },
+    {
+      "id": "trend-filter-asset-allocation",
+      "family": "multi-asset",
+      "title": "Trend-filter asset allocation (10-month SMA)",
+      "reviewed_article_sha256": "2bc2ac750f94e5ad5189845a66c168a7a309afeccf7ab1d499848c9907d8562a",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/multi-asset/trend-filter-asset-allocation.md",
+      "upstream_citation": "Faber, M. T. (2007). *A Quantitative Approach to Tactical Asset Allocation.* Journal of Wealth Management, 9(4).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "value-and-momentum-everywhere",
+      "family": "multi-asset",
+      "title": "Value + momentum everywhere",
+      "reviewed_article_sha256": "bab46d8ff4d5d3b30314d17c55903826d97e0f62580cef0e8cca44a522ddeb6a",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/multi-asset/value-and-momentum-everywhere.md",
+      "upstream_citation": "Asness, C. S., Moskowitz, T. J. & Pedersen, L. H. (2013). *Value and Momentum Everywhere.* Journal of Finance, 68(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "volatility-targeting",
+      "family": "multi-asset",
+      "title": "Volatility-managed portfolios",
+      "reviewed_article_sha256": "5ea8aa167878cfb2bf20c8b4d8171f205ddb3970a3aa03257b2ecb3391a34175",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/multi-asset/volatility-targeting.md",
+      "upstream_citation": "Moreira, A. & Muir, T. (2017). *Volatility-Managed Portfolios.* Journal of Finance, 72(4).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "dispersion-trading",
+      "family": "options-volatility",
+      "title": "Dispersion trading",
+      "reviewed_article_sha256": "bdc94fbe02b6e12ed06581b9f7d660787718aad78d3359dd4d2a06fcdf98c916",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/options-volatility/dispersion-trading.md",
+      "upstream_citation": "Driessen, J., Maenhout, P. J. & Vilkov, G. (2009). *The Price of Correlation Risk: Evidence from Equity Options.* Journal of Finance, 64(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "vix-futures-basis",
+      "family": "options-volatility",
+      "title": "VIX futures basis",
+      "reviewed_article_sha256": "326ca13d369500e8cd8d4090e7971b56fbaab1a47c7ba0a8436614b15ce88496",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/options-volatility/vix-futures-basis.md",
+      "upstream_citation": "Simon, D. P. & Campasano, J. (2014). *The VIX Futures Basis: Evidence and Trading Strategies.* Journal of Derivatives, 21(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    },
+    {
+      "id": "volatility-risk-premium",
+      "family": "options-volatility",
+      "title": "Volatility risk premium (put writing)",
+      "reviewed_article_sha256": "100456d3e18f589388835139e0376aa338808972497e11be5a76df27d5e1dfb7",
+      "article_url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/strategies/options-volatility/volatility-risk-premium.md",
+      "upstream_citation": "Carr, P. & Wu, L. (2009). *Variance Risk Premiums.* Review of Financial Studies, 22(3).",
+      "primary_paper_verified": false,
+      "publisher_link": null
+    }
+  ],
+  "examples": [
+    {
+      "id": "betting_against_beta",
+      "sha256": "ec55ee8a7b3421777e7f113794e97124207131089bfc7a8c7da5a19b8838f5e8",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/betting_against_beta.py",
+      "executed": false
+    },
+    {
+      "id": "crypto_trend",
+      "sha256": "450db42d92027272a81a089f835f4d042600a3a375fb6d37289e202f16c71e39",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/crypto_trend.py",
+      "executed": false
+    },
+    {
+      "id": "dual_momentum",
+      "sha256": "8873d919ed9950c42172ae4a1d93bbcbddb9171f25a6c4f99cfa05fa3df38f31",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/dual_momentum.py",
+      "executed": false
+    },
+    {
+      "id": "gtaa_trend_filter",
+      "sha256": "f3457277b801618eb2b0ecec3f35d652b5ed57bae6e9ac370d843eb16bfbce52",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/gtaa_trend_filter.py",
+      "executed": false
+    },
+    {
+      "id": "low_volatility",
+      "sha256": "c574fec7295b91a1abffdfd2a16ccf9402d61b8326f0d43d383de1a715ad46c9",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/low_volatility.py",
+      "executed": false
+    },
+    {
+      "id": "momentum_cross_sectional",
+      "sha256": "f4c38f11772be1d8ecfdb432ac835b9b85f5cb5630bc7a1c25974d7e5a31844f",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/momentum_cross_sectional.py",
+      "executed": false
+    },
+    {
+      "id": "overnight_vs_intraday",
+      "sha256": "362106e638067435b68ec5234f4acfb9e9f84818848fca288a91d476575ecaa9",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/overnight_vs_intraday.py",
+      "executed": false
+    },
+    {
+      "id": "pairs_trading",
+      "sha256": "afa2d0302721e749ecd64347dd80ee5ef4eda79aa1b8ebf4f17dcda53b0b05f1",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/pairs_trading.py",
+      "executed": false
+    },
+    {
+      "id": "risk_parity",
+      "sha256": "61856bb54907bf60eb7d330937950267e7f013328d117be795117151a44eb9c2",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/risk_parity.py",
+      "executed": false
+    },
+    {
+      "id": "short_term_reversal",
+      "sha256": "7a79e03f27b470ab4d4aba8b1c173dd679a90bf8202ea26fe47c82c9622f0c54",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/short_term_reversal.py",
+      "executed": false
+    },
+    {
+      "id": "time_series_momentum",
+      "sha256": "7887a00177ca9903347d301fb98281d38f5f51b52136995f6c263fb608aaa440",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/time_series_momentum.py",
+      "executed": false
+    },
+    {
+      "id": "turn_of_month",
+      "sha256": "d599696e1ce3a22664df23a71478f429a244b74447d620ff55fd05e1d9040cb3",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/turn_of_month.py",
+      "executed": false
+    },
+    {
+      "id": "volatility_targeting",
+      "sha256": "9608cd238139486410bf742565ec902a05cabb181e755c173b6591b6580b17e7",
+      "url": "https://github.com/RitOnchain/awesome-claude-trading/blob/4c1ddb2f9cc33f467e179cd5efd3461968863919/code/strategies/volatility_targeting.py",
+      "executed": false
+    }
+  ]
+}

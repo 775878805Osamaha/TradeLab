@@ -1,0 +1,215 @@
+ecosystem,name,version,scope,metadata or provisional family,license text SHA256 (pub only)
+npm,@hexagon/base64,1.1.28,vercel-gateway/package-lock.json,MIT,
+npm,@levischuck/tiny-cbor,0.2.13,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-android,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-asym-key,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-cms,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-csr,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-ecc,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-pfx,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-pkcs8,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-pkcs9,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-rsa,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-schema,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-x509,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-x509-attr,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/asn1-x509-post-quantum,2.11.1,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/utils,2.0.3,vercel-gateway/package-lock.json,MIT,
+npm,@peculiar/x509,2.2.0,vercel-gateway/package-lock.json,MIT,
+npm,@simplewebauthn/server,14.2.0,vercel-gateway/package-lock.json,MIT,
+npm,asn1js,3.1.0,vercel-gateway/package-lock.json,BSD-3-Clause,
+npm,pvtsutils,1.3.6,vercel-gateway/package-lock.json,MIT,
+npm,pvutils,1.2.0,vercel-gateway/package-lock.json,MIT,
+npm,reflect-metadata,0.2.2,vercel-gateway/package-lock.json,Apache-2.0,
+npm,tslib,2.9.1,vercel-gateway/package-lock.json,0BSD,
+npm,tsyringe,4.10.0,vercel-gateway/package-lock.json,MIT,
+npm,tslib,1.14.1,vercel-gateway/package-lock.json,0BSD,
+npm,ws,8.23.0,"vercel-gateway/package-lock.json, vercel-gateway/protected-quote-probe/package-lock.json",MIT,
+Pub,app_links,7.2.2,CI Flutter pub get,Apache-2.0-like,1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6
+Pub,app_links_linux,1.0.5,CI Flutter pub get,Apache-2.0-like,1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6
+Pub,app_links_platform_interface,2.0.4,CI Flutter pub get,Apache-2.0-like,1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6
+Pub,app_links_web,1.0.5,CI Flutter pub get,Apache-2.0-like,1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6
+Pub,args,2.7.0,CI Flutter pub get,BSD-like,dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791
+Pub,async,2.13.1,CI Flutter pub get,BSD-like,ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73
+Pub,boolean_selector,2.1.2,CI Flutter pub get,BSD-like,b71519245009a3b8f126196a5408ec031e216e8e0d985085958c6543f82a8a2a
+Pub,characters,1.4.1,CI Flutter pub get,BSD-like,0371d1da6a57fb791db29d29b95333429205f51f3cb2eb3a0c12d91838a38744
+Pub,cli_util,0.6.2,CI Flutter pub get,BSD-like,ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73
+Pub,clock,1.1.3,CI Flutter pub get,Apache-2.0-like,58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd
+Pub,code_assets,2.2.0,CI Flutter pub get,BSD-like,21ae23b0b9ff67a2dc75ab085d1e8db8ac548c5faf370af17f28dd2ef3b52b7b
+Pub,collection,1.19.1,CI Flutter pub get,BSD-like,ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73
+Pub,crypto,3.0.8,CI Flutter pub get,BSD-like,ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888
+Pub,fake_async,1.3.3,CI Flutter pub get,Apache-2.0-like,58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd
+Pub,ffi,2.2.0,CI Flutter pub get,BSD-like,0371d1da6a57fb791db29d29b95333429205f51f3cb2eb3a0c12d91838a38744
+Pub,file,7.0.1,CI Flutter pub get,BSD-like,f6df86b1412172537273e8e80ee2fb8a66aa7307ce0b39ea5ddab47ca41b8c49
+Pub,flutter_lints,5.0.0,CI Flutter pub get,BSD-like,89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9
+Pub,flutter_secure_storage,9.2.4,CI Flutter pub get,BSD-like,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa
+Pub,flutter_secure_storage_linux,1.2.3,CI Flutter pub get,BSD-like,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa
+Pub,flutter_secure_storage_macos,3.1.3,CI Flutter pub get,BSD-like,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa
+Pub,flutter_secure_storage_platform_interface,1.1.2,CI Flutter pub get,BSD-like,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa
+Pub,flutter_secure_storage_web,1.2.1,CI Flutter pub get,BSD-like,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa
+Pub,flutter_secure_storage_windows,3.1.2,CI Flutter pub get,BSD-like,55dafb084270616f95b9bea53654adda8bdcad95c022a83c4cf8769073f829fa
+Pub,glob,2.2.0,CI Flutter pub get,BSD-like,3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16
+Pub,hooks,2.2.0,CI Flutter pub get,BSD-like,21ae23b0b9ff67a2dc75ab085d1e8db8ac548c5faf370af17f28dd2ef3b52b7b
+Pub,http,1.7.0,CI Flutter pub get,BSD-like,3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16
+Pub,http_parser,4.1.3,CI Flutter pub get,BSD-like,3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16
+Pub,intl,0.20.3,CI Flutter pub get,BSD-like,7e124af6a556f045cb3a20cafbdaa31602ac2c82cbcb3c3b15faaaf514b06028
+Pub,jni,1.3.0,CI Flutter pub get,BSD-like,08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6
+Pub,jni_flutter,1.1.1,CI Flutter pub get,BSD-like,b1fcb475d67817411f335ac92872507011e574c4cb29cfdaaf7707b75641932c
+Pub,jni_util,1.0.1,CI Flutter pub get,BSD-like,b1fcb475d67817411f335ac92872507011e574c4cb29cfdaaf7707b75641932c
+Pub,js,0.6.7,CI Flutter pub get,BSD-like,efa4eaf6fdec22a36a61395ea70843db9ae815760bf663e068012c92b93c0184
+Pub,leak_tracker,11.0.2,CI Flutter pub get,BSD-like,08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6
+Pub,leak_tracker_flutter_testing,3.0.10,CI Flutter pub get,BSD-like,08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6
+Pub,leak_tracker_testing,3.0.2,CI Flutter pub get,BSD-like,08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6
+Pub,lints,5.1.1,CI Flutter pub get,BSD-like,421fe78c3b5df297f8b4ab2c74f2450a274ee6d245a113091f6b9f90570af193
+Pub,listen,1.0.1,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,logging,1.3.0,CI Flutter pub get,BSD-like,dfb09c74e29386cd3e2719f32d4995d59526179753931d31840757c77fbf2791
+Pub,matcher,0.12.20,CI Flutter pub get,BSD-like,3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16
+Pub,material_color_utilities,0.13.0,CI Flutter pub get,Apache-2.0-like,d103f246ef4c18dab8af0c1dcf6a8af884e5cff554da7261a48ac43c17d98f2e
+Pub,meta,1.19.0,CI Flutter pub get,BSD-like,b71519245009a3b8f126196a5408ec031e216e8e0d985085958c6543f82a8a2a
+Pub,native_toolchain_c,0.19.7,CI Flutter pub get,BSD-like,aa81abb1ac43e40d2f5a606385edd37e974a5858d4109f7f439dd43d964487a7
+Pub,objective_c,9.6.4,CI Flutter pub get,BSD-like,1cda25a8de6880c5338de0b4a06ee89e8537c213eb1379c16a4c035bfd198b5c
+Pub,package_config,3.0.0,CI Flutter pub get,BSD-like,0371d1da6a57fb791db29d29b95333429205f51f3cb2eb3a0c12d91838a38744
+Pub,path,1.9.1,CI Flutter pub get,BSD-like,3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16
+Pub,path_provider,2.1.7,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,path_provider_android,2.3.2,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,path_provider_foundation,2.6.1,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,path_provider_linux,2.2.3,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,path_provider_platform_interface,2.1.3,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,path_provider_windows,2.3.1,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,platform,3.2.0,CI Flutter pub get,BSD-like,143839f62c9b7f88143ea9f688361c27050888acde7696b34e04414bd254fafc
+Pub,plugin_platform_interface,2.1.8,CI Flutter pub get,BSD-like,89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9
+Pub,process,5.0.6,CI Flutter pub get,BSD-like,5f018bbc25a55406d7a4e1d3229135439e315210b0050ca56dbb367a4934e85d
+Pub,pub_semver,2.2.1,CI Flutter pub get,BSD-like,3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16
+Pub,record_use,1.1.1,CI Flutter pub get,BSD-like,1cda25a8de6880c5338de0b4a06ee89e8537c213eb1379c16a4c035bfd198b5c
+Pub,source_span,1.10.2,CI Flutter pub get,BSD-like,3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16
+Pub,sqflite,2.4.8,CI Flutter pub get,BSD-like,c81f9454cf3107c116bc3c1fd22b7d751523a2b11e17cf90c0db3327d3c9e0da
+Pub,sqflite_android,2.4.8,CI Flutter pub get,BSD-like,c81f9454cf3107c116bc3c1fd22b7d751523a2b11e17cf90c0db3327d3c9e0da
+Pub,sqflite_common,2.5.19,CI Flutter pub get,BSD-like,c81f9454cf3107c116bc3c1fd22b7d751523a2b11e17cf90c0db3327d3c9e0da
+Pub,sqflite_common_ffi,2.4.8,CI Flutter pub get,BSD-like,c81f9454cf3107c116bc3c1fd22b7d751523a2b11e17cf90c0db3327d3c9e0da
+Pub,sqflite_darwin,2.4.6,CI Flutter pub get,BSD-like,c81f9454cf3107c116bc3c1fd22b7d751523a2b11e17cf90c0db3327d3c9e0da
+Pub,sqflite_platform_interface,2.4.4+1,CI Flutter pub get,BSD-like,c81f9454cf3107c116bc3c1fd22b7d751523a2b11e17cf90c0db3327d3c9e0da
+Pub,sqlite3,3.9.3,CI Flutter pub get,MIT-like,67e5d73a3a0c6e41f33d688a672b1161bf7f16e04da9ae48a7a14f1ba7436a4d
+Pub,stack_trace,1.12.2,CI Flutter pub get,BSD-like,ff0b91d4f3c32b25cb6ec84985e8da89b0ba2a2b2f7eef353cda5e5423a20390
+Pub,stream_channel,2.1.4,CI Flutter pub get,BSD-like,ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73
+Pub,string_scanner,1.4.1,CI Flutter pub get,BSD-like,3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16
+Pub,sync_http,0.3.2,CI Flutter pub get,BSD-like,b9b748d4dd6f725387bf69e96df4e4ebff167ae83547954242a731504d037644
+Pub,synchronized,3.6.1+3,CI Flutter pub get,MIT-like,6d07c6bb60afb906049d507e19fcc4c6b59e35c0dd0f8a7302e87b3fb0576900
+Pub,term_glyph,1.2.2,CI Flutter pub get,BSD-like,ea97a7558a7bd7cee4e2355f7529e3cbebb0dcbb546ddb9a90f10c9eb6b08da5
+Pub,test_api,0.7.14,CI Flutter pub get,BSD-like,ff1b9f0df9036c04be424b1e3ce12789bea880ad5ffc3a48e069ae2d40a087a4
+Pub,typed_data,1.4.0,CI Flutter pub get,BSD-like,ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73
+Pub,url_launcher,6.3.3,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,url_launcher_android,6.3.35,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,url_launcher_ios,6.4.2,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,url_launcher_linux,3.2.3,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,url_launcher_macos,3.2.6,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,url_launcher_platform_interface,2.3.2,CI Flutter pub get,BSD-like,89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9
+Pub,url_launcher_web,2.4.3,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,url_launcher_windows,3.1.7,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,vector_math,2.4.4,CI Flutter pub get,BSD-like,420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d
+Pub,vm_service,15.4.0,CI Flutter pub get,BSD-like,ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888
+Pub,web,1.1.2,CI Flutter pub get,BSD-like,aa913ff50d7542eb8cc35b9f48a80928ac6819ba9057f85d424655e3e8dc271c
+Pub,webdriver,3.2.0,CI Flutter pub get,Apache-2.0-like,74cb46b123c9fa918ea8e0a0f5be736a1cd661edf145ccc723dc7ce30324ebab
+Pub,win32,5.15.0,CI Flutter pub get,BSD-like,87ef8bccdd619f2345ba5b9026cf1d6cccb305e36ab83849a8a3af9293abde7e
+Pub,xdg_directories,1.1.0,CI Flutter pub get,BSD-like,89519eca6f7b9529b35bdddd623a58c3af06a88c458dbd6531ddb4675acf75a9
+Pub,yaml,3.1.4,CI Flutter pub get,MIT-like,d47b93335401b052d79a2f5a3710e4cf7b5aed782faedf84d40fbdd6eb934ec7
+PyPI,aiohappyeyeballs,2.7.1,requirements-binance.txt,PSF-2.0,
+PyPI,aiohttp,3.14.5,requirements-binance.txt,Apache-2.0 AND MIT,
+PyPI,aiohttp-fast-zlib,0.3.0,requirements-binance.txt,Apache-2.0,
+PyPI,aiosignal,1.4.0,requirements-binance.txt,Apache 2.0,
+PyPI,annotated-doc,0.0.7,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,annotated-types,0.8.0,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,anyio,4.16.0,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,apscheduler,3.11.3,"constraints-infrastructure-linux-py312.txt,requirements-scheduler.txt",MIT,
+PyPI,arch,9.0.0,requirements-regimes.txt,NCSA,
+PyPI,attrs,26.1.0,requirements-binance.txt,MIT,
+PyPI,build,1.6.1,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,ccxt,4.5.98,requirements-binance.txt,MIT,
+PyPI,certifi,2026.11.20,"constraints-infrastructure-linux-py312.txt,requirements-binance.txt",MPL-2.0,
+PyPI,cffi,2.1.1,requirements-binance.txt,MIT-0,
+PyPI,charset-normalizer,3.4.7,requirements-binance.txt,MIT,
+PyPI,clarabel,0.11.1,requirements-portfolio.txt,Apache-2.0,
+PyPI,click,8.5.1,constraints-infrastructure-linux-py312.txt,BSD-3-Clause,
+PyPI,cloudpickle,3.1.3,requirements-regimes.txt,BSD-3-Clause,
+PyPI,coincurve,21.0.0,requirements-binance.txt,MIT OR Apache-2.0,
+PyPI,cryptography,50.0.2,requirements-binance.txt,Apache-2.0 OR BSD-3-Clause,
+PyPI,cvxpy-base,1.9.4,requirements-portfolio.txt,Apache-2.0,
+PyPI,duckdb,2.0.1,"constraints-infrastructure-linux-py312.txt,requirements-warehouse.txt",MIT License,
+PyPI,fastapi,0.141.1,"constraints-infrastructure-linux-py312.txt,requirements-api.txt",MIT,
+PyPI,frozenlist,1.8.0,requirements-binance.txt,Apache-2.0,
+PyPI,h11,0.16.0,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,hmmlearn,0.3.3,requirements-regimes.txt,BSD License,
+PyPI,httpcore,1.0.9,constraints-infrastructure-linux-py312.txt,BSD-3-Clause,
+PyPI,httpx,0.28.1,"constraints-infrastructure-linux-py312.txt,requirements-api.txt",BSD-3-Clause,
+PyPI,idna,3.18,requirements-binance.txt,BSD-3-Clause,
+PyPI,idna,3.21,constraints-infrastructure-linux-py312.txt,BSD-3-Clause,
+PyPI,joblib,1.6.0,requirements-regimes.txt,BSD-3-Clause,
+PyPI,multidict,6.9.1,requirements-binance.txt,Apache License 2.0,
+PyPI,numba,0.68.1,requirements-vectorbt-local.txt,BSD,
+PyPI,numpy,2.2.6,"constraints-infrastructure-linux-py312.txt,requirements-indicators.txt,requirements-performance.txt,requirements-portfolio.txt,requirements-regimes.txt",review distribution license,
+PyPI,numpy,2.5.5,requirements-vectorbt-local.txt,BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0,
+PyPI,packaging,26.4,"constraints-infrastructure-linux-py312.txt,requirements-regimes.txt",Apache-2.0 OR BSD-2-Clause,
+PyPI,pandas,2.3.3,"requirements-performance.txt,requirements-regimes.txt",BSD 3-Clause License,
+PyPI,pandas,3.1.2,requirements-vectorbt-local.txt,BSD-3-Clause,
+PyPI,patsy,1.0.3,requirements-regimes.txt,2-clause BSD,
+PyPI,propcache,0.5.2,requirements-binance.txt,Apache-2.0,
+PyPI,pycparser,3.0,requirements-binance.txt,BSD-3-Clause,
+PyPI,pydantic,2.14.4,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,pydantic-core,2.50.5,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,pyproject-hooks,1.3.3,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,python-dateutil,4.0.0,requirements-regimes.txt,BSD-3-Clause,
+PyPI,pytz,2026.6,requirements-regimes.txt,MIT,
+PyPI,quantstats,0.0.86,requirements-performance.txt,Apache-2.0,
+PyPI,requests,2.34.2,requirements-binance.txt,Apache-2.0,
+PyPI,scikit-learn,1.8.0,requirements-regimes.txt,BSD-3-Clause,
+PyPI,scipy,1.17.0,requirements-regimes.txt,review distribution license,
+PyPI,skfolio,1.15.10,requirements-portfolio.txt,BSD 3-Clause License,
+PyPI,starlette,1.10.0,constraints-infrastructure-linux-py312.txt,BSD-3-Clause,
+PyPI,statsmodels,0.14.6,requirements-regimes.txt,BSD License,
+PyPI,ta-lib,0.6.8,"constraints-infrastructure-linux-py312.txt,requirements-indicators.txt",review,
+PyPI,threadpoolctl,3.8.0,requirements-regimes.txt,BSD-3-Clause,
+PyPI,typing-extensions,4.16.0,"constraints-infrastructure-linux-py312.txt,requirements-binance.txt",PSF-2.0,
+PyPI,typing-inspection,0.4.5,constraints-infrastructure-linux-py312.txt,MIT,
+PyPI,tzdata,2026.6,requirements-regimes.txt,Apache-2.0,
+PyPI,tzlocal,5.3.1,"constraints-infrastructure-linux-py312.txt,requirements-scheduler.txt",MIT,
+PyPI,urllib3,2.8.0,requirements-binance.txt,MIT,
+PyPI,uvicorn,0.52.1,"constraints-infrastructure-linux-py312.txt,requirements-api.txt",BSD-3-Clause,
+PyPI,uvloop,0.23.0,requirements-binance.txt,MIT License,
+PyPI,vectorbt,1.2.2,requirements-vectorbt-local.txt,review,
+PyPI,websockets,17.4,requirements-binance-ws-diagnostic.txt,BSD-3-Clause,
+PyPI,yarl,1.25.1,requirements-binance.txt,Apache-2.0,
+PyPI,zlib-ng,1.1.0,requirements-binance.txt,PSF-2.0,
+PyPI,beautifulsoup4,4.15.0,"CI jobs 156436534474,156436534645",MIT License,
+PyPI,charset-normalizer,3.5.3,"CI jobs 156436534474,156436534645",MIT,
+PyPI,contourpy,1.4.0,"CI jobs 156436534474,156436534645",BSD-3-Clause,
+PyPI,curl-cffi,0.17.1,"CI jobs 156436534474,156436534645",MIT,
+PyPI,cycler,0.12.1,"CI jobs 156436534474,156436534645",review distribution license,
+PyPI,fonttools,4.69.1,"CI jobs 156436534474,156436534645",MIT,
+PyPI,idna,3.22,CI jobs 156436534645,BSD-3-Clause,
+PyPI,kiwisolver,1.5.1,"CI jobs 156436534474,156436534645",=========================,
+PyPI,lxml,6.2.1,"CI jobs 156436534474,156436534645",BSD-3-Clause,
+PyPI,matplotlib,3.11.2,"CI jobs 156436534474,156436534645",License agreement for matplotlib versions 1.3.0 and later,
+PyPI,narwhals,2.31.0,"CI jobs 156436534474,156436534675",MIT,
+PyPI,peewee,4.5.3,"CI jobs 156436534474,156436534645",review,
+PyPI,pillow,13.0.0,"CI jobs 156436534474,156436534645",MIT-CMU,
+PyPI,platformdirs,4.16.0,"CI jobs 156436534474,156436534645",MIT,
+PyPI,plotly,7.2.0,"CI jobs 156436534474,156436534675",MIT,
+PyPI,protobuf,7.37.1,"CI jobs 156436534474,156436534645",BSD-3-Clause,
+PyPI,pycparser,3.12,"CI jobs 156436534474,156436534645,156436534675",BSD-3-Clause,
+PyPI,pyparsing,3.3.4,"CI jobs 156436534474,156436534645",MIT,
+PyPI,qdldl,0.1.9.post1,"CI jobs 156436534474,156436534675",Apache 2.0,
+PyPI,scikit-learn,1.10.0,"CI jobs 156436534474,156436534675",BSD-3-Clause,
+PyPI,scipy,1.18.1,"CI jobs 156436534474,156436534645,156436534675",review distribution license,
+PyPI,seaborn,0.13.2,"CI jobs 156436534474,156436534645",review,
+PyPI,soupsieve,4.1.6,"CI jobs 156436534474,156436534645",MIT,
+PyPI,sparsediffpy,0.10.0,"CI jobs 156436534474,156436534675",Apache-2.0,
+PyPI,tabulate,0.10.0,"CI jobs 156436534474,156436534645",MIT,
+PyPI,urllib3,2.8.1,"CI jobs 156436534474,156436534645",MIT,
+PyPI,yfinance,1.9.0,"CI jobs 156436534474,156436534645",Apache-2.0,
+ARM64,libcrypto_python.so,,"research,replay",review native license and notice,
+ARM64,libpython3.14.so,,"research,replay",review native license and notice,
+ARM64,libsqlite3_python.so,,research,review native license and notice,
+ARM64,libssl_python.so,,"research,replay",review native license and notice,
+ARM64,libtl_checkpoint_bind.so,,"research,replay",review native license and notice,
+ARM64,libtl_full_replay_jni.so,,"research,replay",review native license and notice,
+ARM64,libtl_replay_tape.so,,"research,replay",review native license and notice,
+ARM64,libtradelab_pine.so,,"research,replay",review native license and notice,

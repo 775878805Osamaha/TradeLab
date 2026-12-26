@@ -1,0 +1,21 @@
+2026-12-21T11:38:27.1890071Z 00:42 +2: All tests passed!
+2026-12-21T11:38:30.3155921Z 00:00 +2: history and pending tools retire on symbol, interval and Replay changes
+2026-12-21T11:38:32.2273038Z 00:01 +4: Research snapshot and secure history (en)
+2026-12-21T11:38:42.7349314Z 00:12 +5: Research snapshot and secure history (ar)
+2026-12-21T11:38:52.3785681Z 00:22 +6: All tests passed!
+2026-12-21T11:36:52.1604194Z Version: 20261207.648
+2026-12-21T11:36:52.1620406Z Image: ubuntu-26.04
+2026-12-21T11:36:52.1621422Z Version: 20261214.36.1
+2026-12-21T11:36:54.4305651Z Successfully set up CPython (3.12.16)
+2026-12-21T11:41:51.8285130Z Ran 2122 tests in 287.854s
+2026-12-21T11:41:51.8285457Z OK (skipped=50)
+2026-12-21T11:42:19.6263417Z {"scope": "fixed synthetic process IPC on host", "worker_peak_rss_kib": 66168, "p50_indexed_ipc_ms": 1.824, "p95_indexed_ipc_ms": 2.341, "indexed_at_least_1s": 0, "cold_unindexed_6000_ms": 341.188, "indexed_request_count": 4170, "p99_indexed_ipc_ms": 2.439, "max_indexed_ipc_ms": 5.993}
+2026-12-21T11:42:22.7487779Z 638 authenticated anchors; 4170 independent synthetic frames; 24 packs, 524159 bytes, largest 28341
+2026-12-21T11:42:35.8194198Z Ran 27 tests in 43.377s
+2026-12-21T11:42:44.3128337Z Ran 64 tests in 7.903s
+2026-12-21T11:42:45.4952014Z Ran 5 tests in 0.073s
+2026-12-21T11:38:50.9644501Z 00:09 +16: All tests passed!
+2026-12-21T11:38:57.9070757Z 00:03 +8: All tests passed!
+2026-12-21T11:40:55.5276586Z ✅ flutter_app/test/preview34_indicator_studies_test.dart: study height restores per market and never overrides Replay
+2026-12-21T11:40:55.6381332Z ✅ flutter_app/test/preview34_indicator_studies_test.dart: rewind drops the future legend while keeping the price element
+2026-12-21T11:42:41.1911854Z 00:01 +1: All tests passed!

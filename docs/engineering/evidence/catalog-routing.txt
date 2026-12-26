@@ -1,0 +1,6 @@
+test_all_managed_price_sources_match_reprojected_close_and_prefix (test_indicator_reference.CatalogRoutingTests.test_all_managed_price_sources_match_reprojected_close_and_prefix) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.444s
+
+OK

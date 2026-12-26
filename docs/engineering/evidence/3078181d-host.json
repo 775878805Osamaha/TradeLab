@@ -1,0 +1,19 @@
+{
+  "scope": "temporary template only, no compilation or device access",
+  "label": "TradeLab Engineering Preview 39",
+  "application_id": "com.tradelab.integratedpreview.ctrader",
+  "checks": {
+    "identity": true,
+    "signing_config_only": true,
+    "label": true,
+    "services": true,
+    "cleartext_and_backup_disabled": true,
+    "scope": true,
+    "test_isolation": true,
+    "source_unchanged": true
+  },
+  "previous_code_floor": 582001,
+  "candidate_code": null,
+  "installed_signer_verified": false,
+  "apk_built": false
+}

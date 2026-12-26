@@ -1,0 +1,9 @@
+# Pine plot offsets in the Preview chart
+
+Pine v5/v6 emit the original value pairs and a sparse ordered style receipt that includes `offset` when supplied. TradeLab now reads an integer plot offset from the same unambiguously matched receipt row as color. The original execution/source bar, plot value, results, fills, equity and order timestamps remain untouched. The chart point has a separate display bar index and uses source index + offset only for its horizontal position. Timestamps are not shifted or guessed, including across exchange gaps.
+
+This is a bounded Preview subset. It accepts stable signed offsets from −500 to +500 and paints only destination slots already in the revealed prefix. Negative offsets do not show a value before its source arrives; positive offsets do not create forecast candles or reserve future slots. Batch projection can place earlier known source points into later revealed positions. Current-only Replay uses its one supplied tick; it never reconstructs earlier source values it was not given. Unsupported/noninteger, unstable, or indistinguishable nonzero offsets are omitted from the view rather than guessed. For duplicate titles, ordered receipt rows are resolved only when their earliest and latest eligible source occurrences agree; unstyled or uniquely styled plots keep their previous color behavior.
+
+Reference: [TradingView Pine plot offsets](https://www.tradingview.com/pine-script-docs/visuals/plots/#offsets). The official renderer may display a positive offset in unrevealed future space; this Preview intentionally does not.
+
+The regression tests include duplicate names and equal values, unchanged raw source/strategy fields, price and time gaps, bounded ambiguous/unstable receipts, current-only Replay and raster verification at the actual shifted chart position.

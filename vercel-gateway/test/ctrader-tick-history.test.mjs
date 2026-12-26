@@ -90,12 +90,13 @@ test('tick requests use broker read-only historical message 2145 with bid type',
 });
 
 test('broker full symbol metadata is account-authenticated and never guessed from light symbols',async()=>{
-  const requests=[];
+  const requests=[],abort=new AbortController();
   class SymbolSocket extends EventEmitter {
     constructor(){super();this.readyState=0;queueMicrotask(()=>{this.readyState=1;this.emit('open');});}
     send(data,callback=()=>{}){
       const packet=JSON.parse(data);requests.push(packet);
       callback();
+      if(packet.payloadType===2102)abort.abort();
       const responseType={2100:2101,2102:2103,2116:2117}[packet.payloadType];
       const payload=packet.payloadType===2102?{ctidTraderAccountId:12345}
         :packet.payloadType===2116?{ctidTraderAccountId:12345,
@@ -108,6 +109,9 @@ test('broker full symbol metadata is account-authenticated and never guessed fro
   const socket=new SymbolSocket();
   const gateway=new CTraderGateway('id','secret',{socketFactory:()=>socket});
   try {
+    await assert.rejects(gateway.channel(false).symbolDetails(12345,'read-only',987,abort.signal),
+      {name:'AbortError'});
+    assert.equal(requests.filter(x=>x.payloadType===2116).length,0);
     const result=await gateway.channel(false).symbolDetails(12345,'read-only',987);
     assert.deepEqual(result,{symbolId:'987',digits:3,pipPosition:2});
     const packet=requests.find(x=>x.payloadType===2116);

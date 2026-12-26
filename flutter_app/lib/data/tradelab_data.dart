@@ -1,14 +1,36 @@
 enum TradeSource { ctrader, binance }
 
-enum InstrumentKind { gold, forex, crypto }
+enum InstrumentKind { gold, forex, crypto, equityIndex, brokerMarket }
 
 class TradeSymbol {
-  const TradeSymbol(this.code, this.title, this.kind, this.source);
+  const TradeSymbol(
+    this.code,
+    this.title,
+    this.kind,
+    this.source, {
+    this.brokerCategory,
+    this.brokerAssetClass,
+    this.spotCatalogAdmitted = false,
+    this.spotPriceDigits,
+    this.spotQuantityDigits,
+  });
 
   final String code;
   final String title;
   final InstrumentKind kind;
   final TradeSource source;
+  final String? brokerCategory;
+  final String? brokerAssetClass;
+  final bool spotCatalogAdmitted;
+  // Optional display-only metadata from this public market's exchangeInfo.
+  final int? spotPriceDigits, spotQuantityDigits;
+
+  bool get admittedPublicSpotFeed => source == TradeSource.binance &&
+      kind == InstrumentKind.crypto &&
+      (code == 'BTCUSDT' || code == 'ETHUSDT' ||
+          (spotCatalogAdmitted && _publicSpotCode.hasMatch(code)));
+
+  static final _publicSpotCode = RegExp(r'^[A-Z0-9]{1,16}USDT$');
 }
 
 const tradeSymbols = <TradeSymbol>[

@@ -1,0 +1,15 @@
+{
+  "scope": "Linux synthetic only, 20k in-order updates, 1000 levels each side, DOM sample every 100 updates, 120 retained",
+  "python": "3.12.16",
+  "prior": [
+    0.353,
+    0.3236,
+    0.33208
+  ],
+  "updated": [
+    0.35649,
+    0.27301,
+    0.2914
+  ],
+  "quote_sha256": "3c08b51cab8053aae6d5fd21e152c0086cae77416695c2392bcb103f97355a8c"
+}

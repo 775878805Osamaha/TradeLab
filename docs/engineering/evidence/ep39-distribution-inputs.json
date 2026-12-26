@@ -1,0 +1,12 @@
+{
+  "engine_classes": 454,
+  "native_libraries": 2,
+  "jcip": [
+    "javax/annotation/concurrent/GuardedBy.java",
+    "javax/annotation/concurrent/Immutable.java",
+    "javax/annotation/concurrent/NotThreadSafe.java",
+    "javax/annotation/concurrent/ThreadSafe.java"
+  ],
+  "combined_payload_sha256": "5ab3866d23b1eb8382c4ae74846d247fc3523c1789b2b7c37ce169dcd8d2d3d6",
+  "notices_sha256": "0d5050142d6b4605704d8844fcd5656ac23e718cf8f7d1e41149950da5edb4ef"
+}

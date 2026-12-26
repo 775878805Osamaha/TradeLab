@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpDate, SocketException;
 
 import 'package:http/http.dart' as http;
 
@@ -26,14 +28,31 @@ class MarketApi {
 
   void close() => _client.close();
 
-  Future<Map<String, dynamic>> _json(Uri url, {String? token, Object? body}) async {
+  Future<Map<String, dynamic>> _json(Uri url, {String? token, Object? body, bool Function()? retryReadIf}) async {
     final headers = <String, String>{'Accept': 'application/json'};
     if (token != null) headers['Authorization'] = 'Bearer $token';
     if (body != null) headers['Content-Type'] = 'application/json';
+    Future<http.Response> get() =>
+        _client.get(url, headers: headers).timeout(const Duration(seconds: 22));
+    Future<http.Response> read() async {
+      final elapsed = Stopwatch()..start();
+      try {
+        return await get();
+      } on http.ClientException {
+        // A single retry only for an early transport failure on an opted-in
+        // read. Never retry a timeout, HTTP response, or OAuth mutation.
+        if (retryReadIf == null ||
+            elapsed.elapsed >= const Duration(seconds: 2) ||
+            !retryReadIf()) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 180));
+        if (!retryReadIf()) rethrow;
+        return get();
+      }
+    }
     final http.Response response;
     try {
       response = body == null
-          ? await _client.get(url, headers: headers).timeout(const Duration(seconds: 22))
+          ? await read()
           : await _client.post(url, headers: headers, body: jsonEncode(body))
               .timeout(const Duration(seconds: 22));
     } catch (_) {
@@ -140,8 +159,12 @@ class MarketApi {
     }).toList(growable: false);
   }
 
-  Future<int> symbolId({required String token, required String accountId,
-    required String symbol}) async {
+  /// Actual broker catalog, isolated by OAuth token and selected account.
+  /// Keys are canonical provider codes; suffixes are never guessed or removed.
+  Future<Map<String, int>> ctraderSymbolCatalog({
+    required String token,
+    required String accountId,
+  }) async {
     if (_symbolListToken != token) {
       _symbolLists.clear();
       _symbolListToken = token;
@@ -149,13 +172,20 @@ class MarketApi {
     final pending = _symbolLists.putIfAbsent(accountId,
         () => _fetchSymbolList(token: token, accountId: accountId));
     try {
-      final id = (await pending)[_normalizeCTraderSymbol(symbol)];
-      if (id != null) return id;
+      return await pending;
     } catch (_) {
-      // A rejected request must be retryable on the next deliberate refresh.
-      if (identical(_symbolLists[accountId], pending)) _symbolLists.remove(accountId);
+      if (identical(_symbolLists[accountId], pending)) {
+        _symbolLists.remove(accountId);
+      }
       rethrow;
     }
+  }
+
+  Future<int> symbolId({required String token, required String accountId,
+    required String symbol}) async {
+    final catalog = await ctraderSymbolCatalog(token: token, accountId: accountId);
+    final id = catalog[_normalizeCTraderSymbol(symbol)];
+    if (id != null) return id;
     throw MarketDataException('رمز $symbol غير متاح لدى وسيط حساب cTrader المحدد.');
   }
 
@@ -187,7 +217,7 @@ class MarketApi {
       }
       ids[name] = id;
     }
-    return ids;
+    return Map.unmodifiable(ids);
   }
 
   /// cTrader Trendbars are broker OHLC, not Range candles or synthetic
@@ -196,12 +226,11 @@ class MarketApi {
   ///
   /// Never show the still-forming candle as if its OHLC were finalized.
   static Duration ctraderCandleLookback(String timeframe) {
-    final minutes = switch (timeframe) {
-      '1m' => 1, '2m' => 2, '3m' => 3, '5m' => 5,
-      '15m' => 15, '30m' => 30, '1h' => 60, '4h' => 240,
-      '1D' => 1440, '1W' => 10080, '1M' => 43200,
-      _ => throw const MarketDataException('إطار زمني غير مدعوم'),
-    };
+    final minutes = CTraderClosedBarCutoff.intradayMinutes(timeframe) ??
+        switch (timeframe) {
+          '1D' => 1440, '1W' => 10080, '1M' => 43200,
+          _ => throw const MarketDataException('إطار زمني غير مدعوم'),
+        };
     final maxWindow = const Duration(days: 89).inMilliseconds;
     final capped = minutes * 60000 * 900;
     return Duration(milliseconds: capped < maxWindow ? capped : maxWindow);
@@ -214,25 +243,34 @@ class MarketApi {
     required String timeframe,
     required DateTime before,
     int? fromTimestampMs,
+    int maxBars = 900,
+    bool olderPage = false,
+    bool Function()? retryReadIf,
   }) async {
+    if (maxBars < 1 ||
+        maxBars > (olderPage ? 128 : 900) ||
+        (olderPage && fromTimestampMs != null)) {
+      throw const MarketDataException('عدد شموع cTrader المطلوب غير صالح.');
+    }
+    // cTrader Open API ProtoOATrendbarPeriod (all 14 official periods).
+    // https://help.ctrader.com/open-api/model-messages/#protooatrendbarperiod
     final period = switch (timeframe) {
-      '1m' => 'M1', '2m' => 'M2', '3m' => 'M3',
-      '5m' => 'M5', '15m' => 'M15', '30m' => 'M30',
-      '1h' => 'H1', '4h' => 'H4',
+      '1m' => 'M1', '2m' => 'M2', '3m' => 'M3', '4m' => 'M4',
+      '5m' => 'M5', '10m' => 'M10', '15m' => 'M15', '30m' => 'M30',
+      '1h' => 'H1', '4h' => 'H4', '12h' => 'H12',
       '1D' => 'D1', '1W' => 'W1', '1M' => 'MN1',
       _ => throw const MarketDataException('إطار زمني غير مدعوم'),
     };
     final id = await symbolId(token: token, accountId: accountId,
         symbol: symbol);
+    if (retryReadIf != null && !retryReadIf()) {
+      throw const MarketDataException('تم إلغاء طلب شموع cTrader.');
+    }
     final requestedEnd = before.toUtc().millisecondsSinceEpoch;
     final frame = ctraderCandleLookback(timeframe);
     // Intraday time frames have exact minute boundaries. Historical
     // Trendbars may include the active bar; exclude it from backtest/Replay.
-    final frameMinutes = switch (timeframe) {
-      '1m' => 1, '2m' => 2, '3m' => 3, '5m' => 5,
-      '15m' => 15, '30m' => 30, '1h' => 60,
-      '4h' => 240, _ => 0,
-    };
+    final frameMinutes = CTraderClosedBarCutoff.intradayMinutes(timeframe);
     // Broker nominal day/week/month opens can precede UTC boundaries.
     // Apply a conservative calendar guard before broker paging so Replay
     // never assumes that midnight UTC proves the most recent bar has closed.
@@ -247,8 +285,9 @@ class MarketApi {
     }
     final data = await _json(_gateway('/v1/candles', {
       'accountId': accountId, 'symbolId': '$id', 'period': period,
-      'from': '$startMs', 'to': '$endMs', 'count': '900',
-    }), token: token);
+      'from': '$startMs', 'to': '$endMs', 'count': '$maxBars',
+      if (olderPage) 'page': 'older',
+    }), token: token, retryReadIf: retryReadIf);
     if (data['source'] != 'ctrader' || data['period'] != period ||
         '${data['symbolId']}' != '$id' ||
         '${data['accountId']}' != accountId) {
@@ -263,7 +302,8 @@ class MarketApi {
     // weekend/holiday candles can then precede our requested lower bound.
     // The gateway explicitly marks that fallback; all broker provenance,
     // strict chronological order and the upper time limit still apply.
-    if (data['queryMode'] != null && data['queryMode'] != 'count_back') {
+    if ((olderPage || data['queryMode'] != null) &&
+        data['queryMode'] != 'count_back') {
       throw const MarketDataException('صيغة صفحة شموع cTrader غير معروفة.');
     }
     final bars = parseVerifiedBars(data['candles'],
@@ -276,11 +316,11 @@ class MarketApi {
     // Keep these genuine verified candles visible without claiming the whole
     // requested interval is complete. Never accept an empty truncated page:
     // it has no cursor with which the chart could recover older history.
-    if (data['hasMore'] == true && bars.isEmpty) {
+    if (bars.length > maxBars || (data['hasMore'] == true && bars.isEmpty)) {
       throw const MarketDataException(
           'صفحة cTrader غير مكتملة ولا تحتوي شموعًا للتحقق منها.');
     }
-    if (frameMinutes > 0) {
+    if (frameMinutes != null) {
       final stepMs = frameMinutes * 60000;
       for (final bar in bars) {
         if (bar.timestamp % stepMs != 0) {
@@ -322,7 +362,14 @@ class MarketApi {
     required String symbol,
     required int fromMs,
     required int toMs,
+    bool requireAccountEcho = false,
+    int tickLimit = 1000000,
+    void Function()? assertCurrent,
   }) async {
+    if (tickLimit < 1 || tickLimit > 1000000) {
+      throw ArgumentError.value(tickLimit, 'tickLimit');
+    }
+    assertCurrent?.call();
     if (fromMs < 0 || toMs < fromMs ||
         toMs - fromMs > const Duration(days: 6).inMilliseconds) {
       throw const MarketDataException(
@@ -330,13 +377,13 @@ class MarketApi {
     }
     final id = await symbolId(
       token: token, accountId: accountId, symbol: symbol);
-    const maxTicks = 1000000;
     const maxRequests = 4096;
     const maxPageTicks = 100000;
     var requests = 0;
     final results = <MarketTick>[];
 
     Future<void> loadInterval(int fromMs, int toMs) async {
+      assertCurrent?.call();
       requests++;
       if (requests > maxRequests) {
         throw const MarketDataException(
@@ -346,9 +393,11 @@ class MarketApi {
         'accountId': accountId, 'symbolId': '$id',
         'from': '$fromMs', 'to': '$toMs',
       }), token: token);
+      assertCurrent?.call();
       if (data['source'] != 'ctrader' ||
           data['quoteType'] != 'bid' ||
-          (data.containsKey('accountId') && '${data['accountId']}' != accountId) ||
+          ((requireAccountEcho || data.containsKey('accountId')) &&
+              '${data['accountId']}' != accountId) ||
           '${data['symbolId']}' != '$id' ||
           data['hasMore'] is! bool) {
         throw const MarketDataException(
@@ -370,7 +419,7 @@ class MarketApi {
 
       final rows = data['ticks'];
       if (rows is! List || rows.length > maxPageTicks ||
-          results.length + rows.length > maxTicks) {
+          results.length + rows.length > tickLimit) {
         throw const MarketDataException(
             'تجاوزت تيكات cTrader الحد الآمن للذاكرة أو حجم الصفحة.');
       }
@@ -400,10 +449,22 @@ class MarketApi {
 
   Future<double> ctraderPointSize({required String token, required String accountId,
     required String symbol}) async {
+    final digits = await ctraderPriceDigits(token: token, accountId: accountId,
+        symbol: symbol);
+    var point = 1.0;
+    for (var i = 0; i < digits; i++) {point /= 10;}
+    return point;
+  }
+
+  Future<int> ctraderPriceDigits({required String token, required String accountId,
+    required String symbol, void Function()? assertCurrent}) async {
+    assertCurrent?.call();
     final id = await symbolId(token: token, accountId: accountId, symbol: symbol);
+    assertCurrent?.call();
     final data = await _json(_gateway('/v1/symbol-detail', {
       'accountId': accountId, 'symbolId': '$id',
     }), token: token);
+    assertCurrent?.call();
     if (data['source'] != 'ctrader' ||
         '${data['accountId']}' != accountId || '${data['symbolId']}' != '$id') {
       throw const MarketDataException('تعذر التحقق من دقة تسعير cTrader.');
@@ -412,9 +473,7 @@ class MarketApi {
     if (digits is! int || digits < 0 || digits > 10) {
       throw const MarketDataException('دقة تسعير الرمز غير متاحة من cTrader.');
     }
-    var point = 1.0;
-    for (var i = 0; i < digits; i++) {point /= 10;}
-    return point;
+    return digits;
   }
 
   Future<MarketQuote> ctraderQuote({required String token, required String accountId,
@@ -458,6 +517,96 @@ class MarketApi {
     // never claim this is a broker-provided timestamp.
     return MarketQuote(symbol: symbol, source: TradeSource.binance,
       bid: bid, ask: ask, timestampMs: DateTime.now().toUtc().millisecondsSinceEpoch);
+  }
+
+  /// Desk-only observed L1 data. HTTP Date is not an exchange event time,
+  /// but prevents an undated/stale cached book from being stamped with now.
+  Future<MarketQuote> binanceDeskQuote(String symbol, {int Function()? clock}) async {
+    if (!const {'BTCUSDT', 'ETHUSDT'}.contains(symbol)) {
+      throw const MarketDataException('Unsupported Desk symbol');
+    }
+    final now = clock ?? () => DateTime.now().millisecondsSinceEpoch;
+    // Recovery is limited to two GETs on the same market-data-only origin.
+    // A previous observation is never a fallback for this requested quote.
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await _readBinanceDeskQuote(symbol, now);
+      } on Object catch (error) {
+        if (attempt != 0 ||
+            !(error is TimeoutException ||
+                error is SocketException ||
+                error is _TransientDeskBookResponse)) {
+          if (error is TimeoutException ||
+              error is SocketException ||
+              error is _TransientDeskBookResponse) {
+            throw const MarketDataException('Public order book did not respond');
+          }
+          rethrow;
+        }
+        // The production client honors the attempt's abort trigger before
+        // this delay; never let a slow body overlap the recovery request.
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+    }
+  }
+
+  Future<MarketQuote> _readBinanceDeskQuote(
+      String symbol, int Function() now) async {
+    final abort = Completer<void>();
+    final request = http.AbortableRequest('GET', Uri.https('data-api.binance.vision',
+      '/api/v3/ticker/bookTicker', {'symbol': symbol}), abortTrigger: abort.future)
+      ..followRedirects = false
+      ..headers['Accept'] = 'application/json'
+      ..headers['Cache-Control'] = 'no-cache';
+    Future<MarketQuote> read() async {
+      final response = await _client.send(request);
+      if (abort.isCompleted) throw const MarketDataException('Expired public L1 request');
+      if (const {502, 503, 504}.contains(response.statusCode)) {
+        throw const _TransientDeskBookResponse();
+      }
+      if (response.statusCode != 200) {
+        throw const MarketDataException('Public order book unavailable');
+      }
+      final rawDate = response.headers['date'];
+      final age = int.tryParse(response.headers['age'] ?? '0');
+      if (rawDate == null || age == null || age < 0 || age > 30) {
+        throw const MarketDataException('Missing or stale public book observation');
+      }
+      final stamp = HttpDate.parse(rawDate).millisecondsSinceEpoch;
+      final bytes = <int>[];
+      await for (final chunk in response.stream) {
+        if (abort.isCompleted) throw const MarketDataException('Expired public L1 stream');
+        if (bytes.length + chunk.length > 8192) {
+          throw const FormatException('Oversized public book observation');
+        }
+        bytes.addAll(chunk);
+      }
+      final body = jsonDecode(utf8.decode(bytes));
+      final observedAge = now() - stamp;
+      if (observedAge < 0 || observedAge > 30000 ||
+          body is! Map || body['symbol'] != symbol) {
+        throw const MarketDataException('Unqualified public book observation');
+      }
+      double price(String name) {
+        final value = body[name] is String ? double.tryParse(body[name] as String) : null;
+        if (value == null || !value.isFinite || value <= 0) {
+          throw const FormatException('Invalid public L1 field');
+        }
+        return value;
+      }
+      final bid = price('bidPrice'), ask = price('askPrice');
+      if (ask < bid) throw const FormatException('Crossed public book');
+      return MarketQuote(symbol: symbol, source: TradeSource.binance,
+        bid: bid, ask: ask, timestampMs: stamp,
+        bidUnits: price('bidQty'), askUnits: price('askQty'));
+    }
+    // A single deadline spans headers AND body, unlike separate phase
+    // deadlines; timeout/invalid input retires the attempt even mid-stream.
+    try {
+      return await read().timeout(const Duration(seconds: 4));
+    } finally {
+      abort.complete();
+    }
   }
 
   Future<List<MarketBar>> binanceCandles({required String symbol,
@@ -533,13 +682,15 @@ class MarketDataException implements Exception {
 
 class MarketQuote {
   const MarketQuote({required this.symbol, required this.source,
-    required this.bid, required this.ask, required this.timestampMs});
+    required this.bid, required this.ask, required this.timestampMs,
+    this.bidUnits, this.askUnits});
 
   final String symbol;
   final TradeSource source;
   final double bid;
   final double ask;
   final int timestampMs;
+  final double? bidUnits, askUnits;
 
   /// A simulated BUY crosses the ask; a simulated SELL crosses the bid.
   double executionPrice({required bool buy}) => buy ? ask : bid;
@@ -613,12 +764,20 @@ void validateBars(List<MarketBar> bars) {
   var lastTime = -1;
   for (final bar in bars) {
     final c = bar.candle;
+    final volume = c.sourceVolume;
     if (bar.timestamp <= lastTime || !c.open.isFinite || !c.high.isFinite ||
         !c.low.isFinite || !c.close.isFinite || c.low <= 0 ||
         c.low > c.high || c.open < c.low || c.close < c.low ||
         c.open > c.high || c.close > c.high) {
       throw const MarketDataException('ترتيب الشموع أو قيم OHLC غير صحيحة.');
     }
+    if (volume != null && (!volume.isFinite || volume < 0)) {
+      throw const MarketDataException('قيمة حجم التداول في الشمعة غير صالحة.');
+    }
     lastTime = bar.timestamp;
   }
+}
+
+final class _TransientDeskBookResponse implements Exception {
+  const _TransientDeskBookResponse();
 }
