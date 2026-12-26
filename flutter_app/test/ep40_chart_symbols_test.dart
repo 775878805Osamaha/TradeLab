@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_symbol_picker.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_symbol_details.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
@@ -68,6 +69,35 @@ void main() {
   });
 
   for (final ar in [false, true]) {
+    testWidgets('UTC price-only witness and flat-range handling ar=$ar', (t) async {
+      await t.binding.setSurfaceSize(const Size(360, 1100));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      Future<void> mount(TradeCandle candle) async {
+        final open = DateTime.utc(2025, 12, 1, 16, 35).millisecondsSinceEpoch;
+        await t.pumpWidget(MaterialApp(
+          locale: Locale(ar ? 'ar' : 'en'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: preview34Theme(ar ? Brightness.dark : Brightness.light),
+          home: Preview34SymbolDetails(symbol: btc, interval: '5m',
+              replay: false, syntheticDisplay: true,
+              closed: PineChartCandle(candle, open, open + 300000)),
+        ));
+        await t.pumpAndSettle();
+      }
+      // Existing closed OHLC from pine_ha_readout_format_test.dart. Rechecked
+      // against five 1m candles independently with exact decimal arithmetic.
+      await mount(const TradeCandle(84795.38, 85407.36, 84692.0, 85393.1));
+      final change = find.byKey(const Key('ep40-symbol-change'));
+      final position = find.byKey(const Key('ep40-symbol-position'));
+      expect(t.widget<Text>(change).data, '0.70%');
+      expect(t.widget<Text>(position).data, '98.01%');
+      await mount(const TradeCandle(20, 20, 20, 20));
+      expect(t.widget<Text>(change).data, '0%');
+      expect(position, findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('late chart reply cannot replace the selected raw candle ar=$ar', (t) async {
       FlutterSecureStorage.setMockInitialValues({});
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -115,9 +145,11 @@ void main() {
       expect(value('preview34-symbol-details-identity'), 'ETHUSDT');
       expect(value('preview34-symbol-details-raw-close'), '195');
       final end = byId('ep40-symbol-position');
-      if (end.evaluate().isEmpty) await t.scrollUntilVisible(end, 150,
-          scrollable: find.descendant(of: byId('preview34-symbol-details-route'),
-              matching: find.byType(Scrollable)).last);
+      if (end.evaluate().isEmpty) {
+        await t.scrollUntilVisible(end, 150,
+            scrollable: find.descendant(of: byId('preview34-symbol-details-route'),
+                matching: find.byType(Scrollable)).last);
+      }
       await t.ensureVisible(end);
       expect(value('ep40-symbol-change'), '-2.50%');
       expect(value('ep40-symbol-position'), '12.50%');

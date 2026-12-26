@@ -46,7 +46,13 @@ void main() {
         home: Scaffold(body: PineCodeEditor(controller: c, compactForKeyboard: true,
             localizePreviewTools: true)),
       ));
-      await t.tap(find.byKey(const Key('pine-code-field')));
+      // The horizontally scrollable field is wider than the phone. Tap
+      // inside the visible code column, not the offscreen paragraph center.
+      final field = find.byKey(const Key('pine-code-field'));
+      final visible = t.getRect(field).intersect(const Rect.fromLTWH(60, 0, 200, 450));
+      expect(visible.isEmpty, isFalse);
+      await t.tapAt(visible.center);
+      await t.showKeyboard(field);
       await t.pump();
       c.selection = TextSelection.collapsed(offset: c.text.length);
       await t.pump();

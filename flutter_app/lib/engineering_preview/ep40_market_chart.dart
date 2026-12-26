@@ -41,7 +41,9 @@ class _MarketChartState extends State<_MarketChart> {
         (rows.isEmpty || (rows.first.timestamp == prior.first.timestamp &&
             rows.last.timestamp == prior.last.timestamp &&
             identical(rows, prior))) &&
-        widget.forming?.timestamp == oldWidget.forming?.timestamp) return;
+        widget.forming?.timestamp == oldWidget.forming?.timestamp) {
+      return;
+    }
     // Retain the same UTC candle under the user's finger after an older
     // page arrives, the provisional bucket disappears, or a new one starts.
     _start = null;
